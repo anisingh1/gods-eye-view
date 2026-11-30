@@ -113,6 +113,7 @@ export class SceneDirector {
       isMapStackAvailable = () => false,
       scenePacks = createDefaultScenePacks(),
       dataPacks = {},
+      isSceneAvailable = () => true,
     } = {},
   ) {
     this._destroyed = false;
@@ -120,6 +121,7 @@ export class SceneDirector {
     this.viewer = viewer;
     this.styleManager = styleManager;
     this.dataManager = dataManager;
+    this._isSceneAvailable = isSceneAvailable;
     this._isMapStackAvailable = isMapStackAvailable;
     this._scenePacks = scenePacks;
     this._bundleAssets = createBundleAssets();
@@ -194,8 +196,8 @@ export class SceneDirector {
     this._lastRunJson = '';
 
     this._project = this._loadProject();
-    this._selectedSceneId = this._project.scenes[0]?.id || null;
-    this._selectedShotId = this._project.scenes[0]?.shots[0]?.id || null;
+    this._selectedSceneId = this._availableScenes()[0]?.id || null;
+    this._selectedShotId = this._availableScenes()[0]?.shots[0]?.id || null;
     /** @type {string|null} Scene whose layer state most recently landed. */
     this._loadedSceneId = null;
 
@@ -240,8 +242,8 @@ export class SceneDirector {
     }
     // Upgrades select the scene they change; startup still opens on the
     // first scene and shot.
-    this._selectedSceneId = this._project.scenes[0]?.id || null;
-    this._selectedShotId = this._project.scenes[0]?.shots[0]?.id || null;
+    this._selectedSceneId = this._availableScenes()[0]?.id || null;
+    this._selectedShotId = this._availableScenes()[0]?.shots[0]?.id || null;
     this._initUI();
     // A status the director wrote itself follows the language; one it was
     // handed (an error message) stays as it is.
@@ -450,7 +452,7 @@ export class SceneDirector {
       read: () => ({
         // The panel shows display titles; shots keep the stored title for
         // editing and matching.
-        scenes: this._project.scenes.map((scene) => ({
+        scenes: this._availableScenes().map((scene) => ({
           ...scene,
           title: displaySceneTitle(scene),
           shots: scene.shots.map((shot) => ({
@@ -501,9 +503,11 @@ export class SceneDirector {
   /** Rebuild the scene dropdown options and sync the selected value. */
   _renderSceneSelect() {
     if (
-      !this._project.scenes.some((scene) => scene.id === this._selectedSceneId)
+      !this._availableScenes().some(
+        (scene) => scene.id === this._selectedSceneId,
+      )
     ) {
-      this._selectedSceneId = this._project.scenes[0]?.id || null;
+      this._selectedSceneId = this._availableScenes()[0]?.id || null;
     }
     this._publish({ type: 'scene-options-changed' });
   }
@@ -530,7 +534,7 @@ export class SceneDirector {
    */
   _getSelectedScene() {
     return (
-      this._project.scenes.find(
+      this._availableScenes().find(
         (scene) => scene.id === this._selectedSceneId,
       ) || null
     );
@@ -543,7 +547,7 @@ export class SceneDirector {
    * @returns {{ scene: Object|undefined, shot: Object|undefined }}
    */
   _getShot(sceneId, shotId) {
-    const scene = this._project.scenes.find((item) => item.id === sceneId);
+    const scene = this._availableScenes().find((item) => item.id === sceneId);
     const shot = scene?.shots.find((item) => item.id === shotId);
     return { scene, shot };
   }
@@ -579,8 +583,8 @@ export class SceneDirector {
       this._project = createDefaultProject();
     }
 
-    this._selectedSceneId = this._project.scenes[0]?.id || null;
-    this._selectedShotId = this._project.scenes[0]?.shots[0]?.id || null;
+    this._selectedSceneId = this._availableScenes()[0]?.id || null;
+    this._selectedShotId = this._availableScenes()[0]?.shots[0]?.id || null;
     this._saveProject();
     this._publish({ type: 'scene-deleted', scene });
     if (scene.stories) this._publish({ type: 'stories-changed' });
@@ -1992,7 +1996,13 @@ export class SceneDirector {
    * @returns {Array<{ scene: Object, shot: Object }>}
    */
   _buildPlaybackQueue(startSceneId, { single = false } = {}) {
-    return buildPlaybackQueue(this._project.scenes, startSceneId, { single });
+    return buildPlaybackQueue(this._availableScenes(), startSceneId, {
+      single,
+    });
+  }
+
+  _availableScenes() {
+    return this._project.scenes.filter(this._isSceneAvailable);
   }
 
   /**
@@ -2000,7 +2010,7 @@ export class SceneDirector {
    * @returns {Array<{id: string, title: string, shots: number}>}
    */
   listScenes() {
-    return this._project.scenes.map((scene) => ({
+    return this._availableScenes().map((scene) => ({
       id: scene.id,
       title: scene.title,
       shots: scene.shots.length,
@@ -2015,7 +2025,7 @@ export class SceneDirector {
    * @returns {Array<{id: string, title: string, startSec: number, durationSec: number}>}
    */
   listShots(sceneId) {
-    const scene = this._project.scenes.find(({ id }) => id === sceneId);
+    const scene = this._availableScenes().find(({ id }) => id === sceneId);
     return (scene?.shots ?? []).map((shot) => {
       const timing = this._sceneTimingForShot(scene, shot);
       return {
@@ -2035,7 +2045,7 @@ export class SceneDirector {
    * @returns {boolean} False when the scene is not installed.
    */
   selectShot(sceneId, shotId = null) {
-    const scene = this._project.scenes.find(({ id }) => id === sceneId);
+    const scene = this._availableScenes().find(({ id }) => id === sceneId);
     if (!scene) return false;
     this._selectedSceneId = scene.id;
     this._selectedShotId = scene.shots.some(({ id }) => id === shotId)
@@ -2053,7 +2063,7 @@ export class SceneDirector {
    * @returns {boolean}
    */
   hasScene(sceneId) {
-    return this._project.scenes.some(
+    return this._availableScenes().some(
       ({ id, shots }) => id === sceneId && shots.length > 0,
     );
   }
@@ -2100,7 +2110,7 @@ export class SceneDirector {
    * @returns {Array<{id: string, title: string, camera: object, shotCount: number, thumb: string, tags: string[]}>}
    */
   storyScenes() {
-    return this._project.scenes
+    return this._availableScenes()
       .filter((scene) => scene.stories === true && scene.shots.length > 0)
       .map((scene) => ({
         id: scene.id,
@@ -2119,7 +2129,7 @@ export class SceneDirector {
    * @returns {Array<{id: string, title: string, camera: object, shotCount: number, thumb: string, tags: string[]}>}
    */
   draftScenes() {
-    return this._project.scenes
+    return this._availableScenes()
       .filter(
         (scene) =>
           scene.stories !== true &&
@@ -2147,9 +2157,11 @@ export class SceneDirector {
       .toLowerCase();
     if (!q) return null;
     const scene =
-      this._project.scenes.find((item) => item.id === query) ||
-      this._project.scenes.find((item) => item.title.toLowerCase() === q) ||
-      this._project.scenes.find((item) => item.title.toLowerCase().includes(q));
+      this._availableScenes().find((item) => item.id === query) ||
+      this._availableScenes().find((item) => item.title.toLowerCase() === q) ||
+      this._availableScenes().find((item) =>
+        item.title.toLowerCase().includes(q),
+      );
     return scene
       ? { id: scene.id, title: scene.title, shots: scene.shots.length }
       : null;
@@ -2223,7 +2235,14 @@ export class SceneDirector {
     if (this._running) return { started: false, reason: 'already-running' };
 
     const startSceneId =
-      sceneId || this._selectedSceneId || this._project.scenes[0]?.id;
+      sceneId || this._selectedSceneId || this._availableScenes()[0]?.id;
+    const requestedScene = this._project.scenes.find(
+      ({ id }) => id === startSceneId,
+    );
+    if (requestedScene && !this._isSceneAvailable(requestedScene)) {
+      this._updateStatus(() => t('This feature is disabled in this app.'));
+      return { started: false, reason: 'feature-disabled' };
+    }
     let queue = this._buildPlaybackQueue(startSceneId, { single });
     if (afterShotId !== null) {
       const index = queue.findIndex(
@@ -2361,7 +2380,7 @@ export class SceneDirector {
     if (this._destroyed || this._running) return;
 
     const queue = this._buildPlaybackQueue(
-      this._selectedSceneId || this._project.scenes[0]?.id,
+      this._selectedSceneId || this._availableScenes()[0]?.id,
     );
     if (!queue.length) return;
 

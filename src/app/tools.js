@@ -58,6 +58,7 @@ import { overlayHost } from './layers/overlayHost.js';
  * `library.requireCatalog` offers only what the server's library catalog
  * names, and nothing while it does not answer. `library: false` leaves the
  * Data Library out: no catalog is asked, and no Browse button is drawn.
+ * `storiesEnabled: false` leaves Stories out, including URL/history entry.
  */
 export function createApplicationTools({
   scene,
@@ -69,6 +70,8 @@ export function createApplicationTools({
   startChrome,
   onSceneDirector,
   sceneDataPacks,
+  sceneAvailable,
+  storiesEnabled = true,
   drawMarkActions = [],
   library = {},
   signal,
@@ -78,6 +81,7 @@ export function createApplicationTools({
   const { styleManager, cockpitCloudEffects } = controls;
   const { dataManager } = data;
   const sceneDirector = new SceneDirector(viewer, styleManager, dataManager, {
+    isSceneAvailable: sceneAvailable,
     dataPacks: { overlayHost, ...sceneDataPacks },
     isMapStackAvailable: (id) =>
       mapStackController?.isStackAvailable(id) === true,
@@ -102,7 +106,7 @@ export function createApplicationTools({
   let voiceCommands;
   const stories = bootStories({
     // Inline in a host page, the URL and history are the host's.
-    available: !isEmbeddedInline(),
+    available: storiesEnabled && !isEmbeddedInline(),
     viewer,
     director: sceneDirector,
     store: storiesStore,

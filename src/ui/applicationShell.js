@@ -22,6 +22,7 @@ import { UiLifetime } from './uiLifetime.js';
 import { RecordingControls } from './recordingControls.js';
 import { readShellElements } from './shellElements.js';
 import { CockpitCoordinator } from './cockpitCoordinator.js';
+import { isLayerEnabledInApp } from '../featurePolicy.js';
 import { ContextControls } from './context.js';
 import { CctvControls } from './cctv.js';
 import { StreetLevelControls } from './streetLevelControls.js';
@@ -1054,6 +1055,7 @@ export class StyleManager extends ShellFacade {
   }
 
   _initSpaceMissionsPanel() {
+    if (!isLayerEnabledInApp('rocket-launches')) return;
     const { rocketLaunchesLayer } = this.services;
     // The Space Missions layer publishes its roster and selected mission.
     this._spaceMissionsControls?.destroy();
@@ -1123,7 +1125,7 @@ export class StyleManager extends ShellFacade {
     this._localSdrControls?.destroy();
     this._localSdrControls = null;
     const receiver = this.services.localAdsbLayer?.receiver;
-    if (receiver) {
+    if (receiver && isLayerEnabledInApp('local-adsb')) {
       this._localSdrControls = new LocalSdrControls({
         document,
         receiver,
@@ -1220,6 +1222,7 @@ export class StyleManager extends ShellFacade {
 
   /** Compose camera panel controls from the existing camera port and application actions. */
   _initCctvPanel() {
+    if (!isLayerEnabledInApp('cctv')) return;
     const { cctvLayer } = this.services;
     this._cctvControls?.destroy();
     this._cctvControls = new CctvControls({

@@ -321,6 +321,7 @@ export function createGevActionRunner({
   readVoicePanelOperation = null,
   osmSearch = null,
   areaOptions = null,
+  actionBlockReason = () => null,
 }) {
   // Voice enable times and analyst follow-up memory belong to this runner.
   // Speech builders turn results into say/display envelopes; callers extend
@@ -461,6 +462,15 @@ export function createGevActionRunner({
     runOptions = {},
   ) {
     const args = rawArgs && typeof rawArgs === 'object' ? rawArgs : {};
+    const blocked = actionBlockReason(name, args);
+    if (blocked)
+      return {
+        ok: false,
+        action: name,
+        applied: false,
+        unavailable: true,
+        error: blocked,
+      };
     const current = () =>
       !runOptions.signal?.aborted &&
       (typeof runOptions.isCurrent !== 'function' || runOptions.isCurrent());

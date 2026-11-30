@@ -1895,6 +1895,17 @@ export class LayerLifecycle {
 
   _reserveLayerParamsIntent(layerId, params, origin = 'programmatic') {
     const entry = this.layers.get(layerId);
+    const availability = this._sourceAvailability(layerId);
+    if (availability?.disabled) {
+      this._notifyListeners({
+        type: 'params-failed',
+        layerId,
+        params: cloneLayerParams(params || {}),
+        origin,
+        error: new Error(availability.reason),
+      });
+      return null;
+    }
     if (
       !entry ||
       entry.destroying ||
@@ -2377,6 +2388,7 @@ export class LayerLifecycle {
   getAll() {
     const result = [];
     for (const [id, entry] of this.layers) {
+      if (this._sourceAvailability(id)?.disabled) continue;
       result.push({
         id,
         name: entry.module.name,

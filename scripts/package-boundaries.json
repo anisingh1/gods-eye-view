@@ -838,6 +838,7 @@
     "modules": [
       "src/hudLayoutPolicy.js",
       "src/keySetupCore.mjs",
+      "src/featurePolicy.js",
       "src/i18n/marker.js",
       "src/i18n/locale.js",
       "server/providers/common/rate-limit.js",
@@ -889,6 +890,7 @@
       "server/providers/common/request.js",
       "server/standalone/key-setup.js",
       "src/keySetupCore.mjs",
+      "src/featurePolicy.js",
       "src/localRequestGate.mjs",
       "server/standalone/key-setup-hardening.mjs"
     ],
@@ -1042,6 +1044,7 @@
       "src/ui/mapSourceControls.js",
       "src/mapStackChips.js",
       "src/keySetupCore.mjs",
+      "src/featurePolicy.js",
       "src/localRequestGate.mjs",
       "src/i18n/index.js",
       "src/i18n/locale.js",
@@ -1083,6 +1086,7 @@
       "src/loadingFeedback.js",
       "src/data/installationFeedback.js",
       "src/keySetupCore.mjs",
+      "src/featurePolicy.js",
       "src/localRequestGate.mjs",
       "src/data/feedState.js",
       "src/data/layerSnapshot.js",
@@ -1475,6 +1479,7 @@
       "src/data/installationNames.js",
       "src/data/scenePick.js",
       "src/keySetupCore.mjs",
+      "src/featurePolicy.js",
       "src/localRequestGate.mjs",
       "src/loadingFeedback.js",
       "src/mapStackChips.js",
@@ -4339,6 +4344,7 @@
       "src/maps/terrainRetry.js",
       "src/sources/retryAfter.js",
       "src/keySetupCore.mjs",
+      "src/featurePolicy.js",
       "src/localRequestGate.mjs",
       "src/maps/imageryHost.js",
       "src/i18n/index.js",
@@ -4818,6 +4824,7 @@
       "src/hudSummaryResponse.js",
       "src/keySetup.js",
       "src/keySetupCore.mjs",
+      "src/featurePolicy.js",
       "src/localRequestGate.mjs",
       "src/keylessGeocoder.js",
       "src/layers/aircraft/classification.js",
@@ -6864,6 +6871,7 @@
       "src/layers/airQuality/units.js",
       "src/ui/keyGuidance.js",
       "src/keySetupCore.mjs",
+      "src/featurePolicy.js",
       "src/localRequestGate.mjs",
       "src/data/aircraftViews.js",
       "src/data/aircraftViews.json",
@@ -7818,6 +7826,7 @@
       "src/i18n/marker.js",
       "src/library/source.js",
       "src/keySetupCore.mjs",
+      "src/featurePolicy.js",
       "src/localRequestGate.mjs"
     ],
     "external": ["hyparquet", "fzstd"]
@@ -8615,6 +8624,7 @@
       "src/data/firmsCsv.js",
       "src/geo/lowPrecisionSun.js",
       "src/keySetupCore.mjs",
+      "src/featurePolicy.js",
       "src/localRequestGate.mjs",
       "src/data/headingDegrees.js",
       "src/tools/index.js",
@@ -8849,6 +8859,7 @@
       "src/keySetupCore.mjs",
       "src/localRequestGate.mjs",
       "src/ui/unitLabels.js",
+      "src/featurePolicy.js",
       "src/render/viewCentre.js"
     ],
     "external": ["cesium"]
@@ -8875,6 +8886,7 @@
     "exports": ["./agent/world-packet"],
     "modules": [
       "src/keySetupCore.mjs",
+      "src/featurePolicy.js",
       "src/localRequestGate.mjs",
       "src/geo/index.js",
       "src/geo/geodesic.js",

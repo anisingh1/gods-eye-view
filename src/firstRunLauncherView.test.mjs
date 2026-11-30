@@ -143,7 +143,7 @@ test('the card is hidden until initialized, then revealed with its copy', async 
     [...root.querySelectorAll('[data-first-run-start]')].map(
       (node) => node.dataset.firstRunStart,
     ),
-    ['space-missions', 'environmental', 'explore'],
+    ['environmental', 'explore'],
   );
   const environmental = root.querySelector(
     '[data-first-run-start="environmental"]',
@@ -201,17 +201,18 @@ test('a quick second click on NEXT moves on, and never launches', async (t) => {
 
 test('a busy mission marks the choices aria-disabled, never disabled', async (t) => {
   let finish;
+  const pending = new Promise((resolve) => (finish = resolve));
   let calls = 0;
   const { root, frames } = await launch(t, {
     dataManager: {
       setEnabled: () => {
         calls++;
-        return new Promise((resolve) => (finish = resolve));
+        return pending;
       },
     },
   });
   await move(root, frames);
-  root.querySelector('[data-first-run-start="space-missions"]').click();
+  root.querySelector('[data-first-run-start="environmental"]').click();
   await nextTick();
   const primary = root.querySelector('[data-first-run-next]');
   primary.click();
@@ -222,7 +223,7 @@ test('a busy mission marks the choices aria-disabled, never disabled', async (t)
     primary,
     'one persistent button keeps native click counting and focus',
   );
-  assert.equal(enter.dataset.firstRunChoice, 'space-missions');
+  assert.equal(enter.dataset.firstRunChoice, 'environmental');
   enter.click();
   assert.equal(
     calls,
@@ -264,7 +265,7 @@ test('a busy mission marks the choices aria-disabled, never disabled', async (t)
   assert.equal(repeated.defaultPrevented, true);
   // A fresh keyboard/assistive click has detail 0 and remains supported.
   enter.click();
-  assert.equal(calls, 1);
+  assert.equal(calls, 2);
   await nextTick();
   assert.equal(root.dataset.state, 'loading');
   assert.equal(root.getAttribute('aria-busy'), 'true');
@@ -273,7 +274,7 @@ test('a busy mission marks the choices aria-disabled, never disabled', async (t)
   assert.ok(document.activeElement === enter, 'focus stays on the action');
   assert.equal(
     root.querySelector('[data-first-run-status]').textContent,
-    'Opening space missions…',
+    'Scanning active events…',
   );
   root.querySelector('.first-run-back').click();
   await nextTick();
@@ -283,7 +284,7 @@ test('a busy mission marks the choices aria-disabled, never disabled', async (t)
     'Back is inert while busy',
   );
   enter.click();
-  assert.equal(calls, 1, 'a busy action cannot start a second request');
+  assert.equal(calls, 2, 'a busy action cannot start a second request');
   // A failed mission says so and stays on the card.
   finish(false);
   await new Promise((resolve) => setTimeout(resolve));
@@ -297,7 +298,7 @@ test('a busy mission marks the choices aria-disabled, never disabled', async (t)
   await move(root, frames, '.first-run-back');
   assert.equal(
     root
-      .querySelector('[data-first-run-start="space-missions"]')
+      .querySelector('[data-first-run-start="environmental"]')
       .getAttribute('aria-pressed'),
     'true',
   );

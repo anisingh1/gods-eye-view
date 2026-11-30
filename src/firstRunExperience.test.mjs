@@ -541,7 +541,7 @@ function missionSpy({
   };
 }
 
-test('the menu is the three owner-ordered missions', () => {
+test('the menu only offers retained missions', () => {
   // INFRASTRUCTURE was removed after the owner playtested it: enabling all
   // three bundled layers at once put ~5,700 entities on a full-earth view and
   // tanked the frame rate. The layers stay reachable by hand and by voice; what
@@ -549,7 +549,6 @@ test('the menu is the three owner-ordered missions', () => {
   // globe-LOD declutter first. Live Contacts was dropped from the product, so
   // it is not offered as a starting mission either.
   assert.deepEqual(Object.keys(FIRST_RUN_MISSIONS), [
-    'space-missions',
     'environmental',
     'explore',
   ]);
@@ -565,17 +564,12 @@ test('the menu is the three owner-ordered missions', () => {
   );
 });
 
-test('Space Missions switches on its layer like a row click, without a flight', async () => {
+test('a stale Space Missions choice cannot enable its removed layer', async () => {
   const spy = missionSpy();
   const outcome = await runFirstRunChoice('space-missions', spy.deps);
-  assert.equal(outcome.ok, true);
-  assert.deepEqual(spy.calls.layerIds, ['rocket-launches']);
-  assert.equal(spy.calls.globeFlights, 0, 'the layer frames the globe itself');
-
-  const refused = missionSpy({ layerResult: () => false });
-  const failed = await runFirstRunChoice('space-missions', refused.deps);
-  assert.equal(failed.ok, false);
-  assert.deepEqual(failed.failedLayerIds, ['rocket-launches']);
+  assert.equal(outcome.ok, false);
+  assert.deepEqual(spy.calls.layerIds, []);
+  assert.equal(spy.calls.globeFlights, 0);
 });
 
 test('Environmental enables BOTH its feeds and pulls out to the globe', async () => {

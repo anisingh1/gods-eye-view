@@ -37,6 +37,7 @@ import { presentResult } from './resultDisplay.js';
 import { withEntityRecord } from '../data/entityRecords.js';
 import { bindFakeCesiumCamera } from '../testSupport/fakeCameraPort.mjs';
 import { fakeSceneQuery } from '../testSupport/fakeCesiumScene.mjs';
+import { disabledActionReason } from '../featurePolicy.js';
 import { bindRenderer, cameraOf } from '../render/rendererOf.js';
 import { entityFollowTarget } from '../data/followed.js';
 import {
@@ -47,6 +48,28 @@ import {
 } from '../testSupport/voiceRunnerFakes.mjs';
 
 installVoiceWindow();
+
+test('the app policy refuses stale tracking and embedded layer calls before running them', async () => {
+  const runner = createGevActionRunner({
+    viewer: fakeVoiceViewer(),
+    dataManager: fakeVoiceManager([], {
+      setEnabled() { assert.fail('A blocked action must not change layers'); },
+    }),
+    actionBlockReason: disabledActionReason,
+  });
+  for (const [name, args] of [
+    ['open_stories', {}],
+    ['control_cockpit', { action: 'enter' }],
+    ['set_layer_visibility', { layerId: 'cctv', enabled: true }],
+    ['show_in_gods_eye_view', { view: { layers: ['satellites'] } }],
+  ]) {
+    const result = await runner(name, args);
+    assert.equal(result.ok, false);
+    assert.equal(result.applied, false);
+    assert.equal(result.unavailable, true);
+    assert.match(result.error, /disabled/);
+  }
+});
 
 test('every live basemap is reachable by its own id — no enum value without a voice alias', () => {
   // B1 regression: a stack added to MAP_STACKS (and the set_map_stack enum)

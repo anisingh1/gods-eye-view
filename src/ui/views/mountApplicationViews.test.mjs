@@ -16,6 +16,7 @@ import { createApplicationRequestServices } from '../../services/requests.js';
 import { ShareLinkManager } from '../../sharelink.js';
 import { LocationSearch } from '../location.js';
 import { useEntityCardStore } from '../stores/entityCard.js';
+import { useStoriesStore } from '../stores/stories.js';
 import { LAYER_COUNTS_REFETCH_MS } from '../layerCounts.js';
 import { applicationPinia } from '../vueRuntime.js';
 import { mountApplicationViews } from './index.js';
@@ -34,6 +35,21 @@ const hostNames = () =>
   [...document.querySelectorAll('[data-gev-view]')].map((host) =>
     host.getAttribute('data-gev-view'),
   );
+
+test('disabling Stories hides its publishing controls without removing scene authoring', (t) => {
+  const stories = useStoriesStore(applicationPinia());
+  const available = stories.available;
+  t.after(() => { stories.available = available; });
+  stories.available = false;
+  page(['layer-panels', 'stories']);
+  mountApplicationViews(document, { omit: ['stories'] });
+  assert.deepEqual(hostNames(), ['layer-panels']);
+  for (const id of ['hStories', 'scene-stories-btn', 'scene-thumb-btn'])
+    assert.equal(document.getElementById(id), null, id);
+  assert.equal(document.querySelector('.scene-tag-chips'), null);
+  for (const id of ['scene-new-btn', 'scene-capture-btn', 'scene-export-btn', 'scene-import-btn'])
+    assert.ok(document.getElementById(id), id);
+});
 
 test('omitted views lose their hosts and the rest render', () => {
   page(['welcome', 'provider-settings']);

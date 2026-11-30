@@ -77,6 +77,35 @@ const director = {
   styleManager: { runImmediateNavigation: () => true },
 };
 
+test('disabled Stories ignores links, history and controller entry without loading modules', async () => {
+  setActivePinia(createPinia());
+  history.replaceState(null, '', '/?stories=explore&story=saved-story');
+  const store = useStoriesStore();
+  let loads = 0;
+  const shell = bootStories({
+    viewer,
+    director,
+    store,
+    available: false,
+    loadModules: async () => { loads++; throw new Error('Stories must not load'); },
+  });
+  try {
+    assert.equal(store.available, false);
+    assert.equal(storiesOpener({ store, stories: shell }), null);
+    await shell.open();
+    await shell.openStory('saved-story');
+    assert.equal(await shell.load(), null);
+    dispatchEvent(new PopStateEvent('popstate'));
+    await Promise.resolve();
+    assert.equal(loads, 0);
+    assert.deepEqual(store.stories, []);
+    assert.equal(store.mode, 'closed');
+  } finally {
+    shell.destroy();
+    history.replaceState(null, '', '/');
+  }
+});
+
 test('open_stories runs the app’s own openStories when it supplies one', async () => {
   const calls = [];
   const opened = [];

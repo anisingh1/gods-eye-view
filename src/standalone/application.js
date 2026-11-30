@@ -10,6 +10,8 @@ import { createStandaloneTools } from './tools.js';
 import { applyDocumentTranslations, followPageLocale } from '../i18n/page.js';
 import { mountApplicationViews } from '../ui/views/index.js';
 import { createGoogleTokenSource } from '../maps/googleTokens.js';
+import { useStoriesStore } from '../ui/stores/stories.js';
+import { applicationPinia } from '../ui/vueRuntime.js';
 
 // The existing controls and layer catalog contain page-scoped state.
 let constructed = false;
@@ -43,13 +45,15 @@ export function createStandaloneApplication({
   // and the page's static data-i18n* markup (the loading screen) is
   // translated here and after every language switch.
   // Views render the page's markup; wiring reads it.
-  mountApplicationViews(document);
+  useStoriesStore(applicationPinia()).available = false;
+  mountApplicationViews(document, { omit: ['cockpit', 'stories'] });
   applyDocumentTranslations(document);
   const loadingScreen = document.getElementById('loading-screen');
   const loaderStatus = loadingScreen.querySelector('.loader-status');
   let placeSearch;
   let catalog;
   return createApplication({
+    omitViews: ['cockpit', 'stories'],
     createScene: async (context) => {
       // A language switch applies in place; the page's own markup follows.
       context.defer(followPageLocale(document));

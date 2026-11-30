@@ -2,6 +2,15 @@
 
 # 🌐 God's Eye View
 
+> **This checkout uses a reduced feature set.** Public CCTV (including coverage
+> and calibration), ALPR mapping, civilian/military aircraft, local ADS-B/SDR,
+> AIS vessels, satellites, space missions, bike sharing and their Contacts/ride
+> controls, along with GEV Stories, are disabled. Their reusable source modules remain in the repository,
+> but the running app does not offer their layers, AI tools or provider APIs.
+> Saved views cannot turn them back on. Street-level photos, transit/rail,
+> weather, environmental layers, mapping, news and authoring remain available.
+> The upstream feature descriptions below also describe retained, disabled code.
+
 **Official site: [godseyeview.ai](https://godseyeview.ai)** · [Download](https://godseyeview.ai/download/) · [Guide](https://godseyeview.ai/guide/) · [Releases](https://godseyeview.ai/releases/) · [Hosted version waitlist](https://godseyeview.ai/online/) · [Media](https://godseyeview.ai/press/)
 
 [![CI](https://github.com/bilawalsidhu/gods-eye-view/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bilawalsidhu/gods-eye-view/actions/workflows/ci.yml) [![Reached #1 on GitHub Trending](https://img.shields.io/badge/%231_GitHub_Trending-thank_you!-F0A63C?style=flat-square&logo=github)](https://www.star-history.com/?type=date&repos=bilawalsidhu%2Fgods-eye-view) [![GitHub stars](https://img.shields.io/github/stars/bilawalsidhu/gods-eye-view?style=flat-square&color=4fe3ff)](https://github.com/bilawalsidhu/gods-eye-view/stargazers) [![MIT License](https://img.shields.io/badge/license-MIT-4fe3ff?style=flat-square)](LICENSE)

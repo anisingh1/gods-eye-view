@@ -1,5 +1,6 @@
 import { useDisplayStore } from './stores/display.js';
 import { applicationPinia } from './vueRuntime.js';
+import { isLayerEnabledInApp } from '../featurePolicy.js';
 
 /** Own the shared aircraft display preference and its controls. */
 export class AircraftDisplay {
@@ -22,11 +23,14 @@ export class AircraftDisplay {
     return this.readDataManager();
   }
   _setModels3dParams(params, { origin = 'user' } = {}) {
-    this._dataManager?.setLayerParams('flights', params, { origin });
-    this._dataManager?.setLayerParams('military', params, { origin });
+    for (const id of ['flights', 'military']) {
+      if (isLayerEnabledInApp(id))
+        this._dataManager?.setLayerParams(id, params, { origin });
+    }
   }
 
   _syncModels3dFromLayerState(state) {
+    if (!isLayerEnabledInApp('flights')) return;
     const options = state?.options?.flights;
     if (!options) return;
     this._models3dEnabled = options.models3d === true;

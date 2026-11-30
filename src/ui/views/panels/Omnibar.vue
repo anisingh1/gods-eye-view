@@ -624,7 +624,7 @@ watch(
 const built = computed(() => {
   const text = query.value.trim();
   const card = selected.value;
-  return reader.value.rows(text, {
+  const result = reader.value.rows(text, {
     places: placesFor.value === text ? places.value : [],
     found: foundFor.value === text ? found.value : [],
     entities: (needle, options) => entityCard.search(needle, options),
@@ -634,6 +634,12 @@ const built = computed(() => {
     viewPlace: viewPlace.value,
     counted: text ? countQuery.value : null,
   });
+  const defaultRow = result.rows[result.defaultIndex];
+  const rows = result.rows.filter((row) =>
+    row.kind !== 'plan' ||
+    row.steps.every((step) => !['cockpit', 'nearest', 'follow'].includes(step.kind)),
+  );
+  return { ...result, rows, defaultIndex: rows.indexOf(defaultRow) };
 });
 const items = computed(() => built.value.rows);
 
@@ -1186,7 +1192,7 @@ watch(
         :aria-invalid="showFeedback ? 'true' : undefined"
         :aria-describedby="showFeedback ? 'omnibar-error' : undefined"
         :aria-label="t('Search places, layers and things on the map, or ask GEV')"
-        :placeholder="t('Search places, layers, flights… or ask GEV  ·  > for commands')"
+        :placeholder="t('Search places, layers… or ask GEV  ·  > for commands')"
         :value="query"
         @input="onInput"
         @compositionend="onInput"

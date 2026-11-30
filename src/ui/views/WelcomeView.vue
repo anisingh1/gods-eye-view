@@ -224,10 +224,6 @@ function onSuppress(event) {
       <section class="first-run-section" aria-labelledby="first-run-start-heading">
         <h3 id="first-run-start-heading" class="first-run-section-title">{{ t('Start with') }}</h3>
         <div class="first-run-missions first-run-missions--tiles" role="group" aria-labelledby="first-run-start-heading">
-          <UiButton data-first-run-start="space-missions" :pressed="start === 'space-missions'" :aria-disabled="String(settling || launcher?.busy === 'true')" @click="selectStart('space-missions')">
-            <UiIcon name="rocket_launch" :size="null" />
-            <span><strong>{{ t('SPACE MISSIONS') }}</strong><small>{{ t('Launches, spacecraft and orbital context') }}</small></span>
-          </UiButton>
           <UiButton data-first-run-start="environmental" :pressed="start === 'environmental'" :aria-disabled="String(settling || launcher?.busy === 'true')" @click="selectStart('environmental')">
             <UiIcon name="local_fire_department" :size="null" />
             <!-- Subcopy names BOTH feeds this tile turns on, because the launcher

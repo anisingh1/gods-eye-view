@@ -14,6 +14,7 @@
  */
 
 import { msg } from './i18n/marker.js';
+import { isProviderEnabledInApp } from './featurePolicy.js';
 import {
   hasProxySignals,
   isExactOrigin,
@@ -169,7 +170,7 @@ export const KEY_SETUP_KEYS = Object.freeze([
     envVars: Object.freeze(['LL2_API_TOKEN']),
     tier: 'paid',
   }),
-]);
+].filter(isProviderEnabledInApp));
 
 /** Hostnames a Provider Settings request may arrive under or originate from. */
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);

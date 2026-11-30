@@ -8,6 +8,7 @@
  * entry fails the unit suite rather than reaching a page.
  */
 import { validateLibraryCatalog } from './manifest.js';
+import { isLibraryEntryEnabledInApp } from '../featurePolicy.js';
 import ledgerRows from './ledger.json' with { type: 'json' };
 import akStatewideImagery from './entries/ak-statewide-imagery.json' with { type: 'json' };
 import arStatewideImagery from './entries/ar-statewide-imagery.json' with { type: 'json' };
@@ -213,7 +214,9 @@ if (!validated.ok)
   );
 
 /** Validated, frozen entries with defaults filled. */
-export const LIBRARY_ENTRIES = Object.freeze(validated.entries);
+export const LIBRARY_ENTRIES = Object.freeze(
+  validated.entries.filter(isLibraryEntryEnabledInApp),
+);
 
 const BY_ID = new Map(LIBRARY_ENTRIES.map((entry) => [entry.id, entry]));
 

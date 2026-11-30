@@ -86,6 +86,7 @@ export function createApplicationCatalog({
   streetLevelProviders,
   placement = null,
   seaSurface = null,
+  displayParams: readDisplayParams = null,
 }) {
   if (!signal?.addEventListener)
     throw new TypeError('An application lifetime signal is required');
@@ -113,6 +114,7 @@ export function createApplicationCatalog({
       militaryRegistry,
       resolveAsset,
     });
+    const displayParams = readDisplayParams ?? (() => flights.getParams());
     const military = createApplicationMilitary({
       surface,
       source: sources.military,
@@ -125,7 +127,7 @@ export function createApplicationCatalog({
       source: sources.vessels,
       placement: layerPlacement(placement, 'vessels'),
       options: vesselOptions,
-      displayParams: () => flights.getParams(),
+      displayParams,
       ...(resolveAsset ? { resolveAsset } : {}),
       seaSurface,
     });
@@ -148,7 +150,7 @@ export function createApplicationCatalog({
         createApplicationLocalAdsb({
           surface,
           enrichment: sources.flights,
-          displayParams: () => flights.getParams(),
+          displayParams,
           ...(resolveAsset ? { resolveAsset } : {}),
         }),
         createApplicationEarthquakes({ source: sources.earthquakes }),
@@ -198,7 +200,7 @@ export function createApplicationCatalog({
           surface,
           source: sources.transit,
           placement: layerPlacement(placement, 'transit'),
-          displayParams: () => flights.getParams(),
+          displayParams,
           ...(resolveAsset ? { resolveAsset } : {}),
         }),
         createApplicationBikeshare({ surface, source: sources.bikeshare }),
@@ -240,7 +242,7 @@ export function createApplicationCatalog({
           surface,
           source: sources.rail,
           placement: layerPlacement(placement, 'rail'),
-          displayParams: () => flights.getParams(),
+          displayParams,
           ...(resolveAsset ? { resolveAsset } : {}),
         }),
         createApplicationFirms({

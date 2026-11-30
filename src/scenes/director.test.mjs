@@ -31,6 +31,7 @@ import {
   getSceneAppendRecipeById,
 } from './recipes.js';
 import { STORY_TAGS } from './storyTags.js';
+import { isSceneEnabledInApp } from '../featurePolicy.js';
 
 const NEPAL_ORIGINAL_SHOT_TITLES = [
   'Global Incident Context',
@@ -1148,12 +1149,37 @@ function makeDirector(options = {}) {
   const dataManager = fakeDataManager(options.data);
   const director = new SceneDirector(viewer, styleManager, dataManager, {
     isMapStackAvailable: options.isMapStackAvailable,
+    isSceneAvailable: options.isSceneAvailable,
   });
   // Telemetry is only accumulated during a run; observable-failure assertions
   // need the accumulator without driving a whole run.
   director._activeRun = { events: [] };
   return { director, viewer, styleManager, dataManager, storage, restore };
 }
+
+test('unavailable saved scenes stay stored but cannot be discovered, selected or played', async () => {
+  const project = structuredClone(PROJECT_FIXTURE);
+  const unavailable = project.scenes[0];
+  const retained = structuredClone(unavailable);
+  retained.id = 'retained-transit';
+  retained.title = 'Retained transit';
+  retained.shots.forEach((shot) => { shot.layers = { transit: { enabled: true } }; });
+  project.scenes.push(retained);
+  const { director, restore } = makeDirector({ project, isSceneAvailable: isSceneEnabledInApp });
+  try {
+    assert.ok(director._project.scenes.some(({ id }) => id === unavailable.id));
+    assert.equal(director.hasScene(unavailable.id), false);
+    assert.equal(director.findSceneByQuery(unavailable.id), null);
+    assert.equal(director.selectShot(unavailable.id), false);
+    assert.deepEqual(director.listShots(unavailable.id), []);
+    assert.ok(!director.listScenes().some(({ id }) => id === unavailable.id));
+    assert.ok(!director._buildPlaybackQueue(retained.id).some(({ scene }) => scene.id === unavailable.id));
+    assert.deepEqual(await director.startScene(unavailable.id), { started: false, reason: 'feature-disabled' });
+    assert.ok(director.hasScene(retained.id));
+    assert.ok(director.selectShot(retained.id));
+    assert.ok(director._project.scenes.some(({ id }) => id === unavailable.id));
+  } finally { await director.destroy(); restore(); }
+});
 
 test('only Play Shot or a scene run grants transient media authority; LOAD, Stop and replacement revoke it', async () => {
   const { director, dataManager, restore } = makeDirector();

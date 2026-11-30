@@ -13,6 +13,12 @@ import {
 } from '../../src/tools/panel.js';
 import { createMcpServer } from '../../src/tools/mcp/index.js';
 import { DEFAULT_API_BASE, createLocalToolServices } from './services.js';
+import {
+  enabledTools,
+  enabledToolServices,
+  disabledActionReason,
+} from '../../src/featurePolicy.js';
+import { ToolError } from '../../src/tools/catalog.js';
 
 const INSTRUCTIONS =
   "Tools answer questions from God's Eye View's live public data. Location " +
@@ -40,8 +46,17 @@ export function createLocalMcpServer({
   return createMcpServer({
     catalog: catalogForSurface(
       composeCatalog({
-        tools: coreTools,
-        services: createLocalToolServices({ apiBase, fetchImpl, panelKey }),
+        tools: enabledTools(coreTools),
+        services: enabledToolServices(
+          createLocalToolServices({ apiBase, fetchImpl, panelKey }),
+        ),
+        interceptors: [
+          (call, next) => {
+            const reason = disabledActionReason(call.tool.name, call.args);
+            if (reason) throw new ToolError('unsupported', reason);
+            return next(call);
+          },
+        ],
       }),
       'mcp',
     ),

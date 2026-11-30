@@ -75,13 +75,6 @@ export const FIRST_RUN_SESSION_KEY = 'gev:first-run-mission-session:v1';
 
 /** @type {Readonly<Record<string, object>>} */
 export const FIRST_RUN_MISSIONS = Object.freeze({
-  'space-missions': Object.freeze({
-    // An ordinary layer with its own panel: no camera flight, and its panel
-    // opens as it does for a click on its Data Layers row.
-    kind: 'layer',
-    layerIds: Object.freeze(['rocket-launches']),
-    busyKey: msg('Opening space missions…'),
-  }),
   environmental: Object.freeze({
     kind: 'globe',
     // Live USGS earthquakes AND NASA FIRMS active fires. The launcher optimizes

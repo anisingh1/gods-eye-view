@@ -1,27 +1,16 @@
 import { openAqProxy } from './openAq.js';
 import { airQualityFieldProxy } from './airQualityField.js';
-import { openSkyProxy } from './aircraft/opensky.js';
-import { celestrakProxy, rocketLaunchesProxy } from './space.js';
-import { issTelemetryProxy } from './space/issTelemetry.js';
 import { tomtomProxy } from './traffic.js';
 import { firmsProxy } from './firms.js';
 import { terrainHeightsProxy } from './terrain.js';
-import { adsbdbProxy } from './aircraft/enrichment.js';
 import { overpassProxy } from './overpass.js';
 import { militaryInstallationsProxy } from './military-installations.js';
 import { regionalBriefProxy } from './regional/briefing.js';
 import { geocodeProxy, NOMINATIM_CACHE_DIR } from './regional/place.js';
 import { weatherEffectsProxy } from './regional/weather-effects.js';
-import { cctvProxy } from './cctv.js';
-import { defaultSourceRoot } from './common/source-root.js';
 import { radioBrowserProxy } from './radio.js';
-import { gbfsProxy } from './gbfs.js';
-import { localReceiversProxy } from './local-receivers.js';
 import { transitProxy } from './transit.js';
 import { railProxy } from './rail.js';
-import { adsbLolProxy } from './aircraft/adsb-lol.js';
-import { aisLiveProxy } from './vessels/ais-live.js';
-import { trackBackfillProxies } from './aircraft/tracks.js';
 import { openAiRealtimeProxy } from './openai.js';
 import { geminiLiveProxy } from './gemini.js';
 import { googlePlacesContextProxy } from './places.js';
@@ -58,28 +47,17 @@ function localProviderPlugins({
     return provider;
   }
   return [
-    withCount('flights', openSkyProxy()),
-    withCount('satellites', celestrakProxy()),
-    issTelemetryProxy(),
     tomtomProxy(),
     withCount('local-firms', firmsProxy()),
-    rocketLaunchesProxy(),
     terrainHeightsProxy(),
-    adsbdbProxy(),
     overpassProxy(),
     militaryInstallationsProxy(),
     regionalBriefProxy(),
     geocodeProxy({ storageDir: nominatimStorageDir }),
     weatherEffectsProxy(),
-    withCount('cctv', cctvProxy({ sourceRoot: defaultSourceRoot })),
     radioBrowserProxy(),
-    gbfsProxy(),
-    localReceiversProxy(),
     transitProxy(),
     railProxy(),
-    adsbLolProxy(),
-    withCount('ais-live-vessels', aisLiveProxy()),
-    trackBackfillProxies(),
     openAiRealtimeProxy({ realtime }),
     ...(gemini ? [geminiLiveProxy({ realtime: gemini })] : []),
     googlePlacesContextProxy(),

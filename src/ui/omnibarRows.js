@@ -641,16 +641,6 @@ const COMMANDS = Object.freeze([
     'location_on',
     { kind: 'stack', stack: 'osm' },
   ),
-  cmd('cockpit', msg('Enter cockpit'), 'cockpit pilot fly plane', 'flight', {
-    kind: 'cockpit',
-  }),
-  cmd(
-    'nearest',
-    msg('Nearest aircraft'),
-    'nearest closest plane aircraft flight',
-    'flight',
-    { kind: 'nearest' },
-  ),
   cmd('radio', msg('Enable Radio'), 'radio music news listen', 'radio', {
     kind: 'radio',
   }),
