@@ -2,6 +2,7 @@ import { createApplicationControls } from '../app/controls.js';
 import { applicationServices } from '../services/application.js';
 import { getStandaloneCatalog } from './catalog.js';
 import { homeCountryView } from '../homeCountry.js';
+import { APP_VISUAL_STYLES } from '../featurePolicy.js';
 export function createStandaloneControls(options) {
   return createApplicationControls({
     catalog: options?.catalog ?? getStandaloneCatalog(),
@@ -9,5 +10,6 @@ export function createStandaloneControls(options) {
     startView: homeCountryView(),
     spotWeatherService: applicationServices.weather,
     ...options,
+    allowedStyles: APP_VISUAL_STYLES,
   });
 }

@@ -10,7 +10,7 @@ import {
   MILITARY_DETECTION_PRESET,
 } from './visualPresets.js';
 
-function fixture() {
+function fixture({ allowedStyles = null } = {}) {
   let time = 0;
   let next = 0;
   const frames = new Map();
@@ -70,6 +70,7 @@ function fixture() {
     requestRender() {},
   }).port;
   const effects = new VisualEffects({
+    allowedStyles,
     effects: renderer.port,
     viewer,
     sky: () => globe.sky,
@@ -110,6 +111,15 @@ function fixture() {
     tick,
   };
 }
+
+test('a Satellite-only app does not register or create removed filter stages', () => {
+  const f = fixture({ allowedStyles: ['normal'] });
+  f.effects.initStyles();
+  f.effects.initPostProcess();
+  assert.deepEqual(Object.keys(f.effects.stages), []);
+  assert.equal(f.stages.size, 1, 'only the shared sharpen stage is created');
+  f.effects.destroy();
+});
 
 test('construction is inert and initialization creates one owned pipeline', () => {
   const f = fixture();

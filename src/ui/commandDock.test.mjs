@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPinia } from 'pinia';
 import { createApp, h, nextTick } from 'vue';
-import { setLocale } from '../i18n/index.js';
+import { setLocale, t as translate } from '../i18n/index.js';
 import { useDisplayStore } from './stores/display.js';
 import { useEntityCardStore } from './stores/entityCard.js';
 import { useLocationStore } from './stores/location.js';
@@ -40,9 +40,9 @@ function fixture(t) {
   return { $, settings, pinia };
 }
 
-test('before VisualSettings publishes, the corner shows NORMAL', (t) => {
+test('before VisualSettings publishes, the corner shows SATELLITE', (t) => {
   const { $ } = fixture(t);
-  assert.equal($('#active-style-name').textContent, 'NORMAL');
+  assert.equal($('#active-style-name').textContent, 'SATELLITE');
 });
 
 test('the corner labels the active style', async (t) => {
@@ -60,7 +60,7 @@ test('the corner labels the style in the UI language', async (t) => {
   t.after(() => setLocale('en'));
   setLocale('ru');
   const { $, settings } = fixture(t);
-  assert.equal($('#active-style-name').textContent, 'ОБЫЧНЫЙ');
+  assert.equal($('#active-style-name').textContent, translate('SATELLITE'));
   settings._publishActiveStyle('noir');
   await nextTick();
   assert.equal($('#active-style-name').textContent, 'НУАР');
@@ -704,7 +704,7 @@ test('a command leads only on its exact name, and never the mic or cockpit', asy
   await type('mic');
   assert.ok(omnibarRows().includes('mic: Talk to GEV'));
   await type('Fly');
-  assert.ok(omnibarRows().includes('plan: Enter cockpit'));
+  assert.ok(!omnibarRows().includes('plan: Enter cockpit'));
   // A search word alone only finds its command, after the first row.
   await type('Globe');
   assert.equal(first(), 'place: Go to Globe');
@@ -944,9 +944,9 @@ test('place names holding a command word go to the place on Enter', async (t) =>
     await key('Enter');
     assert.equal(searched.at(-1), text);
   }
-  // The plan is still offered, second.
+  // The place remains searchable without offering the removed thermal filter.
   await type('Thermal, California');
-  assert.equal(omnibarRows()[1], 'plan: California · Style: Thermal');
+  assert.ok(!omnibarRows().some((row) => row.includes('Style: Thermal')));
   // A word alone is no action default.
   for (const text of ['music', 'link', 'heat', 'green', 'rotate', 'missions']) {
     await type(text);
@@ -994,13 +994,13 @@ test('a refusal shows the action’s own short reason', async (t) => {
   useOmnibarStore(pinia).connectRunner(async () => ({
     ok: false,
     error: 'internal: no such entity',
-    say: 'I could not find that flight.',
+    say: 'I could not open that view.',
   }));
-  await type('follow ual123');
+  await type('Globe view');
   await key('Enter');
   await new Promise((resolve) => setTimeout(resolve, 0));
   const alert = $('#gev-omnibar [role="alert"]').textContent;
-  assert.match(alert, /I could not find that flight\./);
+  assert.match(alert, /I could not open that view\./);
   assert.doesNotMatch(alert, /internal/);
 });
 
@@ -1062,7 +1062,7 @@ test('"how to measure distance" walks to Draw in Utilities', async (t) => {
 test('the field keeps focus after a command, a plan or a layer runs', async (t) => {
   const { type, key, input } = recordingOmnibar(t, ['cctv']);
   input.focus();
-  for (const text of ['> North up', 'North up', 'show flights', 'noir']) {
+  for (const text of ['> North up', 'North up', 'show flights', 'Style: Satellite']) {
     await type(text);
     await key('Enter');
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1138,14 +1138,14 @@ test('outside English a refusal shows the translated message alone', async (t) =
   const { type, key, pinia, $ } = omnibarFixture(t);
   useOmnibarStore(pinia).connectRunner(async () => ({
     ok: false,
-    say: 'I could not find that flight.',
+    say: 'I could not open that view.',
   }));
-  await type('follow ual123');
+  await type('Globe view');
   await key('Enter');
   await new Promise((resolve) => setTimeout(resolve, 0));
   const alert = $('#gev-omnibar [role="alert"]').textContent;
   assert.ok(alert.trim());
-  assert.doesNotMatch(alert, /could not find/);
+  assert.doesNotMatch(alert, /could not open/);
 });
 
 test('a recent place that came from Photon shows the OpenStreetMap credit', async (t) => {
@@ -1535,7 +1535,7 @@ const ENTER_TABLE = [
   ['Close left panel', 'close(left)'],
   ['cockpit', 'search(cockpit)'],
   ['Cockpit Country', 'search(Cockpit Country)'],
-  ['enter cockpit', 'control_cockpit'],
+  ['enter cockpit', 'nothing'],
   ['mic', 'search(mic)'],
   ['Talk to GEV', 'mic'],
   ['display', 'nothing'],
@@ -1562,27 +1562,27 @@ const ENTER_TABLE = [
   ['go to Austin and show flights', 'fly(austin) + layer(flights,on)'],
   [
     'go to Austin and show flights in noir',
-    'fly(austin) + style(noir) + layer(flights,on)',
+    'nothing',
   ],
   ['show flights near Tokyo', 'fly(tokyo) + layer(flights,on)'],
   ['flights near tokyo', 'fly(tokyo) + layer(flights,on)'],
   ['earthquakes above m5 in japan', 'fly(japan) + layer(earthquakes,on)'],
-  ['go to Paris, Texas and noir', 'fly(paris, texas) + style(noir)'],
-  ['go to tokyo and follow UAL123', 'fly(tokyo) + follow(ual123)'],
+  ['go to Paris, Texas and noir', 'nothing'],
+  ['go to tokyo and follow UAL123', 'nothing'],
   // Keywords without a verb ask for nothing, however many clauses: the
   // place after "near" is searched and the plan offered.
   ['noir and cctv near austin, north up', 'search(austin)'],
   [
     'show noir and show cctv near austin, face north',
-    'fly(austin) + style(noir) + layer(cctv,on) + globe(northUp)',
+    'nothing',
   ],
-  ['noir', 'style(noir)'],
+  ['noir', 'nothing'],
   ['North up', 'globe(northUp)'],
   ['> North up', 'globe(northUp)'],
   ['zoom in', 'adjust_camera_zoom'],
   ['orbit', 'move_camera'],
-  ['follow UAL123', 'follow(ual123)'],
-  ['nearest plane to heathrow', 'select_nearest_aircraft'],
+  ['follow UAL123', 'nothing'],
+  ['nearest plane to heathrow', 'nothing'],
   ['東京', 'search(東京)'],
   ['Show Low, AZ', 'search(Show Low, AZ)'],
   ['Paris, Texas', 'search(Paris, Texas)'],

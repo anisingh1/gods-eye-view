@@ -51,7 +51,7 @@ const scopeOpacity = computed(() => view.value?.scope.opacityPct ?? 100);
 const celestial = computed(() => view.value?.celestial ?? null);
 const celestialTitle = computed(() =>
   celestial.value && !celestial.value.supported
-    ? t('Celestial ring — available in Normal style')
+    ? t('Celestial ring — available in Satellite style')
     : t('Celestial ring — reveal the full globe'),
 );
 const skyRows = computed(() => [
@@ -278,7 +278,7 @@ const allocationOptions = computed(() => [
       <span class="pp-slider-value" id="sharpen-intensity-value">{{ pct(view?.sharpen.intensity ?? 49) }}</span>
     </div>
   </div>
-  <UiButton class="pp-reset-btn" :title="t('Reset Visual to its defaults: Normal look, HUD, scope, labels and effects')" @click="act('resetVisual')">
+  <UiButton class="pp-reset-btn" :title="t('Reset Visual to its defaults: Satellite look, HUD, scope, labels and effects')" @click="act('resetVisual')">
     <UiIcon name="restart_alt" :size="null" />{{ t('Reset to default') }}
   </UiButton>
 </div>

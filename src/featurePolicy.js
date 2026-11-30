@@ -35,6 +35,20 @@ export const DISABLED_SERVICE_IDS = Object.freeze([
 ]);
 
 const disabledLayers = new Set(DISABLED_LAYER_IDS);
+export const APP_VISUAL_STYLES = Object.freeze(['normal']);
+const disabledStyles = new Set([
+  'retro',
+  'surveillance',
+  'thermal',
+  'anime',
+  'noir',
+  'crt',
+  'nvg',
+  'night vision',
+  'flir',
+]);
+export const isStyleEnabledInApp = (style) =>
+  !disabledStyles.has(String(style).trim().toLowerCase());
 const disabledTools = new Set([
   'open_stories',
   'select_nearest_aircraft',
@@ -106,7 +120,10 @@ export function enabledTools(tools) {
             )
           : key === 'enum'
             ? nested.filter(
-                (id) => isLayerEnabledInApp(id) && !disabledPanels.has(id),
+                (id) =>
+                  isLayerEnabledInApp(id) &&
+                  isStyleEnabledInApp(id) &&
+                  !disabledPanels.has(id),
               )
             : prune(nested),
       ]),
@@ -130,6 +147,7 @@ export function disabledActionReason(name, args = {}) {
       if (['layerId', 'targetLayer', 'focusLayer'].includes(key))
         return disabledLayers.has(nested);
       if (key === 'panelId') return disabledPanels.has(nested);
+      if (key === 'style') return !isStyleEnabledInApp(nested);
       if (key === 'follow' && nested) return true;
       if (key === 'layers') {
         const ids = Array.isArray(nested) ? nested : Object.keys(nested || {});

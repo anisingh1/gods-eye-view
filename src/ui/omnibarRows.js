@@ -428,7 +428,7 @@ const STYLE_LABELS = {
   surveillance: msg('Style: Night vision'),
   retro: msg('Style: Retro'),
   anime: msg('Style: Anime'),
-  normal: msg('Style: Normal'),
+  normal: msg('Style: Satellite'),
 };
 const STACK_LABELS = {
   osm: msg('Map: OpenStreetMap'),
@@ -585,37 +585,11 @@ const COMMANDS = Object.freeze([
   }),
   cmd(
     'style-normal',
-    msg('Style: Normal'),
-    'normal default plain style',
+    msg('Style: Satellite'),
+    'normal default plain satellite style',
     'tune',
     { kind: 'style', style: 'normal' },
   ),
-  cmd('style-noir', msg('Style: Noir'), 'noir black white style', 'dark_mode', {
-    kind: 'style',
-    style: 'noir',
-  }),
-  cmd(
-    'style-thermal',
-    msg('Style: Thermal'),
-    'thermal flir heat infrared style',
-    'flare',
-    { kind: 'style', style: 'thermal' },
-  ),
-  cmd(
-    'style-nvg',
-    msg('Style: Night vision'),
-    'night vision nvg surveillance green style',
-    'light_mode',
-    { kind: 'style', style: 'surveillance' },
-  ),
-  cmd('style-retro', msg('Style: Retro'), 'retro crt style', 'tune', {
-    kind: 'style',
-    style: 'retro',
-  }),
-  cmd('style-anime', msg('Style: Anime'), 'anime cartoon style', 'draw', {
-    kind: 'style',
-    style: 'anime',
-  }),
   cmd(
     'map-photoreal',
     msg('Map: Photoreal 3D'),

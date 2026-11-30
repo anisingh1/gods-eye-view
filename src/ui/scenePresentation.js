@@ -6,7 +6,7 @@ import { formatNumber, msg, t } from '../i18n/index.js';
 // match STYLE_STATUS_LABELS in visualPresets.js, which this package cannot
 // import (it pulls in the shaders).
 const STYLE_LABELS = Object.freeze({
-  normal: msg('NORMAL'),
+  normal: msg('SATELLITE'),
   retro: msg('CRT'),
   surveillance: msg('NVG'),
   thermal: msg('FLIR'),

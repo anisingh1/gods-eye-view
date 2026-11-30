@@ -55,8 +55,10 @@ export class VisualEffects {
     requestFrame = (callback) => requestAnimationFrame(callback),
     cancelFrame = (id) => cancelAnimationFrame(id),
     now = () => performance.now(),
+    allowedStyles = null,
   }) {
     this.effects = effects;
+    this.allowedStyles = allowedStyles;
     this.viewer = viewer;
     this.sky = sky;
     this.requestRender = requestRender;
@@ -87,6 +89,7 @@ export class VisualEffects {
   initStyles() {
     if (this.stopped || this.stageEntries.length) return;
     for (const [name, shader] of Object.entries(STYLES)) {
+      if (this.allowedStyles && !this.allowedStyles.includes(name)) continue;
       const definition = styleDefinition(name, shader);
       const off = this.effects?.defineStyle(definition);
       if (off) this.offs.push(off);

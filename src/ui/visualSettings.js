@@ -189,9 +189,11 @@ export class VisualSettings {
     readContextMode,
     readContextChanging,
     readDisplayPortalActive,
+    allowedStyles = null,
     store = useDisplayStore(applicationPinia()),
   }) {
     this.store = store;
+    this.allowedStyles = allowedStyles;
     Object.assign(this, elements, operations, {
       viewer,
       services,
@@ -227,6 +229,7 @@ export class VisualSettings {
       requestRender: services.governorRequestRender,
       holdRender: services.holdContinuousRender,
       releaseRender: services.releaseContinuousRender,
+      allowedStyles,
     });
     // The sharpen amount as a whole percentage. VisualEffects keeps the
     // fraction it applies, and drops writes once it is stopped.
@@ -1490,6 +1493,8 @@ export class VisualSettings {
       (styleName !== 'normal' && !Object.hasOwn(STYLES, styleName))
     )
       return;
+    if (this.allowedStyles && !this.allowedStyles.includes(styleName))
+      styleName = 'normal';
     const { setDetectionStyle } = this.services;
     if (!restore) this.shareLinkManager?.claimRestoreLane?.('visual');
     if (styleName === this.activeStyle) {

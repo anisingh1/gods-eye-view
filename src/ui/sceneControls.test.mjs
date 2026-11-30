@@ -135,7 +135,7 @@ test('Scene controls render the supplied selection and running/download states',
     assert.equal(f.label().textContent, '<Shot A>');
     assert.equal(
       f.elements.shots.children[0].children[1].textContent,
-      'NORMAL · OFF · 4.0s + 0.9s',
+      'SATELLITE · OFF · 4.0s + 0.9s',
     );
     await nextTick();
     assert.equal(f.elements.stop.disabled, true);

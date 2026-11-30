@@ -122,6 +122,7 @@ export class StyleManager extends ShellFacade {
       localePicker = true,
       homeView = null,
       startLayers = [],
+      allowedStyles = null,
     } = {},
   ) {
     super();
@@ -287,6 +288,7 @@ export class StyleManager extends ShellFacade {
 
     this._visualSettings = new VisualSettings({
       viewer,
+      allowedStyles,
       mapStackController,
       services: {
         setScopeTerminusOverride: services.setScopeTerminusOverride,

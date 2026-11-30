@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch }
 import { storeToRefs } from 'pinia';
 import { getLocale, t, tn } from '../../../i18n/index.js';
 import { exclusiveSurfaceActive } from '../../../exclusiveSurfaces.js';
+import { isStyleEnabledInApp } from '../../../featurePolicy.js';
 import { CALLSIGN, createOmnibar, drawAsked, escapeRegExp, readLine, VILLAGES } from '../../omnibarRows.js';
 import { lookupMatches } from '../../entityLookup.js';
 import { FEATURE_GUIDES, layerGuide, layerSettingsGuide, startGuide } from '../../omnibarGuide.js';
@@ -637,7 +638,9 @@ const built = computed(() => {
   const defaultRow = result.rows[result.defaultIndex];
   const rows = result.rows.filter((row) =>
     row.kind !== 'plan' ||
-    row.steps.every((step) => !['cockpit', 'nearest', 'follow'].includes(step.kind)),
+    row.steps.every((step) =>
+      !['cockpit', 'nearest', 'follow'].includes(step.kind) &&
+      (step.kind !== 'style' || isStyleEnabledInApp(step.style))),
   );
   return { ...result, rows, defaultIndex: rows.indexOf(defaultRow) };
 });

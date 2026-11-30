@@ -740,6 +740,19 @@ test('a scene shot saved with the retired Snow style plays on Normal', async (t)
   assert.equal(owner.activeStyle, 'normal');
 });
 
+test('restricted visual styles restore old scene and shared filters as unfiltered Satellite', async (t) => {
+  const { owner } = styleOwner(t);
+  owner.allowedStyles = ['normal'];
+  for (const style of ['noir', 'retro', 'surveillance', 'thermal', 'anime']) {
+    owner.setStyle(style);
+    assert.equal(owner.activeStyle, 'normal', style);
+    await owner.applyVisualState({ style });
+    assert.equal(owner.activeStyle, 'normal', style);
+    await owner.restoreShareState({ style });
+    assert.equal(owner.activeStyle, 'normal', style);
+  }
+});
+
 test('shared panel hooks affect only opted-in rail surfaces without overriding disclosure and concealment', () => {
   const styles = read('./styles/panel-surfaces.css');
   const rail = cssRuleBody(

@@ -84,6 +84,12 @@ test('standalone voice excludes removed actions and layer choices without changi
   assert.ok(DISABLED_LAYER_IDS.every((id) => !choices.includes(id)));
   assert.ok(choices.includes('transit'));
   assert.ok(choices.includes('street-level'));
+  assert.deepEqual(tools.find((tool) => tool.name === 'set_visual_style')
+    .parameters.properties.style.enum, ['normal']);
+  for (const style of ['noir', 'retro', 'surveillance', 'thermal', 'anime', 'NVG', 'FLIR', 'Noir']) {
+    assert.match(disabledActionReason('set_visual_style', { style }), /disabled/);
+    assert.match(disabledActionReason('show_in_gods_eye_view', { view: { style } }), /disabled/);
+  }
   assert.ok(original.some((tool) => tool.name === 'control_cctv'));
   assert.match(disabledActionReason('control_cctv', {}), /disabled/);
   assert.match(disabledActionReason('open_stories', {}), /disabled/);

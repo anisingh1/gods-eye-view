@@ -133,7 +133,7 @@ test('the card is hidden until initialized, then revealed with its copy', async 
     [...keyholeMode.querySelectorAll('.first-run-mode-points li')].map(
       (node) => node.textContent,
     ),
-    ['Tactical HUD', 'FLIR, NVG & CRT'],
+    ['Tactical HUD', 'Map and Satellite views'],
   );
   assert.ok(
     document.activeElement === root.querySelector('[data-first-run-primary]'),

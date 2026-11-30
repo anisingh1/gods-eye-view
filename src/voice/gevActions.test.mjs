@@ -59,6 +59,8 @@ test('the app policy refuses stale tracking and embedded layer calls before runn
   });
   for (const [name, args] of [
     ['open_stories', {}],
+    ['set_visual_style', { style: 'thermal' }],
+    ['show_in_gods_eye_view', { view: { style: 'noir' } }],
     ['control_cockpit', { action: 'enter' }],
     ['set_layer_visibility', { layerId: 'cctv', enabled: true }],
     ['show_in_gods_eye_view', { view: { layers: ['satellites'] } }],

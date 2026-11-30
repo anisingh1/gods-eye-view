@@ -142,7 +142,7 @@ export const SHARPEN_SHADER = /* glsl */ `
  * English source text: render through t().
  */
 export const STYLE_STATUS_LABELS = {
-  normal: msg('NORMAL'),
+  normal: msg('SATELLITE'),
   retro: msg('CRT'),
   surveillance: msg('NVG'),
   thermal: msg('FLIR'),

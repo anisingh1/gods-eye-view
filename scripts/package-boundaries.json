@@ -82,6 +82,7 @@
   "application": {
     "exports": ["./application"],
     "modules": [
+      "src/featurePolicy.js",
       "src/reducedMotion.js",
       "src/geo/lowPrecisionSun.js",
       "src/app/application.js",

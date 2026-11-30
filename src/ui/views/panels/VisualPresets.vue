@@ -1,6 +1,7 @@
 <script setup>
 import { storeToRefs } from 'pinia';
-import { msg, t } from '../../../i18n/index.js';
+import { computed } from 'vue';
+import { t } from '../../../i18n/index.js';
 import UiButton from '../../kit/UiButton.vue';
 import UiSelect from '../../kit/UiSelect.js';
 import { useDisplayStore } from '../../stores/display.js';
@@ -9,76 +10,46 @@ import { useDisplayStore } from '../../stores/display.js';
 // choices the command dock's tray offers, through the same Display store
 // actions, so either surface stays in step with the other.
 const display = useDisplayStore();
-const { style, mapSource, mapSourceControls, mapLayers } = storeToRefs(display);
-
-const STYLES = [
-  {
-    name: 'normal',
-    icon: '◯',
-    label: msg('Normal'),
-    key: '1',
-    title: msg('Show the globe without a visual filter.'),
-  },
-  {
-    name: 'retro',
-    icon: '▦',
-    label: msg('CRT'),
-    key: '2',
-    title: msg('Emulate a green phosphor CRT with scanlines and screen curvature.'),
-  },
-  {
-    name: 'surveillance',
-    icon: '🌙',
-    label: msg('NVG'),
-    key: '3',
-    title: msg('Simulate night-vision goggles with green intensification and a tube vignette.'),
-  },
-  {
-    name: 'thermal',
-    icon: '🌡️',
-    label: msg('FLIR'),
-    key: '4',
-    title: msg('Simulate FLIR-style thermal contrast. Turn up Ironbow for color.'),
-  },
-  {
-    name: 'anime',
-    icon: '✦',
-    label: msg('Anime'),
-    key: '5',
-    title: msg('Apply bright cel-shaded color and illustrated outlines.'),
-  },
-  {
-    name: 'noir',
-    icon: '◐',
-    label: msg('Noir'),
-    key: '6',
-    title: msg('Apply high-contrast monochrome film-noir grading.'),
-  },
-];
+const { mapSource, mapSourceControls, mapLayers } = storeToRefs(display);
+const roadMap = computed(() => mapSource.value?.chips.find((chip) => chip.id === 'osm'));
+const satelliteMap = computed(() =>
+  mapSource.value?.chips.find((chip) => chip.active && chip.id !== 'osm') ??
+  mapSource.value?.chips.find((chip) => chip.id === 'esri-imagery'),
+);
 
 function selectMapSource(chip) {
-  if (!chip.available) return;
+  if (!chip?.available) return;
+  display.act('setStyle', 'normal');
   void mapSourceControls.value?.select(chip.id).catch(() => {});
 }
 </script>
 
 <template>
   <section class="visual-presets" :aria-label="t('VISUAL PRESETS')">
-    <p class="visual-presets__heading">{{ t('Look') }}</p>
-    <div class="visual-presets__grid">
+    <p class="visual-presets__heading">{{ t('Map view') }}</p>
+    <div class="visual-presets__grid" role="group" :aria-label="t('Map view')">
       <UiButton
-        v-for="preset in STYLES"
-        :key="preset.name"
         class="visual-presets__style"
-        :pressed="(style?.name ?? 'normal') === preset.name"
+        :pressed="Boolean(roadMap?.active)"
         pressed-class="active"
-        :data-style="preset.name"
-        :title="t(preset.title)"
-        @click="display.act('setStyle', preset.name)"
+        data-map-view="map"
+        :aria-disabled="String(!roadMap?.available)"
+        :title="t('Show streets and place labels')"
+        @click="selectMapSource(roadMap)"
       >
-        <span class="visual-presets__icon" aria-hidden="true">{{ preset.icon }}</span>
-        <span class="visual-presets__label">{{ t(preset.label) }}</span>
-        <kbd class="visual-presets__key">{{ preset.key }}</kbd>
+        <span class="visual-presets__label">{{ t('Map') }}</span>
+      </UiButton>
+      <UiButton
+        class="visual-presets__style"
+        :pressed="Boolean(satelliteMap?.active)"
+        pressed-class="active"
+        data-map-view="satellite"
+        data-style="normal"
+        :aria-disabled="String(!satelliteMap?.available)"
+        :title="t('Show satellite imagery without a visual filter')"
+        @click="selectMapSource(satelliteMap)"
+      >
+        <span class="visual-presets__label">{{ t('Satellite') }}</span>
       </UiButton>
     </div>
     <div class="visual-presets__heading visual-presets__heading--row">

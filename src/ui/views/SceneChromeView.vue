@@ -86,7 +86,7 @@ const vToastText = {
   <!-- Style indicator -->
   <div id="style-indicator">
     <span class="indicator-label scene-text-holdout">{{ t('ACTIVE STYLE') }}</span>
-    <span class="indicator-value scene-text-holdout" id="active-style-name">{{ style ? style.label : t('NORMAL') }}</span>
+    <span class="indicator-value scene-text-holdout" id="active-style-name">{{ style ? style.label : t('SATELLITE') }}</span>
   </div>
 
   <!-- Top-center camera and share actions -->

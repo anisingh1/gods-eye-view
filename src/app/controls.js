@@ -37,6 +37,7 @@ export { START_VIEW };
  * one its layer will not draw at that time (no position then), its `lat`
  * and `lon` where it was last seen, if known, and its `detail` saying so.
  * Without it the search box finds only what is already loaded.
+ * `allowedStyles` limits visual filters; omitted styles restore as normal.
  */
 export function createApplicationControls({
   scene: { viewer, mapStackController, operations, viewerDrawsEntity },
@@ -53,6 +54,7 @@ export function createApplicationControls({
   startView = START_VIEW,
   homeView = startView,
   startLayers = [],
+  allowedStyles = null,
 }) {
   // Every boot starts from the same view, before share restoration flies on.
   applyStartView(viewer, startView);
@@ -79,6 +81,7 @@ export function createApplicationControls({
     localePicker,
     homeView,
     startLayers,
+    allowedStyles,
   });
   defer(() => styleManager.orbitController.stop());
   defer(() => styleManager.hud.destroy());

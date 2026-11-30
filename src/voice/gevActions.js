@@ -3970,7 +3970,12 @@ function normalizeStyle(value) {
   const raw = String(value || '')
     .trim()
     .toLowerCase();
-  if (raw === 'filter off' || raw === 'off' || raw === 'default')
+  if (
+    raw === 'filter off' ||
+    raw === 'off' ||
+    raw === 'default' ||
+    raw === 'satellite'
+  )
     return 'normal';
   if (raw === 'night vision' || raw === 'nvg') return 'surveillance';
   if (raw === 'flir') return 'thermal';
