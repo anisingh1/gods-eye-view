@@ -7,6 +7,7 @@ import { createPinia } from 'pinia';
 import { createApp, h, nextTick } from 'vue';
 import { useDisplayStore } from './stores/display.js';
 import DisplayPanel from './views/panels/DisplayPanel.vue';
+import LayerPanelsView from './views/LayerPanelsView.vue';
 import DrawControls from './views/panels/DrawControls.vue';
 import GeoImport from './views/panels/GeoImport.vue';
 import { AircraftDisplay } from './aircraftDisplay.js';
@@ -70,61 +71,72 @@ function settings(store) {
   return { owner, effects, shares };
 }
 
-test('before VisualSettings renders, the panel shows its initial markup', (t) => {
+test('fixed visual controls are absent before VisualSettings publishes', (t) => {
   const { $ } = fixture(t);
-  // Beside the kit's ui-* classes, the toggle carries only its own.
-  assert.deepEqual(
-    [...$('bloom-toggle').classList].filter((name) => !name.startsWith('ui-')),
-    ['pp-toggle-btn'],
-  );
-  assert.equal($('bloom-slider-row').className, 'pp-slider-row');
-  assert.equal($('bloom-intensity-slider').value, '0');
-  assert.equal($('bloom-intensity-value').textContent, '0%');
-  assert.equal($('sharpen-intensity-slider').value, '49');
-  assert.equal($('sharpen-intensity-value').textContent, '49%');
+  for (const id of ['bloom-toggle', 'bloom-intensity-slider', 'sharpen-toggle',
+    'sharpen-intensity-slider', 'scope-toggle', 'scope-feather-slider',
+    'clean-view-toggle', 'celestial-toggle', 'sky-group'])
+    assert.equal($(id), null, id);
 });
 
-test('bloom and sharpen render their state, slider and readout', async (t) => {
+test('Day & Night is controlled from Data Layers and follows the applied lighting', async (t) => {
+  const { store, $ } = fixture(t, LayerPanelsView);
+  assert.equal($('day-night-toggle'), null);
+  const calls = [];
+  store.connect({
+    setSkySwitch(key, on) {
+      calls.push([key, on]);
+      store.publishSky({ switches: { lighting: on }, milkyWay: 0 });
+    },
+  });
+  store.publishSky({ switches: { lighting: true }, milkyWay: 0 });
+  await nextTick();
+  const button = $('day-night-toggle');
+  assert.ok($('data-panel').contains(button));
+  assert.equal(button.getAttribute('aria-pressed'), 'true');
+  button.click();
+  await nextTick();
+  assert.deepEqual(calls, [['lighting', false]]);
+  assert.equal(button.getAttribute('aria-pressed'), 'false');
+  button.click();
+  await nextTick();
+  assert.equal(button.getAttribute('aria-pressed'), 'true');
+});
+
+test('reusable bloom and sharpen owners still publish state without restoring controls', async (t) => {
   const { store, $ } = fixture(t);
   const { owner, effects, shares } = settings(store);
 
   owner._setBloomEnabled(true);
   owner._setBloomIntensity(140.4);
   await nextTick();
-  assert.equal($('bloom-toggle').classList.contains('active'), true);
-  assert.equal($('bloom-slider-row').classList.contains('visible'), true);
-  assert.equal($('bloom-intensity-slider').value, '140');
-  assert.equal($('bloom-intensity-value').textContent, '140%');
+  assert.equal($('bloom-toggle'), null);
+  assert.equal(store.view.bloom.active, true);
+  assert.equal(store.view.bloom.intensity, 140);
   assert.equal(effects.bloomIntensity, 140);
 
   owner._setSharpenEnabled(true);
   owner._setSharpenIntensity(130);
   await nextTick();
-  assert.equal($('sharpen-toggle').classList.contains('active'), true);
-  assert.equal($('sharpen-slider-row').classList.contains('visible'), true);
-  assert.equal($('sharpen-intensity-slider').value, '100', 'clamped to 100');
-  assert.equal($('sharpen-intensity-value').textContent, '100%');
+  assert.equal($('sharpen-toggle'), null);
+  assert.equal(store.view.sharpen.active, true);
+  assert.equal(store.view.sharpen.intensity, 100);
   assert.equal(effects.sharpenIntensity, 1);
   assert.equal(owner.sharpenIntensityPct, 100);
   assert.ok(shares.length > 0, 'changes reach the share state');
 
   owner._setBloomEnabled(false);
   await nextTick();
-  assert.equal($('bloom-toggle').classList.contains('active'), false);
-  assert.equal($('bloom-slider-row').classList.contains('visible'), false);
-  assert.equal(
-    $('bloom-intensity-value').textContent,
-    '140%',
-    'the amount stays',
-  );
+  assert.equal(store.view.bloom.active, false);
+  assert.equal(store.view.bloom.intensity, 140, 'the amount stays');
 });
 
 test('a publish never rewrites a slider the user is dragging', async (t) => {
   const { store, $ } = fixture(t);
-  const { owner } = settings(store);
-  owner._setSharpenIntensity(30);
+  const { owner } = detectionSettings(store);
+  owner._setDetectionDensity(75);
   await nextTick();
-  const slider = $('sharpen-intensity-slider');
+  const slider = $('detection-density-slider');
   let writes = 0;
   const descriptor = Object.getOwnPropertyDescriptor(
     Object.getPrototypeOf(slider),
@@ -139,11 +151,11 @@ test('a publish never rewrites a slider the user is dragging', async (t) => {
   });
   // The input handler applies the dragged value; the publish that follows
   // carries the same value, so the slider is left alone.
-  owner._setSharpenIntensity(30);
-  owner._setBloomEnabled(true);
+  owner._setDetectionDensity(75);
+  owner._publishDisplay();
   await nextTick();
   assert.equal(writes, 0);
-  assert.equal(slider.value, '30');
+  assert.equal(slider.value, '75');
 });
 
 /** VisualSettings with a stand-in detection engine. */
@@ -272,7 +284,7 @@ test('HUD and Sonar controls stay absent when VisualSettings publishes', async (
     assert.equal($(`cyber-sonar-${name}`), null, name);
 });
 
-test('Scope and Celestial render what VisualSettings shows', async (t) => {
+test('Scope and Celestial stay absent when VisualSettings publishes', async (t) => {
   const { store, $ } = fixture(t);
   const { owner } = settings(store);
   const mask = { enabled: true, feather: 0.35 };
@@ -281,42 +293,32 @@ test('Scope and Celestial render what VisualSettings shows', async (t) => {
     setScopeMaskEnabled: (on) => (mask.enabled = on),
     setScopeMaskFeather: (value) => (mask.feather = value),
   };
-  assert.equal($('scope-toggle').checked, true);
-  assert.equal($('scope-feather-value').textContent, '100%');
-  assert.equal($('celestial-toggle').hasAttribute('aria-disabled'), false);
+  for (const id of ['scope-toggle', 'scope-feather-value', 'celestial-toggle'])
+    assert.equal($(id), null, id);
 
   owner._setScope({ enabled: false }, { apply: false });
   await nextTick();
-  assert.equal($('scope-toggle').checked, false);
-  assert.equal($('scope-feather-slider').disabled, true);
+  assert.equal(store.view.scope.enabled, false);
   assert.equal(mask.enabled, true, 'only shown');
 
   owner._setScope({ enabled: true, featherPct: 250 });
   await nextTick();
-  assert.equal($('scope-toggle').checked, true);
-  assert.equal($('scope-feather-slider').disabled, false);
-  assert.equal($('scope-feather-slider').value, '200', 'clamped');
-  assert.equal($('scope-feather-value').textContent, '200%');
+  assert.equal(store.view.scope.enabled, true);
+  assert.equal(store.view.scope.featherPct, 200);
   assert.deepEqual(mask, { enabled: true, feather: 2 });
 
   owner._celestialShown = { active: false, supported: false };
   owner._publishDisplay();
   await nextTick();
-  const celestial = $('celestial-toggle');
-  assert.equal(celestial.disabled, true);
-  assert.equal(celestial.getAttribute('aria-disabled'), 'true');
-  assert.equal(celestial.title, 'Celestial ring — available in Normal style');
+  assert.equal($('celestial-toggle'), null);
 
   owner._celestialShown = { active: true, supported: true };
   owner._publishDisplay();
   await nextTick();
-  assert.equal(celestial.disabled, false);
-  assert.equal(celestial.getAttribute('aria-pressed'), 'true');
-  assert.equal(celestial.classList.contains('active'), true);
-  assert.equal(celestial.title, 'Celestial ring — reveal the full globe');
+  assert.equal($('celestial-toggle'), null);
 });
 
-test('scope opacity renders what VisualSettings shows and sets the mask', async (t) => {
+test('scope opacity remains available to reusable owners without exposing a UI control', async (t) => {
   const { store, $ } = fixture(t);
   const { owner } = settings(store);
   const mask = { opacity: 1 };
@@ -325,41 +327,38 @@ test('scope opacity renders what VisualSettings shows and sets the mask', async 
     setScopeMaskEnabled() {},
     setScopeMaskOpacity: (value) => (mask.opacity = value),
   };
-  assert.equal($('scope-opacity-slider').value, '100');
-  assert.equal($('scope-opacity-value').textContent, '100%');
+  for (const id of ['scope-opacity-row', 'scope-opacity-slider', 'scope-opacity-value'])
+    assert.equal($(id), null, id);
 
   owner._setScope({ opacityPct: 62.4 });
   await nextTick();
   assert.equal(mask.opacity, 0.62);
-  assert.equal($('scope-opacity-slider').value, '62');
-  assert.equal($('scope-opacity-value').textContent, '62%');
   assert.equal(store.view.scope.opacityPct, 62);
 
   // No fainter than the floor, where the view would read as Scope off.
   owner._setScope({ opacityPct: 10 });
   await nextTick();
   assert.equal(mask.opacity, 0.5, 'floored');
-  assert.equal($('scope-opacity-value').textContent, '50%');
-  assert.equal($('scope-opacity-slider').min, '50');
+  assert.equal(store.view.scope.opacityPct, 50);
 
   // A value that is not a number changes nothing.
   owner._setScope({ opacityPct: Number.NaN });
   await nextTick();
-  assert.equal($('scope-opacity-value').textContent, '50%');
+  assert.equal(store.view.scope.opacityPct, 50);
 
   owner._setScope({ opacityPct: 180 });
   await nextTick();
   assert.equal(mask.opacity, 1, 'clamped');
-  assert.equal($('scope-opacity-value').textContent, '100%');
+  assert.equal(store.view.scope.opacityPct, 100);
 
   owner._setScope({ opacityPct: 70 }, { apply: false });
   await nextTick();
   assert.equal(mask.opacity, 1, 'only shown');
-  assert.equal($('scope-opacity-value').textContent, '70%');
+  assert.equal(store.view.scope.opacityPct, 70);
 
   owner._setScope({ enabled: false });
   await nextTick();
-  assert.equal($('scope-opacity-slider').disabled, true, 'off with the scope');
+  assert.equal($('scope-opacity-slider'), null);
   assert.equal(store.view.scope.opacityPct, 70, 'kept while off');
 });
 

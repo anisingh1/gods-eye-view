@@ -84,7 +84,6 @@ test('letter shortcuts retain uppercase handling and existing actions', () => {
     f.calls,
     [
       'toggleOrbit',
-      'toggleCleanView',
       'toggleLayers',
       'cycleDetection',
       'toggleCctv',

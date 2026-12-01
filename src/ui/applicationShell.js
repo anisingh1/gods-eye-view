@@ -124,9 +124,13 @@ export class StyleManager extends ShellFacade {
       startLayers = [],
       allowedStyles = null,
       fixedHudLayout = null,
+      fixedScopeOpacityPct = null,
+      fixedVisuals = false,
     } = {},
   ) {
     super();
+    this.fixedVisuals = fixedVisuals;
+    if (fixedVisuals) document.body.classList.remove('ui-clean-view');
     this._localePickerEnabled = localePicker;
     const {
       IntelHUD,
@@ -290,6 +294,8 @@ export class StyleManager extends ShellFacade {
     this._visualSettings = new VisualSettings({
       viewer,
       allowedStyles,
+      fixedScopeOpacityPct,
+      fixedVisuals,
       mapStackController,
       services: {
         setScopeTerminusOverride: services.setScopeTerminusOverride,
@@ -1321,6 +1327,10 @@ export class StyleManager extends ShellFacade {
    * @returns {void}
    */
   toggleCleanView(forceEnabled) {
+    if (this.fixedVisuals) {
+      document.body.classList.remove('ui-clean-view');
+      return;
+    }
     const shouldEnable =
       typeof forceEnabled === 'boolean'
         ? forceEnabled
@@ -1478,6 +1488,12 @@ export class StyleManager extends ShellFacade {
    * @returns {{ok: boolean, cleanView: boolean}}
    */
   setCleanView(enabled) {
+    if (this.fixedVisuals)
+      return {
+        ok: false,
+        cleanView: false,
+        error: 'Clean UI is disabled in this app.',
+      };
     this.toggleCleanView(enabled);
     return {
       ok: true,

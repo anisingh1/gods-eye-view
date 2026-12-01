@@ -5,7 +5,7 @@ import { bindRenderer } from './render/rendererOf.js';
 import { createStubRenderer } from './render/stub/index.js';
 import { createViewSky } from './viewSky.js';
 
-function setup(saved = new Map()) {
+function setup(saved = new Map(), fixed = false) {
   const renderer = createStubRenderer();
   const host = {};
   const unbind = bindRenderer(host, renderer);
@@ -21,7 +21,7 @@ function setup(saved = new Map()) {
     setItem: (k, v) => saved.set(k, v),
   };
   const act = (name, ...args) => owners.at(-1)?.[name](...args);
-  const sky = createViewSky(host, { store, storage });
+  const sky = createViewSky(host, { store, storage, fixed });
   return {
     renderer,
     published,
@@ -89,4 +89,40 @@ test('destroy hides the group and stops answering its controls', () => {
   s.done();
   assert.equal(s.published.at(-1), null);
   assert.equal(s.owners.length, 0);
+});
+
+test('a fixed sky restores only lighting and keeps the remaining sky locked', () => {
+  const saved = new Map([['godsEyeView.viewSky', JSON.stringify({
+    atmosphere: false, lighting: false, stars: false, sun: true, moon: true, milkyWay: 1,
+  })]]);
+  const s = setup(saved, true);
+  try {
+    const sky = s.renderer.globe.sky.get();
+    for (const key of ['atmosphere', 'stars']) assert.equal(sky[key], true, key);
+    assert.equal(sky.lighting, false);
+    for (const key of ['sun', 'moon']) assert.equal(sky[key], false, key);
+    assert.equal(sky.milkyWay, 0);
+    assert.deepEqual(s.published.at(-1).switches, { lighting: false });
+    s.act('setSkySwitch', 'stars', false);
+    s.act('setSkyMilkyWay', 100);
+    assert.equal(s.renderer.globe.sky.get().stars, true);
+    assert.equal(s.renderer.globe.sky.get().milkyWay, 0);
+    s.act('setSkySwitch', 'lighting', true);
+    assert.equal(s.renderer.globe.sky.get().lighting, true);
+    s.act('setSkySwitch', 'lighting', false);
+    assert.equal(s.published.at(-1).switches.lighting, false);
+    const next = setup(saved, true);
+    assert.equal(next.renderer.globe.sky.get().lighting, false);
+    next.done();
+  } finally {
+    s.done();
+  }
+});
+
+test('a fixed sky defaults to day/night lighting on', () => {
+  const s = setup(new Map(), true);
+  assert.equal(s.renderer.globe.sky.get().lighting, true);
+  s.done();
+  assert.equal(s.owners.length, 0);
+  assert.equal(s.published.at(-1), null);
 });

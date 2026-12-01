@@ -4,6 +4,43 @@ import assert from 'node:assert/strict';
 import { assertSameNode } from '../testSupport/domAssert.mjs';
 import { installFakeResizeObserver } from '../testSupport/fakeResizeObserver.mjs';
 
+test('enabled layers show missing-key setup guidance inline, not only in a tooltip', async () => {
+  const { LayerPanel } = await import('./layerPanel.js');
+  document.body.replaceChildren();
+  const container = document.body.appendChild(document.createElement('div'));
+  const layer = {
+    id: 'air-quality',
+    name: 'Air quality',
+    enabled: true,
+    showInTogglePanel: true,
+    requiresKeyId: ['openaq'],
+    stats: { keyRequired: true },
+  };
+  const panel = new LayerPanel({
+    getLayers: () => [layer],
+    getRowControls: () => null,
+    hasRowControls: () => false,
+  });
+  try {
+    panel.mount(container);
+    const message = container.querySelector('[role="status"]');
+    assert.ok(message);
+    assert.match(message.textContent, /OPENAQ_API_KEY/);
+    assert.match(message.textContent, /Provider Settings/);
+    assert.equal(
+      LayerPanel.prototype._presentRow.call(panel, {}, { ...layer, enabled: false }).keyRequirement,
+      '',
+    );
+    assert.equal(
+      LayerPanel.prototype._presentRow.call(panel, {}, { ...layer, stats: {} }).keyRequirement,
+      '',
+    );
+  } finally {
+    panel.destroy();
+    document.body.replaceChildren();
+  }
+});
+
 test('partial feed controls distinguish incomplete records from stale data and outages', async () => {
   const { LayerPanel, layerFeedState, presentLayerToggle } =
     await import('./layerPanel.js');

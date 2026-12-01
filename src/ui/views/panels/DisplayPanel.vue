@@ -13,16 +13,14 @@ import { useDisplayStore } from '../../stores/display.js';
 import UiButton from '../../kit/UiButton.vue';
 import UiCheckbox from '../../kit/UiCheckbox.vue';
 import UiIcon from '../../kit/UiIcon.vue';
-import UiSelect from '../../kit/UiSelect.js';
 import { StyleParameterRows } from '../../styleParameters.js';
 import VisualPresets from './VisualPresets.vue';
 
-// The Display panel. VisualSettings presents Scope,
-// Celestial, detection, bloom and sharpen and AircraftDisplay the 3D group,
+// The Display panel. VisualSettings presents detection and AircraftDisplay the 3D group,
 // and each publishes them; until they do, the panel shows its initial markup.
 // Draw and Import live in UTILITIES (LayerPanelsView).
 const display = useDisplayStore();
-const { view, models3d, parameters, cockpitPortal, groups, sky, frameRate } = storeToRefs(display);
+const { view, models3d, parameters, cockpitPortal, groups, frameRate } = storeToRefs(display);
 // Cockpit takes these controls first; otherwise, while a layer they act on is
 // on, they move into that layer's tab in Context.
 const inContext = (id) => availableTabs.value.some((tab) => tab.id === id);
@@ -42,22 +40,6 @@ const pillWords = computed(() => ({
 const detection = computed(() => view.value?.detection ?? null);
 const detectButton = computed(() => detection.value?.button ?? null);
 const allocation = computed(() => detection.value?.allocation ?? 'ELASTIC');
-const scopeOn = computed(() => view.value?.scope.enabled ?? true);
-const scopeFeather = computed(() => view.value?.scope.featherPct ?? 100);
-const scopeOpacity = computed(() => view.value?.scope.opacityPct ?? 100);
-const celestial = computed(() => view.value?.celestial ?? null);
-const celestialTitle = computed(() =>
-  celestial.value && !celestial.value.supported
-    ? t('Celestial ring — available in Satellite style')
-    : t('Celestial ring — reveal the full globe'),
-);
-const skyRows = computed(() => [
-  { key: 'atmosphere', label: t('Atmosphere'), icon: 'public' },
-  { key: 'lighting', label: t('Day and night'), icon: 'adjust' },
-  { key: 'sun', label: t('Sun'), icon: 'light_mode' },
-  { key: 'moon', label: t('Moon'), icon: 'dark_mode' },
-  { key: 'stars', label: t('Stars'), icon: 'flare' },
-]);
 const models3dOn = computed(() => models3d.value?.pressed ?? true);
 const modelsMode = computed(() => models3d.value?.mode ?? 'proximity');
 const modelsOptions = computed(() => [
@@ -123,10 +105,6 @@ const allocationOptions = computed(() => [
   </Teleport>
   <Teleport :to="modelsTarget ?? 'body'" :disabled="!modelsTarget">
   <div class="pp-toggle-group">
-    <!-- 3D aircraft is DEFAULT-ON in Proximity (owner directive 2026-08-22), so the
-         button ships lit and the mode row ships open — the same markup-carries-the-default
-         convention as #scope-toggle. ui.js re-syncs both from durable layer state, which
-         is what flips them back for a share link or a stored session carrying 3D off. -->
     <UiButton class="pp-toggle-btn" :pressed="models3dOn" pressed-class="active" id="models3d-toggle" @click="act('toggleModels')" :title="t('Models')">
       <UiIcon class="pp-icon" name="view_in_ar" :size="null" />
       <span class="pp-label">3D</span>
@@ -137,45 +115,7 @@ const allocationOptions = computed(() => [
     </div>
   </div>
   </Teleport>
-  <div class="pp-toggle-group">
-    <UiCheckbox class="pp-toggle-btn pp-scope-toggle" :title="t('Scope — the circular viewport mask')" input-id="scope-toggle" trailing :model-value="scopeOn" @update:model-value="act('setScopeEnabled', $event)">
-      <UiIcon class="pp-icon" name="adjust" :size="null" />
-      <span class="pp-label">{{ t('Scope') }}</span>
-    </UiCheckbox>
-    <div class="pp-slider-row visible" id="scope-slider-row">
-      <span class="pp-slider-mini-label">{{ t('Feather') }}</span>
-      <UiSlider class="pp-slider" id="scope-feather-slider" @update:model-value="act('setScopeFeather', $event)" min="0" max="200" :model-value="scopeFeather" :disabled="!scopeOn" :aria-label="t('Scope edge feather')" :title="t('Scope edge feather as a percentage of the keyhole radius')" />
-      <span class="pp-slider-value" id="scope-feather-value">{{ pct(scopeFeather) }}</span>
-    </div>
-    <div class="pp-slider-row visible" id="scope-opacity-row">
-      <span class="pp-slider-mini-label">{{ t('Opacity') }}</span>
-      <UiSlider class="pp-slider" id="scope-opacity-slider" @update:model-value="act('setScopeOpacity', $event)" min="50" max="100" :model-value="scopeOpacity" :disabled="!scopeOn" :aria-label="t('Scope opacity')" :title="t('How dark the scope shades the view outside the keyhole')" />
-      <span class="pp-slider-value" id="scope-opacity-value">{{ pct(scopeOpacity) }}</span>
-    </div>
-  </div>
-  <UiButton class="pp-toggle-btn" id="clean-view-toggle" @click="act('toggleCleanView')" :title="t('Hide UI chrome')">
-    <span class="pp-icon">&#x25A1;</span>
-    <span class="pp-label">{{ t('Clean UI') }}</span>
-  </UiButton>
   <p class="pp-section-heading">{{ t('Effects') }}</p>
-  <div class="pp-toggle-group">
-    <UiButton class="pp-toggle-btn" :pressed="celestial?.active ?? false" pressed-class="active" id="celestial-toggle" @click="act('toggleCelestial')" :title="celestialTitle" :disabled="celestial ? !celestial.supported : undefined" :aria-disabled="celestial ? String(!celestial.supported) : undefined">
-      <UiIcon class="pp-icon" name="flare" :size="null" />
-      <span class="pp-label">{{ t('Celestial') }}</span>
-    </UiButton>
-  </div>
-  <!-- Sky: only where the renderer has a sky to set. -->
-  <div v-if="sky" class="pp-toggle-group" id="sky-group">
-    <UiCheckbox v-for="row in skyRows" :key="row.key" class="pp-toggle-btn pp-scope-toggle" :id="`sky-${row.key}-row`" :input-id="`sky-${row.key}-toggle`" trailing :model-value="sky.switches[row.key]" @update:model-value="act('setSkySwitch', row.key, $event)">
-      <UiIcon class="pp-icon" :name="row.icon" :size="null" />
-      <span class="pp-label">{{ row.label }}</span>
-    </UiCheckbox>
-    <div class="pp-slider-row visible" id="sky-milkyway-row">
-      <span class="pp-slider-mini-label">{{ t('Milky Way') }}</span>
-      <UiSlider class="pp-slider" id="sky-milkyway-slider" @update:model-value="act('setSkyMilkyWay', $event)" min="0" max="100" :model-value="sky.milkyWay" :aria-label="t('Milky Way')" />
-      <span class="pp-slider-value">{{ pct(sky.milkyWay) }}</span>
-    </div>
-  </div>
   <!-- Frame rate: the most frames a second the globe draws. -->
   <div v-if="frameRate" class="pp-toggle-group" id="frame-rate-group">
     <div class="pp-slider-row visible" id="frame-rate-row">
@@ -201,27 +141,7 @@ const allocationOptions = computed(() => [
       </div>
     </template>
   </div>
-  <div class="pp-toggle-group">
-    <UiButton class="pp-toggle-btn" :pressed="Boolean(view?.bloom.active)" pressed-class="active" id="bloom-toggle" @click="act('toggleBloom')" :title="t('Bloom / Glow')">
-      <span class="pp-icon">&#x2728;</span>
-      <span class="pp-label">{{ t('Bloom') }}</span>
-    </UiButton>
-    <div class="pp-slider-row" :class="{ visible: view?.bloom.active }" id="bloom-slider-row">
-      <UiSlider class="pp-slider" id="bloom-intensity-slider" @update:model-value="act('setBloomIntensity', $event)" min="0" max="200" :model-value="view?.bloom.intensity ?? 0" :aria-label="t('Bloom intensity')" />
-      <span class="pp-slider-value" id="bloom-intensity-value">{{ pct(view?.bloom.intensity ?? 0) }}</span>
-    </div>
-  </div>
-  <div class="pp-toggle-group">
-    <UiButton class="pp-toggle-btn" :pressed="Boolean(view?.sharpen.active)" pressed-class="active" id="sharpen-toggle" @click="act('toggleSharpen')" :title="t('Sharpening')">
-      <span class="pp-icon">&#x1F50D;</span>
-      <span class="pp-label">{{ t('Sharpen') }}</span>
-    </UiButton>
-    <div class="pp-slider-row" :class="{ visible: view?.sharpen.active }" id="sharpen-slider-row">
-      <UiSlider class="pp-slider" id="sharpen-intensity-slider" @update:model-value="act('setSharpenIntensity', $event)" min="0" max="100" :model-value="view?.sharpen.intensity ?? 49" :aria-label="t('Sharpen intensity')" />
-      <span class="pp-slider-value" id="sharpen-intensity-value">{{ pct(view?.sharpen.intensity ?? 49) }}</span>
-    </div>
-  </div>
-  <UiButton class="pp-reset-btn" :title="t('Reset Visual to its defaults: Satellite look, scope, labels and effects')" @click="act('resetVisual')">
+  <UiButton class="pp-reset-btn" :title="t('Reset Visual to its defaults: Satellite view and labels')" @click="act('resetVisual')">
     <UiIcon name="restart_alt" :size="null" />{{ t('Reset to default') }}
   </UiButton>
 </div>

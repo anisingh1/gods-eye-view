@@ -35,8 +35,6 @@ const GUIDE_LABELS = {
   share: msg('Sharing this view'),
   clear: msg('Clearing all layers'),
   'map-source': msg('Changing the map'),
-  scope: msg('The scope'),
-  clean: msg('Clean UI'),
   'find-layer': msg('Searching layers'),
   'filter-layers': msg('Filtering layers'),
   'section-index': msg('Jumping between layer groups'),
@@ -81,11 +79,6 @@ const GUIDE_TOPICS = [
   {
     id: 'context',
     words: /\bcontext\b|\binspector\b|\bwhat'?s (in view|here)\b/,
-  },
-  { id: 'scope', words: /\bscope\b|\bkeyhole\b|\bfeather\b/ },
-  {
-    id: 'clean',
-    words: /\bclean (ui|view|screen)|\bhide (the )?(ui|panels|interface)/,
   },
   {
     id: 'map-source',

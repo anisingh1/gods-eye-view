@@ -27,6 +27,7 @@ import { setCyberSonarControls } from './cyberSonarControls.js';
 import { createPinia } from 'pinia';
 import { useDisplayStore } from './stores/display.js';
 import { VisualSettings } from './visualSettings.js';
+import { VisualEffects } from './visualEffects.js';
 import { normalizeShot } from '../scenes/project.js';
 import {
   SCENE_DOCUMENT_VERSION,
@@ -722,6 +723,61 @@ test('a shared scope opacity is restored and rides in the next share state', asy
   await owner.restoreShareState({ scopeOpacityPct: 20 });
   assert.equal(getScopeMaskOpacity(), 0.5);
   assert.equal(owner._readShareState().options.scopeOpacityPct, 50);
+});
+
+test('fixed transparent Scope survives saved links, scenes and Visual reset without changing share state', async (t) => {
+  const { owner } = sharingOwner(t, 'minimal');
+  const previous = getScopeMaskOpacity();
+  t.after(() => setScopeMaskOpacity(previous));
+  owner.fixedScopeOpacityPct = 0;
+  Object.assign(owner.services, {
+    setScopeMaskEnabled() {},
+    setScopeMaskFeather() {},
+    setScopeMaskOpacity,
+    getScopeMaskOpacity,
+  });
+  for (const opacityPct of [100, 60, 0, undefined]) {
+    await owner.restoreShareState({ scopeOpacityPct: opacityPct });
+    assert.equal(getScopeMaskOpacity(), 0);
+    assert.equal(owner._scopeOpacityShown, 0);
+    assert.equal(owner._readShareState().options.scopeOpacityPct, 0);
+  }
+  await owner.applyVisualState({ scope: { enabled: true, opacityPct: 100 } });
+  assert.equal(getScopeMaskOpacity(), 0);
+  owner._setScope({ enabled: true, featherPct: 100, opacityPct: 100 });
+  assert.equal(getScopeMaskOpacity(), 0, 'reset cannot restore shading');
+});
+
+test('fixed effects survive legacy links, scene shots, presets and explicit actions', async (t) => {
+  const { owner } = styleOwner(t, 'minimal');
+  owner.fixedVisuals = true;
+  owner._sharpenPct = 80;
+  owner._visualEffects = new VisualEffects({
+    fixedPostProcessing: true,
+    requestRender() {},
+    releaseRender() {},
+  });
+  t.after(() => owner._visualEffects.destroy());
+  for (const method of ['_setBloomEnabled', '_setSharpenEnabled', '_setBloomIntensity', '_setSharpenIntensity'])
+    delete owner[method];
+  owner._layoutRightPanels = () => {};
+  const check = () => {
+    assert.equal(owner.bloomEnabled, false);
+    assert.equal(owner.sharpenEnabled, true);
+    assert.equal(owner.sharpenIntensityPct, 80);
+    assert.equal(owner._visualEffects.sharpenIntensity, 0.8);
+  };
+  await owner.restoreShareState({ bloom: true, sharpen: false, sharpenIntensity: 12, celestialRing: true });
+  check();
+  await owner.applyVisualState({ bloom: { enabled: true }, sharpen: { enabled: false, intensity: 10 } });
+  check();
+  owner._applyStylePresetDefaults('normal');
+  check();
+  assert.equal(owner.setBloom({ enabled: true }).ok, false);
+  assert.equal(owner.setSharpen({ enabled: false, intensityPct: 5 }).ok, false);
+  const celestial = VisualSettings.prototype.setCelestialRingEnabled.call(owner, true);
+  assert.equal(celestial.ok, false);
+  check();
 });
 
 test('a scene shot saved with the retired Snow style plays on Normal', async (t) => {

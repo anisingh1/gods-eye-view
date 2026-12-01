@@ -56,9 +56,11 @@ export class VisualEffects {
     cancelFrame = (id) => cancelAnimationFrame(id),
     now = () => performance.now(),
     allowedStyles = null,
+    fixedPostProcessing = false,
   }) {
     this.effects = effects;
     this.allowedStyles = allowedStyles;
+    this.fixedPostProcessing = fixedPostProcessing;
     this.viewer = viewer;
     this.sky = sky;
     this.requestRender = requestRender;
@@ -70,9 +72,9 @@ export class VisualEffects {
     this.stages = {};
     this.transitions = new Map();
     this.bloomEnabled = false;
-    this.sharpenEnabled = false;
+    this.sharpenEnabled = fixedPostProcessing;
     this.bloomIntensity = BLOOM_INTENSITY_DEFAULT;
-    this.sharpenIntensity = 0.49;
+    this.sharpenIntensity = fixedPostProcessing ? 0.8 : 0.49;
     this.postProcessReady = false;
     this.frameId = null;
     this.stopped = false;
@@ -160,7 +162,11 @@ export class VisualEffects {
       enabled: false,
       strength: bloomStrengthFromIntensity(this.bloomIntensity),
     });
-    this.effects?.sharpen({ enabled: false, amount: sharpenIntensity });
+    if (this.fixedPostProcessing) sharpenIntensity = 0.8;
+    this.effects?.sharpen({
+      enabled: this.sharpenEnabled,
+      amount: sharpenIntensity,
+    });
     this.applySharpenIntensity(sharpenIntensity);
   }
 
@@ -197,7 +203,7 @@ export class VisualEffects {
 
   setBloomEnabled(enabled) {
     if (this.stopped) return;
-    this.bloomEnabled = !!enabled;
+    this.bloomEnabled = this.fixedPostProcessing ? false : !!enabled;
     this.syncBloomEnabled();
     this.requestRender('bloom');
   }
@@ -214,6 +220,7 @@ export class VisualEffects {
 
   applySharpenIntensity(value) {
     if (this.stopped) return;
+    if (this.fixedPostProcessing) value = 0.8;
     this.sharpenIntensity = value;
     if (this.postProcessReady)
       this.effects?.sharpen({ enabled: this.sharpenEnabled, amount: value });
@@ -222,7 +229,7 @@ export class VisualEffects {
 
   setSharpenEnabled(enabled) {
     if (this.stopped) return;
-    this.sharpenEnabled = !!enabled;
+    this.sharpenEnabled = this.fixedPostProcessing ? true : !!enabled;
     this.syncSharpenEnabled();
     this.requestRender('sharpen');
   }

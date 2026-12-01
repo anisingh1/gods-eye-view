@@ -273,26 +273,6 @@ export const FEATURE_GUIDES = Object.freeze({
         ),
     },
   ],
-  scope: () => [
-    ...openVisualSteps(),
-    {
-      prepare: () => $('#scope-toggle')?.scrollIntoView?.({ block: 'center' }),
-      targets: () => [$('#scope-toggle')?.closest('.pp-toggle-group')],
-      text: () =>
-        t(
-          'Scope frames the view in a circle. Feather softens its edge, Opacity sets how dark it shades outside.',
-        ),
-    },
-  ],
-  clean: () => [
-    ...openVisualSteps(),
-    {
-      prepare: () =>
-        $('#clean-view-toggle')?.scrollIntoView?.({ block: 'center' }),
-      targets: () => [$('#clean-view-toggle')],
-      text: () => t('Clean UI hides the panels and readouts for a clear view'),
-    },
-  ],
   'find-layer': () => [
     ...openPanelSteps(LEFT_RAIL, 'data-panel', t('Data layers')),
     {

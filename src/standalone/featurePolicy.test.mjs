@@ -79,6 +79,7 @@ test('standalone voice excludes removed actions and layer choices without changi
     'open_stories',
     'set_hud',
     'set_cyber_sonar',
+    'set_post_processing',
   ])
     assert.ok(!tools.some((tool) => tool.name === name), name);
   const choices = tools.find((tool) => tool.name === 'set_layer_visibility')

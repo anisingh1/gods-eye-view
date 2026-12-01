@@ -21,6 +21,15 @@ The app-name banner and active-style corner label are omitted. The HUD stays
 visible in Minimal layout; HUD and Sonar controls are not offered, and saved
 views cannot change the layout or hide it.
 
+Scope opacity is fixed at 0% to remove dark corner shading. Its opacity control
+is omitted, and saved views and Visual reset cannot restore the shading.
+The entire Scope section (including Feather) and Clean UI are not offered.
+Feather only shapes the now-transparent Scope mask, so it has no visible effect.
+The sky is fixed to atmosphere and stars, with Sun, Moon and Milky Way off.
+Day & Night lighting can be toggled in Data Layers and is remembered across visits
+(ON by default). Other celestial controls are omitted. Bloom stays OFF and Sharpen stays
+ON at 80%, including after loading saved views or resetting Visual.
+
 **Official site: [godseyeview.ai](https://godseyeview.ai)** · [Download](https://godseyeview.ai/download/) · [Guide](https://godseyeview.ai/guide/) · [Releases](https://godseyeview.ai/releases/) · [Hosted version waitlist](https://godseyeview.ai/online/) · [Media](https://godseyeview.ai/press/)
 
 [![CI](https://github.com/bilawalsidhu/gods-eye-view/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bilawalsidhu/gods-eye-view/actions/workflows/ci.yml) [![Reached #1 on GitHub Trending](https://img.shields.io/badge/%231_GitHub_Trending-thank_you!-F0A63C?style=flat-square&logo=github)](https://www.star-history.com/?type=date&repos=bilawalsidhu%2Fgods-eye-view) [![GitHub stars](https://img.shields.io/github/stars/bilawalsidhu/gods-eye-view?style=flat-square&color=4fe3ff)](https://github.com/bilawalsidhu/gods-eye-view/stargazers) [![MIT License](https://img.shields.io/badge/license-MIT-4fe3ff?style=flat-square)](LICENSE)
@@ -577,6 +586,10 @@ See [`docs/CURRENT-STATE.md`](docs/CURRENT-STATE.md) for the authoritative runti
 ## 🔑 API Keys
 
 🟢 **No key** · 🟡 **Free key** · 🔴 **Metered**
+
+Enabled Data Layers with missing provider keys show persistent messages in their
+layer row and the right-side Inspector, naming the required key and directing
+you to Provider Settings.
 
 Use **POWER UP → Provider Settings** to add keys. The tables below explain what
 each provider enables; none is required to start. See the

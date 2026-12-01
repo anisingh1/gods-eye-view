@@ -60,7 +60,9 @@ defineProps({
             >{{ item.toggle.text }}</UiButton
           ></div
         ></div
-      ><RowText tag="div" class="data-toggle-meta" :text="item.meta" /><template
+      ><RowText tag="div" class="data-toggle-meta" :text="item.meta" />
+      <div v-if="item.keyRequirement" class="data-toggle-controls-info" role="status">{{ item.keyRequirement }}</div>
+      <template
         v-if="item.controls"
         ><div class="data-toggle-controls" :hidden="item.controls.hidden"
           ><RailChips

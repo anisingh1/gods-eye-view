@@ -8,6 +8,19 @@ import {
 } from '../keySetupCore.mjs';
 import { formatList, t, translateKnown } from '../i18n/index.js';
 
+/** Missing-key guidance shared by a layer's row and its Inspector message. */
+export function layerKeyRequirementTooltip(layer = {}) {
+  if (layer?.stats?.keyRequired !== true) return '';
+  const ids = [layer.requiresKeyId]
+    .flat()
+    .map((id) => String(id || '').trim())
+    .filter(Boolean);
+  return keyGuidanceText(
+    keysRequirementText(ids),
+    layer.stats.keyAlternatives || [],
+  );
+}
+
 /** "Needs X — add it in Provider Settings", or '' for an unknown or hidden key. */
 export function keyRequirementText(id) {
   return keysRequirementText([id]);

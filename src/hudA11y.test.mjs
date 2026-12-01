@@ -9,22 +9,17 @@ const parameters = readFileSync(new URL('./ui/styleParameters.js', import.meta.u
 test('Visual settings omit all HUD and Sonar controls while retaining other overlays', () => {
   for (const id of ['hud-toggle', 'hud-layout-select', 'hud-style-select', 'cyber-sonar-toggle', 'cyber-sonar-rings', 'cyber-sonar-range', 'cyber-sonar-intensity', 'cyber-sonar-opacity', 'cyber-sonar-sector'])
     assert.ok(!html.includes(`id="${id}"`), id);
-  for (const id of ['scope-toggle', 'detection-toggle'])
+  for (const id of ['detection-toggle'])
     assert.ok(html.includes(`id="${id}"`), id);
 });
 
 // Focused markup guards; actual computed names are checked in Chromium.
 // Native labels and hidden inputs must not be treated as missing aria-labels.
-test('HUD sliders have descriptive explicit names', () => {
-  for (const [id, name] of [
-    ['scope-feather-slider', 'Scope edge feather'],
-    ['bloom-intensity-slider', 'Bloom intensity'],
-    ['sharpen-intensity-slider', 'Sharpen intensity'],
-  ]) {
-    const input = html.match(new RegExp(`<input\\b[^>]*\\bid="${id}"[^>]*>`))?.[0];
-    assert.ok(input, `${id} exists`);
-    assert.ok(input.includes(`aria-label="${name}"`), `${id} has its descriptive name`);
-  }
+test('fixed visual settings and Clean UI have no controls', () => {
+  for (const id of ['scope-toggle', 'scope-feather-slider', 'scope-opacity-slider',
+    'clean-view-toggle', 'clean-view-exit', 'celestial-toggle', 'sky-group',
+    'bloom-toggle', 'bloom-intensity-slider', 'sharpen-toggle', 'sharpen-intensity-slider'])
+    assert.ok(!html.includes(`id="${id}"`), id);
 });
 
 test('the first-run checkbox keeps its native visible label', () => {

@@ -39,6 +39,8 @@ export { START_VIEW };
  * Without it the search box finds only what is already loaded.
  * `allowedStyles` limits visual filters; omitted styles restore as normal.
  * `fixedHudLayout` keeps the HUD visible in that layout, ignoring saved choices.
+ * `fixedScopeOpacityPct` locks Scope opacity, including for restored views.
+ * `fixedVisuals` disables Clean UI and locks the sky and post-processing.
  */
 export function createApplicationControls({
   scene: { viewer, mapStackController, operations, viewerDrawsEntity },
@@ -57,6 +59,8 @@ export function createApplicationControls({
   startLayers = [],
   allowedStyles = null,
   fixedHudLayout = null,
+  fixedScopeOpacityPct = null,
+  fixedVisuals = false,
 }) {
   // Every boot starts from the same view, before share restoration flies on.
   applyStartView(viewer, startView);
@@ -85,6 +89,8 @@ export function createApplicationControls({
     startLayers,
     allowedStyles,
     fixedHudLayout,
+    fixedScopeOpacityPct,
+    fixedVisuals,
   });
   defer(() => styleManager.orbitController.stop());
   defer(() => styleManager.hud.destroy());
@@ -96,10 +102,10 @@ export function createApplicationControls({
         weatherService: operations.requests.weather,
       });
   defer(() => cockpitCloudEffects?.destroy());
-  // The atmosphere, sun lighting, sun, moon, stars and Milky Way the user
-  // chooses in the Display panel.
+  // Sky preferences, with day/night lighting exposed in Data Layers.
   const viewSky = createViewSky(viewer, {
     store: useDisplayStore(applicationPinia()),
+    fixed: fixedVisuals,
   });
   defer(() => viewSky.destroy());
   // The most frames a second the globe draws, as the user sets it.

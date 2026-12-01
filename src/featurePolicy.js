@@ -50,6 +50,7 @@ const disabledStyles = new Set([
 export const isStyleEnabledInApp = (style) =>
   !disabledStyles.has(String(style).trim().toLowerCase());
 const disabledTools = new Set([
+  'set_post_processing',
   'set_hud',
   'set_cyber_sonar',
   'open_stories',

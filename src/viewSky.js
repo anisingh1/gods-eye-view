@@ -1,5 +1,5 @@
 /**
- * The sky the user chooses in the Display panel's Sky group: the
+ * Sky preferences, with day/night lighting controlled in Data Layers: the
  * atmosphere, sun lighting (day and night by scene time), the sun and moon,
  * the stars and the Milky Way's brightness, through the renderer's
  * `globe.sky`. The choice is kept across visits; what the user has not set
@@ -39,27 +39,41 @@ function readSaved(storage) {
  * @param {object} viewer The scene host a renderer is bound to.
  * @param {object} options
  * @param {{publishSky: Function, connect: Function, detach: Function}} options.store
- *   The Display store: the panel's Sky group and its controls.
+ *   The Display store: sky state and its controls.
  * @param {Storage} [options.storage]
+ * @param {boolean} [options.fixed] Lock sky settings except day/night lighting.
  * @returns {{destroy: () => void}}
  */
 export function createViewSky(
   viewer,
-  { store, storage = globalThis.localStorage },
+  { store, storage = globalThis.localStorage, fixed = false },
 ) {
   const sky = findGlobe(viewer)?.sky ?? null;
   if (!sky) {
     store.publishSky(null);
     return { destroy() {} };
   }
-  const choice = readSaved(storage);
-  if (Object.keys(choice).length) sky.set(choice);
+  const saved = readSaved(storage);
+  const choice = fixed
+    ? { lighting: saved.lighting ?? true }
+    : saved;
+  const switches = fixed ? ['lighting'] : SKY_SWITCHES;
+  if (fixed) {
+    sky.set({
+      atmosphere: true,
+      lighting: choice.lighting,
+      stars: true,
+      sun: false,
+      moon: false,
+      milkyWay: 0,
+    });
+  } else if (Object.keys(choice).length) sky.set(choice);
 
   function publish() {
     const shown = sky.get();
     store.publishSky({
       switches: Object.fromEntries(
-        SKY_SWITCHES.map((key) => [key, Boolean(shown[key])]),
+        switches.map((key) => [key, Boolean(shown[key])]),
       ),
       milkyWay: Math.round((shown.milkyWay ?? 0) * 100),
     });
@@ -82,10 +96,11 @@ export function createViewSky(
 
   const token = store.connect({
     setSkySwitch(key, on) {
-      if (!SKY_SWITCHES.includes(key)) return;
+      if (!switches.includes(key)) return;
       apply({ [key]: Boolean(on) });
     },
     setSkyMilkyWay(pct) {
+      if (fixed) return;
       const value = Number(pct) / 100;
       if (!Number.isFinite(value)) return;
       apply({ milkyWay: Math.min(1, Math.max(0, value)) });

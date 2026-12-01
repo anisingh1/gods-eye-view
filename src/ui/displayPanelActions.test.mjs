@@ -1,5 +1,5 @@
 // src/ui/displayPanelActions.test.mjs — the Display panel's controls, the
-// clean-view exit and the Visual panel's presets call the Display controls'
+// Visual panel's presets call the Display controls'
 // owner through the display store, and only while it is connected.
 import '../testSupport/registerDom.mjs';
 import test from 'node:test';
@@ -9,6 +9,7 @@ import { createPinia } from 'pinia';
 import { useDisplayStore } from './stores/display.js';
 import { DisplayBindings } from './displayBindings.js';
 import { VisualSettings } from './visualSettings.js';
+import { StyleManager } from './applicationShell.js';
 import CommandDockView from './views/CommandDockView.vue';
 import DisplayControlsView from './views/DisplayControlsView.vue';
 import DrawControls from './views/panels/DrawControls.vue';
@@ -44,43 +45,35 @@ function input(el, value, type = 'input') {
   el.dispatchEvent(new Event(type, { bubbles: true }));
 }
 
-test('buttons, sliders and the Scope checkbox call their actions', async (t) => {
+test('fixed visuals cannot enter Clean UI via its facade or a retained action', () => {
+  const owner = { fixedVisuals: true };
+  for (const value of [true, undefined, false]) {
+    StyleManager.prototype.toggleCleanView.call(owner, value);
+    assert.equal(document.body.classList.contains('ui-clean-view'), false);
+  }
+  const result = StyleManager.prototype.setCleanView.call(owner, true);
+  assert.equal(result.ok, false);
+  assert.equal(result.cleanView, false);
+});
+
+test('remaining buttons and detection sliders call their actions', async (t) => {
   const store = mount(t);
   const { calls } = recorder(store);
   for (const id of [
     'detection-toggle',
     'models3d-toggle',
-    'celestial-toggle',
-    'clean-view-toggle',
-    'bloom-toggle',
-    'sharpen-toggle',
-    'clean-view-exit',
   ])
     $(id).click();
   input($('detection-density-slider'), 75);
   input($('detection-fade-slider'), 12);
   input($('detection-opacity-slider'), 3);
-  input($('scope-feather-slider'), 150);
-  input($('bloom-intensity-slider'), 24);
-  input($('sharpen-intensity-slider'), 37);
-  $('scope-toggle').checked = false;
-  $('scope-toggle').dispatchEvent(new Event('change', { bubbles: true }));
   assert.deepEqual(calls, [
     ['cycleDetection'],
     ['toggleModels'],
-    ['toggleCelestial'],
-    ['toggleCleanView'],
-    ['toggleBloom'],
-    ['toggleSharpen'],
-    ['exitCleanView'],
     // Density passes the slider's own value, as it always has.
     ['setDensity', 75],
     ['setFade', 12],
     ['setOutsideOpacity', 3],
-    ['setScopeFeather', 150],
-    ['setBloomIntensity', 24],
-    ['setSharpenIntensity', 37],
-    ['setScopeEnabled', false],
   ]);
 });
 
@@ -145,14 +138,14 @@ test('allocation and model choices keep their ids and data attributes', async (t
 test('a detached or replaced owner hears nothing', (t) => {
   const store = mount(t);
   const first = recorder(store);
-  $('bloom-toggle').click();
+  $('models3d-toggle').click();
   store.detach(first.token);
-  $('bloom-toggle').click();
+  $('models3d-toggle').click();
   const second = recorder(store);
   store.detach(first.token);
-  $('bloom-toggle').click();
-  assert.deepEqual(first.calls, [['toggleBloom']]);
-  assert.deepEqual(second.calls, [['toggleBloom']]);
+  $('models3d-toggle').click();
+  assert.deepEqual(first.calls, [['toggleModels']]);
+  assert.deepEqual(second.calls, [['toggleModels']]);
 });
 
 test('DisplayBindings answers the controls from init until destroy', (t) => {
@@ -172,18 +165,18 @@ test('DisplayBindings answers the controls from init until destroy', (t) => {
   bindings._initUI();
   // Initialising again replaces its own connection rather than stacking one.
   bindings._initUI();
-  $('bloom-toggle').click();
+  store.act('toggleBloom');
   assert.deepEqual(calls, [['bloom', true]]);
   // A newer owner takes over; the old one's destroy leaves it connected.
   const next = recorder(store);
   bindings.destroy();
-  $('bloom-toggle').click();
+  store.act('toggleBloom');
   assert.deepEqual(calls, [['bloom', true]]);
   assert.deepEqual(next.calls, [['toggleBloom']]);
   store.detach(next.token);
   bindings._initUI();
   bindings.destroy();
-  $('bloom-toggle').click();
+  store.act('toggleBloom');
   assert.deepEqual(calls, [['bloom', true]]);
 });
 
@@ -199,14 +192,14 @@ test('several owners answer their own actions, the newest first', (t) => {
   const display = owner('display', ['toggleBloom', 'setStyle']);
   const draw = owner('draw', ['toggleDraw']);
   const newer = owner('newer', ['toggleBloom']);
-  $('bloom-toggle').click();
+  store.act('toggleBloom');
   $('draw-toggle').click();
   store.detach(newer);
-  $('bloom-toggle').click();
+  store.act('toggleBloom');
   store.detach(draw);
   $('draw-toggle').click();
   store.detach(display);
-  $('bloom-toggle').click();
+  store.act('toggleBloom');
   assert.deepEqual(calls, [
     ['newer', 'toggleBloom'],
     ['draw', 'toggleDraw'],
@@ -214,7 +207,7 @@ test('several owners answer their own actions, the newest first', (t) => {
   ]);
 });
 
-test('the Visual panel’s scope opacity, reset and presets call their actions', async (t) => {
+test('the Visual panel omits scope opacity while reset and presets call their actions', async (t) => {
   const store = mount(t);
   const { calls } = recorder(store);
   const selected = [];
@@ -227,14 +220,13 @@ test('the Visual panel’s scope opacity, reset and presets call their actions',
     ],
   });
   await nextTick();
-  input($('scope-opacity-slider'), 60);
+  assert.equal($('scope-opacity-slider'), null);
   document.querySelector('#pp-toggles .pp-reset-btn').click();
   const presets = document.querySelector('#pp-toggles .visual-presets');
   const chips = presets.querySelectorAll('.visual-presets__chip');
   chips[0].click();
   chips[1].click();
   assert.deepEqual(calls, [
-    ['setScopeOpacity', 60],
     ['resetVisual'],
     ['setStyle', 'normal'],
   ]);
@@ -259,7 +251,7 @@ test('the Visual panel’s scope opacity, reset and presets call their actions',
   );
 });
 
-test('DisplayBindings sets the scope opacity and resets Visual to its defaults', (t) => {
+test('DisplayBindings retains its legacy scope opacity action and resets Visual to its defaults', (t) => {
   const store = mount(t);
   const calls = [];
   const bindings = new DisplayBindings({
@@ -288,7 +280,7 @@ test('DisplayBindings sets the scope opacity and resets Visual to its defaults',
   bindings._initUI();
   t.after(() => bindings.destroy());
   calls.length = 0;
-  input($('scope-opacity-slider'), 65);
+  store.act('setScopeOpacity', 65);
   assert.deepEqual(calls, [
     ['claim', 'visual'],
     ['scope', { opacityPct: 65 }],

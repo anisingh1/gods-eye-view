@@ -190,10 +190,14 @@ export class VisualSettings {
     readContextChanging,
     readDisplayPortalActive,
     allowedStyles = null,
+    fixedScopeOpacityPct = null,
+    fixedVisuals = false,
     store = useDisplayStore(applicationPinia()),
   }) {
     this.store = store;
     this.allowedStyles = allowedStyles;
+    this.fixedScopeOpacityPct = fixedScopeOpacityPct;
+    this.fixedVisuals = fixedVisuals;
     Object.assign(this, elements, operations, {
       viewer,
       services,
@@ -230,10 +234,11 @@ export class VisualSettings {
       holdRender: services.holdContinuousRender,
       releaseRender: services.releaseContinuousRender,
       allowedStyles,
+      fixedPostProcessing: fixedVisuals,
     });
     // The sharpen amount as a whole percentage. VisualEffects keeps the
     // fraction it applies, and drops writes once it is stopped.
-    this._sharpenPct = 49;
+    this._sharpenPct = fixedVisuals ? 80 : 49;
     // Detection's density stop, keyhole fade and outside opacity, in whole
     // percentages; the mode label the button shows (null until first
     // synced) and the allocation its segments show (null until set).
@@ -251,7 +256,9 @@ export class VisualSettings {
     // What the Scope and Celestial controls show; null until first set.
     this._scopeEnabledShown = null;
     this._scopeFeatherShown = null;
-    this._scopeOpacityShown = null;
+    this._scopeOpacityShown = fixedScopeOpacityPct;
+    if (fixedScopeOpacityPct != null)
+      this.services.setScopeMaskOpacity?.(fixedScopeOpacityPct / 100);
     this._celestialShown = null;
     this.activeStyle = 'normal';
     document.documentElement.dataset.gevStyle = this.activeStyle;
@@ -539,11 +546,11 @@ export class VisualSettings {
    * given stays as it is. `apply: false` only shows the mask's state.
    */
   _setScope({ enabled, featherPct, opacityPct } = {}, { apply = true } = {}) {
+    opacityPct = this.fixedScopeOpacityPct ?? opacityPct;
     if (Number.isFinite(opacityPct)) {
-      const pct = Math.max(
-        SCOPE_OPACITY_MIN_PCT,
-        Math.min(100, Math.round(opacityPct)),
-      );
+      const pct =
+        this.fixedScopeOpacityPct ??
+        Math.max(SCOPE_OPACITY_MIN_PCT, Math.min(100, Math.round(opacityPct)));
       if (apply) this.services.setScopeMaskOpacity?.(pct / 100);
       this._scopeOpacityShown = pct;
     }
@@ -635,6 +642,7 @@ export class VisualSettings {
 
   /** Set the sharpen amount, a percentage clamped to 0-100, and apply it. */
   _setSharpenIntensity(pct, { syncShare = true } = {}) {
+    if (this.fixedVisuals) pct = 80;
     if (!Number.isFinite(pct)) return;
     this._sharpenPct = Math.max(0, Math.min(100, Math.round(pct)));
     this._applySharpenIntensity(this._sharpenPct / 100);
@@ -1125,6 +1133,12 @@ export class VisualSettings {
   }
 
   setBloom({ enabled, intensityPct } = {}) {
+    if (this.fixedVisuals)
+      return {
+        ok: false,
+        error: 'Bloom is fixed OFF in this app.',
+        bloom: { enabled: false, intensityPct: this.bloomIntensityPct },
+      };
     const current = () => ({
       enabled: !!this.bloomEnabled,
       intensityPct: this.bloomIntensityPct,
@@ -1163,6 +1177,12 @@ export class VisualSettings {
   }
 
   setSharpen({ enabled, intensityPct } = {}) {
+    if (this.fixedVisuals)
+      return {
+        ok: false,
+        error: 'Sharpen is fixed at 80% in this app.',
+        sharpen: { enabled: true, intensityPct: 80 },
+      };
     const current = () => ({
       enabled: !!this.sharpenEnabled,
       intensityPct: this.sharpenIntensityPct,
@@ -1203,6 +1223,14 @@ export class VisualSettings {
   }
 
   setCelestialRingEnabled(enabled, { syncShare = true, focus = false } = {}) {
+    if (this.fixedVisuals && enabled) {
+      return {
+        ok: false,
+        celestialRing: { enabled: false, visible: false },
+        cameraFocused: false,
+        error: 'Celestial ring is disabled in this app.',
+      };
+    }
     const { isCelestialRingStyleSupported } = this.services;
     const styleSupported = isCelestialRingStyleSupported(this.activeStyle);
     const current = () => ({

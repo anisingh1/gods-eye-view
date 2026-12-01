@@ -12,5 +12,7 @@ export function createStandaloneControls(options) {
     ...options,
     allowedStyles: APP_VISUAL_STYLES,
     fixedHudLayout: 'minimal',
+    fixedScopeOpacityPct: 0,
+    fixedVisuals: true,
   });
 }

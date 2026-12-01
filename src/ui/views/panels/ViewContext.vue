@@ -25,6 +25,7 @@ import NearbyLists from './NearbyLists.vue';
 import AltitudeGraph from './AltitudeGraph.vue';
 import SuggestedLayers from './SuggestedLayers.vue';
 import { layerFeedState } from '../../../data/feedState.js';
+import { layerKeyRequirementTooltip } from '../../keyGuidance.js';
 import { FEED_STATE_LABEL_KEYS, inspectorHasLayers } from '../../layerRowState.js';
 import { COUNT_TILE_LAYERS } from '../../layerCounts.js';
 import { useLayerCountsStore } from '../../stores/layerCounts.js';
@@ -185,9 +186,9 @@ const layerRows = computed(() =>
       name: shownLayerName(row.name, row.id),
       icon: tileIcon(row.id),
       toneText: words,
-      problem: ['nominal', 'loading'].includes(tone)
+      problem: layerKeyRequirementTooltip(row) || (['nominal', 'loading'].includes(tone)
         ? ''
-        : [...new Set([source, words, status, error].filter(Boolean))].join(' · '),
+        : [...new Set([source, words, status, error].filter(Boolean))].join(' · ')),
       statusText: typeof stats.status === 'string' && stats.status !== 'ok' ? status : '',
     };
   }),

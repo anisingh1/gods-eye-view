@@ -10,7 +10,7 @@ import {
   MILITARY_DETECTION_PRESET,
 } from './visualPresets.js';
 
-function fixture({ allowedStyles = null } = {}) {
+function fixture({ allowedStyles = null, fixedPostProcessing = false } = {}) {
   let time = 0;
   let next = 0;
   const frames = new Map();
@@ -71,6 +71,7 @@ function fixture({ allowedStyles = null } = {}) {
   }).port;
   const effects = new VisualEffects({
     allowedStyles,
+    fixedPostProcessing,
     effects: renderer.port,
     viewer,
     sky: () => globe.sky,
@@ -91,6 +92,7 @@ function fixture({ allowedStyles = null } = {}) {
     frames.clear();
     for (const callback of pending) callback();
   }
+
   /** The renderer's stage for a style, or sharpen. */
   const stage = (name) =>
     [...stages].find(
@@ -111,6 +113,26 @@ function fixture({ allowedStyles = null } = {}) {
     tick,
   };
 }
+
+test('fixed post-processing starts and stays at Bloom OFF and Sharpen 80%', () => {
+  const f = fixture({ fixedPostProcessing: true });
+  try {
+    f.effects.initPostProcess(0.12);
+    for (const enabled of [true, false]) {
+      f.effects.setBloomEnabled(enabled);
+      f.effects.setSharpenEnabled(enabled);
+      f.effects.applySharpenIntensity(0.12);
+      assert.equal(f.effects.bloomEnabled, false);
+      assert.equal(f.effects.sharpenEnabled, true);
+      assert.equal(f.effects.sharpenIntensity, 0.8);
+      assert.equal(f.bloom.enabled, false);
+      assert.equal(f.stage('sharpen').enabled, true);
+      assert.ok(Math.abs(f.stage('sharpen').uniforms.amount - 1.7) < 1e-12);
+    }
+  } finally {
+    f.effects.destroy();
+  }
+});
 
 test('a Satellite-only app does not register or create removed filter stages', () => {
   const f = fixture({ allowedStyles: ['normal'] });

@@ -1078,6 +1078,34 @@ test('the incident locator shows its state alongside its place rows at globe hei
   assert.equal(block.querySelectorAll('[data-row-key]').length, 2);
 });
 
+test('Air quality missing-key guidance persists in the right-side inspector at local and globe scale', async (t) => {
+  const { cards } = fixture(t, [{
+    id: 'air-quality',
+    name: 'Air quality',
+    enabled: true,
+    requiresKeyId: ['openaq'],
+    records: [],
+    stats: { count: 0, keyRequired: true, loadingLabel: 'KEY REQUIRED' },
+  }]);
+  for (const heightM of [40_000, 20_000_000]) {
+    cards.setView({ center: HERE, heightM });
+    await nextTick();
+    const message = document.querySelector('.view-context__problem');
+    assert.ok(message);
+    assert.match(message.textContent, /Air quality/);
+    assert.match(message.textContent, /OPENAQ_API_KEY/);
+    assert.match(message.textContent, /Provider Settings/);
+  }
+  cards.publishInspectorRows([{
+    id: 'air-quality',
+    name: 'Air quality',
+    enabled: true,
+    stats: { count: 0 },
+  }]);
+  await nextTick();
+  assert.equal(document.querySelector('.view-context__problem'), null);
+});
+
 test('a layer refreshing items it holds keeps its state; a feed in trouble adds a line under the tiles', async (t) => {
   const { $, cards } = fixture(t, [
     flightsOn([flight('a', 30.3, -97.7)], {
