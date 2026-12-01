@@ -44,12 +44,10 @@ function input(el, value, type = 'input') {
   el.dispatchEvent(new Event(type, { bubbles: true }));
 }
 
-test('buttons, sliders, the layout select and the Scope checkbox call their actions', async (t) => {
+test('buttons, sliders and the Scope checkbox call their actions', async (t) => {
   const store = mount(t);
   const { calls } = recorder(store);
   for (const id of [
-    'hud-toggle',
-    'cyber-sonar-toggle',
     'detection-toggle',
     'models3d-toggle',
     'celestial-toggle',
@@ -59,12 +57,6 @@ test('buttons, sliders, the layout select and the Scope checkbox call their acti
     'clean-view-exit',
   ])
     $(id).click();
-  input($('hud-layout-select'), 'minimal', 'change');
-  input($('cyber-sonar-rings'), 5);
-  input($('cyber-sonar-range'), 90);
-  input($('cyber-sonar-intensity'), 40);
-  input($('cyber-sonar-opacity'), 60);
-  input($('cyber-sonar-sector'), 30);
   input($('detection-density-slider'), 75);
   input($('detection-fade-slider'), 12);
   input($('detection-opacity-slider'), 3);
@@ -74,8 +66,6 @@ test('buttons, sliders, the layout select and the Scope checkbox call their acti
   $('scope-toggle').checked = false;
   $('scope-toggle').dispatchEvent(new Event('change', { bubbles: true }));
   assert.deepEqual(calls, [
-    ['toggleHud'],
-    ['toggleSonar'],
     ['cycleDetection'],
     ['toggleModels'],
     ['toggleCelestial'],
@@ -83,12 +73,6 @@ test('buttons, sliders, the layout select and the Scope checkbox call their acti
     ['toggleBloom'],
     ['toggleSharpen'],
     ['exitCleanView'],
-    ['setHudLayout', 'minimal'],
-    ['setSonarRings', 5],
-    ['setSonarRange', 90],
-    ['setSonarIntensity', 40],
-    ['setSonarOpacity', 60],
-    ['setSonarSector', 30],
     // Density passes the slider's own value, as it always has.
     ['setDensity', 75],
     ['setFade', 12],
@@ -131,17 +115,13 @@ test('the Draw controls call the draw tool and show what it publishes', async (t
   assert.equal($('draw-toggle').getAttribute('aria-pressed'), 'true');
 });
 
-test('style, allocation and model choices keep their ids and data attributes', async (t) => {
+test('allocation and model choices keep their ids and data attributes', async (t) => {
   const store = mount(t);
   const { calls } = recorder(store);
-  document
-    .querySelector('#pp-toggles .visual-presets [data-style="thermal"]')
-    .click();
   $('detection-allocation-weighted').click();
   $('models3d-mode-all').click();
   $('models3d-mode-proximity').click();
   assert.deepEqual(calls, [
-    ['setStyle', 'thermal'],
     ['setAllocation', 'WEIGHTED'],
     ['setModelsMode', 'all'],
     ['setModelsMode', 'proximity'],
@@ -250,29 +230,31 @@ test('the Visual panel’s scope opacity, reset and presets call their actions',
   input($('scope-opacity-slider'), 60);
   document.querySelector('#pp-toggles .pp-reset-btn').click();
   const presets = document.querySelector('#pp-toggles .visual-presets');
-  presets.querySelector('[data-style="noir"]').click();
   const chips = presets.querySelectorAll('.visual-presets__chip');
   chips[0].click();
   chips[1].click();
   assert.deepEqual(calls, [
     ['setScopeOpacity', 60],
     ['resetVisual'],
-    ['setStyle', 'noir'],
+    ['setStyle', 'normal'],
   ]);
   assert.deepEqual(selected, ['osm'], 'an unavailable source is not selected');
-  // The presets follow the published style.
-  assert.equal(
-    presets.querySelector('[data-style="normal"]').getAttribute('aria-pressed'),
-    'true',
-  );
-  store.publishStyle({ name: 'noir', label: 'NOIR' });
+  // The view choices follow the published map source.
+  assert.equal(presets.querySelector('[data-map-view="map"]').getAttribute('aria-pressed'), 'true');
+  store.publishMapSource({
+    status: { text: 'Esri', warn: false },
+    chips: [
+      { id: 'osm', available: true, active: false },
+      { id: 'esri-imagery', available: true, active: true },
+    ],
+  });
   await nextTick();
   assert.equal(
-    presets.querySelector('[data-style="noir"]').getAttribute('aria-pressed'),
+    presets.querySelector('[data-map-view="satellite"]').getAttribute('aria-pressed'),
     'true',
   );
   assert.equal(
-    presets.querySelector('[data-style="normal"]').getAttribute('aria-pressed'),
+    presets.querySelector('[data-map-view="map"]').getAttribute('aria-pressed'),
     'false',
   );
 });
@@ -350,7 +332,7 @@ test('a reset inside Contacts makes the shown detection what leaving puts back',
   assert.equal(outside._contactsDetectionRestore, null);
 });
 
-test('the HUD style select is shown for Tactical HUD and dispatches setHudStyle', async (t) => {
+test('HUD controls stay absent even when legacy HUD settings are published', async (t) => {
   const store = mount(t);
   const { calls } = recorder(store);
   const base = {
@@ -366,16 +348,15 @@ test('the HUD style select is shown for Tactical HUD and dispatches setHudStyle'
     hud: { visible: true, variant: 'tactical', style: 'dual-reg' },
   });
   await nextTick();
-  assert.equal($('hud-style-row').classList.contains('visible'), true);
-  assert.equal($('hud-style-select').value, 'dual-reg');
-
-  input($('hud-style-select'), 'vault', 'change');
-  assert.deepEqual(calls, [['setHudStyle', 'vault']]);
+  for (const id of ['hud-toggle', 'hud-layout-select', 'hud-style-select', 'cyber-sonar-toggle'])
+    assert.equal($(id), null, id);
 
   store.publish({
     ...base,
     hud: { visible: true, variant: 'minimal', style: 'vault' },
   });
   await nextTick();
-  assert.equal($('hud-style-row').classList.contains('visible'), false);
+  for (const id of ['hud-toggle', 'hud-layout-select', 'hud-style-select', 'cyber-sonar-toggle'])
+    assert.equal($(id), null, id);
+  assert.deepEqual(calls, []);
 });

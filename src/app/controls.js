@@ -38,6 +38,7 @@ export { START_VIEW };
  * and `lon` where it was last seen, if known, and its `detail` saying so.
  * Without it the search box finds only what is already loaded.
  * `allowedStyles` limits visual filters; omitted styles restore as normal.
+ * `fixedHudLayout` keeps the HUD visible in that layout, ignoring saved choices.
  */
 export function createApplicationControls({
   scene: { viewer, mapStackController, operations, viewerDrawsEntity },
@@ -55,6 +56,7 @@ export function createApplicationControls({
   homeView = startView,
   startLayers = [],
   allowedStyles = null,
+  fixedHudLayout = null,
 }) {
   // Every boot starts from the same view, before share restoration flies on.
   applyStartView(viewer, startView);
@@ -82,6 +84,7 @@ export function createApplicationControls({
     homeView,
     startLayers,
     allowedStyles,
+    fixedHudLayout,
   });
   defer(() => styleManager.orbitController.stop());
   defer(() => styleManager.hud.destroy());

@@ -305,6 +305,8 @@ export class IntelHUD {
    * @param {import('./render/contract/camera').CameraPort} [options.camera]
    *   Camera telemetry; default the viewer's renderer's camera.
    * @param {string} [options.hudStyle] - Initial HUD visual style.
+   * @param {string|null} [options.fixedLayout] - Keep this layout visible,
+   *   ignoring visibility and layout changes from saved states or controls.
    * @param {{classification?: string|null, system?: string|null, accent?: boolean}} [options.identity]
    *   Optional host-supplied classification/system banner lines.
    */
@@ -318,6 +320,7 @@ export class IntelHUD {
       publish = () => {},
       camera = findCamera(viewer),
       hudStyle,
+      fixedLayout = null,
       identity,
     } = {},
   ) {
@@ -329,7 +332,9 @@ export class IntelHUD {
     this.basemapContext = basemapContext;
     this.placeSearch = placeSearch;
     this.viewer = viewer;
-    this._visible = false;
+    this.fixedLayout =
+      fixedLayout == null ? null : normalizeHudLayout(fixedLayout);
+    this._visible = Boolean(this.fixedLayout);
     // Whether the HUD's view is on screen (setDisplayed). While it is not,
     // no timer runs and no readout is worked out or published; what was
     // skipped is caught up when it is back.
@@ -343,12 +348,12 @@ export class IntelHUD {
     /** When the view stopped being displayed (Date.now()), or null. */
     this._undisplayedAt = null;
     this._destroyed = false;
-    this._autoMode = true; // auto show/hide based on style
+    this._autoMode = !this.fixedLayout;
     this._currentStyle = 'normal';
     /** The presented HUD; see {@link IntelHUD#_initView}. */
     this._view = null;
     this._viewSignature = '';
-    this._variant = DEFAULT_HUD_LAYOUT;
+    this._variant = this.fixedLayout ?? DEFAULT_HUD_LAYOUT;
     this._hudStyle =
       hudStyle != null ? normalizeHudStyle(hudStyle) : readSavedHudStyle();
     this._identity = normalizeHudIdentity(identity);
@@ -542,7 +547,7 @@ export class IntelHUD {
   _initView() {
     // i18n-ignore: sensor codes and a classification banner; the rest uses t()
     this._view = {
-      active: false,
+      active: this._visible,
       variant: this._variant,
       style: this._hudStyle,
       colors: null,
@@ -1363,6 +1368,7 @@ export class IntelHUD {
 
   /** Hide the HUD overlay. */
   hide() {
+    if (this.fixedLayout) return;
     this._visible = false;
     this._present({ active: false });
   }
@@ -1384,6 +1390,7 @@ export class IntelHUD {
    *   show/hide; `'on'`/`'off'` force visibility and disable auto-mode.
    */
   setMode(mode) {
+    if (this.fixedLayout) mode = 'on';
     if (mode === 'auto') {
       this._autoMode = true;
       this.onStyleChange(this._currentStyle);
@@ -1401,7 +1408,7 @@ export class IntelHUD {
    * @param {string} variantName - One of `'tactical'`, `'minimal'`.
    */
   setVariant(variantName) {
-    this._variant = normalizeHudLayout(variantName);
+    this._variant = this.fixedLayout ?? normalizeHudLayout(variantName);
     this._present({ variant: this._variant });
   }
 

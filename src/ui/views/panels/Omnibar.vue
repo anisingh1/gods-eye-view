@@ -639,7 +639,7 @@ const built = computed(() => {
   const rows = result.rows.filter((row) =>
     row.kind !== 'plan' ||
     row.steps.every((step) =>
-      !['cockpit', 'nearest', 'follow'].includes(step.kind) &&
+      !['cockpit', 'nearest', 'follow', 'hud'].includes(step.kind) &&
       (step.kind !== 'style' || isStyleEnabledInApp(step.style))),
   );
   return { ...result, rows, defaultIndex: rows.indexOf(defaultRow) };

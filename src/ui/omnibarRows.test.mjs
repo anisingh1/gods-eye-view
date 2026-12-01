@@ -369,8 +369,6 @@ const GUIDE_PHRASES = [
   ['how do i change the map style', 'styles'],
   ['how to change the visual style', 'styles'],
   ['show me how to use night vision', 'styles'],
-  ['how do i turn on the hud', 'hud'],
-  ['how do i hide the hud', 'hud'],
   ['how do i tilt', 'tilt'],
   ['how do i tilt the map', 'tilt'],
   ['how to tilt the camera', 'tilt'],

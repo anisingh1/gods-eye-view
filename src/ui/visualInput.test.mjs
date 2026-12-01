@@ -83,7 +83,6 @@ test('letter shortcuts retain uppercase handling and existing actions', () => {
   assert.deepEqual(
     f.calls,
     [
-      'toggleHud',
       'toggleOrbit',
       'toggleCleanView',
       'toggleLayers',
@@ -104,9 +103,9 @@ for (const tag of ['INPUT', 'SELECT', 'TEXTAREA']) {
 
 test('a held key still repeats its shortcut, and Shift is not a chord', () => {
   const f = shortcuts();
-  f.press('h', new Element(), { repeat: true });
+  f.press('o', new Element(), { repeat: true });
   f.press('C', new Element(), { shiftKey: true });
-  assert.deepEqual(f.calls, [['toggleHud'], ['toggleCctv']]);
+  assert.deepEqual(f.calls, [['toggleOrbit'], ['toggleCctv']]);
 });
 
 test('browser and system chords on a shortcut key run no shortcut', () => {
@@ -124,14 +123,14 @@ test('destroy synchronously removes shortcuts and a replacement binds once', () 
   const f = shortcuts();
   f.controller.destroy();
   f.controller.destroy();
-  f.press('h');
+  f.press('o');
   assert.deepEqual(f.calls, []);
   assert.equal(f.documentRef.listeners.get('keydown').size, 0);
   const replacement = bindApplicationShortcuts({
     documentRef: f.documentRef,
-    actions: { toggleHud: () => f.calls.push('new') },
+    actions: { toggleOrbit: () => f.calls.push('new') },
   });
-  f.press('h');
+  f.press('o');
   assert.deepEqual(f.calls, ['new']);
   replacement.destroy();
 });

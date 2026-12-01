@@ -29,7 +29,6 @@ import {
 
 const GUIDE_LABELS = {
   styles: msg('Visual styles'),
-  hud: msg('HUD'),
   north: msg('North up'),
   tilt: msg('Tilt / 3D view'),
   globe: msg('Globe view'),
@@ -109,7 +108,6 @@ const FEATURE_TOPICS = [
     words:
       /^(?:base ?)?maps?$|\b(?:base ?map|map (?:type|view|provider)|satellite (?:view|imagery)|google 3d|bing|esri|osm|openstreetmap|photoreal)\b/,
   },
-  { id: 'hud', words: /\bhud\b|\bheads?[- ]up\b/ },
   { id: 'north', words: /\bnorth\b|\bcompass\b|\bheading\b/ },
   {
     id: 'tilt',
@@ -575,14 +573,6 @@ const COMMANDS = Object.freeze([
     kind: 'camera',
     act: 'share',
   }),
-  cmd('hud-on', msg('HUD on'), 'show hud overlay', 'visibility', {
-    kind: 'hud',
-    visible: 'on',
-  }),
-  cmd('hud-off', msg('HUD off'), 'hide hud overlay clean', 'visibility_off', {
-    kind: 'hud',
-    visible: 'off',
-  }),
   cmd(
     'style-normal',
     msg('Style: Satellite'),
@@ -1008,10 +998,10 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
         .map((layer) => layerRow(layer, want(layer))),
     ].slice(0, rest ? 5 : 6);
     const featureIds = wantOff
-      ? ['clear', 'hud-off', 'stop']
+      ? ['clear', 'stop']
       : toggle
-        ? ['hud-on', 'hud-off', 'radio']
-        : ['hud-on', 'radio', 'orbit'];
+        ? ['radio']
+        : ['radio', 'orbit'];
     const features = COMMANDS.filter((command) =>
       featureIds.includes(command.id),
     )
@@ -1161,7 +1151,7 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
             { titled },
           ),
           // Doing it directly, when the line names the walk's own command
-          // ("how do I turn on the HUD": HUD on).
+          // ("how do I turn on the radio": Radio on).
           ...(command && featureGuideFor(command.id) === topic
             ? [commandRow(command, line)]
             : []),

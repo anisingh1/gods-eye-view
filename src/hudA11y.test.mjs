@@ -6,6 +6,13 @@ import { readFileSync } from 'node:fs';
 const html = await renderApplicationHtml(readFileSync(new URL('../index.html', import.meta.url), 'utf8'));
 const parameters = readFileSync(new URL('./ui/styleParameters.js', import.meta.url), 'utf8');
 
+test('Visual settings omit all HUD and Sonar controls while retaining other overlays', () => {
+  for (const id of ['hud-toggle', 'hud-layout-select', 'hud-style-select', 'cyber-sonar-toggle', 'cyber-sonar-rings', 'cyber-sonar-range', 'cyber-sonar-intensity', 'cyber-sonar-opacity', 'cyber-sonar-sector'])
+    assert.ok(!html.includes(`id="${id}"`), id);
+  for (const id of ['scope-toggle', 'detection-toggle'])
+    assert.ok(html.includes(`id="${id}"`), id);
+});
+
 // Focused markup guards; actual computed names are checked in Chromium.
 // Native labels and hidden inputs must not be treated as missing aria-labels.
 test('HUD sliders have descriptive explicit names', () => {

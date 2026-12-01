@@ -783,6 +783,7 @@ export class VisualSettings {
   }
 
   _setCyberSonarEnabled(enabled = !isCyberSonarEnabled()) {
+    if (this.hud?.fixedLayout) enabled = false;
     const next = setCyberSonarEnabled(!!enabled);
     this._syncCyberSonarControl();
     this.services.governorRequestRender('cyber-sonar-toggle');

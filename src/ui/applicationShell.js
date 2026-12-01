@@ -123,6 +123,7 @@ export class StyleManager extends ShellFacade {
       homeView = null,
       startLayers = [],
       allowedStyles = null,
+      fixedHudLayout = null,
     } = {},
   ) {
     super();
@@ -437,6 +438,7 @@ export class StyleManager extends ShellFacade {
     // Intel HUD
     const hudStore = useHudStore(applicationPinia());
     this.hud = new IntelHUD(viewer, {
+      fixedLayout: fixedHudLayout,
       placeSearch,
       summaryService: requestServices?.summary,
       publish: (view) => hudStore.publish(view),

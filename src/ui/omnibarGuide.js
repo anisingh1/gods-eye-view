@@ -273,15 +273,6 @@ export const FEATURE_GUIDES = Object.freeze({
         ),
     },
   ],
-  hud: () => [
-    ...openVisualSteps(),
-    {
-      prepare: () => $('#hud-toggle')?.scrollIntoView?.({ block: 'center' }),
-      targets: () => [$('#hud-toggle')],
-      text: () =>
-        t('Switch the HUD on or off here; Layout picks Tactical or Minimal'),
-    },
-  ],
   scope: () => [
     ...openVisualSteps(),
     {
@@ -429,7 +420,6 @@ export const FEATURE_GUIDES = Object.freeze({
 export function featureGuideFor(commandId) {
   if (commandId.startsWith('style-')) return 'styles';
   if (commandId.startsWith('map-')) return 'map-source';
-  if (commandId.startsWith('hud-')) return 'hud';
   if (commandId === 'reset') return 'globe';
   return FEATURE_GUIDES[commandId] ? commandId : null;
 }

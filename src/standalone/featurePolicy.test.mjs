@@ -77,6 +77,8 @@ test('standalone voice excludes removed actions and layer choices without changi
     'next_satellite_pass',
     'get_bike_share',
     'open_stories',
+    'set_hud',
+    'set_cyber_sonar',
   ])
     assert.ok(!tools.some((tool) => tool.name === name), name);
   const choices = tools.find((tool) => tool.name === 'set_layer_visibility')
@@ -105,6 +107,19 @@ test('standalone voice excludes removed actions and layer choices without changi
   );
   assert.equal(
     disabledActionReason('show_street_level', { provider: 'kartaview' }),
+    null,
+  );
+});
+
+test('HUD actions and embedded overrides cannot change the fixed Minimal presentation', () => {
+  for (const name of ['set_hud', 'set_cyber_sonar'])
+    assert.match(disabledActionReason(name, {}), /disabled/);
+  for (const hud of [{ variant: 'tactical' }, { variant: 'cyber' }, { visible: false }, { sonar: true }])
+    assert.match(disabledActionReason('show_in_gods_eye_view', { view: { hud } }), /disabled/);
+  assert.equal(
+    disabledActionReason('show_in_gods_eye_view', {
+      view: { hud: { variant: 'minimal', visible: true, sonar: false } },
+    }),
     null,
   );
 });

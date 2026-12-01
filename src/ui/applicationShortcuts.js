@@ -21,7 +21,6 @@ export function bindApplicationShortcuts({ documentRef, actions }) {
 
     if (STYLE_KEYS[event.key]) actions.setStyle(STYLE_KEYS[event.key]);
     const key = event.key.toLowerCase();
-    if (key === 'h') actions.toggleHud();
     if (key === 'o') actions.toggleOrbit();
     if (key === 'v') actions.toggleCleanView();
     if (key === 'f') actions.toggleLayers();

@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPinia } from 'pinia';
 import { createApp, h, nextTick } from 'vue';
-import { setLocale, t as translate } from '../i18n/index.js';
+import { setLocale } from '../i18n/index.js';
 import { useDisplayStore } from './stores/display.js';
 import { useEntityCardStore } from './stores/entityCard.js';
 import { useLocationStore } from './stores/location.js';
@@ -40,30 +40,13 @@ function fixture(t) {
   return { $, settings, pinia };
 }
 
-test('before VisualSettings publishes, the corner shows SATELLITE', (t) => {
-  const { $ } = fixture(t);
-  assert.equal($('#active-style-name').textContent, 'SATELLITE');
-});
-
-test('the corner labels the active style', async (t) => {
+test('scene chrome omits branding and the style indicator, including after style updates', async (t) => {
   const { $, settings } = fixture(t);
+  const removed = ['#title-wordmark', '.title-logo', '.subtitle', '#style-indicator', '#active-style-name'];
+  for (const selector of removed) assert.equal($(selector), null, selector);
   settings._publishActiveStyle('thermal');
   await nextTick();
-  assert.equal($('#active-style-name').textContent, 'FLIR');
-  settings.activeStyle = 'unlisted';
-  settings._publishActiveStyle();
-  await nextTick();
-  assert.equal($('#active-style-name').textContent, 'UNLISTED');
-});
-
-test('the corner labels the style in the UI language', async (t) => {
-  t.after(() => setLocale('en'));
-  setLocale('ru');
-  const { $, settings } = fixture(t);
-  assert.equal($('#active-style-name').textContent, translate('SATELLITE'));
-  settings._publishActiveStyle('noir');
-  await nextTick();
-  assert.equal($('#active-style-name').textContent, 'НУАР');
+  for (const selector of removed) assert.equal($(selector), null, selector);
 });
 
 test('the dock holds the voice control only', (t) => {
@@ -501,6 +484,15 @@ test('omnibar executes explicit commands and click selections, while guides and 
   await key('Enter');
   assert.equal($('#gev-omnibar [role="alert"]').textContent.trim(), '');
   assert.equal(input.getAttribute('aria-expanded'), 'false');
+});
+
+test('omnibar offers no HUD controls or customization guide', async (t) => {
+  const { $, type } = omnibarFixture(t);
+  for (const query of ['hud', 'show hud', 'hide hud', 'how do i turn on the hud']) {
+    await type(query);
+    for (const option of $('#gev-omnibar').querySelectorAll('[role="option"]'))
+      assert.doesNotMatch(option.textContent, /HUD on|HUD off|Show me how.*HUD/i);
+  }
 });
 
 test('omnibar uses the existing microphone and typed chat controls', async (t) => {

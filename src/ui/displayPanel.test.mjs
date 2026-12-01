@@ -230,41 +230,25 @@ test('detection renders its mode, rows, sliders and allocation', async (t) => {
   assert.equal($('detection-slider-row').classList.contains('visible'), false);
 });
 
-test('the HUD and Sonar controls render what VisualSettings shows', async (t) => {
+test('HUD and Sonar controls stay absent when VisualSettings publishes', async (t) => {
   const { store, $ } = fixture(t);
   const { owner } = settings(store);
   let visible = true;
-  let variant = 'minimal';
   owner.readHud = () => ({
     get visible() {
       return visible;
     },
-    getVariant: () => variant,
+    getVariant: () => 'minimal',
   });
   owner._scheduleAdaptivePanelLayout = () => {};
-  // Sonar is opt-in: OFF until the viewer turns it on.
-  assert.equal($('cyber-sonar-toggle').textContent, 'OFF');
-  assert.equal($('cyber-sonar-toggle').getAttribute('aria-pressed'), 'false');
-  assert.equal(
-    [...$('hud-layout-select').options].map((option) => option.value).join(),
-    'tactical,minimal',
-  );
-
   owner._syncHudControls();
   await nextTick();
-  assert.equal($('hud-toggle').classList.contains('active'), true);
-  assert.equal($('hud-layout-row').classList.contains('visible'), true);
-  assert.equal($('hud-layout-select').value, 'minimal');
-  // The toggle shows with the HUD; its sliders wait for Sonar ON.
-  assert.equal($('cyber-sonar-row').classList.contains('visible'), true);
-  assert.equal($('cyber-sonar-rings-row').classList.contains('visible'), false);
+  for (const id of ['hud-toggle', 'hud-layout-select', 'hud-style-select', 'cyber-sonar-toggle'])
+    assert.equal($(id), null, id);
 
   visible = false;
   owner._updateHudButtonState();
   await nextTick();
-  assert.equal($('hud-toggle').classList.contains('active'), false);
-  assert.equal($('hud-layout-row').classList.contains('visible'), false);
-  assert.equal($('cyber-sonar-row').classList.contains('visible'), false);
 
   owner._sonarShown = {
     enabled: false,
@@ -276,31 +260,16 @@ test('the HUD and Sonar controls render what VisualSettings shows', async (t) =>
   };
   owner._publishDisplay();
   await nextTick();
-  const toggle = $('cyber-sonar-toggle');
-  assert.equal(toggle.textContent, 'OFF');
-  assert.equal(toggle.getAttribute('aria-pressed'), 'false');
-  assert.equal(toggle.classList.contains('active'), false);
-  assert.equal($('cyber-sonar-rings').value, '5');
-  assert.equal($('cyber-sonar-rings-value').textContent, '5');
-  assert.equal($('cyber-sonar-range-value').textContent, '90%');
-  assert.equal($('cyber-sonar-sector').value, '30');
-  assert.equal($('cyber-sonar-sector-value').textContent, '30°');
 
   visible = true;
   owner._updateHudButtonState();
   owner._sonarShown = { ...owner._sonarShown, enabled: true };
   owner._publishDisplay();
   await nextTick();
-  assert.equal(toggle.textContent, 'ON');
+  assert.equal($('hud-toggle'), null);
+  assert.equal($('cyber-sonar-toggle'), null);
   for (const name of ['rings', 'range', 'intensity', 'opacity', 'sector'])
-    assert.equal(
-      $(`cyber-sonar-${name}-row`).classList.contains('visible'),
-      true,
-      name,
-    );
-  // Whole steps, so the browser never snaps an accepted integer away.
-  for (const name of ['rings', 'range', 'intensity', 'opacity', 'sector'])
-    assert.equal($(`cyber-sonar-${name}`).getAttribute('step'), '1', name);
+    assert.equal($(`cyber-sonar-${name}`), null, name);
 });
 
 test('Scope and Celestial render what VisualSettings shows', async (t) => {
@@ -717,11 +686,10 @@ test('VisualSettings publishes a style’s parameters and writes a moved slider�
   assert.equal(store.parameters, newer);
 });
 
-test('the four Cockpit groups teleport to the published slots and back to their places', async (t) => {
+test('the remaining Cockpit groups teleport to the published slots and back to their places', async (t) => {
   const { store, $ } = fixture(t);
   const groupOf = (id) => $(id).closest('.pp-toggle-group') ?? $(id);
   const ids = [
-    'hud-toggle',
     'detection-toggle',
     'param-slider-panel',
     'models3d-toggle',
@@ -739,7 +707,7 @@ test('the four Cockpit groups teleport to the published slots and back to their 
   }
   store.publishCockpitPortal(slots);
   await nextTick();
-  assert.equal(slots.hud.contains($('hud-toggle')), true);
+  assert.equal(slots.hud.childElementCount, 0);
   assert.equal(slots.detection.contains($('detection-toggle')), true);
   assert.equal(slots.parameters.firstElementChild, $('param-slider-panel'));
   assert.equal(slots.models3d.contains($('models3d-toggle')), true);
@@ -754,7 +722,7 @@ test('the four Cockpit groups teleport to the published slots and back to their 
   // A second trip uses the same slots.
   store.publishCockpitPortal(slots);
   await nextTick();
-  assert.equal(slots.hud.contains($('hud-toggle')), true);
+  assert.equal(slots.detection.contains($('detection-toggle')), true);
   store.publishCockpitPortal(null);
   await nextTick();
   assert.deepEqual(order(), home);
@@ -770,13 +738,13 @@ test('a group without a published slot stays home; a replaced slot and an unmoun
   await nextTick();
   // No models3d slot: 3D stays in the Display panel, not in body.
   assert.equal(body.contains($('models3d-toggle')), true);
-  assert.equal(first.hud.contains($('hud-toggle')), true);
+  assert.equal(first.detection.contains($('detection-toggle')), true);
   // A new popover replaces the slots while the groups are out.
-  const second = { ...first, hud: slot() };
+  const second = { ...first, detection: slot() };
   store.publishCockpitPortal(second);
   await nextTick();
-  assert.equal(second.hud.contains($('hud-toggle')), true);
-  assert.equal(first.hud.childElementCount, 0);
+  assert.equal(second.detection.contains($('detection-toggle')), true);
+  assert.equal(first.detection.childElementCount, 0);
   // Unmounting while teleported removes the groups from the slots too.
   unmount();
   for (const target of Object.values(second))
@@ -801,19 +769,18 @@ test('the real portal lays out once the groups have moved and puts back the focu
     standardPanel: $('pp-toggles'),
     cockpitPanel: popover,
     groups: [
-      ['hud', $('hud-toggle').closest('.pp-toggle-group')],
       ['detection', $('detection-toggle').closest('.pp-toggle-group')],
       ['parameters', $('param-slider-panel')],
       ['models3d', $('models3d-toggle').closest('.pp-toggle-group')],
     ],
-    layout: () => layouts.push(popover.contains($('hud-toggle'))),
+    layout: () => layouts.push(popover.contains($('detection-toggle'))),
     publish: (slots) => store.publishCockpitPortal(slots),
     afterRender: (callback) => {
       void nextTick(callback);
     },
   });
   t.after(() => portal.destroy());
-  $('hud-toggle').focus();
+  $('detection-toggle').focus();
   portal.setActive(true);
   // Superseded before the flush: one layout, for the last state.
   portal.setActive(false);
@@ -821,7 +788,7 @@ test('the real portal lays out once the groups have moved and puts back the focu
   await nextTick();
   assert.deepEqual(layouts, [true]);
   while (frames.length) frames.shift()();
-  assert.equal(document.activeElement, $('hud-toggle'));
+  assert.equal(document.activeElement, $('detection-toggle'));
   // A stopped portal lays out nothing.
   portal.stop();
   portal.setActive(false);

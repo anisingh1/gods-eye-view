@@ -64,6 +64,7 @@ test('the HUD readout pauses in a hidden page but keeps updating in an inline pa
       publish: page.publish,
       camera: fakeCameraPort({ pose: { lat: deg(0.7), lon: deg(-1.2), height: 500 } }).port,
     });
+
     hud._visible = true;
 
     t.mock.timers.tick(250);
@@ -83,6 +84,37 @@ test('the HUD readout pauses in a hidden page but keeps updating in an inline pa
   } finally {
     delete globalThis.GEV_EMBED_INLINE;
     hud?.destroy();
+    page.restore();
+  }
+});
+
+test('a fixed Minimal HUD ignores restored layouts and visibility changes', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const page = installHiddenPage();
+  const hud = new IntelHUD(page.viewer, {
+    fixedLayout: 'minimal',
+    camera: fakeCameraPort().port,
+    publish: page.publish,
+  });
+  try {
+    hud._refreshShown = () => {};
+    assert.equal(hud.visible, true);
+    assert.equal(hud._view.active, true);
+    for (const variant of ['tactical', 'cyber', 'unknown']) {
+      hud.setVariant(variant);
+      assert.equal(hud.getVariant(), 'minimal');
+      assert.equal(hud._view.variant, 'minimal');
+    }
+    for (const mode of ['off', 'auto', 'on']) {
+      hud.setMode(mode);
+      hud.onStyleChange('normal');
+      hud.toggle();
+      hud.hide();
+      assert.equal(hud.visible, true);
+      assert.equal(hud._view.active, true);
+    }
+  } finally {
+    hud.destroy();
     page.restore();
   }
 });

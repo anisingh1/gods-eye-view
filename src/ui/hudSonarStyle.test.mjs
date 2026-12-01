@@ -144,6 +144,20 @@ test('a share link, scene or saved view naming Cyber opens Tactical with Sonar o
   assert.equal(isCyberSonarEnabled(root), true);
 });
 
+test('a fixed HUD never enables Sonar from controls or legacy saved views', async (t) => {
+  const { owner, hud, root } = styleOwner(t, 'minimal');
+  hud.fixedLayout = 'minimal';
+  hud.setVariant = () => {};
+  owner._setCyberSonarEnabled(true);
+  assert.equal(isCyberSonarEnabled(root), false);
+  await owner.restoreShareState({ hudVariant: 'cyber', hudSonar: true });
+  assert.equal(hud.getVariant(), 'minimal');
+  assert.equal(isCyberSonarEnabled(root), false);
+  await owner.applyVisualState({ hud: { variant: 'tactical', sonar: true } });
+  assert.equal(hud.getVariant(), 'minimal');
+  assert.equal(isCyberSonarEnabled(root), false);
+});
+
 /** A styleOwner that can also read its share state and scene shot. */
 function sharingOwner(t, initialVariant) {
   const fixture = styleOwner(t, initialVariant);
@@ -399,33 +413,10 @@ test('style presets keep their own HUD layout and never touch Sonar', (t) => {
   }
 });
 
-test('the Display panel offers Sonar as an opt-in toggle under the HUD layout', () => {
+test('the Display panel no longer offers HUD or Sonar customization', () => {
   const view = read('./views/panels/DisplayPanel.vue');
-  assert.doesNotMatch(view, /value="cyber"/);
-  assert.match(view, /<option value="tactical">/);
-  assert.match(view, /<option value="minimal">/);
-  assert.match(
-    view,
-    /const sonarOn = computed\(\(\) => sonar\.value\?\.enabled \?\? false\);/,
-  );
-  // The toggle shows with the HUD; its sliders only once Sonar is on.
-  assert.match(
-    view,
-    /cyber-sonar-toggle-row" :class="\{ visible: hud\?\.visible \}" id="cyber-sonar-row"/,
-  );
-  assert.equal(
-    view.match(
-      /cyber-sonar-setting" :class="\{ visible: hud\?\.visible && sonarOn \}"/g,
-    )?.length,
-    5,
-  );
-  assert.match(view, /:aria-label="t\('Sonar contact scanner'\)"/);
-  // Its renderer status speaks only for a Sonar the viewer turned on.
-  assert.match(
-    view,
-    /<output id="cyber-sonar-status"[^>]*:hidden="!\(hud\?\.visible && sonarOn\)"/,
-  );
-  assert.doesNotMatch(view, /t\('Cyber/);
+  assert.doesNotMatch(view, /id="(?:hud-|cyber-sonar-)/);
+  assert.doesNotMatch(view, /act\('(?:toggleHud|setHudLayout|setHudStyle|toggleSonar)'/);
 });
 
 test('stylesheets carry no Cyber theme and show the sweep only while Sonar is on', () => {

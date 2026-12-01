@@ -50,6 +50,8 @@ const disabledStyles = new Set([
 export const isStyleEnabledInApp = (style) =>
   !disabledStyles.has(String(style).trim().toLowerCase());
 const disabledTools = new Set([
+  'set_hud',
+  'set_cyber_sonar',
   'open_stories',
   'select_nearest_aircraft',
   'control_cockpit',
@@ -149,6 +151,16 @@ export function disabledActionReason(name, args = {}) {
       if (key === 'panelId') return disabledPanels.has(nested);
       if (key === 'style') return !isStyleEnabledInApp(nested);
       if (key === 'follow' && nested) return true;
+      if (key === 'hudVariant') return nested !== 'minimal';
+      if (key === 'hudVisible') return nested !== true;
+      if (key === 'hudSonar') return nested !== false;
+      if (key === 'hud' && nested && typeof nested === 'object') {
+        return (
+          (nested.variant != null && nested.variant !== 'minimal') ||
+          nested.visible === false ||
+          nested.sonar === true
+        );
+      }
       if (key === 'layers') {
         const ids = Array.isArray(nested) ? nested : Object.keys(nested || {});
         if (ids.some((id) => disabledLayers.has(id))) return true;

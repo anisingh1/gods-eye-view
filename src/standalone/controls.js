@@ -11,5 +11,6 @@ export function createStandaloneControls(options) {
     spotWeatherService: applicationServices.weather,
     ...options,
     allowedStyles: APP_VISUAL_STYLES,
+    fixedHudLayout: 'minimal',
   });
 }
