@@ -300,7 +300,7 @@ test('a "go to" clause is all place, and radio verbs apply to the radio', () => 
   ]);
   // Only a real question asks GEV by default; small talk goes there too.
   assert.equal(parseOmnibar('hi', matchNamed).asks, false);
-  // Small talk is no question: it may be a place, with Ask GEV after it.
+  // Small talk is no question: it may be a place, with Ask Locus after it.
   assert.equal(parseOmnibar('hi', matchNamed).question, false);
   assert.equal(parseOmnibar('what is here', matchNamed).asks, true);
   // A long line is not split word by word into a layer and a place.

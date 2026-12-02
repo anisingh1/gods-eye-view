@@ -163,7 +163,7 @@ const AUX_FORM =
   /^(?:is|are|was|were|do|does|did|can|could|should|would|will)\s+(?:it|there|you|i|we|they|he|she|the|a|an|this|that|my|your|our|any)\b/i;
 
 /**
- * Whether a line is a real question, which Ask GEV may answer on Enter (a
+ * Whether a line is a real question, which Ask Locus may answer on Enter (a
  * billed call):
  *   - one ending with "?" that has a question form or two non-Latin words
  *     with a word of two letters or more, or five Han, Kana or Hangul characters;
@@ -221,7 +221,7 @@ export const writtenAsName = (words) =>
   words.every((word) => !/\p{L}/u.test(word) || /^\p{Lu}/u.test(word));
 /**
  * An auxiliary's question without "?" ("can you show me", "is it raining
- * in tokyo"): Ask GEV is offered first but never runs on Enter. Written with
+ * in tokyo"): Ask Locus is offered first but never runs on Enter. Written with
  * a capital after its first two words it is a name ("Can You Imagine", "Do
  * it Best Hardware"), and the form alone ("Is there", "Can I") says nothing.
  */
@@ -476,11 +476,11 @@ export function parseOmnibar(
 ) {
   const raw = String(text || '').trim();
   const line = tidy(lowerEach(raw));
-  // `asks`: a real question, which Ask GEV may answer by default. Small talk
+  // `asks`: a real question, which Ask Locus may answer by default. Small talk
   // ("hi", "help") also goes to GEV, but only when picked.
   // A comma line without "?" is a place ("Why, Arizona"), not a question.
   // Only a real question is read as one; any other line ("why", "help",
-  // "what cheer", "List") may still be a place, with Ask GEV offered after.
+  // "what cheer", "List") may still be a place, with Ask Locus offered after.
   const asks = isRealQuestion(raw);
   // A line ending in "?" is for GEV even when too short to ask by default.
   const question = asks || /[?？؟]$/.test(line) || isUnmarkedQuestion(raw);

@@ -1,6 +1,9 @@
 <div align="center">
 
-# 🌐 God's Eye View
+# 🌐 Locus
+
+Locus is this application's display name. Existing storage keys, integration
+identifiers and upstream project links remain unchanged for compatibility.
 
 The globe uses an unfiltered map, a visible Minimal HUD and no scope shading.
 Atmosphere and stars stay on; Sun, Moon and Milky Way stay off. Bloom is off,

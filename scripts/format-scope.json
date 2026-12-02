@@ -1,4 +1,6 @@
 [
+  "src/input/keyboardNavigation.js",
+  "src/input/keyboardNavigation.test.mjs",
   "src/tooling/blenderCamera.test.mjs",
   "src/tooling/blenderCameraCli.test.mjs",
   "tools/export-blender-camera.mjs",

@@ -115,7 +115,25 @@ function chat(t, { pinia, session = typedSession(), dataManager } = {}) {
   return { ui, session, control, send, reply, texts };
 }
 
-test('Ask GEV keeps a feed title in the selected map reference', async (t) => {
+test('the chat renders Locus branding in its heading and accessible input', async (t) => {
+  const { pinia, settle } = mountVoiceView(t);
+  chat(t, { pinia });
+  await settle();
+  assert.equal(
+    $('#gev-chat-panel .gev-chat-header strong').textContent,
+    'LOCUS CHAT',
+  );
+  assert.equal(
+    $('#gev-chat-input').getAttribute('aria-label'),
+    'Message Locus',
+  );
+  assert.equal(
+    $('#gev-chat-input').getAttribute('placeholder'),
+    'Ask Locus anything about the map…',
+  );
+});
+
+test('Ask Locus keeps a feed title in the selected map reference', async (t) => {
   const { ui, session, texts } = chat(t);
   const question = 'Tell me about this map item and what is around it.';
   const reference = {
@@ -165,7 +183,7 @@ test('Ask GEV keeps a feed title in the selected map reference', async (t) => {
   assert.equal(session.sent[2], 'Tell me about Tokyo.');
 });
 
-test('Ask GEV sends an obscured sighting as a cell center and an ordinary point at the existing precision', async (t) => {
+test('Ask Locus sends an obscured sighting as a cell center and an ordinary point at the existing precision', async (t) => {
   const pinia = createPinia();
   const { ui, session } = chat(t, { pinia });
   const viewer = { scene: {} };

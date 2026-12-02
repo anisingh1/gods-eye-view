@@ -2899,6 +2899,7 @@
       "src/app/layers/traffic.js",
       "src/app/operations.js",
       "src/app/scene.js",
+      "src/input/keyboardNavigation.js",
       "src/render/cesium/sceneCommandRelease.js",
       "src/render/cesium/appRenderer.js",
       "src/render/cesium/renderFailure.js",

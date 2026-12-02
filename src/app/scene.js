@@ -6,6 +6,7 @@ import { MapStackController } from '../mapStackController.js';
 import { mapEngineFor } from '../maps/engine.js';
 import { initLogoGaze } from '../logoGaze.js';
 import { inputFor } from '../input/dispatcher.js';
+import { installKeyboardNavigation } from '../input/keyboardNavigation.js';
 import {
   holdContinuousRender,
   installRenderGovernor,
@@ -141,6 +142,16 @@ export async function createApplicationScene({
   defer(() => input.destroy());
   // Ctrl+wheel and trackpad pinches zoom the globe, not the page.
   const { controls } = renderer.camera;
+  defer(
+    installKeyboardNavigation({
+      camera: renderer.camera,
+      canvas: renderer.canvas,
+      onActive: (active) => {
+        if (active) holdContinuousRender('keyboard-navigation');
+        else releaseContinuousRender('keyboard-navigation');
+      },
+    }),
+  );
   if (!controls.zoomInputs.includes('ctrlWheel'))
     controls.zoomInputs = [...controls.zoomInputs, 'ctrlWheel'];
   // The user's outward zooms stop at a whole-Earth view, which stays framed.

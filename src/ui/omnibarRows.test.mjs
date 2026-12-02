@@ -85,7 +85,7 @@ const OUTCOMES = [
   ['Paris, Texas.', 'search(Paris, Texas.)'],
   ['Washington D.C.', 'search(Washington D.C.)'],
   ['please', 'search(please)'],
-  // Ask GEV (a billed call) needs a question, not a name.
+  // Ask Locus (a billed call) needs a question, not a name.
   ['Do it Best Hardware', 'search(Do it Best Hardware)'],
   ['Can You Imagine', 'search(Can You Imagine)'],
   ['Is This It', 'search(Is This It)'],

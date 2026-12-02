@@ -1,7 +1,12 @@
-# God's Eye View Current State
+# Locus Current State
 
 This is the current runtime/source-of-truth snapshot for the project.
 Which module owns each part of the UI is in [UI ownership](UI-OWNERSHIP.md).
+
+The app is branded **Locus** in the browser, loading screen, installed-app
+metadata, welcome flow and assistant labels. Existing `gev`/`gods-eye-view`
+storage keys, tool IDs, event names and integration identifiers are retained
+for compatibility; upstream credits and project links are unchanged.
 
 ## Intel HUD readouts
 
@@ -21,6 +26,19 @@ bottom search/command bar also use the 0.9rem gap; the search bar rises to
 clear attribution that reaches its lane or
 the World Timeline when shown. Phone sheets and expanded full-height
 Context keep their dedicated layouts.
+
+## Keyboard map navigation
+
+Hold the arrow keys to pan the map in the corresponding screen direction.
+Movement runs at twice the original keyboard speed, follows the camera heading
+and scales with camera height; diagonal
+movement has the same speed as a single direction. Releasing the keys stops
+movement. Keyboard navigation releases an active follow before panning.
+Unmodified arrows always pan, including while inputs, buttons, panels or modal
+widgets have focus; they do not also move a text caret or change a widget.
+Focus changes do not interrupt a held arrow. Modified arrows and composition
+are left alone. Scene playback, recording and suspended camera input still
+block panning. Blur and hiding the page stop held keys.
 
 ## Satellite road labels and zoom-dependent traffic
 
@@ -2790,10 +2808,9 @@ still release camera work that it owns through its normal teardown.
 The title and loading logos use a blue 10 px outer-eye stroke with a
 translucent slate fill, while the globe-and-cage gaze travels up to 34 SVG
 units toward the pointer for clearer feedback at the compact title size.
-The title logo is a button, "Back to live at the starting view": the world
-clock goes live and the camera flies to the view the app started from (the
-host's `homeView`, else its `startView`, else the whole planet), letting go
-of whatever it follows as Reset Globe does (`returnToStart()`).
+The top-left title, logo button and LIVE subtitle are omitted so the left
+panel rail can rise to the screen-edge gap. The optional backquote FPS
+readout remains available and is only an obstacle while visible.
 
 On a bare address, the standalone app starts 23,000 km above the country of
 the browser's time zone, looking straight down. It falls back to a preferred

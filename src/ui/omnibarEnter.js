@@ -2,7 +2,7 @@
 // the one rule, in one place. The rows come from src/ui/omnibarRows.js; the
 // text this rule reads is the line after readLine (omnibarRows.js).
 //
-// Enter performs an action (a plan, a layer switch, a command, Ask GEV) only
+// Enter performs an action (a plan, a layer switch, a command, Ask Locus) only
 // when the line asks for it outright:
 //   (a) the action's own clause starts with a verb from ACTION_VERB (one
 //       list, in omnibarIntent.js): "show transit", "play radio in Tokyo",
@@ -10,7 +10,7 @@
 //       for nothing ("radio near Clear Lake");
 //   (b) or the line is a command's exact label, alone or after ">" ("North
 //       up", "> Clear all layers"); a command row runs on nothing else;
-//   (c) or, for Ask GEV, it is a real question (isRealQuestion).
+//   (c) or, for Ask Locus, it is a real question (isRealQuestion).
 // A whole layer name with a place after near, in, around, over, across or
 // above ("transit near Tokyo"; not "of" or "at": "Planes of Fame") asks
 // outright too. Keywords without a verb ask for nothing, however many

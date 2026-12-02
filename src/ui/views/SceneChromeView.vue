@@ -2,7 +2,6 @@
 import { storeToRefs } from 'pinia';
 import { t } from '../../i18n/index.js';
 import { useLocationStore } from '../stores/location.js';
-import { useGlobeActionsStore } from '../stores/globeActions.js';
 import { useRecordingStore } from '../stores/recording.js';
 import { useStatusStore } from '../stores/status.js';
 import { useWorldOverlayActionsStore } from '../stores/worldOverlayActions.js';
@@ -24,7 +23,6 @@ import WorldTimeline from './panels/WorldTimeline.vue';
 const { loading, traffic, toast, fps } = storeToRefs(useStatusStore());
 // The safe frame a recording composes in, as RecordingControls publishes it.
 const { safeFrame } = storeToRefs(useRecordingStore());
-const globeActions = useGlobeActionsStore();
 // The ORBIT indicator LocationControls offers.
 const { view: location } = storeToRefs(useLocationStore());
 // The focusable mirror of the overlay cards the world overlay painted.
@@ -70,8 +68,6 @@ const vToastText = {
 
   <!-- Optional frame-rate readout -->
   <div id="title-bar">
-    <h1 aria-labelledby="gev-title-name"><UiButton class="title-logo" data-logo-gaze :aria-label="t('Back to live at the starting view')" @click="globeActions.act('home')" /><span id="gev-title-name" translate="no">GOD'S EYE VIEW</span></h1>
-    <div class="subtitle">{{ t('LIVE') }}</div>
     <div v-if="fps" class="frame-rate-readout scene-text-holdout" :hidden="!fps.visible" :title="t('Rendered globe frames per second · toggle with `')">{{ fps.text }}</div>
   </div>
 

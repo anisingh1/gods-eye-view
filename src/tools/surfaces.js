@@ -16,7 +16,7 @@ const mcpOff = Object.freeze({ mcp: false });
 export const TOOL_SURFACES = Object.freeze({
   // Voice runs inside the app, so a link to it adds nothing.
   show_in_gods_eye_view: voiceOff,
-  // Only the God's Eye View panel calls this, to load the app.
+  // Only the Locus panel calls this, to load the app.
   panel_request: voiceOff,
   // Voice receives text only, so tools that answer with an image are off.
   get_weather_map: voiceOff,

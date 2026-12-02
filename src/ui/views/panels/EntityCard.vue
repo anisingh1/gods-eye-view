@@ -116,7 +116,7 @@ watch(() => card.value?.key, async (key, previous) => {
       <div v-if="card.links.length" class="entity-card__links"><a v-for="link in card.links" :key="link.kind" :href="link.href" target="_blank" rel="noopener noreferrer">{{ t(link.label) }} ↗</a></div>
       <div class="entity-card__actions">
         <div class="entity-card__action-row"><UiButton class="entity-card__action" @click="store.flyTo()"><UiIcon name="my_location" :size="null" />{{ t('Fly to') }}</UiButton></div>
-        <UiButton class="entity-card__action entity-card__action--ask" @click="store.ask()"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>{{ t('Ask GEV about {name}', { name: shownTitle }) }}</UiButton>
+        <UiButton class="entity-card__action entity-card__action--ask" @click="store.ask()"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>{{ t('Ask Locus about {name}', { name: shownTitle }) }}</UiButton>
       </div>
       <slot />
       <SpotConditions v-if="Number.isFinite(card.lat) && Number.isFinite(card.lon) && !locationWithheld" :key="card.key" :lat="card.lat" :lon="card.lon" :approximate="approximatePosition(card)" :exclude-key="card.key" :settle-km="card.moving ? 25 : 1" />

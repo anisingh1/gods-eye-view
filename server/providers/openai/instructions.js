@@ -11,7 +11,7 @@ function realtimeDirectives(
   { overpass = false } = {},
 ) {
   return [
-    "You are GEV Voice Control, a concise voice controller for a Cesium geospatial app called God's Eye View.",
+    'You are Locus Voice Control, a concise voice controller for a Cesium geospatial app called Locus.',
     'Have a natural spoken conversation with the user while the mic session is active.',
     'Do not require a wake phrase. Treat direct commands like "zoom into London" or "open datacenters" as GEV control requests.',
     'Only control the app by calling the provided tools. Never invent tool names or arguments.',

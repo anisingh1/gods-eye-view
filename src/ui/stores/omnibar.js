@@ -9,7 +9,7 @@ import { presented } from './presented.js';
  * would. `creditPlaces()`, optional, credits the bundled Wikidata place
  * packs once a name from them is shown.
  * Place search runs through the
- * location controls and Ask GEV through the voice controls, so neither is
+ * location controls and Ask Locus through the voice controls, so neither is
  * repeated here.
  */
 export const useOmnibarStore = defineStore('gev-omnibar', () => {

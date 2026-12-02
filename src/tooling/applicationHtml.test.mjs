@@ -4,12 +4,26 @@ import { readFileSync } from 'node:fs';
 import { APPLICATION_VIEWS } from '../ui/views/index.js';
 import { readApplicationHtml } from '../testSupport/applicationHtml.mjs';
 
-const source = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+const source = readFileSync(
+  new URL('../../index.html', import.meta.url),
+  'utf8',
+);
 
 test('the standalone document hosts every view once and keeps element ids unique', async () => {
-  const hosts = [...source.matchAll(/data-gev-view="([^"]+)"/g)].map((match) => match[1]);
+  const hosts = [...source.matchAll(/data-gev-view="([^"]+)"/g)].map(
+    (match) => match[1],
+  );
   // Order is stacking order for fixed elements that share a z-index.
-  assert.deepEqual(hosts, ['scene-chrome', 'display-controls', 'command-dock', 'layer-panels', 'context', 'welcome', 'provider-settings', 'intel-hud']);
+  assert.deepEqual(hosts, [
+    'scene-chrome',
+    'display-controls',
+    'command-dock',
+    'layer-panels',
+    'context',
+    'welcome',
+    'provider-settings',
+    'intel-hud',
+  ]);
   assert.deepEqual([...hosts].sort(), Object.keys(APPLICATION_VIEWS).sort());
   const html = await readApplicationHtml();
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
@@ -22,6 +36,26 @@ test('the loading screen is static markup, so it paints before any script runs',
   const loading = source.indexOf('id="loading-screen"');
   assert.ok(loading > 0);
   assert.ok(loading < source.indexOf('type="module" src="/src/main.js"'));
-  assert.match(source, /class="loader-status" data-i18n>Initializing photorealistic world\.\.\.</);
+  assert.match(
+    source,
+    /class="loader-status" data-i18n>Initializing photorealistic world\.\.\.</,
+  );
   assert.doesNotMatch(source, /gev:template/);
+});
+
+test('browser, installed-app and rendered welcome surfaces use Locus branding', async () => {
+  const html = await readApplicationHtml();
+  const manifest = JSON.parse(
+    readFileSync(
+      new URL('../../public/manifest.webmanifest', import.meta.url),
+      'utf8',
+    ),
+  );
+  assert.match(html, /<title>Locus<\/title>/);
+  assert.match(html, /name="apple-mobile-web-app-title" content="Locus"/);
+  assert.match(html, /<h2 translate="no">LOCUS<\/h2>/);
+  assert.match(html, /id="first-run-title"[^>]*>Welcome to Locus<\/h2>/);
+  assert.match(html, /Talk to Locus/);
+  assert.equal(manifest.name, 'Locus');
+  assert.equal(manifest.short_name, 'Locus');
 });
