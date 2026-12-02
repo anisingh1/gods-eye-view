@@ -19,6 +19,7 @@ export function createLifecycle({ state: layerState, parts, source }) {
      */
     init(viewer) {
       layerState._viewer = viewer;
+      parts.raster?.init();
       const instance = ++instances;
       const draw = drawOf(viewer);
       layerState._dotSet = draw.points({
@@ -68,6 +69,7 @@ export function createLifecycle({ state: layerState, parts, source }) {
     enable(viewer) {
       if (layerState._enabled) return;
       layerState._enabled = true;
+      parts.raster?.enable();
       layerState._surfaceFrameRemover = observeTrafficSurface(viewer);
       // OpenFreeMap metadata, unless only TomTom roads can be drawn.
       if (
@@ -121,6 +123,7 @@ export function createLifecycle({ state: layerState, parts, source }) {
         if (
           !layerState._enabled ||
           layerState._lastUpdate ||
+          parts.raster?.health().loaded ||
           layerState._roadRetryStopped ||
           layerState._retryAttempts >= 3
         ) {
@@ -141,6 +144,7 @@ export function createLifecycle({ state: layerState, parts, source }) {
      */
     disable(viewer) {
       layerState._enabled = false;
+      parts.raster?.clear();
       parts.animation.syncRenderDemand();
       clearTimeout(layerState._fetchTimeout);
       clearInterval(layerState._enableKickTimer);

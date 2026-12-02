@@ -189,6 +189,7 @@ export function createVectorTileSource({
   decode,
   fetchImpl = (...args) => globalThis.fetch(...args),
   maxTiles = 16,
+  maxZoom = 14,
   concurrency = 4,
   ttlMs = Infinity,
   maxEntries = 64,
@@ -200,6 +201,8 @@ export function createVectorTileSource({
   selectDecoded = (value) => value,
   selectedSize = null,
 }) {
+  if (!Number.isInteger(maxZoom) || maxZoom < 0 || maxZoom > 22)
+    throw new TypeError('Invalid vector tile maximum zoom');
   const cache = new Map();
   const active = new Set();
   const flights = new Map();
@@ -538,7 +541,7 @@ export function createVectorTileSource({
         !validTileBounds(box) ||
         !Number.isInteger(zoom) ||
         zoom < 0 ||
-        zoom > 14
+        zoom > maxZoom
       )
         throw new TypeError('Invalid tile viewport');
       signal?.throwIfAborted();

@@ -116,6 +116,7 @@ export function createControls({ state: layerState, parts, source }) {
         params.lines !== layerState._showLines
       ) {
         layerState._showLines = params.lines;
+        parts.raster?.sync();
         // Rebuild in place from the roads on screen: no refetch, no respawn.
         if (layerState._enabled)
           parts.rendering.rebuildHeatLines(
@@ -239,6 +240,7 @@ export function createControls({ state: layerState, parts, source }) {
         label: t('Lines'),
         title: t('Road lines colored by live flow: green to red'),
         active: layerState._showLines,
+        disabled: !live,
         params: { lines: !layerState._showLines },
       };
       const dots = {
@@ -250,8 +252,20 @@ export function createControls({ state: layerState, parts, source }) {
       };
       // Lines need live flow. Dots, once hidden (a live choice, a restore or
       // a share link), stay offered so they can always be shown again.
-      const toggles = live ? [lines, dots] : layerState._showDots ? [] : [dots];
+      const toggles =
+        layerState._rasterSupported || live
+          ? [lines, dots]
+          : layerState._showDots
+            ? []
+            : [dots];
       return {
+        info: layerState._rasterSupported
+          ? t(
+              'Traffic lines follow map zoom; moving dots appear below 8 km. Labels are selected in Visual.',
+            )
+          : !live
+            ? t('Traffic lines need live TomTom flow.')
+            : '',
         chips: [
           ...(modes.length > 1
             ? modes.map((mode) => ({
@@ -380,7 +394,9 @@ export function createControls({ state: layerState, parts, source }) {
       // Outstanding flow work counts as loading: the paint race can leave a
       // TomTom request in flight after the roads have settled, and the shared
       // loading batch has to stay open long enough to announce its failure.
+      const raster = parts.raster?.health();
       const loading =
+        raster?.loading ||
         layerState._fetching ||
         layerState._flowPending > 0 ||
         Boolean(layerState._surfaceRefining) ||
@@ -409,11 +425,13 @@ export function createControls({ state: layerState, parts, source }) {
         statusUnavailable: layerState._flowStatusUnavailable,
         roadSource: layerState._roadSource,
       });
+      if (raster?.label) feed.loadingLabel = raster.label;
+      if (raster?.error) feed.error = raster.error;
       return {
         count: layerState._count,
         motion: { ...layerState._motion },
         surfaceBudgetOmitted: layerState._surfaceBudgetOmitted || 0,
-        lastUpdate: layerState._lastUpdate,
+        lastUpdate: raster?.lastUpdate || layerState._lastUpdate,
         recordsRevision: layerState._flowRevision,
         loading,
         mode: feed.mode,
@@ -421,14 +439,15 @@ export function createControls({ state: layerState, parts, source }) {
         // manager reads this as STALE. Any error (flow, roads, detail) reads
         // DEGRADED instead.
         stale: Boolean(
-          layerState._liveMode &&
-          layerState._flowStale &&
-          !(
-            layerState._roadError ||
-            layerState._roadWarning ||
-            layerState._detailError ||
-            feed.error
-          ),
+          raster?.stale ||
+          (layerState._liveMode &&
+            layerState._flowStale &&
+            !(
+              layerState._roadError ||
+              layerState._roadWarning ||
+              layerState._detailError ||
+              feed.error
+            )),
         ),
         oldestTileAt: layerState._flowOldestTileAt ?? null,
         error:
@@ -442,6 +461,7 @@ export function createControls({ state: layerState, parts, source }) {
         detailError: layerState._detailError || null,
         detailLimited: Boolean(layerState._detailLimited),
         flowCoveragePct,
+        trafficTiles: raster?.loaded || 0,
         tilesFetched: getFlowSessionStats().tilesFetched,
         ...(TRAFFIC_TIMING_ENABLED
           ? { trafficTiming: parts.timing.getTrafficTimingDiagnostics() }

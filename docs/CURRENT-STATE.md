@@ -25,6 +25,30 @@ clear attribution that reaches its lane or
 the World Timeline when shown. Phone sheets, Cockpit and expanded full-height
 Context keep their dedicated layouts.
 
+## Satellite road labels and zoom-dependent traffic
+
+The standalone app offers **Visual → Roads and place names**: Off,
+TomTom Labels, or TomTom Roads and labels (the initial choice).
+This overlays transparent TomTom map tiles on satellite imagery without
+switching to Bing. Labels are drawn above traffic so names remain readable.
+The choice is saved in `gev:tomtom-labels:v1`. Google 3D and OSM hide this
+satellite-only overlay. A TomTom key with Map Display access is required;
+provider failures are displayed below the choice.
+
+**Data Layers → Street Traffic → Lines** draws TomTom raster flow tiles at
+map zoom levels 0–22, with highway/local-road detail chosen by the provider
+and renderer as the view zooms. There is no camera-height cutoff for these
+satellite traffic lines. Only animated dots and the legacy 3D vector-road
+path retain the 8 km close-up limit. Lines is always visible on raster-capable
+scenes, disabled until live-flow access is confirmed; the status check now
+runs even when the camera is above 8 km. Existing Lines/Dots preferences
+and share links remain unchanged.
+
+All TomTom tile routes keep the key server-side and share the daily request
+budget and same-origin gate. Map/label tiles cache for 24 hours; traffic
+tiles cache for 120 seconds and refresh every two minutes. Cached traffic
+served after an outage or budget exhaustion is reported as stale, not live.
+
 ## Render pacing and the render governor
 
 Moving layers (flights, military flights, satellites, vessels) draw as often

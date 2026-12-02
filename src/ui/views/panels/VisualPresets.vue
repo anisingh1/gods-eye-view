@@ -83,6 +83,7 @@ function selectMapSource(chip) {
         :aria-label="layer.label"
         @update:model-value="layer.onChange($event)"
       />
+      <p v-if="layer.note" class="visual-presets__status" role="status">{{ layer.note }}</p>
     </template>
   </section>
 </template>

@@ -80,6 +80,7 @@ export function createRendering({ state: layerState, parts }) {
       !layerState._viewer ||
       !layerState._heatSet ||
       !layerState._liveMode ||
+      parts.raster?.coversSurface() ||
       !parts.style.heatlineOn()
     ) {
       removeHeatLines();
