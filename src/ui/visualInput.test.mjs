@@ -65,16 +65,11 @@ function shortcuts() {
   return { documentRef, calls, controller, press };
 }
 
-test('only the unfiltered Satellite style keeps a number shortcut', () => {
+test('retired style shortcuts no longer invoke display actions', () => {
   const f = shortcuts();
   for (const key of ['1', '2', '3', '4', '5', '6', '7', '8', 'Space'])
     f.press(key);
-  assert.deepEqual(
-    f.calls,
-    ['normal'].map(
-      (style) => ['setStyle', style],
-    ),
-  );
+  assert.deepEqual(f.calls, []);
 });
 
 test('letter shortcuts retain uppercase handling and existing actions', () => {
@@ -82,12 +77,7 @@ test('letter shortcuts retain uppercase handling and existing actions', () => {
   for (const key of ['H', 'o', 'V', 'f', 'D', 'c']) f.press(key);
   assert.deepEqual(
     f.calls,
-    [
-      'toggleOrbit',
-      'toggleLayers',
-      'cycleDetection',
-      'toggleCctv',
-    ].map((name) => [name]),
+    ['toggleOrbit', 'toggleLayers', 'cycleDetection'].map((name) => [name]),
   );
 });
 
@@ -103,8 +93,8 @@ for (const tag of ['INPUT', 'SELECT', 'TEXTAREA']) {
 test('a held key still repeats its shortcut, and Shift is not a chord', () => {
   const f = shortcuts();
   f.press('o', new Element(), { repeat: true });
-  f.press('C', new Element(), { shiftKey: true });
-  assert.deepEqual(f.calls, [['toggleOrbit'], ['toggleCctv']]);
+  f.press('F', new Element(), { shiftKey: true });
+  assert.deepEqual(f.calls, [['toggleOrbit'], ['toggleLayers']]);
 });
 
 test('browser and system chords on a shortcut key run no shortcut', () => {
@@ -115,7 +105,7 @@ test('browser and system chords on a shortcut key run no shortcut', () => {
   // Copying (Cmd+C, Ctrl+C) used to turn CCTV on and open the nearest camera.
   assert.deepEqual(f.calls, []);
   f.press('c');
-  assert.deepEqual(f.calls, [['toggleCctv']]);
+  assert.deepEqual(f.calls, []);
 });
 
 test('destroy synchronously removes shortcuts and a replacement binds once', () => {

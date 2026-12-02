@@ -12,9 +12,6 @@ export const FEED_STATE_LABEL_KEYS = Object.freeze({
   unavailable: msg('UNAVAILABLE'),
 });
 
-export function inspectorHasLayers(rows, missionsEnabled) {
-  return (
-    missionsEnabled ||
-    rows.some((row) => row.enabled && row.id !== 'directions')
-  );
+export function inspectorHasLayers(rows) {
+  return rows.some((row) => row.enabled && row.id !== 'directions');
 }

@@ -11,7 +11,7 @@ import {
   WILDLIFE_OVERLAY_SOURCE_OPTIONS,
   WILDLIFE_LABEL_SOURCE_OPTIONS,
 } from './cards.js';
-import { CCTV_THUMBNAIL_STYLE } from '../../overlays/worldOverlayTokens.js';
+import { THUMBNAIL_STYLE } from '../../overlays/worldOverlayTokens.js';
 import {
   WILDLIFE_SELECTED_LABEL_MAX_CHARS,
   WILDLIFE_CARD_SHOW_MAX_METERS,
@@ -187,7 +187,7 @@ test('thumbnail entries use every shared thumbnail token and wildlife altitude c
   const entry = buildWildlifeThumbnailEntry(row(), now);
   assert.deepEqual([entry.thumbnailWidth, entry.thumbnailHeight], [96, 72]);
   for (const key of ['thumbnailPadX', 'thumbnailPadTop', 'thumbnailPadBottom'])
-    assert.equal(entry[key], CCTV_THUMBNAIL_STYLE.padding);
+    assert.equal(entry[key], THUMBNAIL_STYLE.padding);
   const mapping = {
     thumbnailTitleHeight: 'titleHeight',
     thumbnailTitleChars: 'titleChars',
@@ -200,7 +200,7 @@ test('thumbnail entries use every shared thumbnail token and wildlife altitude c
     thumbnailRadius: 'radius',
   };
   for (const [field, token] of Object.entries(mapping))
-    assert.equal(entry[field], CCTV_THUMBNAIL_STYLE[token]);
+    assert.equal(entry[field], THUMBNAIL_STYLE[token]);
   assert.equal(entry.altitudeScale.fullEnd, 20_000);
   assert.equal(entry.altitudeScale.midEnd, 120_000);
   assert.equal(entry.altitudeFadeStart, 70_000);

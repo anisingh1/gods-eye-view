@@ -261,53 +261,6 @@ export function reduceScriptedMotion(key, rows) {
   );
 }
 
-/**
- * In-scene sensor signatures retain the active shader. Surveillance peak white
- * is P43 phosphor (0.16, 1, 0.22): Rec.601 luma 0.65992. D1 requires 90% of
- * that peak and a ring <= 0.25. Local background delta is diagnostic.
- * White-hot, Ironbow and noir require 0.85; black-hot keeps the inverse.
- * Six verified, unobscured sprites are required; absence is UNEXERCISED.
- */
-export function reduceSensorContrast(pixels, polarity = 'white', preset = '') {
-  const limits =
-    polarity === 'black'
-      ? { centreMax: 0.15, ringMin: 0.75 }
-      : {
-          centreMin:
-            preset === 'surveillance'
-              ? 0.9 * (0.299 * 0.16 + 0.587 + 0.114 * 0.22)
-              : 0.85,
-          ringMax: 0.25,
-          backgroundDeltaMin: null,
-        };
-  const judged = pixels
-    .filter((p) => p.verified === true)
-    .map((p) => ({
-      key: p.key,
-      centre: p.centre,
-      background: p.background,
-      backgroundDelta: p.centre - p.background,
-      ring: polarity === 'black' ? p.ringMax : p.ringMin,
-      pass:
-        polarity === 'black'
-          ? p.centre <= limits.centreMax && p.ringMax >= limits.ringMin
-          : p.centre >= limits.centreMin &&
-            p.ringMin <= limits.ringMax &&
-            (limits.backgroundDeltaMin === null ||
-              p.centre - p.background >= limits.backgroundDeltaMin),
-    }));
-  return {
-    pass: judged.length >= 6 && judged.every((p) => p.pass),
-    unexercised: judged.length < 6,
-    reason:
-      judged.length < 6
-        ? `Only ${judged.length} verified unobscured sprites; need 6`
-        : null,
-    limits,
-    judged,
-  };
-}
-
 /** Selected trail evidence stays inspectable even when the click failed. */
 export function reduceTrailHead(anchor, target) {
   const conditions = {

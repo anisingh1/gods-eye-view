@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Mapped installations: isolated camera navigation, cached revisits and Contacts release. */
+/** Mapped installations: isolated camera navigation, cached revisits and viewport invalidation. */
 import fs from 'node:fs';
 import puppeteer from 'puppeteer';
 import { moveCamera } from './qa-journey-recorder.mjs';
@@ -232,12 +232,7 @@ try {
         result.failures.push(`${name}/${height}: revisit fetched ${row.tiles}`);
     }
   }
-  for (const gesture of [
-    'wheel',
-    'keyboard',
-    'contacts-close',
-    'contacts-clear',
-  ]) {
+  for (const gesture of ['wheel', 'keyboard']) {
     let previous = await page.evaluate(
       () =>
         window.__godsEyeView.dataManager.layers
@@ -255,134 +250,6 @@ try {
       await page.type('#gev-omnibar-input', '33.33, -117.40');
       await page.keyboard.press('Enter');
       await sleep(4500);
-    } else {
-      await moveCamera(
-        page,
-        { lat: 32.87, lon: -117.14, height: 5000, pitch: -90 },
-        0.6,
-      );
-      await page.waitForFunction(
-        () => window.__qaInstallationDots().length > 0,
-        { timeout: 5000 },
-      );
-      await page.evaluate(() => {
-        const button = document.getElementById('global-context-flights-btn');
-        if (button.getAttribute('aria-selected') !== 'true') button.click();
-      });
-      await page.waitForFunction(
-        () => {
-          const g = window.__godsEyeView;
-          return (
-            g.dataManager.isEffectivelyEnabled('military-awareness') &&
-            !g.dataManager.layers.get('military-awareness').module.getParams()
-              .passive
-          );
-        },
-        { timeout: 15000 },
-      );
-      await sleep(1000);
-      await page.evaluate(async () => {
-        const g = window.__godsEyeView;
-        const id = window.__qaInstallationDots()[0].id;
-        window.installationSubjectId = id;
-        await g.dataManager.layers
-          .get('military-awareness')
-          .module.focusTarget('military-installations', id);
-      });
-      await page.waitForFunction(
-        () => {
-          const a =
-            window.__godsEyeView.dataManager.layers.get(
-              'military-awareness',
-            ).module;
-          const subject = a.getContextSnapshot()?.subject;
-          return (
-            subject?.layerId === 'military-installations' &&
-            subject.id === window.installationSubjectId &&
-            !a.testing._getAwarenessNavigationStateForTest().pendingSelectionKey
-          );
-        },
-        { timeout: 15000 },
-      );
-      await page.waitForFunction(
-        () => !window.__godsEyeView.viewer.camera._currentFlight,
-        { timeout: 10000 },
-      );
-      await page.waitForFunction(
-        () =>
-          window.__godsEyeView.dataManager.layers
-            .get('military-installations')
-            .module.getStats().coverage.kind === 'subject',
-        { timeout: 10000 },
-      );
-      await page.waitForFunction(
-        () =>
-          document
-            .getElementById('global-context-flights-btn')
-            .getAttribute('aria-busy') === 'false',
-        { timeout: 30000 },
-      );
-      const anchored = await page.evaluate(() =>
-        window.__godsEyeView.dataManager.layers
-          .get('military-installations')
-          .module.getStats(),
-      );
-      if (anchored.coverage.kind !== 'subject')
-        result.failures.push(`${gesture}: Contacts did not acquire subject`);
-      result.contextClear = await page.evaluate(async (clear) => {
-        if (clear) {
-          const { clearSelectedEntityContextForLayer, getContextStore } =
-            await import('/src/data/contextStore.js');
-          const store = getContextStore();
-          const before = {
-            selectedId: store.selectedEntityId,
-            record: store.entities.get(store.selectedEntityId)?.id,
-            subject: window.__godsEyeView.dataManager.layers
-              .get('military-awareness')
-              .module.getContextSnapshot()?.subject,
-          };
-          clearSelectedEntityContextForLayer('military-installations');
-          return before;
-        } else document.getElementById('global-context-flights-btn').click();
-      }, gesture === 'contacts-clear');
-      if (gesture === 'contacts-clear') {
-        await page.waitForFunction(
-          () =>
-            !window.__godsEyeView.dataManager.layers
-              .get('military-awareness')
-              .module.getContextSnapshot(),
-          { timeout: 5000 },
-        );
-      } else {
-        await page.waitForFunction(
-          () => {
-            const button = document.getElementById(
-              'global-context-flights-btn',
-            );
-            return (
-              button.getAttribute('aria-selected') === 'false' &&
-              button.getAttribute('aria-busy') === 'false'
-            );
-          },
-          { timeout: 30000 },
-        );
-      }
-      await page.waitForFunction(
-        () => !window.__godsEyeView.viewer.camera._currentFlight,
-        { timeout: 10000 },
-      );
-      await sleep(500);
-      previous = await page.evaluate(
-        () =>
-          window.__godsEyeView.dataManager.layers
-            .get('military-installations')
-            .module.getStats().lastUpdate,
-      );
-      await moveCamera(
-        page,
-        { lat: 33.33, lon: -117.4, height: 5000, pitch: -90 },
-        0.6,
-      );
     }
     await page
       .waitForFunction(
@@ -403,10 +270,6 @@ try {
         .get('military-installations')
         .module.getStats(),
     );
-    if (gesture.startsWith('contacts') && row.count !== 1)
-      result.failures.push(
-        `${gesture}: destination count ${row.count}, expected 1`,
-      );
     result.views.push({ name: gesture, ...row });
     console.log(JSON.stringify({ name: gesture, ...row }));
   }

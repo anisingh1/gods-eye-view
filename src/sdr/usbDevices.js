@@ -2,10 +2,9 @@
  * WebUSB receiver selection for the local RTL-SDR.
  *
  * Dual-channel boards such as the Nooelec FlyCatcher enumerate as two USB
- * devices (an ADS-B 1090 MHz channel and a UAT 978 MHz channel) that can share
- * a serial number. Selection therefore remembers the full identity
- * (vendorId, productId, productName, serialNumber) per receiver mode and, for
- * ADS-B, prefers a channel whose product name names ADS-B or 1090 MHz.
+ * devices that can share a serial number. Selection therefore remembers
+ * the full FM receiver identity (vendorId, productId, productName,
+ * serialNumber), preferring a broadband channel over a filtered one.
  */
 
 export const SDR_DEVICE_STORAGE_KEY = 'gev:sdr:device:v1';
@@ -14,7 +13,6 @@ export const RTL_SDR_USB_FILTERS = Object.freeze([
   Object.freeze({ vendorId: 0x0bda, productId: 0x2832 }),
   Object.freeze({ vendorId: 0x0bda, productId: 0x2838 }),
 ]);
-const ADSB_PRODUCT_PATTERN = /ads.?b|1090/i;
 const NON_FM_PRODUCT_PATTERN = /ads.?b|1090|uat|978/i;
 
 function text(value) {
@@ -77,19 +75,17 @@ function filterMatchesDevice(filter, device) {
 
 /**
  * Choose an already-authorized receiver without opening the WebUSB picker.
- * Order: the device remembered for this mode; then, for ADS-B, a channel
- * named for ADS-B/1090 MHz, or for FM a channel not named for ADS-B/UAT; then
+ * Order: the remembered device; then a channel not named for ADS-B/UAT; then
  * the first matching device.
  * @param {object[]} devices Authorized devices from `navigator.usb.getDevices()`.
  * @param {object} [options]
  * @param {object[]} [options.filters] WebUSB request filters.
- * @param {'fm'|'adsb'} [options.mode] Receiver mode being connected.
- * @param {object|null} [options.remembered] Identity remembered for this mode.
+ * @param {object|null} [options.remembered] Remembered FM receiver identity.
  * @returns {object|null} Chosen device, or null when the picker is needed.
  */
 export function selectAuthorizedSdrDevice(
   devices,
-  { filters = [], mode = 'fm', remembered = null } = {},
+  { filters = [], remembered = null } = {},
 ) {
   const candidates = (Array.isArray(devices) ? devices : []).filter(
     (device) =>
@@ -104,21 +100,16 @@ export function selectAuthorizedSdrDevice(
     );
     if (match) return match;
   }
-  const preferred =
-    mode === 'adsb'
-      ? candidates.find((device) =>
-          ADSB_PRODUCT_PATTERN.test(device.productName || ''),
-        )
-      : candidates.find(
-          (device) => !NON_FM_PRODUCT_PATTERN.test(device.productName || ''),
-        );
+  const preferred = candidates.find(
+    (device) => !NON_FM_PRODUCT_PATTERN.test(device.productName || ''),
+  );
   return preferred || candidates[0];
 }
 
 /**
- * Per-mode remembered receiver identities in browser storage.
+ * Remembered FM receiver identity in browser storage.
  * @param {Storage|null} storage Browser storage or a test double.
- * @returns {{get(mode:string):object|null, set(mode:string, device:object):void}}
+ * @returns {{get():object|null, set(device:object):void}}
  */
 export function createSdrDeviceMemory(storage) {
   const read = () => {
@@ -132,16 +123,16 @@ export function createSdrDeviceMemory(storage) {
     }
   };
   return {
-    get(mode) {
-      return sdrDeviceIdentity(read()[mode]);
+    get() {
+      return sdrDeviceIdentity(read().fm);
     },
-    set(mode, device) {
+    set(device) {
       const identity = sdrDeviceIdentity(device);
       if (!identity) return;
       try {
         storage?.setItem?.(
           SDR_DEVICE_STORAGE_KEY,
-          JSON.stringify({ ...read(), [mode]: identity }),
+          JSON.stringify({ fm: identity }),
         );
       } catch {
         /* storage can be unavailable or quota-limited */
@@ -152,10 +143,9 @@ export function createSdrDeviceMemory(storage) {
 
 /**
  * Wrap `navigator.usb` so the RTL-SDR provider reuses an authorized receiver
- * for the current mode before asking WebUSB to show its picker.
+ * for FM reception before asking WebUSB to show its picker.
  * @param {USB} webUsb Browser WebUSB object.
  * @param {object} [options]
- * @param {() => 'fm'|'adsb'} [options.getMode] Mode being connected.
  * @param {{get:Function,set:Function}} [options.memory] Remembered identities.
  * @param {() => boolean} [options.consumeForcePicker] Returns true once when
  *   the user asked to choose a different device.
@@ -165,7 +155,6 @@ export function createSdrDeviceMemory(storage) {
 export function createRememberingWebUsb(
   webUsb,
   {
-    getMode = () => 'fm',
     memory = null,
     consumeForcePicker = () => false,
     onSelected = () => {},
@@ -176,21 +165,19 @@ export function createRememberingWebUsb(
     get(target, property) {
       if (property === 'requestDevice') {
         return async (options = {}) => {
-          const mode = getMode();
           const filters = Array.isArray(options.filters) ? options.filters : [];
           let device = null;
           if (!consumeForcePicker()) {
             device = selectAuthorizedSdrDevice(await target.getDevices(), {
               filters,
-              mode,
-              remembered: memory?.get(mode) || null,
+              remembered: memory?.get() || null,
             });
           }
           if (!device) {
             // Only an explicit picker choice is remembered; automatic
             // selection is re-derived from the preference on every connect.
             device = await target.requestDevice(options);
-            if (device) memory?.set(mode, device);
+            if (device) memory?.set(device);
           }
           if (device) onSelected(device);
           return device;

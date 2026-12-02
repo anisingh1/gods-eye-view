@@ -42,7 +42,6 @@ const globeFrameShare = (camera, options) =>
 const globeOutOfFrame = (camera, options) =>
   globeInView.globeOutOfFrame(framePose(camera), options);
 import { KEYHOLE_OUTER_RADIUS } from './celestialRing.js';
-import { setScopeMaskEnabled } from './scopeMask.js';
 
 const radians = Cesium.Math.toRadians;
 const degrees = Cesium.Math.toDegrees;
@@ -685,21 +684,6 @@ test('navigation callback never releases tracking for globe rotation', (t) => {
   assert.equal(followedEntity(viewer), tracked);
   samePose(camera, before);
 });
-test('direct globe request refuses Cockpit before navigation mutation', (t) => {
-  const { viewer, camera } = harness(t);
-  initCameraVerbs(viewer, null, { isCockpitActive: () => true });
-  const before = pose(camera);
-  let calls = 0;
-  assert.equal(
-    moveCamera({ motion: 'rotate_globe' }, () => {
-      calls++;
-    }).ok,
-    false,
-  );
-  assert.equal(calls, 0);
-  samePose(camera, before);
-  assert.equal(hasRenderHold(), false);
-});
 
 test('navigation handoff preserves the original world pose even when it levels a rolled camera', (t) => {
   const { camera, tick } = harness(t, {
@@ -864,7 +848,7 @@ test('the voice orbit switch lights and clears the ORBIT indicator', async () =>
   assert.deepEqual(nav.setOrbit(false), { ok: true, orbiting: false });
   assert.deepEqual(shown, [true, false]);
 });
-for (const owner of ['tracking', 'cockpit', 'close-up'])
+for (const owner of ['tracking', 'close-up'])
   test(`actual voice runner refuses ${owner} without releasing or repositioning`, async (t) => {
     const { createGevActionRunner } = await import('./voice/gevActions.js');
     const { runExplicitNavigation } = await import('./navigationPolicy.js');
@@ -1342,10 +1326,6 @@ function surfacePixelShare(camera, width, height, { keyhole = false } = {}) {
 }
 
 /** Run a test with the scope mask on or off, restoring the default after. */
-function withScope(t, enabled) {
-  setScopeMaskEnabled(enabled);
-  t.after(() => setScopeMaskEnabled(true));
-}
 
 // The frame limit is measured on a coarser grid than the oracle.
 const SHARE_SLACK = 0.02;
@@ -1360,7 +1340,7 @@ const FAR_OUT_POSES = [
 ];
 
 test('voice tilt from orbit stops with the planet still on screen and then says so', (t) => {
-  withScope(t, false); // the whole frame is visible
+  // the whole frame is visible
   // Slightly off nadir: from straight down a tilt is clamped before it moves.
   const { camera, finishOnce } = harness(t, {
     pitch: -80,
@@ -1396,7 +1376,6 @@ test('voice tilt from orbit stops with the planet still on screen and then says 
 // direction word: a tilt down or to a steeper angle turns toward the planet.
 for (const args of [{ direction: 'down' }, { pitchDeg: -80 }]) {
   test(`a tilt ${JSON.stringify(args)} from the frame limit is judged as the look down it is`, (t) => {
-    withScope(t, false);
     const { camera, finishOnce } = harness(t, {
       pitch: -80,
       viewportWidth: 1600,
@@ -1414,7 +1393,6 @@ for (const args of [{ direction: 'down' }, { pitchDeg: -80 }]) {
 
 for (const args of [{ pitchDeg: -10 }, {}]) {
   test(`a tilt ${JSON.stringify(args)} up from the frame limit is refused, not reported as done`, (t) => {
-    withScope(t, false);
     const { camera, finishOnce } = harness(t, {
       pitch: -80,
       viewportWidth: 1600,
@@ -1449,7 +1427,6 @@ for (const [label, args, options] of [
   ],
 ]) {
   test(`${label} from top-down never turns the planet out of frame`, (t) => {
-    withScope(t, false);
     const { camera, tick } = harness(t, {
       ...options,
       viewportWidth: 1600,
@@ -1496,7 +1473,6 @@ for (const [label, args, options] of [
   ],
 ]) {
   test(`${label} from orbit reports the angle it reaches`, (t) => {
-    withScope(t, false);
     const { camera, tick } = harness(t, {
       ...options,
       viewportWidth: 1600,
@@ -1521,7 +1497,6 @@ for (const [label, args, options] of [
 // A continuous tilt promises no angle: it runs until stopped or the frame
 // limit ends it.
 test('a continuous tilt up from orbit claims no angle it may not reach', (t) => {
-  withScope(t, false);
   const { tick } = harness(t, {
     pitch: -90,
     viewportWidth: 1600,
@@ -1540,7 +1515,7 @@ test('a continuous tilt up from orbit claims no angle it may not reach', (t) => 
 });
 
 test('voice turn in place from orbit stops with the planet still on screen', (t) => {
-  withScope(t, false); // the whole frame is visible
+  // the whole frame is visible
   const { camera, tick } = harness(t, { pitch: -75 });
   assert.equal(
     moveCamera({ motion: 'rotate', direction: 'left', mode: 'continuous' }).ok,
@@ -1560,7 +1535,7 @@ test('voice turn in place from orbit stops with the planet still on screen', (t)
 });
 
 test('a long voice turn below the limit keeps the share it started with', (t) => {
-  withScope(t, false); // the whole frame is visible
+  // the whole frame is visible
   // About 2% of a 16:9 frame on the planet: the limit is that share, less two
   // grid cells of sampling noise, for the whole motion rather than per step.
   const { camera, tick } = harness(t, {
@@ -1586,7 +1561,7 @@ test('a long voice turn below the limit keeps the share it started with', (t) =>
 });
 
 test('repeated voice turns from one spot cannot each take a little more', (t) => {
-  withScope(t, false); // the whole frame is visible
+  // the whole frame is visible
   // About 2% of a 16:9 frame on the planet. Every turn from this position is
   // measured against the same baseline, so asking again stops being allowed.
   const { camera, finishOnce, tick } = harness(t, {
@@ -1613,7 +1588,7 @@ test('repeated voice turns from one spot cannot each take a little more', (t) =>
 });
 
 test('a voice turn after something else turned the camera starts over', (t) => {
-  withScope(t, false); // the whole frame is visible
+  // the whole frame is visible
   // The same spot, first framed straight down, then turned to about 2% of the
   // frame by something other than voice: a turn left is measured from there.
   const { camera, finishOnce } = harness(t, {
@@ -1640,7 +1615,7 @@ test('a voice turn after something else turned the camera starts over', (t) => {
 });
 
 test('nudging the camera between voice turns cannot take the planet below the 1% floor', (t) => {
-  withScope(t, false); // the whole frame is visible
+  // the whole frame is visible
   // A wheel notch or an orbit drag between requests starts each turn afresh;
   // the 1% floor still holds, and below it a turn may only keep what it has.
   for (const [nudge, pitch] of [
@@ -1672,7 +1647,7 @@ test('nudging the camera between voice turns cannot take the planet below the 1%
 });
 
 test('after the frame changes size, a voice turn toward the planet is allowed', (t) => {
-  withScope(t, false); // the whole frame is visible
+  // the whole frame is visible
   // A tilt stops at its limit; then the window widens at the same pose, so the
   // frame shows less than the carried limit. Toward the planet must still go.
   const { camera, canvas, viewer, finishOnce } = harness(t, {
@@ -1704,69 +1679,12 @@ test('after the frame changes size, a voice turn toward the planet is allowed', 
   assert.ok(surfacePixelShare(camera, 3200, 900) > 0);
 });
 
-test('with the scope on, a voice tilt stops while the keyhole still shows the planet', (t) => {
-  withScope(t, true);
-  const { camera, finishOnce } = harness(t, {
-    pitch: -80,
-    viewportWidth: 1600,
-    viewportHeight: 900,
-  });
-  const results = [];
-  for (let i = 0; i < 4; i += 1) {
-    const result = moveCamera({
-      motion: 'tilt',
-      direction: 'up',
-      mode: 'once',
-    });
-    results.push(result.ok);
-    if (result.ok) finishOnce();
-    assert.ok(
-      surfacePixelShare(camera, 1600, 900, { keyhole: true }) >=
-        MIN_GLOBE_FRAME_SHARE - SHARE_SLACK,
-      `after tilt ${i + 1}`,
-    );
-  }
-  assert.equal(results[0], true);
-  assert.equal(results.at(-1), false, 'a tilt past the limit is refused');
-});
-
-test('with the scope on, a voice turn cannot leave the planet only in the masked corners', (t) => {
-  // An oblique orbit view: turning in place swings the planet toward a corner,
-  // where the full frame still shows it but the scope mask hides it.
-  for (const [height, pitch] of [
-    [5_000_000, -70],
-    [3_000_000, -75],
-    [18_000_000, -80],
-  ]) {
-    withScope(t, true);
-    const { camera, tick } = harness(t, {
-      height,
-      pitch,
-      viewportWidth: 1600,
-      viewportHeight: 900,
-    });
-    assert.equal(
-      moveCamera({ motion: 'rotate', direction: 'left', mode: 'continuous' })
-        .ok,
-      true,
-    );
-    for (let i = 0; i < 600 && getActiveCameraMotion(); i += 1) tick();
-    assert.equal(getActiveCameraMotion(), null, 'the turn stops at the limit');
-    assert.ok(
-      surfacePixelShare(camera, 1600, 900, { keyhole: true }) >=
-        MIN_GLOBE_FRAME_SHARE - SHARE_SLACK,
-      `${height / 1000} km at ${pitch}°`,
-    );
-  }
-});
-
 test('far out, a voice tilt is either refused or really moves, at display frame rates', (t) => {
   // A small planet disc: its sampled share wobbles as it crosses the grid.
   // Whatever the limit decides, "done" must mean the camera turned, and some
   // of these tilts must be accepted for that to be checked at all.
   let accepted = 0;
   for (const [height, pitch] of FAR_OUT_POSES) {
-    withScope(t, true);
     const { camera, tick } = harness(t, {
       latitude: 45.37,
       longitudeDeg: -33.33,
@@ -1802,8 +1720,7 @@ test('far out, a voice tilt is either refused or really moves, at display frame 
 test('a voice turn reported as done turns at least the half degree its check proved', (t) => {
   // A grazing sliver: the first frame's small step lands in a dip of the
   // sampled share, which used to stop the turn before it moved at all.
-  for (const scope of [true, false]) {
-    withScope(t, scope);
+  for (const scope of [false]) {
     const { camera, tick } = harness(t, {
       latitude: 20,
       longitudeDeg: 10,
@@ -1845,11 +1762,9 @@ test('a voice turn that releases a tracked camera is checked as released', (t) =
   // motion, so the request is judged by the pose the release will leave.
   let accepted = 0;
   for (const [scope, direction, motion] of [
-    [true, 'up', 'tilt'],
     [false, 'up', 'tilt'],
     [false, 'left', 'rotate'],
   ]) {
-    withScope(t, scope);
     const { camera, viewer, tick } = harness(t, {
       latitude: 20,
       longitudeDeg: 10,
@@ -1888,8 +1803,7 @@ test('a voice turn that releases a tracked camera is checked as released', (t) =
 });
 
 test('a refused voice turn leaves a tracked camera tracking', (t) => {
-  for (const scope of [true, false]) {
-    withScope(t, scope);
+  for (const scope of [false]) {
     const { camera, viewer, tick } = harness(t, {
       pitch: -80,
       viewportWidth: 1600,
@@ -1924,7 +1838,6 @@ test('a refused voice turn leaves a tracked camera tracking', (t) => {
 });
 
 test('a turn proven at one position is checked again after a release moves the camera', (t) => {
-  withScope(t, false);
   const { camera, tick } = harness(t, {
     pitch: -80,
     viewportWidth: 1600,

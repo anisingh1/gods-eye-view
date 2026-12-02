@@ -23,11 +23,8 @@ const FADE_STEP_MS = 60;
 // Fade coarse splats before they read as haze across the whole Earth disc.
 const ALTITUDE_FADE_START = 3_000_000;
 const ALTITUDE_FADE_END = 8_000_000;
-// Sparse cells read cool teal; hotspots warm toward amber. Sensor styles keep
-// one neutral or phosphor tint.
+// Sparse cells read cool teal; hotspots warm toward amber.
 const NORMAL_TINT = { low: [0.3, 0.8, 0.78], high: [1, 0.78, 0.38] };
-const MONO_TINT = { low: [0.96, 0.96, 0.96], high: [0.96, 0.96, 0.96] };
-const CRT_TINT = { low: [0.48, 1, 0.72], high: [0.48, 1, 0.72] };
 
 /** View-relative alpha keeps hotspots distinct as cell counts grow on zoom-out. */
 export function wildlifeDensityIntensity(rank) {
@@ -80,12 +77,6 @@ const DENSITY_IMAGE = `data:image/svg+xml,${encodeURIComponent(
     '',
   )}</radialGradient></defs><circle cx="64" cy="64" r="64" fill="url(#g)"/></svg>`,
 )}`;
-
-function tintForStyle(style) {
-  if (['mono', 'surveillance', 'thermal', 'noir', 'nvg'].includes(style))
-    return MONO_TINT;
-  return ['crt', 'retro'].includes(style) ? CRT_TINT : NORMAL_TINT;
-}
 
 function intersects(bounds, boxes, padding = 0) {
   if (!boxes?.length) return true;
@@ -155,7 +146,7 @@ function createGlowIcons(viewer, { image }) {
   const set = drawOf(viewer).icons({
     id: `wildlife-sightings:${++glowSets}:density`,
     pickable: false,
-    drawOrder: spriteDrawOrder('cctv') - 1,
+    drawOrder: spriteDrawOrder('shipwrecks') - 1,
   });
   const points = createWildlifeIconCollection(set);
   let ids = 0;
@@ -194,7 +185,7 @@ function createGlowIcons(viewer, { image }) {
 /** The WGS84 polar radius, the inscribed sphere the horizon test fits in. */
 const MINIMUM_RADIUS = 6_356_752.314245;
 
-/** Own noninteractive, world-sized glow splats, arrival fades and style changes. */
+/** Own noninteractive, world-sized glow splats and arrival fades. */
 export function createWildlifeDensity({
   viewer,
   createGlow = createGlowIcons,
@@ -204,8 +195,6 @@ export function createWildlifeDensity({
   clearTimer = (timer) => clearTimeout(timer),
   requestIdle,
   cancelIdle,
-  eventTarget = globalThis.window,
-  documentRef = globalThis.document,
 } = {}) {
   let collection = null;
   /** Send the splats' batched writes, then ask for the frame that shows them. */
@@ -219,14 +208,12 @@ export function createWildlifeDensity({
   let fadeTimer = null;
   let destroyed = false;
   let generation = 0;
-  let cockpitVision = false;
-  let tint = tintForStyle(documentRef?.documentElement?.dataset?.gevStyle);
-  let listening = false;
   const fadeQueue = createWildlifeWorkQueue({ requestIdle, cancelIdle });
-  const styleQueue = createWildlifeWorkQueue({ requestIdle, cancelIdle });
 
   function color(entry) {
-    const mix = (i) => tint.low[i] + (tint.high[i] - tint.low[i]) * entry.rank;
+    const mix = (i) =>
+      NORMAL_TINT.low[i] +
+      (NORMAL_TINT.high[i] - NORMAL_TINT.low[i]) * entry.rank;
     return [
       mix(0),
       mix(1),
@@ -236,41 +223,10 @@ export function createWildlifeDensity({
     ];
   }
 
-  function* styleWork() {
-    let visits = 0;
-    for (const entry of entries.values()) {
-      if (visits++ % WILDLIFE_WORK_UNIT === 0) yield 'density-style';
-      collection.setColor(entry.point, color(entry));
-    }
-  }
-
-  function setStyle(style) {
-    const next = tintForStyle(style);
-    if (next === tint) return;
-    tint = next;
-    if (entries.size)
-      styleQueue.start(styleWork(), () => render('density-style'));
-  }
-
-  function onStyle(event) {
-    if (!cockpitVision) setStyle(event?.detail?.style);
-  }
-
-  function onVision(event) {
-    cockpitVision = event?.detail?.cockpit === true;
-    setStyle(event?.detail?.style);
-  }
-
   /** The splat collection, made on first use. */
   function ensureCollection() {
     if (collection) return collection;
     collection = createGlow(viewer, { image: DENSITY_IMAGE });
-    if (!listening) {
-      tint = tintForStyle(documentRef?.documentElement?.dataset?.gevStyle);
-      eventTarget?.addEventListener?.('gev:style-change', onStyle);
-      eventTarget?.addEventListener?.('gev:vision-change', onVision);
-      listening = true;
-    }
     return collection;
   }
 
@@ -447,7 +403,6 @@ export function createWildlifeDensity({
   function clear(keepMetadata = false) {
     generation++;
     fadeQueue.cancel();
-    styleQueue.cancel();
     if (fadeTimer !== null) clearTimer(fadeTimer);
     fadeTimer = null;
     entries.clear();
@@ -457,12 +412,6 @@ export function createWildlifeDensity({
       collection.destroy();
       collection = null;
     }
-    if (listening) {
-      eventTarget?.removeEventListener?.('gev:style-change', onStyle);
-      eventTarget?.removeEventListener?.('gev:vision-change', onVision);
-      listening = false;
-    }
-    cockpitVision = false;
   }
 
   return {

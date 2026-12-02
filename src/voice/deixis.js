@@ -4,7 +4,6 @@
  * The model never copies coordinates or ids for "this", "here" or "the second
  * one". It passes a sentinel and the runner fills in the real target:
  *
- *   track_entity      {query:'pointer'} | {referent:n}
  *   fly_to_location   {query:'pointer'} | {referent:n}
  *   get_entity_context {scope:'pointer'} | {referent:n}
  *   analyst_query     {scope:{kind:'pointer', km?}}
@@ -20,13 +19,6 @@
 import { finiteOrNull } from './pointerContext.js';
 
 const POINTER_SENTINEL = 'pointer';
-
-const TRACKABLE_LAYERS = new Set([
-  'flights',
-  'military',
-  'ais-live-vessels',
-  'satellites',
-]);
 
 const DEFAULT_POINTER_RADIUS_KM = 50;
 
@@ -80,41 +72,6 @@ function lookupReferent(referents, n) {
       error: `There is no item ${n} in the last list.`,
     };
   return { ref };
-}
-
-function resolveTrack(args, { pointer, referents }) {
-  const n = referentIndex(args);
-  let target = null;
-  let source = null;
-  if (n !== null) {
-    const { ref, error } = lookupReferent(referents, n);
-    if (error) return { error };
-    target = ref;
-    source = 'referent';
-  } else if (isPointer(args.query)) {
-    target = pointerTarget(pointer);
-    if (!target) return { error: NO_POINTER };
-    if (!target.layerId)
-      return {
-        error:
-          'The pointer is on the ground, not on an aircraft, ship or satellite.',
-      };
-    source = 'pointer';
-  } else {
-    return null;
-  }
-  if (!TRACKABLE_LAYERS.has(target.layerId))
-    return {
-      error: `${target.label || 'That'} cannot be followed; only aircraft, ships and satellites can.`,
-    };
-  return {
-    args: {
-      ...withoutKeys(args, ['referent']),
-      query: String(target.id || target.label),
-      layerId: target.layerId,
-    },
-    used: { source, label: target.label || null, layerId: target.layerId },
-  };
 }
 
 function resolveFly(args, { pointer, referents }) {
@@ -345,7 +302,6 @@ function resolveCropPixels(args, { imageFrame, cameraKey }) {
 }
 
 const RESOLVERS = Object.freeze({
-  track_entity: resolveTrack,
   fly_to_location: resolveFly,
   show_street_level: resolveFly,
   get_entity_context: resolveContext,

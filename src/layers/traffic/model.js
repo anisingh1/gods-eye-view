@@ -362,13 +362,7 @@ export function createModel({ state: layerState, services, parts }) {
       dot.bucket = bucket;
       parts.style.paintDot(dot, bucket);
       dot.nominalSize =
-        parts.style.baseDotSize(dot.road?.type, bucket) +
-        (bucket === 'jam' ? 1 : 0) +
-        parts.style.activeSizeDelta(bucket);
-      // Late flow can move a dot between buckets — keep the preset halo in
-      // step (no-op writes under the normal profile, whose dots have none).
-      if (parts.style.presetProfileActive())
-        parts.style.applyOutline(dot.point, bucket);
+        parts.style.baseDotSize(dot.road?.type) + (bucket === 'jam' ? 1 : 0);
       dot.mps = dot.baseMps * (flow ? flowSpeedScale(flow.level) : 1);
       // Late flow tags/untags stop-and-go creep + city-scale prominence the
       // same way it rescales speed. Queue *positions* wait for the next

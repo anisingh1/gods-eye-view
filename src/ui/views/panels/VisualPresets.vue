@@ -19,7 +19,6 @@ const satelliteMap = computed(() =>
 
 function selectMapSource(chip) {
   if (!chip?.available) return;
-  display.act('setStyle', 'normal');
   void mapSourceControls.value?.select(chip.id).catch(() => {});
 }
 </script>
@@ -44,7 +43,6 @@ function selectMapSource(chip) {
         :pressed="Boolean(satelliteMap?.active)"
         pressed-class="active"
         data-map-view="satellite"
-        data-style="normal"
         :aria-disabled="String(!satelliteMap?.available)"
         :title="t('Show satellite imagery without a visual filter')"
         @click="selectMapSource(satelliteMap)"

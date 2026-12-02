@@ -189,38 +189,6 @@ test('deferred terminal notices lose ownership to newer acquisition epochs and d
   );
 });
 
-test('share-follow failures use the universal top-center status instead of the bottom toast', () => {
-  const handler = shellMethod('_handleShareTrackingRestoreStatus').toString();
-  const present = shellMethod('_presentAfterStartupCover').toString();
-  assert.match(
-    handler,
-    /this\.initialRestorePromise\.then\(\(\) =>\s*this\._presentAfterStartupCover\(notice, noticeGeneration\),?\s*\)/,
-  );
-  assert.match(present, /this\.showStatus\(notice\.message\)/);
-  assert.match(present, /state: 'last-known'/);
-  assert.match(present, /this\._lifetime\.frame\(\(\) => \{/);
-  assert.match(
-    present,
-    /this\._lifetime\.listen\(\s*startupCover,\s*'transitionend',\s*showOnce,\s*\{ once: true \},?\s*\)/,
-  );
-  assert.match(
-    present,
-    /fallbackTimer = this\._lifetime\.timeout\(showOnce, 1000\)/,
-  );
-  assert.match(present, /canPresentDeferredStatusNotice\(/);
-  for (const source of [handler, present]) {
-    assert.doesNotMatch(source, /this\._showToast\(/);
-    assert.doesNotMatch(source, /pushCockpitSignal/);
-  }
-  assert.match(handler, /result\.classification === 'pending'/);
-  assert.match(handler, /state: 'acquiring'/);
-  assert.match(handler, /persistent: true/);
-  assert.match(handler, /this\._shareTrackingNoticeGeneration \+= 1/);
-  assert.match(handler, /if \(this\._shareTrackingAcquiringKey\) return/);
-  assert.match(handler, /result\.classification === 'followed'/);
-  assert.match(handler, /result\.classification === 'cancelled'\) return/);
-});
-
 test('universal notice masks active loading only for its own fixed dwell', () => {
   const summary = aggregateLayerLoading([
     { id: 'satellites', name: 'Satellites', lifecycleState: 'enabling' },
@@ -394,7 +362,7 @@ test('universal notice lifecycle clears on dispose and uses the one top-center l
   assert.match(dispose, /this\._shareRestoration\.destroy\(\)/);
   assert.match(
     ShareRestoration.prototype.destroy.toString(),
-    /this\._shareTrackingNoticeGeneration \+= 1;/,
+    /this\._shareRestoreGeneration\+\+;/,
   );
   assert.match(
     html,
@@ -1253,69 +1221,4 @@ test('guidance does not suppress independent manager and feed failures', () => {
     });
     assert.equal(record.error, 'Network unavailable');
   }
-});
-
-test('ALPR retries show a countdown, preserve other failures, and clear when disabled', () => {
-  const camera = {
-    ...retrySite({ error: 'Overpass rate-limited' }),
-    id: 'alpr-cameras',
-    name: 'ALPR cameras',
-  };
-  const summary = aggregateLayerLoading([camera]);
-  const view = presentLoadingFeedback(createLoadingFeedbackState(), summary, 0);
-  assert.equal(view.state, 'retry');
-  assert.equal(view.label, 'OVERPASS RATE-LIMITED');
-  assert.match(view.detail, /ALPR cameras · retrying in 30s/);
-  const failed = {
-    visible: true,
-    phase: 'terminal',
-    terminal: 'error',
-    activeIds: ['alpr-cameras', 'flights'],
-  };
-  const otherFailure = aggregateLayerLoading([
-    camera,
-    { id: 'flights', enabled: true, stats: { error: 'Failed' } },
-  ]);
-  assert.equal(
-    presentLoadingFeedback(failed, otherFailure, 0).label,
-    'LOAD FAILED',
-  );
-  assert.equal(
-    presentLoadingFeedback(
-      { ...failed, failedEventIds: ['flights'] },
-      summary,
-      0,
-    ).label,
-    'LOAD FAILED',
-  );
-  assert.equal(
-    presentLoadingFeedback(
-      createLoadingFeedbackState(),
-      aggregateLayerLoading([{ ...camera, enabled: false }]),
-      0,
-    ),
-    null,
-  );
-});
-
-test('ALPR retry success does not inherit its prior error, including turning the layer off', () => {
-  const camera = (stats) => ({ id: 'alpr-cameras', enabled: true, stats });
-  const loading = aggregateLayerLoading([
-    camera({ status: 'loading', loading: true, retrying: true }),
-  ]);
-  let state = reduceLoadingFeedback(createLoadingFeedbackState(), loading, 0);
-  state = reduceLoadingFeedback(state, loading, 200);
-  assert.equal(
-    presentLoadingFeedback(state, loading, 200).label,
-    'RETRYING ALPR CAMERAS',
-  );
-  const done = aggregateLayerLoading([camera({ status: 'ready', count: 3 })]);
-  state = reduceLoadingFeedback(state, done, 300);
-  assert.equal(presentLoadingFeedback(state, done, 300).label, 'LOAD COMPLETE');
-  const stopping = normalizeLayerLoading({
-    ...camera({ status: 'unavailable', error: 'Old failure' }),
-    lifecycleState: 'disabling',
-  });
-  assert.equal(stopping.error, null);
-  assert.equal(stopping.unavailable, false);
 });

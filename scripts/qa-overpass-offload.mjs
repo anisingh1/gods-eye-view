@@ -6,7 +6,7 @@
  *      node scripts/qa-overpass-offload.mjs --url http://localhost:4173
  *
  * Flies to Austin at 2 km, enables Street Traffic, Mapped Installations and
- * ALPR, then checks rendered road dots, ALPR entities, and military markers
+ * then checks rendered road dots and military markers
  * and polygon outlines near Camp Mabry, Fort Cavazos marker deduplication,
  * and at least 150 street-view dots within -3/+25 m of the surface. Records the traffic road-source label
  * and rejects every browser request to an Overpass host or public Nominatim.
@@ -39,7 +39,7 @@ if (args.includes('--names')) {
 }
 if (args.includes('--help') || args.includes('-h')) {
   console.log(
-    'Usage: node scripts/qa-overpass-offload.mjs [--url] <dev-server-url> [--headful] [--software-gl] [--tour | --pan | --compare | --profile | --coverage | --names]\nChecks street-level mesh alignment for OpenFreeMap roads with/without TomTom flow, ALPR, Camp Mabry, Fort Cavazos, source labels and zero external Overpass/Nominatim requests. With --tour, measures a six-city session plus Austin revisit. The --pan mode checks twenty moves and the --profile mode measures cold/warm phases; --coverage checks the London ALPR row. The --compare mode captures three road sources at five identical tilted photoreal views. All modes record per-view provider requests/bytes and cache hits in qa-shots/overpass-offload-result.json (also a mode-specific result). Writes qa-shots/. Uses platform ANGLE by default; --software-gl opts into slower SwiftShader.',
+    'Usage: node scripts/qa-overpass-offload.mjs [--url] <dev-server-url> [--headful] [--software-gl] [--tour | --pan | --compare | --profile | --names]\nChecks street-level mesh alignment for OpenFreeMap roads with/without TomTom flow, Camp Mabry, Fort Cavazos, source labels and zero external Overpass/Nominatim requests. With --tour, measures a six-city session plus Austin revisit. The --pan mode checks twenty moves and the --profile mode measures cold/warm phases. The --compare mode captures three road sources at five identical tilted photoreal views. All modes record per-view provider requests/bytes and cache hits in qa-shots/overpass-offload-result.json (also a mode-specific result). Writes qa-shots/. Uses platform ANGLE by default; --software-gl opts into slower SwiftShader.',
   );
   process.exit(0);
 }
@@ -52,7 +52,6 @@ const compare = args.includes('--compare');
 const tour = args.includes('--tour');
 const pan = args.includes('--pan');
 const profile = args.includes('--profile');
-const coverage = args.includes('--coverage');
 const shots = path.resolve('qa-shots');
 await fs.mkdir(shots, { recursive: true });
 const browser = await puppeteer.launch({
@@ -83,30 +82,20 @@ const result = {
         ? 'pan'
         : profile
           ? 'profile'
-          : coverage
-            ? 'coverage'
-            : 'acceptance',
+          : 'acceptance',
   forbiddenRequests: [],
   overpassRequests: [],
   errors: [],
   consoleErrors: [],
   failedRequests: [],
   traffic: null,
-  alpr: null,
   military: null,
   screenshots: [],
   loadTimes: {},
 };
 // Assign each request to the view active when it started, even if it finishes later.
 // Record both decoded body bytes and CDP transfer bytes; cached bodies are not egress.
-const categories = [
-  'ofmTileJSON',
-  'ofmTiles',
-  'alprTileJSON',
-  'alprTiles',
-  'tomtom',
-  'api',
-];
+const categories = ['ofmTileJSON', 'ofmTiles', 'tomtom', 'api'];
 const requests = [];
 const views = [];
 let currentView;
@@ -118,12 +107,6 @@ function beginView(name, camera = null) {
 function categoryFor(target) {
   if (target.hostname === 'tiles.openfreemap.org')
     return target.pathname.endsWith('.pbf') ? 'ofmTiles' : 'ofmTileJSON';
-  if (
-    ['tiles.dontgetflocked.com', 'data.dontgetflocked.com'].includes(
-      target.hostname,
-    )
-  )
-    return target.pathname.endsWith('.json') ? 'alprTileJSON' : 'alprTiles';
   if (
     target.origin === new URL(url).origin &&
     target.pathname.startsWith('/api/tomtom/')
@@ -282,8 +265,6 @@ function footprintSummary() {
     view: view.name,
     'OFM JSON req/MB': cell(view.ofmTileJSON),
     'OFM tiles req/MB': cell(view.ofmTiles),
-    'ALPR JSON req/MB': cell(view.alprTileJSON),
-    'ALPR tiles req/MB': cell(view.alprTiles),
     'TomTom req/MB': cell(view.tomtom),
     'Total req/MB': cell(view.total),
     'Transfer MB': (view.total.transferBytes / 1e6).toFixed(3),
@@ -480,7 +461,7 @@ try {
     let quietSince = null;
     while (Date.now() < deadline) {
       const states = await page.evaluate(() =>
-        ['traffic', 'military-installations', 'alpr-cameras'].map((id) => {
+        ['traffic', 'military-installations'].map((id) => {
           const layer = window.__godsEyeView.dataManager.layers.get(id);
           return { id, enabled: layer.enabled, ...layer.module.getStats() };
         }),
@@ -580,7 +561,7 @@ try {
     await page.evaluate(() => performance.clearMeasures());
     await enableTrafficTimed(name);
     view.firstDotsMs = result.loadTimes[name];
-    for (const id of ['military-installations', 'alpr-cameras'])
+    for (const id of ['military-installations'])
       await page.evaluate(
         (layerId) => window.__godsEyeView.dataManager.setEnabled(layerId, true),
         id,
@@ -819,8 +800,6 @@ try {
         }),
       ),
     );
-  } else if (coverage) {
-    // The shared London presentation gate below is also independently runnable.
   } else if (profile) {
     await fly(30.2672, -97.7431, 450, 0, -35);
     await settleTiles();
@@ -992,10 +971,10 @@ try {
       heading: 0,
       pitch: -75,
     });
-    console.log('Checking Austin traffic and ALPR...');
+    console.log('Checking Austin traffic...');
     await fly(30.2672, -97.7431);
     await enableTrafficTimed('initialFirstDotsMs');
-    for (const id of ['military-installations', 'alpr-cameras']) {
+    for (const id of ['military-installations']) {
       console.log(`Enabling ${id}...`);
       await page.evaluate(
         (layerId) =>
@@ -1014,7 +993,7 @@ try {
     await page.waitForFunction(
       () => {
         const layers = window.__godsEyeView.dataManager.layers;
-        return ['traffic', 'alpr-cameras'].every((id) => {
+        return ['traffic'].every((id) => {
           const s = layers.get(id).module.getStats();
           return s.count > 0 && !s.loading && !s.error;
         });
@@ -1024,21 +1003,8 @@ try {
     const austin = await page.evaluate(() => {
       const { viewer, dataManager } = window.__godsEyeView;
       const traffic = dataManager.layers.get('traffic').module.getStats();
-      const alpr = dataManager.layers.get('alpr-cameras').module.getStats();
-      let cameraEntities = 0;
-      for (let i = 0; i < viewer.dataSources.length; i++)
-        for (const entity of viewer.dataSources.get(i).entities.values) {
-          if (
-            String(entity.id).startsWith('alpr:') &&
-            entity.billboard &&
-            entity.show
-          )
-            cameraEntities++;
-        }
       return {
         traffic,
-        alpr,
-        cameraEntities,
         sourceLabel: traffic.loadingLabel,
         cameraHeight: viewer.camera.positionCartographic.height,
       };
@@ -1047,7 +1013,6 @@ try {
     result.loadTimes[
       `${austin.traffic.mode === 'live' ? 'keyed' : 'keyless'}FirstDotsMs`
     ] = result.loadTimes.initialFirstDotsMs;
-    result.alpr = austin.alpr;
     result.sourceLabel = austin.sourceLabel;
     result.cameraHeight = austin.cameraHeight;
     assert.ok(
@@ -1055,7 +1020,6 @@ try {
       'Austin assertions run at approximately 2 km',
     );
     assert.ok(austin.traffic.count > 0, 'road dots rendered');
-    assert.ok(austin.cameraEntities > 0, 'ALPR camera entities rendered');
     assert.equal(
       austin.traffic.roadSource,
       austin.traffic.mode === 'live'
@@ -1381,13 +1345,13 @@ try {
     await shot('austin-revisit');
     await waitForSources();
   }
-  if (!pan && !profile && !compare && !tour && !coverage) {
+  if (!pan && !profile && !compare && !tour) {
     // Area annotation outlines: without a configured Overpass instance the
     // app learns that once and never sends the query (so no 503 is logged);
     // the pin stays and bundled outlines still resolve.
     beginView('annotation-area');
     await page.evaluate(() =>
-      ['traffic', 'military-installations', 'alpr-cameras'].forEach((id) =>
+      ['traffic', 'military-installations'].forEach((id) =>
         window.__godsEyeView.dataManager.setEnabled(id, false),
       ),
     );
@@ -1427,48 +1391,6 @@ try {
     await shot('annotation-area');
     await page.evaluate(() => window.__godsEyeView.annotations.clear?.());
   }
-  if (!pan && !profile && !compare) {
-    beginView('alpr-london');
-    await page.evaluate(() =>
-      window.__godsEyeView.dataManager.setEnabled('traffic', false),
-    );
-    await fly(51.5074, -0.1278, 450, 0, -35);
-    await page.evaluate(() =>
-      window.__godsEyeView.dataManager.setEnabled('alpr-cameras', true),
-    );
-    await waitForSources();
-    result.alprLondon = await page.evaluate(() =>
-      window.__godsEyeView.dataManager.layers
-        .get('alpr-cameras')
-        .module.getStats(),
-    );
-    assert.equal(result.alprLondon.noCoverage, true);
-    assert.equal(result.alprLondon.countLabel, '');
-    assert.equal(
-      result.alprLondon.loadingLabel,
-      'No ALPR data for this area — US and Canada only',
-    );
-    await page.evaluate(() => {
-      if (document.querySelector('#data-panel.collapsed'))
-        document.querySelector('[data-collapse-target="data-panel"]').click();
-      document
-        .querySelector('[data-layer-id="alpr-cameras"]')
-        .scrollIntoView({ block: 'center' });
-    });
-    await page.waitForFunction(
-      () =>
-        document
-          .querySelector('[data-layer-id="alpr-cameras"] .data-toggle-meta')
-          ?.textContent.includes('US and Canada only'),
-      { timeout: 10000 },
-    );
-    const row = await page.$('[data-layer-id="alpr-cameras"]');
-    assert.doesNotMatch(
-      await row.evaluate((node) => node.innerText),
-      /0 nearby/,
-    );
-    await shot('alpr-london');
-  }
   assert.deepEqual(result.consoleErrors, [], 'zero unexpected console errors');
   assert.deepEqual(
     result.forbiddenRequests,
@@ -1489,9 +1411,7 @@ try {
       .evaluate(() => ({
         text: document.body.innerText.slice(0, 3000),
         layers: [...(window.__godsEyeView?.dataManager?.layers || [])]
-          .filter(([id]) =>
-            ['traffic', 'military-installations', 'alpr-cameras'].includes(id),
-          )
+          .filter(([id]) => ['traffic', 'military-installations'].includes(id))
           .map(([id, entry]) => [id, entry.module.getStats()]),
       }))
       .catch(() => null);

@@ -16,7 +16,9 @@ import {
 test('layer authority announcements distinguish passive autofocus from direct intent', () => {
   const events = [];
   const eventTarget = new EventTarget();
-  eventTarget.addEventListener(NAVIGATION_AUTHORITY_EVENT, (event) => events.push(event.detail));
+  eventTarget.addEventListener(NAVIGATION_AUTHORITY_EVENT, (event) =>
+    events.push(event.detail),
+  );
   announceNavigationAuthority('context-vessel-autofocus', {
     eventTarget,
     cancelPendingSelection: false,
@@ -47,7 +49,10 @@ function spy(overrides = {}) {
     showToast: (text) => log.push(`toast:${text}`),
     stamp: () => log.push('stamp'),
     release: () => log.push('release'),
-    navigate: () => { log.push('navigate'); return 'flew'; },
+    navigate: () => {
+      log.push('navigate');
+      return 'flew';
+    },
     ...overrides,
   };
 }
@@ -59,7 +64,10 @@ function spy(overrides = {}) {
  */
 function navigator() {
   const state = { generation: 0, cockpitActive: false, log: [] };
-  const stamp = () => { state.generation += 1; return state.generation; };
+  const stamp = () => {
+    state.generation += 1;
+    return state.generation;
+  };
   const release = () => state.log.push('release');
   const showToast = (text) => state.log.push(`toast:${text}`);
   return {
@@ -104,111 +112,110 @@ function navigator() {
       stamp();
       state.cockpitActive = true;
     },
-    exitCockpit() { state.cockpitActive = false; },
+    exitCockpit() {
+      state.cockpitActive = false;
+    },
   };
 }
 
 test('a free camera is stamped, released, then flown — in that order', () => {
   const s = spy();
-  const result = runExplicitNavigation({ cockpitActive: false, noun: 'location', ...s });
+  const result = runExplicitNavigation({
+    cockpitActive: false,
+    noun: 'location',
+    ...s,
+  });
   assert.equal(result, 'flew');
   assert.deepEqual(s.log, ['stamp', 'release', 'navigate']);
 });
 
 test('the accepted intent hands its stamp to the flight', () => {
   let seen = null;
-  runExplicitNavigation({ stamp: () => 42, navigate: (generation) => { seen = generation; } });
+  runExplicitNavigation({
+    stamp: () => 42,
+    navigate: (generation) => {
+      seen = generation;
+    },
+  });
   assert.equal(seen, 42, 'a deferred flight needs its stamp to recheck later');
-});
-
-test('cockpit refuses without stamping or releasing anything', () => {
-  // Releasing under cockpit destroys its hidden aircraft entity and the rig
-  // silently exits on the next update — the refusal must come first.
-  for (const noun of ['location', 'camera', 'vessel', 'fire']) {
-    const s = spy();
-    const result = runExplicitNavigation({ cockpitActive: true, noun, ...s });
-    assert.equal(result, false);
-    assert.deepEqual(s.log, [`toast:Exit cockpit to fly to a ${noun}`]);
-  }
-});
-
-test('weather layers name their destination in the Cockpit refusal', () => {
-  const expected = {
-    weather: 'Exit cockpit to view weather coverage',
-    cyclone: 'Exit cockpit to fly to a cyclone',
-    news: 'Exit cockpit to fly to a news report',
-  };
-  for (const [noun, text] of Object.entries(expected)) {
-    const s = spy();
-    runExplicitNavigation({ cockpitActive: true, noun, ...s });
-    assert.deepEqual(s.log, [`toast:${text}`]);
-  }
 });
 
 test('disposed navigation is inert before any camera or UI mutation', () => {
   const s = spy();
-  const result = runExplicitNavigation({ disposed: true, cockpitActive: true, ...s });
+  const result = runExplicitNavigation({
+    disposed: true,
+    cockpitActive: true,
+    ...s,
+  });
   assert.equal(result, false);
   assert.deepEqual(s.log, []);
 });
 
-test('the refusal is a strict false, distinguishable from a flight result', () => {
-  const refused = runExplicitNavigation({ cockpitActive: true, showToast() {} });
-  assert.strictEqual(refused, false);
-  // A navigate() that legitimately returns undefined is not a refusal.
-  assert.strictEqual(runExplicitNavigation({ navigate: () => undefined }), undefined);
-});
-
 test('deferred handoff: the current request re-releases, then proceeds', () => {
   const s = spy();
-  const ok = reassertNavigationHandoff({ generation: 4, currentGeneration: 4, ...s });
+  const ok = reassertNavigationHandoff({
+    generation: 4,
+    currentGeneration: 4,
+    ...s,
+  });
   assert.equal(ok, true);
   assert.deepEqual(s.log, ['release']);
 });
 
 test('deferred intent stamps without releasing a camera owner', () => {
-  const s = spy({ stamp: () => { s.log.push('stamp'); return 7; } });
+  const s = spy({
+    stamp: () => {
+      s.log.push('stamp');
+      return 7;
+    },
+  });
   assert.equal(beginDeferredNavigation({ ...s, noun: 'location' }), 7);
   assert.deepEqual(s.log, ['stamp']);
 });
 
 test('disposed deferred intent is inert before stamp or UI mutation', () => {
   const s = spy();
-  assert.equal(beginDeferredNavigation({ disposed: true, cockpitActive: true, ...s }), false);
+  assert.equal(
+    beginDeferredNavigation({ disposed: true, cockpitActive: true, ...s }),
+    false,
+  );
   assert.deepEqual(s.log, []);
 });
 
 test('disposed deferred work is inert before release', () => {
   const s = spy();
-  assert.equal(reassertNavigationHandoff({
-    generation: 4,
-    currentGeneration: 4,
-    disposed: true,
-    ...s,
-  }), false);
+  assert.equal(
+    reassertNavigationHandoff({
+      generation: 4,
+      currentGeneration: 4,
+      disposed: true,
+      ...s,
+    }),
+    false,
+  );
   assert.deepEqual(s.log, []);
 });
 
 test('deferred handoff: a superseded request neither flies nor releases', () => {
   // The newer intent owns the camera now — releasing here would yank it.
   const s = spy();
-  const ok = reassertNavigationHandoff({ generation: 3, currentGeneration: 4, ...s });
+  const ok = reassertNavigationHandoff({
+    generation: 3,
+    currentGeneration: 4,
+    ...s,
+  });
   assert.equal(ok, false);
   assert.deepEqual(s.log, [], 'a stale flight must be completely inert');
 });
 
-test('deferred handoff: cockpit taken mid-flight refuses and explains', () => {
-  const s = spy();
-  const ok = reassertNavigationHandoff({
-    generation: 4, currentGeneration: 4, cockpitActive: true, ...s,
-  });
-  assert.equal(ok, false);
-  assert.deepEqual(s.log, ['toast:Exit cockpit to fly to a location']);
-});
-
 test('deferred handoff: supersession is checked before cockpit, so it stays silent', () => {
   const s = spy();
-  reassertNavigationHandoff({ generation: 3, currentGeneration: 4, cockpitActive: true, ...s });
+  reassertNavigationHandoff({
+    generation: 3,
+    currentGeneration: 4,
+    cockpitActive: true,
+    ...s,
+  });
   assert.deepEqual(s.log, [], 'a stale request must not toast on the user');
 });
 
@@ -221,7 +228,10 @@ test('interleaving: a canned destination during a search retires the search', ()
   nav.navigate('location'); // user clicks a city pill while the geocode runs
   assert.equal(nav.resolveDeferred(searchGeneration, 'search'), false);
   assert.deepEqual(nav.state.log, ['release', 'fly:location']);
-  assert.ok(!nav.state.log.includes('fly:search'), 'the stale search must not fly');
+  assert.ok(
+    !nav.state.log.includes('fly:search'),
+    'the stale search must not fly',
+  );
 });
 
 test('interleaving: a clicked vessel during a search retires the search', () => {

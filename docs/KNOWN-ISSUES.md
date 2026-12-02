@@ -48,53 +48,6 @@ Next iteration candidates:
 
 ---
 
-### CCTV panel can appear "missing"
-Status: Open (workaround available)
-
-Context:
-- The rails lay their panels out themselves. No panel is dragged into place at
-  startup and no stored position is read, so a panel that looks missing is
-  collapsed or its layer is off rather than parked off-screen. The CCTV panel
-  starts collapsed and stays that way until you open it or a camera activates.
-
-Workaround:
-- Check that the CCTV layer is enabled in the Layers panel, then open the panel
-  from its header control; it also opens on its own when a camera activates.
-- To force it open on an ordinary load, store the expanded state and reload. In
-  the browser console:
-  - `localStorage.setItem('godsEyeView.v6.panelCollapsed.cctv-panel', '0');`
-  - `location.reload();`
-- Removing that key instead returns the panel to its default, which is collapsed:
-  - `localStorage.removeItem('godsEyeView.v6.panelCollapsed.cctv-panel');`
-  - `location.reload();`
-- Neither console line changes anything when the page was opened from a share
-  link: a shared view is laid out from the link, not from what this browser has
-  stored, so open the panel from its header control instead.
-
-Related keys (current versions):
-- Panel collapsed state: `godsEyeView.v6.panelCollapsed.<panel-id>` — `'0'` open,
-  `'1'` closed, absent means the panel's own default. A view opened from a share
-  link ignores the stored value entirely.
-- Panel positions: `godsEyeView.v8.panelPos.<panel-id>` — the current layout
-  writes none.
-- CCTV calibration: `godsEyeView.cctv.calibration.v2`
-
----
-
-### Height-datum residuals
-Status: Open (accepted, documented)
-
-- **Cold-start floor latency:** at a freshly-visited airport, grounded/low aircraft
-  float low for ~1–2 poll cycles (30–60 s) and rise as terrain floors resolve;
-  a few stragglers take one more poll.
-- **Born-grounded first poll:** a contact first seen on the ground with no altitude
-  data renders at the geoid for ≤1 poll until its floor cell warms.
-- Verify floor-placement behavior with `scripts/qa-floor-verify.mjs` against a
-  running local app; set `QA_BASE_URL` when it is not on the default port
-  (`http://localhost:4173`).
-
----
-
 ### Weather layers: coverage and meaning
 Status: Open (source limits, by design)
 
@@ -125,28 +78,6 @@ Status: Open (source limits, by design)
   until it does.
 - Native hardware GPU behavior of the wind and weather renderers is not yet
   verified.
-
----
-
-### Satellite passes and analyst answers
-Status: Open (by design)
-
-- Pass predictions search the next 24 hours for satellites in the loaded catalog.
-  Visibility is a geometric estimate (satellite sunlit, observer's Sun at or
-  below −6°); it ignores weather, satellite brightness and orbital-element age.
-- Analyst counts and ranks cover a bounded set of loaded records (by default
-  2,000 per layer for satellites, datacenters and dams), so omitted records can
-  change a nearest or count answer. Satellite distance is ground distance.
-
----
-
-### Live camera video (HLS)
-Status: Open (limits)
-
-- At most two live-video sessions run at once. RTMP-only sources and encrypted,
-  fMP4 or byte-range playlists are not supported.
-- When live video fails, the camera falls back to its labeled still, Street View
-  or placeholder frame, which is not live video.
 
 ---
 
@@ -209,18 +140,6 @@ Context:
 
 Validation target:
 - `vite.config.js`
-
----
-
-### NVG vignette edge color bleed
-Status: Closed as fixed in current shader composite
-
-Context:
-- Earlier builds leaked original scene colors near the NVG tube edge.
-- Current composite now masks NVG output with tube falloff before final blend, removing the color edge bleed.
-
-Validation target:
-- `src/styles/surveillance.js`
 
 ---
 

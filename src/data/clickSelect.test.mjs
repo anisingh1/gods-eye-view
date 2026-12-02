@@ -87,21 +87,8 @@ test('a click ends a follow in progress and leaves nothing followed', (t) => {
   assert.equal(camera.flights.length, 1);
 });
 
-test('the Cockpit keeps the camera through a click; nowhere to go is no flight', (t) => {
+test('nowhere to go is no flight', (t) => {
   const { viewer, camera } = setup(t);
-  const previous = globalThis.document;
-  globalThis.document = {
-    body: { classList: { contains: (name) => name === 'cockpit-mode' } },
-  };
-  t.after(() => {
-    if (previous === undefined) delete globalThis.document;
-    else globalThis.document = previous;
-  });
-  assert.equal(
-    centerOnClick(viewer, () => fromDegrees(-97.7, 30.3, 0)),
-    false,
-  );
-  globalThis.document = previous;
   assert.equal(
     centerOnClick(viewer, () => null),
     false,
@@ -348,24 +335,4 @@ test('a second click on the selected thing follows it; on a followed one it keep
   // Already followed: kept as it is, never toggled off nor started again.
   assert.equal(followOnSecondClick('flights', 'abc123', layer), false);
   assert.deepEqual(follows, ['follow']);
-});
-
-test('the Cockpit keeps the camera through a second click', (t) => {
-  setup(t);
-  const previous = globalThis.document;
-  globalThis.document = {
-    body: { classList: { contains: (name) => name === 'cockpit-mode' } },
-  };
-  t.after(() => {
-    if (previous === undefined) delete globalThis.document;
-    else globalThis.document = previous;
-  });
-  claimSelection('satellites', 25544);
-  let followed = false;
-  const started = followOnSecondClick('satellites', 25544, {
-    isFollowed: () => false,
-    follow: () => (followed = true),
-  });
-  assert.equal(started, false);
-  assert.equal(followed, false);
 });

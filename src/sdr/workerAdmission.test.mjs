@@ -82,7 +82,7 @@ function streaming(t, { reads = Infinity, admission = ADMISSION } = {}) {
     close: async () => {},
   };
   controller._device = device;
-  controller._setState({ mode: 'fm', status: 'streaming', connected: true });
+  controller._setState({ status: 'streaming', connected: true });
   controller._beginAudioSession();
   controller._readGeneration += 1;
   controller._startWatchdog();
@@ -238,10 +238,6 @@ test('audio reaches the player only for the live FM session and current tune', a
   assert.equal(samples().length, 1, 'pre-retune audio dropped');
   worker.emit({ type: 'fm', samples: new Float32Array(4), tune: 3 });
   assert.equal(samples().length, 2);
-  controller._setState({ mode: 'adsb' });
-  worker.emit({ type: 'fm', samples: new Float32Array(4), tune: 3 });
-  assert.equal(samples().length, 2, 'no FM audio outside FM mode');
-  controller._setState({ mode: 'fm' });
   worker.emit({ type: 'fm', samples: new Float32Array(0), tune: 3 });
   assert.equal(samples().length, 2, 'empty audio is not forwarded');
 });
@@ -321,7 +317,7 @@ test('blocks request a spectrum only while seeking', (t) => {
   assert.equal(post().spectrum, false, 'after seek: no spectrum');
 });
 
-test('an FM to ADS-B to FM round trip cannot relabel old output as current', async (t) => {
+test('reconfiguring FM cannot relabel old output as current', async (t) => {
   const workers = installWorker(t, { ack: 'manual' });
   const { controller, audio } = streaming(t, { reads: 1 });
   await until(() => workers[0]?.blocks.length === 1);
@@ -329,10 +325,7 @@ test('an FM to ADS-B to FM round trip cannot relabel old output as current', asy
   const samples = () => audio.filter((message) => message.type === 'samples');
   controller._configureWorker();
   const fmEpoch = controller._fmTune;
-  // Leave for ADS-B and come back, on the same worker, as _configureDevice does.
-  controller._setState({ mode: 'adsb' });
-  controller._configureWorker();
-  controller._setState({ mode: 'fm' });
+  // Reconfigure on the same worker, as _configureDevice does.
   controller._configureWorker();
   controller._beginAudioSession();
   const current = controller._fmTune;
@@ -341,13 +334,13 @@ test('an FM to ADS-B to FM round trip cannot relabel old output as current', asy
   assert.equal(
     samples().length,
     0,
-    'old FM output dropped after the round trip',
+    'old FM output dropped after reconfiguration',
   );
   worker.emit({ type: 'fm', samples: new Float32Array(4), tune: current });
   assert.equal(samples().length, 1);
 });
 
-test('old-epoch diagnostics, SNR and ADS-B output are ignored', async (t) => {
+test('old-epoch diagnostics and SNR are ignored', async (t) => {
   const workers = installWorker(t, { ack: 'manual' });
   const { controller } = streaming(t, { reads: 1 });
   await until(() => workers[0]?.blocks.length === 1);
@@ -362,22 +355,19 @@ test('old-epoch diagnostics, SNR and ADS-B output are ignored', async (t) => {
     samples: new Float32Array(4),
     diagnostics: { workerBlocks: 999, iqLevelDbfs: -1, audioLevelDbfs: -1 },
   });
-  worker.emit({ type: 'adsb', tune: old, aircraft: [{ icao: 'abc123' }] });
   const after = controller.getState();
   assert.equal(after.snr, before.snr);
   assert.equal(after.workerBlocks, before.workerBlocks);
-  assert.deepEqual(after.aircraft, before.aircraft, 'old ADS-B output ignored');
   // Control: the same output in the current epoch is applied, so the checks
   // above are not vacuous.
   worker.emit({
-    type: 'adsb',
+    type: 'fm',
     tune: controller._fmTune,
-    aircraft: [{ icao: 'abc123' }],
+    snr: 42,
+    diagnostics: { workerBlocks: 999, iqLevelDbfs: -1, audioLevelDbfs: -1 },
   });
-  assert.deepEqual(
-    controller.getState().aircraft.map((entry) => entry.icao),
-    ['abc123'],
-  );
+  assert.equal(controller.getState().snr, 42);
+  assert.equal(controller.getState().workerBlocks, 999);
 });
 
 test('an overload publishes its error first and never overwrites a reconnect', async (t) => {
@@ -452,7 +442,6 @@ test('the real decoder acknowledges every numbered block after its output, in ev
   await until(() => inbox.some((m) => m.type === 'ready'), 5_000);
   thread.postMessage({
     type: 'configure',
-    mode: 'fm',
     sampleRate: 2_048_000,
     tune: 5,
   });
@@ -475,18 +464,10 @@ test('the real decoder acknowledges every numbered block after its output, in ev
   );
   // An invalid block produces no output and is still acknowledged.
   thread.postMessage({ type: 'samples', buffer: null, id: 3 });
-  // ADS-B: output is rare, acknowledgement is not.
-  thread.postMessage({
-    type: 'configure',
-    mode: 'adsb',
-    sampleRate: 2_000_000,
-  });
-  const adsb = iqBlock(16_384);
-  thread.postMessage({ type: 'samples', buffer: adsb, id: 4 }, [adsb]);
-  await until(() => inbox.filter((m) => m.type === 'ack').length === 5, 5_000);
+  await until(() => inbox.filter((m) => m.type === 'ack').length === 4, 5_000);
   assert.deepEqual(
     inbox.filter((m) => m.type === 'ack').map((m) => m.id),
-    [0, 1, 2, 3, 4],
+    [0, 1, 2, 3],
   );
 });
 
@@ -498,7 +479,6 @@ test('the real decoder computes spectra only when requested, with audio unchange
     thread.postMessage({ type: 'reset', tune: 1 });
     thread.postMessage({
       type: 'configure',
-      mode: 'fm',
       sampleRate: 2_048_000,
       tune: 1,
     });

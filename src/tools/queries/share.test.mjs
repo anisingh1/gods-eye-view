@@ -63,13 +63,13 @@ test('links turn on the requested layers with the app share-link codec', async (
   });
   const result = await catalog.call('show_in_gods_eye_view', {
     area: { lat: 30.27, lon: -97.74, radius_km: 10 },
-    layers: ['earthquakes', 'flights', 'flights'],
+    layers: ['earthquakes', 'transit', 'transit'],
   });
-  assert.deepEqual(result.data.view.layers, ['earthquakes', 'flights']);
+  assert.deepEqual(result.data.view.layers, ['earthquakes', 'transit']);
   const params = new URLSearchParams(new URL(result.data.url).hash.slice(1));
   assert.deepEqual(decodeLayerStateParams(params).enabledLayerIds.sort(), [
     'earthquakes',
-    'flights',
+    'transit',
   ]);
   await assert.rejects(
     catalog.call('show_in_gods_eye_view', {
@@ -80,7 +80,7 @@ test('links turn on the requested layers with the app share-link codec', async (
   );
 });
 
-test('links carry a camera, style, map and an entity to follow', async () => {
+test('links carry an explicit camera and map', async () => {
   const { viewFromParams } = await import('../../view/index.js');
   const catalog = composeCatalog({
     tools: coreTools,
@@ -89,19 +89,13 @@ test('links carry a camera, style, map and an entity to follow', async () => {
   const result = await catalog.call('show_in_gods_eye_view', {
     area: { lat: 25, lon: 121, radius_km: 200 },
     camera: { pitch_deg: -40, heading_deg: 350 },
-    layers: ['ais-live-vessels'],
-    style: 'thermal',
+    layers: ['transit'],
     map: 'esri-imagery',
-    follow: { kind: 'military_aircraft', id: 'AE1234' },
   });
   const params = new URLSearchParams(new URL(result.data.url).hash.slice(1));
-  assert.equal(params.get('style'), 'flir');
   assert.deepEqual(viewFromParams(params), result.data.view);
-  assert.deepEqual(result.data.view.layers, ['ais-live-vessels', 'military']);
-  assert.deepEqual(result.data.view.follow, {
-    kind: 'military_aircraft',
-    id: 'ae1234',
-  });
+  assert.deepEqual(result.data.view.layers, ['transit']);
+  assert.equal(result.data.view.map, 'esri-imagery');
   assert.equal(result.data.view.camera.pitch_deg, -40);
   const camera = await catalog.call('show_in_gods_eye_view', {
     camera: { lat: 48.8584, lon: 2.2945, altitude_m: 1200, pitch_deg: -30 },
@@ -109,7 +103,7 @@ test('links carry a camera, style, map and an entity to follow', async () => {
   assert.equal(camera.data.view.camera.altitude_m, 1200);
   assert.match(camera.summary, /^Open 48\.858, 2\.295 in God's Eye View: /);
   await assert.rejects(
-    catalog.call('show_in_gods_eye_view', { layers: ['flights'] }),
+    catalog.call('show_in_gods_eye_view', { layers: ['transit'] }),
     /Give a view, an area, or a camera with lat and lon/,
   );
 });
@@ -219,14 +213,6 @@ test('a new area or camera position moves a passed-through view’s photos, and 
     lat: 48.8584,
     lon: 2.2945,
   });
-  await assert.rejects(
-    catalog.call('show_in_gods_eye_view', {
-      area: { lat: 0, lon: 0, radius_km: 1 },
-      follow: { kind: 'aircraft', id: 'AE1234' },
-      street_level: {},
-    }),
-    /cannot both follow/,
-  );
 });
 
 test('a camera with no photo point opens photos where it looks, measured from its ground', async () => {

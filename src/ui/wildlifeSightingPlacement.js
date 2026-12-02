@@ -11,8 +11,6 @@ export const WILDLIFE_CARD_CHROME_SELECTORS = Object.freeze([
   '.hud-right-edge',
   '#right-panel-stack',
   '.gev-panel-rail',
-  '#param-slider-panel',
-  '#cockpit-hud .cockpit-topline',
   '[data-mobile-sheet]',
 ]);
 const GAP = 12;

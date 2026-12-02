@@ -3,9 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch }
 import { storeToRefs } from 'pinia';
 import { getLocale, t, tn } from '../../../i18n/index.js';
 import { exclusiveSurfaceActive } from '../../../exclusiveSurfaces.js';
-import { isStyleEnabledInApp } from '../../../featurePolicy.js';
-import { CALLSIGN, createOmnibar, drawAsked, escapeRegExp, readLine, VILLAGES } from '../../omnibarRows.js';
-import { lookupMatches } from '../../entityLookup.js';
+import { createOmnibar, drawAsked, escapeRegExp, readLine, VILLAGES } from '../../omnibarRows.js';
 import { FEATURE_GUIDES, layerGuide, layerSettingsGuide, startGuide } from '../../omnibarGuide.js';
 import { citiesInRegion, createPlaceSuggester, inExtent, minPlaceChars } from '../../../search/placeSuggestions.js';
 import { greatCircleKm } from '../../../geoDistance.js';
@@ -18,7 +16,6 @@ import { useGlobeActionsStore } from '../../stores/globeActions.js';
 import { useLocationStore } from '../../stores/location.js';
 import { useOmnibarStore } from '../../stores/omnibar.js';
 import { useVoiceStore } from '../../stores/voice.js';
-import { worldClock } from '../../../time/worldClock.js';
 import UiButton from '../../kit/UiButton.vue';
 import UiIcon from '../../kit/UiIcon.vue';
 import { vRootClass } from '../../rail/rootClass.js';
@@ -177,94 +174,6 @@ onBeforeUnmount(() => {
   clearTimeout(placesTimer);
   placesAbort?.abort();
 });
-
-// Things anywhere, from the host's lookup when it gives one (the
-// `entityLookup` option, src/app/controls.js), asked with the typed line once
-// typing pauses: only a bare name, code or number (lookupQuery in
-// omnibarRows.js), never while voice has the field. An edit or closing the
-// field aborts the request.
-const found = ref([]);
-const foundFor = ref('');
-let foundAbort = null;
-let foundTimer = null;
-// Settles when the lookup of the line typed answers, fails or gives way to
-// an edit: what Enter waits on for a code (see enterAfterLookup).
-let foundPending = null;
-let foundSettle = null;
-/** Whether the line goes to the host's lookup. */
-const asksHost = (text) => typeof controls.value?.lookupEntities === 'function' && !voiceOn.value && Boolean(reader.value.lookupQuery(text));
-watch(query, (value) => {
-  const text = value.trim();
-  clearTimeout(foundTimer);
-  foundAbort?.abort();
-  foundAbort = null;
-  foundSettle?.();
-  foundSettle = null;
-  foundPending = null;
-  if (!asksHost(text)) {
-    found.value = [];
-    foundFor.value = '';
-    return;
-  }
-  let settle;
-  foundPending = new Promise((resolve) => (settle = resolve));
-  foundSettle = settle;
-  foundTimer = setTimeout(async () => {
-    const controller = new AbortController();
-    foundAbort = controller;
-    try {
-      // A clock held in the past asks for things as they were then.
-      const at = worldClock.isLive() ? undefined : Math.round(worldClock.now());
-      const answer = await controls.value.lookupEntities({ text, at, signal: controller.signal });
-      if (controller.signal.aborted) return;
-      found.value = lookupMatches(answer);
-      foundFor.value = text;
-    } catch {
-      if (!controller.signal.aborted) found.value = [];
-    } finally {
-      settle();
-    }
-  }, 250);
-});
-onBeforeUnmount(() => {
-  clearTimeout(foundTimer);
-  foundAbort?.abort();
-  foundSettle?.();
-});
-
-/** The longest Enter waits for the lookup of a code typed (see enterAfterLookup). */
-const LOOKUP_ENTER_WAIT_MS = 3000;
-/**
- * Whether Enter waits for the host's lookup before running a row: the line
- * is a callsign, flight number or tail number ("BA117", "N26909") whose
- * lookup has yet to answer, and no row was chosen with the keyboard. Only
- * the lookup can say what such a line is.
- */
-function waitsForLookup() {
-  const text = query.value.trim();
-  return (
-    !navigated.value &&
-    foundPending !== null &&
-    foundFor.value !== text &&
-    CALLSIGN.test(text.replace(/\s+/g, ''))
-  );
-}
-/** Enter on a code: runs the default row once the lookup answers (or after
- *  LOOKUP_ENTER_WAIT_MS), unless the line changed meanwhile. */
-async function enterAfterLookup() {
-  const text = query.value.trim();
-  const pending = foundPending;
-  busy.value = true;
-  let timer;
-  await Promise.race([pending, new Promise((resolve) => (timer = setTimeout(resolve, LOOKUP_ENTER_WAIT_MS)))]);
-  clearTimeout(timer);
-  // An edit cleared busy and stands; a closed field runs nothing.
-  if (query.value.trim() !== text) return;
-  busy.value = false;
-  if (!open.value) return;
-  await nextTick();
-  if (query.value.trim() === text && !navigated.value) choose(items.value[active.value], { viaKey: true });
-}
 
 // ── Place strip ──────────────────────────────────────────────────────
 // When the text names a place, a row of chips under the field offers
@@ -627,22 +536,14 @@ const built = computed(() => {
   const card = selected.value;
   const result = reader.value.rows(text, {
     places: placesFor.value === text ? places.value : [],
-    found: foundFor.value === text ? found.value : [],
     entities: (needle, options) => entityCard.search(needle, options),
     selection: card
-      ? { title: card.title, layerName: card.layerName, canFollow: entityCard.canFollow(), canCockpit: entityCard.canCockpit() }
+      ? { title: card.title, layerName: card.layerName }
       : null,
     viewPlace: viewPlace.value,
     counted: text ? countQuery.value : null,
   });
-  const defaultRow = result.rows[result.defaultIndex];
-  const rows = result.rows.filter((row) =>
-    row.kind !== 'plan' ||
-    row.steps.every((step) =>
-      !['cockpit', 'nearest', 'follow', 'hud'].includes(step.kind) &&
-      (step.kind !== 'style' || isStyleEnabledInApp(step.style))),
-  );
-  return { ...result, rows, defaultIndex: rows.indexOf(defaultRow) };
+  return result;
 });
 const items = computed(() => built.value.rows);
 
@@ -837,7 +738,7 @@ class ActionFailed extends Error {
 async function runPlan(steps, current) {
   const run = runner.value;
   const needsRunner = steps.some((step) =>
-    ['style', 'stack', 'hud', 'radio', 'cockpit', 'nearest', 'follow'].includes(step.kind) ||
+    ['stack', 'radio'].includes(step.kind) ||
     (step.kind === 'camera' && step.name),
   );
   if (needsRunner && !run) throw new Error();
@@ -845,7 +746,7 @@ async function runPlan(steps, current) {
   // Radio on and the nearest aircraft go to the place themselves; turning
   // the radio off goes there first like any other step.
   const placeOwned = steps.some(
-    (step) => (step.kind === 'radio' && step.action !== 'disable') || step.kind === 'nearest',
+    (step) => step.kind === 'radio' && step.action !== 'disable',
   );
   for (const step of steps) {
     if (current !== generation) return;
@@ -877,9 +778,6 @@ async function runPlan(steps, current) {
           result = await controls.value.setLayer(step.layer.id, step.enabled);
         break;
       }
-      case 'style':
-        result = await run('set_visual_style', { style: step.style });
-        break;
       case 'stack':
         result = await run('set_map_stack', { stack: step.stack });
         break;
@@ -887,9 +785,6 @@ async function runPlan(steps, current) {
         // An action nobody answers fails rather than passing for done.
         if (step.act && !globeActions.answers(step.act)) throw new Error();
         result = step.act ? await globeActions.act(step.act) : await run(step.name, step.args);
-        break;
-      case 'hud':
-        result = await run('set_hud', { visible: step.visible });
         break;
       case 'panel':
         if (!togglePanel(step)) throw new ActionFailed();
@@ -901,18 +796,6 @@ async function runPlan(steps, current) {
             ? { action: 'disable' }
             : { action: 'enable', ...(place && { locationQuery: place }) },
         );
-        break;
-      case 'cockpit':
-        result = await run('control_cockpit', { action: 'enter' });
-        break;
-      case 'nearest':
-        result = await run('select_nearest_aircraft', {
-          layerId: 'flights',
-          ...(place && { locationQuery: place }),
-        });
-        break;
-      case 'follow':
-        result = await run('track_entity', { query: step.query });
         break;
     }
     // A superseded plan neither reports nor goes on.
@@ -945,8 +828,6 @@ async function choose(item, { viaKey = false } = {}) {
   try {
     if (item.kind === 'view-ask') entityCard.askAboutView(entityCard.inView({ viewport: true }));
     else if (item.kind === 'sel-fly') entityCard.flyTo();
-    else if (item.kind === 'sel-follow') entityCard.follow();
-    else if (item.kind === 'sel-cockpit') entityCard.cockpit();
     else if (item.kind === 'sel-ask') entityCard.ask();
     else if (item.kind === 'sel-close') entityCard.clear();
     else if (item.kind === 'count-show' || item.kind === 'place') {
@@ -974,21 +855,6 @@ async function choose(item, { viaKey = false } = {}) {
       if (!live) throw new Error();
       if (Boolean(live.enabled) !== item.enabled && (await controls.value.setLayer(item.id, item.enabled)) === false) throw new Error();
     } else if (item.kind === 'entity') entityCard.select(item.identity, { fly: true });
-    else if (item.kind === 'found') {
-      // Found in its layer (switched on if need be), then picked as a
-      // Context row picks it; one the layer had yet to load is picked there
-      // already, with the camera centred on it, and only its card opens.
-      if (!controls.value?.findLookedUp) throw new Error();
-      const found = await controls.value.findLookedUp(item.match, { signal });
-      if (current !== generation || signal.aborted || found?.reason === 'cancelled') return;
-      // Nothing to pick at this time: the host's line says why, under the field.
-      if (found?.reason === 'unplaced' && item.match.detail) {
-        error.value = `${item.match.name || item.match.id} · ${item.match.detail}`;
-        return;
-      }
-      if (!found?.ok) throw new Error();
-      if (!entityCard.select(found.identity, { fly: !found.picked }) && !found.picked) throw new Error();
-    }
     else if (item.kind === 'plan') await runPlan(item.steps, current);
     else if (item.kind === 'mic') {
       // No voice connected: the row fails rather than passing for done.
@@ -1018,10 +884,9 @@ async function choose(item, { viaKey = false } = {}) {
     } else if (item.kind === 'ask') askGev(item.query);
     // Run with Enter, the field keeps focus, ready for the next line. Rows
     // that hand the keyboard to something else let it go: chat, voice, the
-    // cockpit, following and drawing.
+    
     const handsOff =
-      ['ask', 'sel-ask', 'view-ask', 'mic', 'open-draw', 'sel-cockpit', 'sel-follow'].includes(item.kind) ||
-      (item.kind === 'plan' && item.steps.some((step) => step.kind === 'cockpit' || step.kind === 'follow'));
+      ['ask', 'sel-ask', 'view-ask', 'mic', 'open-draw'].includes(item.kind);
     if (current === generation) reset({ blur: handsOff || !keepsFocus(viaKey) });
   } catch (failure) {
     if (current === generation)
@@ -1079,7 +944,6 @@ function onKeydown(event) {
     // flight; an edited line (which clears busy) runs.
     if (event.repeat || busy.value) return;
     if (inStrip.value && chips[chipIndex.value]) chooseChip(chips[chipIndex.value], { viaKey: true });
-    else if (waitsForLookup()) enterAfterLookup();
     else choose(items.value[active.value], { viaKey: true });
   } else if (event.key === 'Escape' && !showResults.value && !query.value.trim()) {
     // An empty, closed field lets go, so the app's own keys work again.
@@ -1195,7 +1059,7 @@ watch(
         :aria-invalid="showFeedback ? 'true' : undefined"
         :aria-describedby="showFeedback ? 'omnibar-error' : undefined"
         :aria-label="t('Search places, layers and things on the map, or ask GEV')"
-        :placeholder="t('Search places, layers… or ask GEV  ·  > for commands')"
+        :placeholder="t('Search places, layers and things on the map, or ask GEV')"
         :value="query"
         @input="onInput"
         @compositionend="onInput"
@@ -1486,8 +1350,6 @@ small {
 @media (pointer: coarse) {
   .omnibar-kbd { display: none; }
 }
-:global(body.ui-clean-view #gev-omnibar),
 :global(body.recording-mode #gev-omnibar),
-:global(body.scene-playback-mode #gev-omnibar),
-:global(body.cockpit-mode #gev-omnibar) { display: none; }
+:global(body.scene-playback-mode #gev-omnibar) { display: none; }
 </style>

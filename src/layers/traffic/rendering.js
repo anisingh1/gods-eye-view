@@ -1,5 +1,4 @@
 import { flowBucket } from '../../data/trafficFlowStyle.js';
-import { trafficStyleProfile } from '../../data/trafficPresetStyle.js';
 import {
   FLOW_BUCKET_COLORS,
   FLOW_LINE_ALPHA,
@@ -104,24 +103,12 @@ export function createRendering({ state: layerState, parts }) {
     );
     const kept = candidates.slice(0, cap);
 
-    // Mono presets (NVG/FLIR/noir) discard hue — lines re-encode in
-    // luminance like the dots: jam = white, slow = gray, free = dim gray.
-    const mono =
-      layerState._presetDots === 'on' &&
-      trafficStyleProfile(layerState._stylePreset) === 'mono';
-    const gray = (level, alpha) => [level, level, level, alpha];
     let styleFor;
     let widthFor;
     if (flowLines) {
-      // Lines take the dots' active (preset-aware) colors, steady.
-      const dotColor = (bucket) =>
-        layerState._activeBucketColors?.[bucket] || FLOW_BUCKET_COLORS[bucket];
-      const level = { jam: 1, slow: 0.7, free: 0.45 };
       const styles = {};
       for (const bucket of ['jam', 'slow', 'free']) {
-        const rgb = mono
-          ? gray(level[bucket], 1)
-          : dotColor(bucket).slice(0, 3);
+        const rgb = FLOW_BUCKET_COLORS[bucket];
         styles[bucket] = {
           kind: 'solid',
           color: [rgb[0], rgb[1], rgb[2], FLOW_LINE_ALPHA],
@@ -130,11 +117,10 @@ export function createRendering({ state: layerState, parts }) {
       styleFor = (bucket) => styles[bucket];
       widthFor = () => FLOW_LINE_WIDTH;
     } else {
-      layerState._heatJamRgb = mono ? [1, 1, 1] : HEAT_JAM_COLOR.slice(0, 3);
       const jamStyle = jamLineStyle(HEAT_JAM_BASE_ALPHA);
       const slowStyle = {
         kind: 'solid',
-        color: mono ? gray(0.7, HEAT_SLOW_COLOR[3]) : HEAT_SLOW_COLOR,
+        color: HEAT_SLOW_COLOR,
       };
       styleFor = (bucket) => (bucket === 'jam' ? jamStyle : slowStyle);
       widthFor = (bucket) =>
@@ -186,7 +172,7 @@ export function createRendering({ state: layerState, parts }) {
   /** The jam heat-lines' glow at `alpha`. */
   const jamLineStyle = (alpha) => ({
     kind: 'glow',
-    color: [...layerState._heatJamRgb, alpha],
+    color: [HEAT_JAM_COLOR[0], HEAT_JAM_COLOR[1], HEAT_JAM_COLOR[2], alpha],
     power: 0.25,
   });
 

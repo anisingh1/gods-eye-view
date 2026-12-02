@@ -8,18 +8,13 @@
  * entry fails the unit suite rather than reaching a page.
  */
 import { validateLibraryCatalog } from './manifest.js';
-import { isLibraryEntryEnabledInApp } from '../featurePolicy.js';
 import ledgerRows from './ledger.json' with { type: 'json' };
 import akStatewideImagery from './entries/ak-statewide-imagery.json' with { type: 'json' };
 import arStatewideImagery from './entries/ar-statewide-imagery.json' with { type: 'json' };
 import azStatewideImagery from './entries/az-statewide-imagery.json' with { type: 'json' };
-import amsterdamTrafficCameras from './entries/amsterdam-traffic-cameras.json' with { type: 'json' };
 import bayernDop40 from './entries/bayern-dop40.json' with { type: 'json' };
 import bismarckMandanNd from './entries/bismarck-mandan-nd.json' with { type: 'json' };
 import bkgTopplusOpen from './entries/bkg-topplus-open.json' with { type: 'json' };
-import cctvFloridaFl511 from './entries/cctv-florida-fl511.json' with { type: 'json' };
-import cctvLithuania from './entries/cctv-lithuania.json' with { type: 'json' };
-import cctvNycDot from './entries/cctv-nyc-dot.json' with { type: 'json' };
 import ctStatewideImagery from './entries/ct-statewide-imagery.json' with { type: 'json' };
 import dakotaCountyMn from './entries/dakota-county-mn.json' with { type: 'json' };
 import dcStatewideImagery from './entries/dc-statewide-imagery.json' with { type: 'json' };
@@ -110,15 +105,11 @@ import wvStatewideImagery from './entries/wv-statewide-imagery.json' with { type
 /** Raw manifests in file-name order; the validated form is below. */
 export const LIBRARY_MANIFESTS = Object.freeze([
   akStatewideImagery,
-  amsterdamTrafficCameras,
   arStatewideImagery,
   azStatewideImagery,
   bayernDop40,
   bismarckMandanNd,
   bkgTopplusOpen,
-  cctvFloridaFl511,
-  cctvLithuania,
-  cctvNycDot,
   ctStatewideImagery,
   dakotaCountyMn,
   dcStatewideImagery,
@@ -214,9 +205,7 @@ if (!validated.ok)
   );
 
 /** Validated, frozen entries with defaults filled. */
-export const LIBRARY_ENTRIES = Object.freeze(
-  validated.entries.filter(isLibraryEntryEnabledInApp),
-);
+export const LIBRARY_ENTRIES = Object.freeze(validated.entries);
 
 const BY_ID = new Map(LIBRARY_ENTRIES.map((entry) => [entry.id, entry]));
 

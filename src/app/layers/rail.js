@@ -13,18 +13,15 @@ import {
 /**
  * Construct the Rail layer on the application's scene owners and its shared
  * ground floor, the same floor Transit and the aircraft stand on.
- * `displayParams` reads the Flights layer's DISPLAY-rail 3D preference, under
- * which nearby trains are drawn as fleet models.
  * `placement` is a host-supplied placement for its live trains, or null.
  * @param {{surface: object, source?: object, placement?: object|null,
- *   displayParams?: () => object|null, resolveAsset?: (url: string) => string}} options
+ *   resolveAsset?: (url: string) => string}} options
  * @returns {object}
  */
 export function createApplicationRail({
   surface,
   source,
   placement = null,
-  displayParams = null,
   resolveAsset,
 }) {
   if (!surface?.groundFloor)
@@ -50,7 +47,6 @@ export function createApplicationRail({
       // the camera does not follow it (src/layers/rail/focus.js).
       camera: { requestWorldFocus },
       fleet: fleetModelServices({
-        display: displayParams,
         ...(resolveAsset ? { resolveAsset } : {}),
       }),
     },

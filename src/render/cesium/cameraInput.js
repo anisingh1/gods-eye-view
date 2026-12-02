@@ -7,7 +7,7 @@
  * The holds own the controller's `enableInputs`: what others write to it
  * (Cesium's own camera flights turn it off and back on) is kept, and it reads
  * true only while that is true and no hold is out, so a flight that ends can
- * no longer re-enable input under a drag or the cockpit.
+ * no longer re-enable input under an active drag.
  *
  * One set of holds per scene, shared by everyone who acquires it (the input
  * port, the camera port, the application's dispatcher); the controller gets

@@ -1,6 +1,6 @@
 /**
  * A view: what God's Eye View shows, independent of how it is shown. Camera,
- * data layers, visual style, map imagery and an entity to follow. Views are
+ * data layers, map imagery and annotations. Views are
  * written in the share-link format, so the app restores them when a link
  * opens and every surface that produces one agrees on its meaning.
  */
@@ -14,31 +14,7 @@ import {
 import { encodeIdSwitches } from '../data/idSwitches.js';
 import { clamp, wrapLongitude } from '../geo/vector.js';
 
-/**
- * Styles the app no longer offers, by the name share links used: a view,
- * link, scene or shot that names one opens on Normal instead of keeping
- * whatever style was already showing.
- */
-export const RETIRED_STYLES = Object.freeze(['snow']);
-
-/** Visual styles by internal name, with the name share links use. */
-export const STYLE_URL_NAMES = Object.freeze({
-  normal: 'normal',
-  retro: 'crt',
-  surveillance: 'nvg',
-  thermal: 'flir',
-  anime: 'anime',
-  noir: 'noir',
-});
-
-const STYLES_BY_URL_NAME = Object.freeze(
-  Object.fromEntries(
-    Object.entries(STYLE_URL_NAMES).map(([name, url]) => [url, name]),
-  ),
-);
-
-export const VIEW_STYLES = Object.freeze(Object.keys(STYLE_URL_NAMES));
-
+/** Map imagery stacks accepted by a view. */
 export const VIEW_MAPS = Object.freeze([
   'photoreal',
   'bing-aerial',
@@ -46,32 +22,6 @@ export const VIEW_MAPS = Object.freeze([
   'esri-imagery',
   'osm',
 ]);
-
-/**
- * What can be followed, the layer that shows it, and where the layer-state
- * codec keeps its identifier.
- */
-const FOLLOWABLE = Object.freeze({
-  aircraft: {
-    layer: 'flights',
-    owner: 'flights',
-    key: 'selectedFlightsTrackingId',
-    cockpit: true,
-  },
-  military_aircraft: {
-    layer: 'military',
-    owner: 'flights',
-    key: 'selectedMilitaryTrackingId',
-    cockpit: true,
-  },
-  satellite: {
-    layer: 'satellites',
-    owner: 'satellites',
-    key: 'selectedSatTrackingId',
-  },
-});
-
-export const VIEW_FOLLOW_KINDS = Object.freeze(Object.keys(FOLLOWABLE));
 
 /**
  * Street-level imagery sources a view can open, the layer that shows them and
@@ -208,13 +158,7 @@ export const VIEW_PROPERTIES = Object.freeze({
     type: 'array',
     maxItems: REGISTERED_LAYER_IDS.length,
     items: { type: 'string', enum: [...REGISTERED_LAYER_IDS] },
-    description: 'Data layers to turn on, such as "flights" or "earthquakes".',
-  }),
-  style: Object.freeze({
-    type: 'string',
-    enum: [...VIEW_STYLES],
-    description:
-      'Visual style: retro is CRT, surveillance is night vision, thermal is FLIR.',
+    description: 'Data layers to turn on, such as "transit" or "earthquakes".',
   }),
   map: Object.freeze({
     type: 'string',
@@ -265,31 +209,12 @@ export const VIEW_PROPERTIES = Object.freeze({
       'map becomes Google 3D), Mapillary, KartaView or Panoramax. lat/lon ' +
       'default to the spot the camera looks at. The app flies there and ' +
       'opens the nearest photo; a plain link with google only arms it, ' +
-      'leaving the billed load to a click. Not with follow.',
+      'leaving the billed load to a click.',
     properties: {
       provider: { type: 'string', enum: [...VIEW_STREET_LEVEL_PROVIDERS] },
       lat: { type: 'number', minimum: -90, maximum: 90 },
       lon: { type: 'number', minimum: -180, maximum: 180 },
     },
-    additionalProperties: false,
-  }),
-  follow: Object.freeze({
-    type: 'object',
-    description:
-      'An entity the camera follows: an aircraft or military aircraft by ' +
-      'ICAO 24-bit address, or a satellite by NORAD catalog number. Its layer ' +
-      'is turned on.',
-    properties: {
-      kind: { type: 'string', enum: [...VIEW_FOLLOW_KINDS] },
-      id: { type: 'string', pattern: '^[0-9A-Za-z~_-]{1,16}$' },
-      cockpit: {
-        type: 'boolean',
-        description:
-          "Show the aircraft's cockpit view instead of following it from " +
-          'outside. Aircraft only; links open the app following it.',
-      },
-    },
-    required: ['kind', 'id'],
     additionalProperties: false,
   }),
 });
@@ -357,30 +282,16 @@ function annotationOf(input) {
 export function createView({
   camera,
   layers = [],
-  style = null,
   map = null,
-  follow = null,
   annotations = [],
   street_level: streetLevel = null,
 } = {}) {
   if (!Number.isFinite(camera?.lat) || !Number.isFinite(camera?.lon))
     throw new TypeError('A view needs a camera lat and lon');
-  if (RETIRED_STYLES.includes(style)) style = 'normal';
-  if (style !== null && !VIEW_STYLES.includes(style))
-    throw new TypeError(`Unknown view style: ${style}`);
   if (map !== null && !VIEW_MAPS.includes(map))
     throw new TypeError(`Unknown view map: ${map}`);
-  const followed = follow ? FOLLOWABLE[follow.kind] : null;
-  if (follow && !followed)
-    throw new TypeError(`Cannot follow a ${follow.kind}`);
-  if (follow?.cockpit === true && !followed.cockpit)
-    throw new TypeError(`A ${follow.kind} has no cockpit view`);
   let street = null;
   if (streetLevel) {
-    if (follow)
-      throw new TypeError(
-        'A view cannot both follow an entity and open street-level photos',
-      );
     const provider = streetLevel.provider ?? null;
     if (provider !== null && !VIEW_STREET_LEVEL_PROVIDERS.includes(provider))
       throw new TypeError(`Unknown street-level source: ${provider}`);
@@ -405,7 +316,6 @@ export function createView({
   const enabled = new Set(
     layers.filter((layer) => REGISTERED_LAYER_IDS.includes(layer)),
   );
-  if (followed) enabled.add(followed.layer);
   if (street) enabled.add(STREET_LEVEL_LAYER);
   return Object.freeze({
     camera: Object.freeze({
@@ -420,15 +330,7 @@ export function createView({
     layers: Object.freeze(
       REGISTERED_LAYER_IDS.filter((layer) => enabled.has(layer)),
     ),
-    style,
     map,
-    follow: follow
-      ? Object.freeze({
-          kind: follow.kind,
-          id: String(follow.id).toLowerCase(),
-          ...(follow.cockpit === true ? { cockpit: true } : {}),
-        })
-      : null,
     annotations: Object.freeze(
       (Array.isArray(annotations) ? annotations : [])
         .slice(0, MAX_ANNOTATIONS)
@@ -450,17 +352,10 @@ export function viewToParams(view) {
     pitch: String(view.camera.pitch_deg),
     roll: '0',
   });
-  if (view.style) params.set('style', STYLE_URL_NAMES[view.style]);
   if (view.map) params.set('map', view.map);
   if (view.layers.length) {
     const state = createDefaultLayerState();
     state.enabledLayerIds = [...view.layers];
-    const followed = view.follow ? FOLLOWABLE[view.follow.kind] : null;
-    if (followed)
-      state.options[followed.owner] = {
-        ...state.options[followed.owner],
-        [followed.key]: view.follow.id,
-      };
     // The restored layer lights the source the photos come from.
     const provider = view.street_level?.provider;
     if (provider)
@@ -526,20 +421,6 @@ export function streetLevelFromParams(params) {
   return { ...(provider ? { provider } : {}), ...point };
 }
 
-/** The entity a decoded layer state follows, or null. */
-function followFromState(state) {
-  for (const [kind, followed] of Object.entries(FOLLOWABLE)) {
-    const id = state?.options?.[followed.owner]?.[followed.key];
-    if (id !== null && id !== undefined) return { kind, id: String(id) };
-  }
-  return null;
-}
-
-/** The entity a share link follows, or null. */
-export function followFromParams(params) {
-  return followFromState(decodeLayerStateParams(params));
-}
-
 /** The view a set of share-link hash parameters restores, or null. */
 export function viewFromParams(params) {
   const lat = Number.parseFloat(params.get('lat'));
@@ -550,11 +431,10 @@ export function viewFromParams(params) {
     return Number.isFinite(value) ? value : undefined;
   };
   const state = decodeLayerStateParams(params);
-  const follow = followFromState(state);
   const map = params.get('map');
   // A link is untrusted input: its photos win over a map their source cannot
   // show on, and a followed entity keeps the camera.
-  const street = follow ? null : streetLevelFromParams(params);
+  const street = streetLevelFromParams(params);
   const needs = street?.provider ? STREET_LEVEL_MAP[street.provider] : null;
   return createView({
     camera: {
@@ -565,13 +445,7 @@ export function viewFromParams(params) {
       pitch_deg: number('pitch'),
     },
     layers: state?.enabledLayerIds ?? [],
-    style: RETIRED_STYLES.includes(params.get('style'))
-      ? 'normal'
-      : Object.hasOwn(STYLES_BY_URL_NAME, params.get('style'))
-        ? STYLES_BY_URL_NAME[params.get('style')]
-        : null,
     map: needs ? needs : VIEW_MAPS.includes(map) ? map : null,
-    follow,
     annotations: annotationsFromParams(params),
     street_level: street,
   });

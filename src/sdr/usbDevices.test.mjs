@@ -36,48 +36,20 @@ const genericDongle = {
 };
 const unrelated = { vendorId: 0x1234, productId: 0x5678, productName: 'Other' };
 
-test('ADS-B mode prefers the 1090 MHz channel of a dual-channel board', () => {
-  const devices = [unrelated, flyCatcherUat, flyCatcherAdsb];
-  assert.equal(
-    selectAuthorizedSdrDevice(devices, { filters: RTL_FILTERS, mode: 'adsb' }),
-    flyCatcherAdsb,
-  );
-  assert.equal(
-    selectAuthorizedSdrDevice(
-      [genericDongle, { ...flyCatcherAdsb, productName: 'Receiver 1090' }],
-      {
-        filters: RTL_FILTERS,
-        mode: 'adsb',
-      },
-    ).productName,
-    'Receiver 1090',
-  );
-  assert.equal(
-    selectAuthorizedSdrDevice([genericDongle], {
-      filters: RTL_FILTERS,
-      mode: 'adsb',
-    }),
-    genericDongle,
-    'a single generic dongle is still used for ADS-B',
-  );
-});
-
-test('FM mode avoids ADS-B/UAT channels, and nothing matches unrelated devices', () => {
+test('FM avoids filtered channels, and nothing matches unrelated devices', () => {
   assert.equal(
     selectAuthorizedSdrDevice([flyCatcherAdsb, flyCatcherUat, genericDongle], {
       filters: RTL_FILTERS,
-      mode: 'fm',
     }),
     genericDongle,
   );
   assert.equal(
     selectAuthorizedSdrDevice([unrelated], {
       filters: RTL_FILTERS,
-      mode: 'fm',
     }),
     null,
   );
-  assert.equal(selectAuthorizedSdrDevice([], { mode: 'adsb' }), null);
+  assert.equal(selectAuthorizedSdrDevice([]), null);
 });
 
 test('a remembered device wins, matched by the full identity rather than serial alone', () => {
@@ -85,35 +57,37 @@ test('a remembered device wins, matched by the full identity rather than serial 
   assert.equal(
     selectAuthorizedSdrDevice(devices, {
       filters: RTL_FILTERS,
-      mode: 'adsb',
       remembered: { ...flyCatcherUat },
     }),
     flyCatcherUat,
-    'an explicit earlier choice is honored even for ADS-B',
+    'an explicit earlier choice is honored',
   );
   assert.equal(sameSdrDevice(flyCatcherAdsb, flyCatcherUat), false);
   assert.equal(sameSdrDevice(flyCatcherAdsb, { ...flyCatcherAdsb }), true);
   assert.equal(
     selectAuthorizedSdrDevice(devices, {
       filters: RTL_FILTERS,
-      mode: 'adsb',
       remembered: { ...flyCatcherAdsb, serialNumber: 'unplugged' },
     }),
     flyCatcherAdsb,
-    'an absent remembered device falls back to the ADS-B preference',
+    'an absent remembered device falls back to the first matching channel',
   );
 });
 
-test('device memory is per mode and tolerates unavailable storage', () => {
-  const storage = memoryStorage();
+test('FM device memory migrates existing preferences and tolerates unavailable storage', () => {
+  const storage = memoryStorage({
+    [SDR_DEVICE_STORAGE_KEY]: JSON.stringify({
+      fm: genericDongle,
+      adsb: flyCatcherAdsb,
+    }),
+  });
   const memory = createSdrDeviceMemory(storage);
-  memory.set('adsb', flyCatcherAdsb);
-  memory.set('fm', genericDongle);
-  assert.deepEqual(memory.get('adsb'), flyCatcherAdsb);
-  assert.deepEqual(memory.get('fm'), genericDongle);
-  assert.ok(
-    storage.values.get(SDR_DEVICE_STORAGE_KEY).includes('FlyCatcher_ADS_B'),
-  );
+  assert.deepEqual(memory.get(), genericDongle);
+  memory.set(flyCatcherUat);
+  assert.deepEqual(memory.get(), flyCatcherUat);
+  assert.deepEqual(JSON.parse(storage.values.get(SDR_DEVICE_STORAGE_KEY)), {
+    fm: flyCatcherUat,
+  });
   const blocked = createSdrDeviceMemory({
     getItem() {
       throw new Error('blocked');
@@ -122,13 +96,13 @@ test('device memory is per mode and tolerates unavailable storage', () => {
       throw new Error('blocked');
     },
   });
-  assert.equal(blocked.get('adsb'), null);
-  assert.doesNotThrow(() => blocked.set('adsb', flyCatcherAdsb));
+  assert.equal(blocked.get(), null);
+  assert.doesNotThrow(() => blocked.set(genericDongle));
 });
 
 test('the WebUSB wrapper reuses the remembered channel without the picker', async () => {
   const memory = createSdrDeviceMemory(memoryStorage());
-  memory.set('adsb', flyCatcherAdsb);
+  memory.set(flyCatcherUat);
   let pickerCalls = 0;
   const selected = [];
   const webUsb = createRememberingWebUsb(
@@ -142,22 +116,21 @@ test('the WebUSB wrapper reuses the remembered channel without the picker', asyn
       },
     },
     {
-      getMode: () => 'adsb',
       memory,
       onSelected: (device) => selected.push(device),
     },
   );
   assert.equal(
     await webUsb.requestDevice({ filters: RTL_FILTERS }),
-    flyCatcherAdsb,
+    flyCatcherUat,
   );
   assert.equal(pickerCalls, 0);
-  assert.deepEqual(selected, [flyCatcherAdsb]);
+  assert.deepEqual(selected, [flyCatcherUat]);
 });
 
-test('CHANGE DEVICE forces the picker once and remembers the choice for the mode', async () => {
+test('CHANGE DEVICE forces the picker once and remembers the FM choice', async () => {
   const memory = createSdrDeviceMemory(memoryStorage());
-  memory.set('adsb', flyCatcherAdsb);
+  memory.set(flyCatcherAdsb);
   let force = true;
   let pickerCalls = 0;
   const webUsb = createRememberingWebUsb(
@@ -171,7 +144,6 @@ test('CHANGE DEVICE forces the picker once and remembers the choice for the mode
       },
     },
     {
-      getMode: () => 'adsb',
       memory,
       consumeForcePicker: () => {
         const value = force;
@@ -185,7 +157,7 @@ test('CHANGE DEVICE forces the picker once and remembers the choice for the mode
     flyCatcherUat,
   );
   assert.equal(pickerCalls, 1);
-  assert.deepEqual(memory.get('adsb'), flyCatcherUat);
+  assert.deepEqual(memory.get(), flyCatcherUat);
   assert.equal(
     await webUsb.requestDevice({ filters: RTL_FILTERS }),
     flyCatcherUat,
@@ -204,11 +176,11 @@ test('automatic selection is not remembered, so a fallback never becomes sticky'
         throw new Error('picker should not open');
       },
     },
-    { getMode: () => 'adsb', memory },
+    { memory },
   );
   assert.equal(
     await webUsb.requestDevice({ filters: RTL_FILTERS }),
     flyCatcherUat,
   );
-  assert.equal(memory.get('adsb'), null);
+  assert.equal(memory.get(), null);
 });

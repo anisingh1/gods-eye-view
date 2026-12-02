@@ -7,9 +7,8 @@ export const MOBILE_SHEET_ATTR = 'data-mobile-sheet';
  */
 export const MOBILE_SHEET_PANELS = Object.freeze({
   layers: Object.freeze(['data-panel']),
-  cameras: Object.freeze(['cctv-panel', 'street-level-panel']),
+  cameras: Object.freeze(['street-level-panel']),
   context: Object.freeze(['global-context-panel']),
-  missions: Object.freeze(['space-missions-panel']),
   more: Object.freeze(['pp-toggles']),
 });
 

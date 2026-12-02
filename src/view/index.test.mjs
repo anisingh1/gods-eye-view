@@ -1,12 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  STYLE_URL_NAMES,
-  createView,
-  viewFromParams,
-  viewToParams,
-  viewUrl,
-} from './index.js';
+import { createView, viewFromParams, viewToParams, viewUrl } from './index.js';
 
 test('a view round-trips through share-link parameters', () => {
   const view = createView({
@@ -17,24 +11,17 @@ test('a view round-trips through share-link parameters', () => {
       heading_deg: 15,
       pitch_deg: -45,
     },
-    layers: ['earthquakes', 'ais-live-vessels'],
-    style: 'retro',
+    layers: ['earthquakes', 'transit', 'rail'],
     map: 'osm',
-    follow: { kind: 'aircraft', id: 'AE1234' },
   });
   const params = viewToParams(view);
-  assert.equal(params.get('style'), 'crt');
+  assert.equal(params.has('style'), false);
   assert.equal(params.get('map'), 'osm');
   assert.deepEqual(viewFromParams(params), view);
-  assert.deepEqual(view.layers, ['ais-live-vessels', 'earthquakes', 'flights']);
-  const satellite = createView({
-    camera: { lat: 0, lon: 0 },
-    follow: { kind: 'satellite', id: '25544' },
-  });
-  assert.deepEqual(viewFromParams(viewToParams(satellite)).follow, {
-    kind: 'satellite',
-    id: '25544',
-  });
+  assert.deepEqual(
+    new Set(view.layers),
+    new Set(['earthquakes', 'transit', 'rail']),
+  );
 });
 
 test('views have defaults, bounds, and reject what links cannot carry', () => {
@@ -46,36 +33,24 @@ test('views have defaults, bounds, and reject what links cannot carry', () => {
     heading_deg: 0,
     pitch_deg: -90,
   });
-  assert.equal(view.style, null);
+  assert.equal(Object.hasOwn(view, 'style'), false);
   const params = viewToParams(view);
   assert.equal(params.has('style'), false);
   assert.equal(params.has('l'), false);
   assert.throws(() => createView({ camera: {} }), /lat and lon/);
   assert.throws(
-    () => createView({ camera: { lat: 0, lon: 0 }, style: 'sepia' }),
-    /Unknown view style/,
-  );
-  assert.throws(
     () =>
       createView({
         camera: { lat: 0, lon: 0 },
-        follow: { kind: 'ship', id: '1' },
+        map: 'unknown',
       }),
-    /Cannot follow a ship/,
+    /Unknown view map/,
   );
   assert.equal(viewFromParams(new URLSearchParams('style=crt')), null);
   assert.equal(
     new URL(viewUrl('https://maps.example/app', view)).hash.slice(1),
     params.toString(),
   );
-});
-
-test('views use the same style names as the app share links', async () => {
-  const source = await import('node:fs/promises').then((fs) =>
-    fs.readFile(new URL('../sharelink.js', import.meta.url), 'utf8'),
-  );
-  assert.match(source, /\bSTYLE_URL_NAMES\b/);
-  assert.equal(STYLE_URL_NAMES.retro, 'crt');
 });
 
 test('annotations travel in the link, keeping only what the app draws', async () => {
@@ -220,7 +195,7 @@ test('street-level photos travel in the link, light their source and bring their
   });
 });
 
-test('street-level photos: a tilted camera opens them where it looks, a link cannot pair them with the wrong map, and follow is refused', async () => {
+test('street-level photos: a tilted camera opens them where it looks and a link cannot pair them with the wrong map', async () => {
   const { streetLevelFromParams } = await import('./index.js');
   // Looking north from 1,000 m at 45°: the ground point is ~1 km north.
   const tilted = createView({
@@ -249,25 +224,6 @@ test('street-level photos: a tilted camera opens them where it looks, a link can
   );
   assert.equal(link.map, 'photoreal');
   assert.deepEqual(link.street_level, { provider: 'google', lat: 1, lon: 2 });
-  assert.throws(
-    () =>
-      createView({
-        camera: { lat: 1, lon: 2 },
-        follow: { kind: 'aircraft', id: 'a1' },
-        street_level: {},
-      }),
-    /cannot both follow/,
-  );
-  // A followed link drops its photos rather than fight over the camera.
-  const followed = viewFromParams(
-    viewToParams(
-      createView({
-        camera: { lat: 1, lon: 2 },
-        follow: { kind: 'satellite', id: '25544' },
-      }),
-    ),
-  );
-  assert.equal(followed.street_level, null);
   // Strict parsing: three fields, real numbers, in range, bounded length.
   for (const bad of [
     'google,1',
@@ -285,8 +241,7 @@ test('street-level photos: a tilted camera opens them where it looks, a link can
 });
 
 test('the look-at default is street-scale only, follows the heading, and wraps at the antimeridian', async () => {
-  const { followFromParams, streetLevelFromParams } =
-    await import('./index.js');
+  const { streetLevelFromParams } = await import('./index.js');
   const at = (camera) =>
     createView({ camera, street_level: { provider: 'mapillary' } })
       .street_level;
@@ -335,21 +290,6 @@ test('the look-at default is street-scale only, follows the heading, and wraps a
     pitch_deg: -45,
   });
   assert.ok(wrapped.lon < -179.9, String(wrapped.lon));
-
-  // A followed link keeps its camera: the photos are dropped even when both are in the hash.
-  const followed = viewToParams(
-    createView({
-      camera: { lat: 1, lon: 2 },
-      follow: { kind: 'satellite', id: '25544' },
-    }),
-  );
-  followed.set('sl', 'google,1.00000,2.00000');
-  assert.deepEqual(followFromParams(followed), {
-    kind: 'satellite',
-    id: '25544',
-  });
-  assert.equal(viewFromParams(followed).street_level, null);
-  assert.equal(followFromParams(new URLSearchParams('v=2&lat=1&lon=2')), null);
 
   // Strict decimal degrees: no exponents, hex, blanks or over-long values.
   for (const bad of [
@@ -510,15 +450,7 @@ test('Panoramax photos travel in a link and light Panoramax alone, on any map', 
   );
 });
 
-test('a view naming the retired Snow style opens on Normal', () => {
-  const camera = { lat: 1, lon: 2 };
-  assert.equal(createView({ camera, style: 'snow' }).style, 'normal');
-  const view = viewFromParams(new URLSearchParams('lat=1&lon=2&style=snow'));
-  assert.equal(view.style, 'normal');
-  assert.equal(viewToParams(view).get('style'), 'normal');
-});
-
-test('inherited and unknown style keys do not corrupt a restored view', () => {
+test('old style parameters cannot reintroduce removed presentation fields', () => {
   for (const style of [
     'constructor',
     '__proto__',
@@ -529,7 +461,7 @@ test('inherited and unknown style keys do not corrupt a restored view', () => {
     const view = viewFromParams(
       new URLSearchParams({ lat: '10', lon: '20', style, map: 'osm' }),
     );
-    assert.equal(view.style, null);
+    assert.equal(Object.hasOwn(view, 'style'), false);
     assert.equal(view.map, 'osm');
     assert.equal(view.camera.lat, 10);
   }

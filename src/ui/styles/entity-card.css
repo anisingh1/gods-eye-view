@@ -284,14 +284,9 @@
     animation: none;
   }
 }
-
-/* The Properties tab shows only the layers' settings. The idle hint gives
-   way to the view summary, and Contacts' Cockpit entry to the card's own
-   while the card offers one. */
 #global-context-panel[data-context-tab='props']
   :is(.global-context-modes, .context-mode-view, #radio-panel),
-#global-context-panel #context-mode-standby,
-#global-context-panel:has([data-entity-cockpit-entry]) #cockpit-entry {
+#global-context-panel #context-mode-standby {
   display: none !important;
 }
 
@@ -712,232 +707,12 @@
 }
 
 /* ── Selected camera: thumbnail, facts, More info ── */
-.cctv-preview {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0.5rem 0 0.75rem;
-}
-
-.cctv-preview__frame {
-  position: relative;
-  display: grid;
-  place-items: center;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  background: #05080b;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-}
-
-.cctv-preview__frame img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.cctv-preview__frame.is-empty span:first-child {
-  color: rgba(199, 214, 222, 0.5);
-  font-family: var(--font-mono);
-  font-size: 0.58rem;
-  letter-spacing: 0.12rem;
-  text-transform: uppercase;
-}
-
-.cctv-preview__badge {
-  position: absolute;
-  left: 6px;
-  bottom: 6px;
-  padding: 2px 7px;
-  color: #4be3a0;
-  font-family: var(--font-mono);
-  font-size: 0.5rem;
-  letter-spacing: 0.1rem;
-  background: rgba(5, 8, 11, 0.8);
-  border: 1px solid rgba(75, 227, 160, 0.45);
-  border-radius: 999px;
-}
 
 /* The frame's time, under the picture. */
-.cctv-preview__time {
-  margin-top: -0.25rem;
-  color: rgba(199, 214, 222, 0.6);
-  font-family: var(--font-mono);
-  font-size: 0.58rem;
-  letter-spacing: 0.06rem;
-}
-
-.cctv-preview__facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.35rem;
-  margin: 0;
-}
-
-.cctv-preview__facts div {
-  padding: 0.35rem 0.5rem;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 7px;
-}
-
-.cctv-preview__facts dt {
-  color: rgba(199, 214, 222, 0.5);
-  font-size: 0.52rem;
-  letter-spacing: 0.06rem;
-  text-transform: uppercase;
-}
-
-.cctv-preview__facts dd {
-  overflow: hidden;
-  margin: 0.1rem 0 0;
-  color: rgba(236, 244, 248, 0.92);
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cctv-preview__more {
-  justify-content: center;
-}
-
-.cctv-preview__expand {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  color: rgba(236, 244, 248, 0.9);
-  background: rgba(5, 8, 11, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 7px;
-  cursor: pointer;
-}
-
-.cctv-preview__expand .material-symbols-outlined {
-  font-size: 15px;
-}
-
-.cctv-preview__expand:hover,
-.cctv-preview__expand:focus-visible {
-  color: #7af0ff;
-  border-color: rgba(54, 220, 255, 0.6);
-}
 
 /* ── Bigger camera view ── */
-.cctv-popup {
-  position: fixed;
-  inset: 0;
-  z-index: 400;
-  display: grid;
-  place-items: center;
-  padding: 2rem;
-  background: rgba(2, 4, 8, 0.55);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
-  animation: cctv-popup-in 160ms ease;
-}
-
-@keyframes cctv-popup-in {
-  from {
-    opacity: 0;
-  }
-}
-
-.cctv-popup__card {
-  display: grid;
-  gap: 0.6rem;
-  width: min(960px, 92vw);
-  margin: 0;
-  padding: 0.7rem;
-  background: rgba(12, 12, 20, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 14px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
-}
-
-.cctv-popup__head {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  padding: 0 0.2rem;
-  color: rgba(236, 244, 248, 0.94);
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  letter-spacing: 0.04em;
-}
-
-.cctv-popup__head > .material-symbols-outlined {
-  color: #36dcff;
-  font-size: 18px;
-}
-
-.cctv-popup__badge {
-  padding: 2px 8px;
-  color: #4be3a0;
-  font-size: 0.55rem;
-  letter-spacing: 0.1rem;
-  border: 1px solid rgba(75, 227, 160, 0.45);
-  border-radius: 999px;
-}
 
 /* A UiCloseButton (close-button.css). */
-.cctv-popup__close {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  margin-inline-start: auto;
-  color: rgba(236, 244, 248, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 8px;
-}
-
-.cctv-popup__close:hover {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.3);
-}
-
-.cctv-popup__card img {
-  width: 100%;
-  max-height: 72vh;
-  object-fit: contain;
-  background: #000;
-  border-radius: 8px;
-}
-
-.cctv-popup__card figcaption {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem 1.1rem;
-  padding: 0 0.2rem 0.1rem;
-  color: rgba(199, 214, 222, 0.6);
-  font-family: var(--font-mono);
-  font-size: 0.6rem;
-  letter-spacing: 0.08rem;
-  text-transform: uppercase;
-}
-
-.cctv-popup__card figcaption b {
-  color: rgba(236, 244, 248, 0.92);
-  font-weight: 500;
-}
-
-/* CCTV, open, fills the right column top to bottom like Context. */
-#right-context-rail > #cctv-panel:not(.collapsed),
-#right-context-rail.layout-focus > #cctv-panel:not(.collapsed) {
-  flex: 0 0 var(--right-stack-max-height, auto);
-  height: var(--right-stack-max-height, auto);
-  max-height: var(--right-stack-max-height, 100%);
-}
-
-#right-context-rail > #cctv-panel:not(.collapsed) > .cctv-panel-inner,
-#right-context-rail > #cctv-panel:not(.collapsed) > [class$='-inner'] {
-  height: 100%;
-}
 
 /* ── Hero tile ───────────────────────────────────────────────────────────
    One slot at the top of every card: an aircraft's route globe and turning
@@ -952,10 +727,6 @@
 
 /* Both previews fill the tile, one over the other; the hidden one keeps its
    size, so showing it needs no layout and no fresh canvas. */
-
-.entity-hero .cctv-preview {
-  margin: 0;
-}
 
 .entity-hero__placeholder {
   display: grid;
@@ -1033,8 +804,6 @@
   letter-spacing: 0.12rem;
   text-transform: uppercase;
 }
-
-/* ── Cockpit leads an aircraft's actions ─────────────────────────────── */
 #entity-card .entity-card__action--primary {
   width: 100%;
   height: 2.3rem;
@@ -1178,9 +947,6 @@
   margin-bottom: 0;
   background: none;
 }
-
-/* ── Card previews: the photo, route globe, turning model, cockpit view and
-   satellite ground view in the hero tile ─────────────────────────────── */
 
 .aircraft-hero {
   position: relative;
@@ -1975,177 +1741,6 @@
 .satellite-ground__rings {
   opacity: 0.45;
 }
-.flight-cockpit {
-  overflow: hidden;
-  background: #05080b;
-}
-
-.flight-cockpit__scene,
-.flight-cockpit__scene .cesium-widget,
-.flight-cockpit__scene canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.flight-cockpit__horizon {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 46px;
-  height: 1px;
-  transform: translate(-50%, -50%);
-  background: linear-gradient(
-    to right,
-    rgba(232, 251, 255, 0.7) 0 16px,
-    transparent 16px 30px,
-    rgba(232, 251, 255, 0.7) 30px
-  );
-}
-
-.flight-cockpit__horizon i {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 10px;
-  height: 10px;
-  border: 1px solid rgba(232, 251, 255, 0.75);
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-}
-
-.flight-cockpit__label {
-  position: absolute;
-  top: 8px;
-  left: 10px;
-  z-index: 2;
-  display: grid;
-  gap: 1px;
-  color: rgba(54, 220, 255, 0.85);
-  font-family: var(--font-mono);
-  font-size: 0.5rem;
-  letter-spacing: 0.1rem;
-  text-transform: uppercase;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
-}
-
-.flight-cockpit__label strong {
-  color: #e8fbff;
-  font-size: 0.74rem;
-  font-weight: 600;
-  letter-spacing: 0.04rem;
-}
-
-.flight-cockpit__credit {
-  position: absolute;
-  right: 8px;
-  bottom: 5px;
-  z-index: 2;
-  color: rgba(225, 236, 242, 0.6);
-  font-size: 0.48rem;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
-}
-.preview-hud--cockpit {
-  opacity: 0.45;
-}
-
-.preview-hud--cockpit .preview-hud__ring {
-  display: none;
-}
-.flight-cockpit__tape {
-  position: absolute;
-  top: 50%;
-  z-index: 2;
-  display: grid;
-  justify-items: center;
-  width: 44px;
-  height: 92px;
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-
-.flight-cockpit__tape--speed {
-  left: 12px;
-}
-
-.flight-cockpit__tape--alt {
-  right: 12px;
-  width: 52px;
-}
-
-.flight-cockpit__ticks {
-  position: absolute;
-  inset: 0;
-  background-image: repeating-linear-gradient(
-    to bottom,
-    rgba(232, 251, 255, 0.55) 0 1px,
-    transparent 1px 8px
-  );
-  background-size: 9px 100%;
-  background-repeat: repeat-y;
-  mask-image: linear-gradient(
-    to bottom,
-    transparent,
-    #000 25%,
-    #000 75%,
-    transparent
-  );
-  transition: background-position-y 1.2s linear;
-  animation: flight-cockpit-jitter 2.6s ease-in-out infinite;
-}
-
-.flight-cockpit__tape--speed .flight-cockpit__ticks {
-  background-position-x: right;
-  border-right: 1px solid rgba(232, 251, 255, 0.35);
-}
-
-.flight-cockpit__tape--alt .flight-cockpit__ticks {
-  border-left: 1px solid rgba(232, 251, 255, 0.35);
-}
-
-.flight-cockpit__tape b {
-  position: relative;
-  align-self: center;
-  grid-row: 1;
-  grid-column: 1;
-  min-width: 34px;
-  padding: 1px 4px;
-  border: 1px solid rgba(232, 251, 255, 0.8);
-  background: rgba(5, 8, 11, 0.7);
-  color: #e8fbff;
-  font-family: var(--font-mono);
-  font-size: 0.6rem;
-  font-weight: 600;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.flight-cockpit__tape em {
-  position: absolute;
-  bottom: -12px;
-  color: rgba(54, 220, 255, 0.85);
-  font-family: var(--font-mono);
-  font-size: 0.45rem;
-  font-style: normal;
-  letter-spacing: 0.1rem;
-}
-
-@keyframes flight-cockpit-jitter {
-  50% {
-    transform: translateY(2px);
-  }
-}
-
-.preview-hud--cockpit .preview-hud__ruler {
-  display: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .flight-cockpit__ticks {
-    animation: none;
-    transition: none;
-  }
-}
 .entity-card__preview-switch button {
   display: grid;
   place-items: center;
@@ -2165,15 +1760,13 @@
   font-size: 0.62rem;
   font-weight: 600;
 }
-.satellite-ground__credit,
-.flight-cockpit__credit {
+.satellite-ground__credit {
   left: 8px;
   max-width: none;
   line-height: 1.25;
   text-align: right;
 }
-.satellite-ground__credit,
-.flight-cockpit__credit {
+.satellite-ground__credit {
   left: auto;
   max-width: calc(100% - 110px);
 }

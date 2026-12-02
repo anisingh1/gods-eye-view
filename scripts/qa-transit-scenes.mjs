@@ -14,7 +14,6 @@ import {
   reduceFleet,
   reduceMotion,
   reduceBackground,
-  reduceSensorContrast,
   reduceTrailPixels,
 } from '../src/layers/transit/qaMetrics.js';
 
@@ -79,12 +78,10 @@ export async function runFleetBudgets({
   shots,
   tag,
   detectOn,
-  selectStyle,
 }) {
   console.log(
     '\n== moving fleet budgets: 1920×1080 CSS, warmed view, DETECT dense ==',
   );
-  await selectStyle(page, 'normal');
   await detectOn(page);
   const cdp = await page.createCDPSession();
   await cdp.send('HeapProfiler.enable');
@@ -248,7 +245,6 @@ export async function runBostonMatrix({
   wait,
   shots,
   tag,
-  selectStyle,
   sampleRendered,
   detectOn,
 }) {
@@ -257,26 +253,6 @@ export async function runBostonMatrix({
   );
   await detectOn(page);
   const routes = ['Red', '741', '742', 'Green-E'];
-  const looks = [
-    { name: 'normal', style: 'normal', params: {} },
-    { name: 'nvg', style: 'surveillance', params: {} },
-    { name: 'noir', style: 'noir', params: {} },
-    {
-      name: 'white-hot',
-      style: 'thermal',
-      params: { 'WHOT/BHOT': 0, Ironbow: 0 },
-    },
-    {
-      name: 'black-hot',
-      style: 'thermal',
-      params: { 'WHOT/BHOT': 1, Ironbow: 0 },
-    },
-    {
-      name: 'ironbow',
-      style: 'thermal',
-      params: { 'WHOT/BHOT': 0, Ironbow: 1 },
-    },
-  ];
   // Actual Boston views. Acceptance checks the measured background; a tile/key
   // failure or an unsuitable view is explicitly unexercised, never assumed bright/dark.
   const backgrounds = [
@@ -303,7 +279,6 @@ export async function runBostonMatrix({
   for (const group of backgrounds) {
     let background, backgroundResult;
     const attempts = [];
-    await selectStyle(page, 'normal');
     for (const candidate of group.candidates) {
       background = { ...candidate, name: group.name };
       await page.evaluate((b) => {
@@ -345,12 +320,11 @@ export async function runBostonMatrix({
       JSON.stringify({ attempts, chosen: background }),
       { unexercised: !backgroundResult.pass },
     );
-    for (const look of looks) {
-      await selectStyle(page, look.style, look.params);
+    {
       await wait(1200);
       await reportTransitVisibility(
         page,
-        `Boston ${background.name}/${look.name} visibility`,
+        `Boston ${background.name}/normal visibility`,
       );
       const pixels = await sampleRendered(page);
       const modes = await page.evaluate(() => {
@@ -376,16 +350,8 @@ export async function runBostonMatrix({
           }),
         );
       });
-      const contrast =
-        look.name === 'normal'
-          ? null
-          : reduceSensorContrast(
-              pixels,
-              look.name === 'black-hot' ? 'black' : 'white',
-              look.style,
-            );
       check(
-        `Boston ${background.name}/${look.name}: all four silhouettes and mode brackets readable`,
+        `Boston ${background.name}/normal: all four silhouettes and mode brackets readable`,
         pixels.length >= 6 &&
           pixels.every(
             (p) =>
@@ -393,13 +359,12 @@ export async function runBostonMatrix({
               p.bracketExpected &&
               Math.hypot(...p.bracket.map((v, i) => v - p.bracketExpected[i])) <
                 48,
-          ) &&
-          (!contrast || contrast.pass),
-        JSON.stringify({ pixels, contrast }),
+          ),
+        JSON.stringify({ pixels }),
         { unexercised: pixels.length < 6 },
       );
       await captureQaScreenshot(page, {
-        path: `${shots}/${tag}-matrix-${background.name}-${look.name}-fleet.jpg`,
+        path: `${shots}/${tag}-matrix-${background.name}-normal-fleet.jpg`,
         type: 'jpeg',
         quality: 90,
       });
@@ -414,7 +379,7 @@ export async function runBostonMatrix({
         );
         await wait(500);
         await captureQaScreenshot(page, {
-          path: `${shots}/${tag}-matrix-${background.name}-${look.name}-${target.route}-selected.jpg`,
+          path: `${shots}/${tag}-matrix-${background.name}-normal-${target.route}-selected.jpg`,
           type: 'jpeg',
           quality: 90,
         });
@@ -443,7 +408,7 @@ export async function runBostonMatrix({
           };
         }, target.key);
         check(
-          `Boston ${background.name}/${look.name}/${target.route}: deselect restores fleet styling`,
+          `Boston ${background.name}/normal/${target.route}: deselect restores fleet styling`,
           restored.drawn &&
             restored.image === target.image &&
             restored.width === target.width &&
@@ -452,19 +417,17 @@ export async function runBostonMatrix({
       }
       await wait(300);
       await captureQaScreenshot(page, {
-        path: `${shots}/${tag}-matrix-${background.name}-${look.name}-restored.jpg`,
+        path: `${shots}/${tag}-matrix-${background.name}-normal-restored.jpg`,
         type: 'jpeg',
         quality: 90,
       });
       evidence.push({
         background,
-        look,
         pixels,
         routes: modes.map((m) => m.route),
       });
     }
   }
-  await selectStyle(page, 'normal');
   await writeFile(
     `${shots}/${tag}-boston-matrix.json`,
     JSON.stringify(evidence, null, 2),
@@ -479,7 +442,6 @@ export async function runBostonLive({
   shots,
   tag,
   detectOn,
-  selectStyle,
   sampleRendered,
 }) {
   console.log('\n== Boston live oblique streets ==');
@@ -502,28 +464,22 @@ export async function runBostonLive({
   const evidence = [];
   for (const view of [
     {
-      name: 'white-hot',
-      style: 'thermal',
+      name: 'low',
       altitude: 120,
       heading: 0,
       pitch: -20,
-      params: { 'WHOT/BHOT': 0, Ironbow: 0 },
     },
     {
-      name: 'nvg',
-      style: 'surveillance',
+      name: 'high',
       altitude: 600,
       heading: 30,
       pitch: -45,
-      params: {},
     },
     {
-      name: 'noir',
-      style: 'noir',
+      name: 'oblique',
       altitude: 400,
       heading: 60,
       pitch: -35,
-      params: {},
     },
   ]) {
     await page.evaluate((view) => {
@@ -545,7 +501,6 @@ export async function runBostonLive({
         },
       });
     }, view);
-    await selectStyle(page, view.style, view.params);
     await wait(8000);
     const fleet = await page.evaluate(() => {
       const state = window.__godsEyeView.dataManager.layers
@@ -570,15 +525,8 @@ export async function runBostonLive({
       { unexercised: fleet.visible === 0 },
     );
     const pixels = await sampleRendered(page);
-    const contrast = reduceSensorContrast(pixels, 'white', view.style);
-    check(
-      `Boston live/${view.name}: unobscured sensor contrast`,
-      contrast.pass,
-      JSON.stringify(contrast),
-      { unexercised: contrast.unexercised },
-    );
-    const target = pixels[0];
     let selection = null;
+    const target = pixels.find((pixel) => pixel.verified);
     if (target) {
       await page.mouse.click(target.x, target.y);
       await wait(250);
@@ -604,7 +552,7 @@ export async function runBostonLive({
       type: 'jpeg',
       quality: 90,
     });
-    evidence.push({ view, fleet, pixels, contrast, selection });
+    evidence.push({ view, fleet, pixels, selection });
   }
   await writeFile(
     `${shots}/${tag}-boston-live.json`,
@@ -619,12 +567,10 @@ export async function runTrailVisibility({
   wait,
   shots,
   tag,
-  selectStyle,
   altitude = 600,
   pitch = 45,
 }) {
   const name = 'Google 3D selected trail visible at 6 of 8 projected samples';
-  await selectStyle(page, 'normal');
   await page.evaluate(
     async ({ altitude, pitch }) => {
       const app = window.__godsEyeView;

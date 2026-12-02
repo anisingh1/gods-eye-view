@@ -1,10 +1,10 @@
-import { HUD_LAYOUTS } from '../hudLayoutPolicy.js';
 import {
   AREA_CANDIDATE_ID_PATTERN,
   MAX_AREA_CANDIDATE_ID_LENGTH,
 } from './areaCandidateContract.js';
 
 // Canonical action arguments. Descriptive wording is supplied separately.
+
 import {
   VOICE_CONTEXT_LAYER_IDS,
   VOICE_QUERY_LAYER_IDS,
@@ -64,47 +64,6 @@ const schemas = [
           type: 'integer',
         },
       },
-    },
-  },
-  {
-    name: 'select_nearest_aircraft',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        layerId: {
-          type: 'string',
-          enum: ['flights', 'military'],
-        },
-        locationId: {
-          type: 'string',
-          enum: [
-            'austin',
-            'sf',
-            'nyc',
-            'tokyo',
-            'london',
-            'paris',
-            'dubai',
-            'dc',
-          ],
-        },
-        locationQuery: {
-          type: 'string',
-          maxLength: 160,
-        },
-        latitude: {
-          type: 'number',
-          minimum: -90,
-          maximum: 90,
-        },
-        longitude: {
-          type: 'number',
-          minimum: -180,
-          maximum: 180,
-        },
-      },
-      required: ['layerId'],
     },
   },
   {
@@ -203,13 +162,13 @@ const schemas = [
           type: 'string',
           enum: [
             'data-panel',
-            'cctv-panel',
+
             'radio-panel',
             'scene-panel',
             'utilities-panel',
             'pp-toggles',
             'global-context-panel',
-            'space-missions-panel',
+
             'weather-panel',
             'recent-imagery-panel',
             'voice-settings',
@@ -231,61 +190,6 @@ const schemas = [
       additionalProperties: false,
       properties: { minutes: { type: 'integer', minimum: 0, maximum: 60 } },
       required: ['minutes'],
-    },
-  },
-  {
-    name: 'set_context_mode',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        mode: {
-          type: 'string',
-          enum: ['off', 'contacts', 'flights', 'space-missions', 'missions'],
-        },
-      },
-      required: ['mode'],
-    },
-  },
-  {
-    name: 'control_cockpit',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        action: {
-          type: 'string',
-          enum: ['enter', 'exit', 'previous', 'next', 'prev', 'status'],
-        },
-        targetLayer: {
-          type: 'string',
-          enum: [
-            'flights',
-            'military',
-            'ais-live-vessels',
-            'military-installations',
-          ],
-        },
-        aircraftClass: {
-          type: 'string',
-        },
-        voicePanel: { type: 'string', enum: ['preview', 'settings'] },
-      },
-      required: ['action'],
-    },
-  },
-  {
-    name: 'set_visual_style',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        style: {
-          type: 'string',
-          enum: ['normal', 'retro', 'surveillance', 'thermal', 'anime', 'noir'],
-        },
-      },
-      required: ['style'],
     },
   },
   {
@@ -319,38 +223,6 @@ const schemas = [
       type: 'object',
       additionalProperties: false,
       properties: {},
-    },
-  },
-  {
-    name: 'set_hud',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        visible: {
-          type: 'string',
-          enum: ['on', 'off', 'auto'],
-        },
-        layout: {
-          type: 'string',
-          enum: [...HUD_LAYOUTS],
-        },
-      },
-    },
-  },
-  {
-    name: 'set_cyber_sonar',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        enabled: { type: 'boolean' },
-        rings: { type: 'integer', minimum: 3, maximum: 12 },
-        rangePct: { type: 'integer', minimum: 60, maximum: 120 },
-        intensityPct: { type: 'integer', minimum: 0, maximum: 100 },
-        opacityPct: { type: 'integer', minimum: 35, maximum: 100 },
-        sectorDeg: { type: 'integer', minimum: 8, maximum: 60 },
-      },
     },
   },
   {
@@ -397,47 +269,6 @@ const schemas = [
     },
   },
   {
-    name: 'set_post_processing',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        bloom: {
-          type: 'object',
-          additionalProperties: false,
-          properties: {
-            enabled: {
-              type: 'boolean',
-            },
-            intensityPct: {
-              type: 'number',
-            },
-          },
-        },
-        sharpen: {
-          type: 'object',
-          additionalProperties: false,
-          properties: {
-            enabled: {
-              type: 'boolean',
-            },
-            intensityPct: {
-              type: 'number',
-            },
-          },
-        },
-      },
-    },
-  },
-  {
-    name: 'open_stories',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {},
-    },
-  },
-  {
     name: 'control_scene',
     parameters: {
       type: 'object',
@@ -449,39 +280,6 @@ const schemas = [
         },
         sceneId: {
           type: 'string',
-        },
-      },
-      required: ['action'],
-    },
-  },
-  {
-    name: 'control_cctv',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        action: {
-          type: 'string',
-          enum: [
-            'enable',
-            'disable',
-            'select',
-            'next',
-            'prev',
-            'nearest',
-            'focus',
-            'coverage',
-            'viewshed',
-            'adjust',
-            'projection',
-            'autohop',
-          ],
-        },
-        cameraQuery: {
-          type: 'string',
-        },
-        enabled: {
-          type: 'boolean',
         },
       },
       required: ['action'],
@@ -564,56 +362,6 @@ const schemas = [
         },
       },
       required: ['action'],
-    },
-  },
-  {
-    name: 'track_entity',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        query: {
-          type: 'string',
-          minLength: 1,
-          pattern: '\\S',
-        },
-        layerId: {
-          type: 'string',
-        },
-        referent: {
-          type: 'integer',
-          enum: [-1, 1, 2, 3, 4, 5],
-        },
-      },
-      anyOf: [
-        { type: 'object', required: ['query'] },
-        { type: 'object', required: ['referent'] },
-      ],
-    },
-  },
-  {
-    name: 'stop_tracking',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {},
-    },
-  },
-  {
-    name: 'frame_overhead',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        target: {
-          type: 'string',
-          enum: ['flights', 'military', 'satellites', 'vessels'],
-        },
-        radiusKm: {
-          type: 'number',
-        },
-      },
-      required: ['target'],
     },
   },
   {
@@ -974,45 +722,6 @@ const schemas = [
         areaId: { type: 'string', maxLength: 120 },
         countOnly: { type: 'boolean' },
         limit: { type: 'number', minimum: 1, maximum: 1000 },
-      },
-    },
-  },
-  {
-    name: 'next_iss_pass',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        latitude: {
-          type: 'number',
-          minimum: -90,
-          maximum: 90,
-        },
-        longitude: {
-          type: 'number',
-          minimum: -180,
-          maximum: 180,
-        },
-        minElevationDeg: {
-          type: 'number',
-          minimum: 5,
-          maximum: 60,
-        },
-      },
-    },
-  },
-  {
-    name: 'next_satellite_pass',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['target'],
-      properties: {
-        target: { type: 'string', minLength: 1, maxLength: 120 },
-        latitude: { type: 'number', minimum: -90, maximum: 90 },
-        longitude: { type: 'number', minimum: -180, maximum: 180 },
-        minElevationDeg: { type: 'number', minimum: 5, maximum: 60 },
-        visibleOnly: { type: 'boolean' },
       },
     },
   },

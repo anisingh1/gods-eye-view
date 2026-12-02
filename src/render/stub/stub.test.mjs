@@ -33,6 +33,34 @@ test("an imagery layer's credit is owed while the layer is on", () => {
   assert.deepEqual(renderer.credits.list(), []);
 });
 
+test('styles start empty and only caller-defined styles draw', () => {
+  const renderer = createStubRenderer();
+  const { effects } = renderer;
+  assert.deepEqual(effects.styles(), []);
+  assert.deepEqual(effects.diagnostics(), { style: null, passes: [] });
+  const remove = effects.defineStyle({
+    id: 'test:tint',
+    params: [{ key: 'amount', min: 0, max: 1, default: 0.5 }],
+    animated: false,
+    shader: { glsl: 'void main() { out_FragColor = vec4(1.0); }' },
+  });
+  assert.deepEqual(
+    effects.styles().map((style) => style.id),
+    ['test:tint'],
+  );
+  effects.setStyle('test:tint', { amount: 0.7 });
+  assert.deepEqual(effects.diagnostics(), {
+    style: 'test:tint',
+    passes: ['style:test:tint'],
+  });
+  effects.setStyle(null);
+  effects.setStyleIntensity('test:tint', 0);
+  assert.deepEqual(effects.diagnostics(), { style: null, passes: [] });
+  remove();
+  assert.deepEqual(effects.styles(), []);
+  renderer.destroy();
+});
+
 test('the stub passes the conformance suite', async () => {
   const report = await runConformance(createStubHarness());
   const failed = report.results.filter((r) => r.status === 'fail');

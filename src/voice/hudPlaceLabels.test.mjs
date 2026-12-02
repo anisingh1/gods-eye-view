@@ -172,13 +172,6 @@ test('a view in another height tier is new however close it is', () => {
   assert.equal(placeLookupViewChanged(a, b), true);
 });
 
-test('the HUD geocodes one viewport point besides the center', () => {
-  const samples = [{ i: 0 }, { i: 1 }, { i: 2 }];
-  assert.deepEqual(hudViewportSamples(samples, true), [{ i: 1 }]);
-  assert.deepEqual(hudViewportSamples(samples, false), [{ i: 0 }, { i: 1 }]);
-  assert.deepEqual(hudViewportSamples([], true), []);
-});
-
 test('a regional view spends two reverse geocodes and a nearby search', async () => {
   const { viewer } = createViewer({
     latitude: 30.26,

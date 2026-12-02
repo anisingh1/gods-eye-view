@@ -62,20 +62,6 @@ test('version 4 retains anchor identity, references and explicit move edits thro
     project,
   );
 });
-test('v3 unversioned bloom already uses scale 2 and is not migrated again in later formats', () => {
-  const project = normalizeProject(
-    parseSceneDocument(
-      JSON.stringify({
-        version: 3,
-        scenes: [
-          { shots: [{ visual: { bloom: { enabled: true, intensity: 50 } } }] },
-        ],
-      }),
-    ),
-  );
-  assert.equal(project.version, 7);
-  assert.equal(project.scenes[0].shots[0].visual.bloom.intensity, 50);
-});
 test('move endpoints, easing, shortest arcs and hold agree with scene seeking', () => {
   const scene = normalizeProject(parseSceneDocument(JSON.stringify(fixture())))
     .scenes[0];

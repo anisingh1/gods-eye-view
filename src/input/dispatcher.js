@@ -32,7 +32,7 @@
  *
  * Camera input is suspended through the input port's counted holds
  * (`suspendCameraControls`), so a camera flight that ends cannot re-enable
- * input under a drag or the cockpit.
+ * input under an active drag.
  *
  * Positions are plain `{x, y}` CSS pixels. What the renderer's picks cannot
  * name, something still drawn outside the draw port, comes from the
@@ -55,13 +55,11 @@ import {
 } from '../data/pickRegistry.js';
 import { isPickedWorldPosition } from '../data/scenePick.js';
 import {
-  canvasOf,
   findInput,
   findQuery,
   nativeClickOf,
   releaseUnboundInput,
 } from '../render/rendererOf.js';
-import { sensorPickPosition } from './sensorPick.js';
 
 // A tool takes the pointer with a lease before it subscribes with one.
 export {
@@ -171,7 +169,7 @@ function pastTrails(hits) {
  * @typedef {object} ClickEvent
  * @property {{x: number, y: number}} screenPosition Where the user clicked.
  * @property {{x: number, y: number}} position Where that lands in the pick buffer
- *   (corrected for sensor styles; see sensorPick.js).
+ *   in CSS pixels.
  * @property {ClickGesture} gesture
  * @property {Hit|null} topHit What is on top under the click: a draw-set
  *   item, or something drawn outside the draw port; null for the map itself
@@ -221,8 +219,7 @@ function pastTrails(hits) {
  * @property {(type: 'down'|'move'|'up'|'click'|'dblclick', fn: Function, options?: {lease?: object|(() => object|null)}) => () => void} onPointer
  *   Raw pointer subscription: `click` gets the {@link ClickEvent}, the others
  *   `{position}` (`move`: `{startPosition, endPosition, pickPosition}`, its
- *   `pickPosition` its `endPosition` corrected for sensor styles as a
- *   click's `position` is). With a lease, runs only while that lease is current;
+ *   `pickPosition` equals `endPosition`). With a lease, runs only while that lease is current;
  *   without one, only while the pointer is free (`move` and `up` always run).
  * @property {(reason: string) => () => void} suspendCamera Hold camera input
  *   off; returns this hold's release.
@@ -333,20 +330,10 @@ function createDispatcher(viewer, { query: givenQuery, ...portOptions } = {}) {
     move: (ev) => {
       if (!unmodified(ev)) return;
       const endPosition = xy(ev.endPosition ?? ev.position);
-      let pickPosition;
       run(pointerSubscribers.move, true, {
         startPosition: xy(ev.position),
         endPosition,
-        // Where the pointer lands in the pick buffer, as a click's
-        // `position` is (corrected for sensor styles); made on first read.
-        get pickPosition() {
-          pickPosition ??= sensorPickPosition(
-            viewer,
-            endPosition,
-            canvasOf(viewer),
-          );
-          return pickPosition;
-        },
+        pickPosition: endPosition,
       });
     },
     up: (ev) => {
@@ -484,7 +471,7 @@ const DRILL_DEPTH = 16;
  *   handled overlay target hides the geometry beneath it from the click.
  */
 function createClickEvent(viewer, queryOf, at, gesture) {
-  const position = sensorPickPosition(viewer, at, canvasOf(viewer));
+  const position = at;
   const { x, y } = position;
   const memo = new Map();
   const once = (key, compute) => {

@@ -20,7 +20,7 @@ import { useWorldTimeStore } from './stores/worldTime.js';
 import CommandDockView from './views/CommandDockView.vue';
 import IntelHudView from './views/IntelHudView.vue';
 import LayerPanelsView from './views/LayerPanelsView.vue';
-import StoriesView from './views/StoriesView.vue';
+
 import WelcomeView from './views/WelcomeView.vue';
 import Omnibar from './views/panels/Omnibar.vue';
 import WorldTimeline from './views/panels/WorldTimeline.vue';
@@ -231,158 +231,9 @@ test('the World Timeline holds has-world-timeline while it is drawn', async (t) 
   assert.ok(!on('has-world-timeline'));
 });
 
-test('the panel stack holds left-panel-open while a panel directly in it is open', async (t) => {
-  const { unmount } = mount(t, LayerPanelsView);
-  await settle();
-  const stack = document.getElementById('left-panel-stack');
-  const open = () =>
-    [...stack.children].some((child) =>
-      child.matches('.panel-collapsible:not(.collapsed)'),
-    );
-  const check = async (message) => {
-    await settle();
-    assert.equal(on('left-panel-open'), open(), message);
-  };
-  for (const panel of stack.querySelectorAll(':scope > .panel-collapsible'))
-    panel.classList.add('collapsed');
-  await check('every panel closed');
-  assert.ok(!on('left-panel-open'));
-  const data = document.getElementById('data-panel');
-  data.classList.remove('collapsed');
-  await check('a panel opened');
-  assert.ok(on('left-panel-open'));
-  data.classList.add('collapsed');
-  await check('closed again');
-  // Panels move in and out of the stack at run time.
-  const moved = document.createElement('div');
-  moved.className = 'panel-collapsible';
-  stack.append(moved);
-  await check('an open panel moved in');
-  assert.ok(on('left-panel-open'));
-  moved.classList.add('collapsed');
-  await check('the moved panel closed');
-  moved.classList.remove('collapsed');
-  await check('and opened');
-  document.body.append(moved);
-  await check('moved out again');
-  assert.ok(!on('left-panel-open'));
-  // A deeper open panel is not one of the stack's own.
-  const nested = data.appendChild(document.createElement('div'));
-  nested.className = 'panel-collapsible';
-  await check('a nested panel does not count');
-  assert.ok(!on('left-panel-open'));
-  data.classList.remove('collapsed');
-  await check('opened before the stack goes');
-  unmount();
-  assert.ok(!on('left-panel-open'));
-});
-
-test('Stories holds loading-screen-shown while the loading screen shows', async (t) => {
-  document.body.replaceChildren();
-  const cover = document.body.appendChild(document.createElement('div'));
-  cover.id = 'loading-screen';
-  const host = document.body.appendChild(document.createElement('div'));
-  const app = createApp(StoriesView).use(createPinia());
-  app.mount(host);
-  t.after(() => localStorage.removeItem('gevStoriesPopSeen'));
-  await settle();
-  assert.ok(on('loading-screen-shown'));
-  cover.classList.add('hidden');
-  await settle();
-  assert.ok(!on('loading-screen-shown'));
-  cover.classList.remove('hidden');
-  await settle();
-  assert.ok(on('loading-screen-shown'));
-  app.unmount();
-  assert.ok(!on('loading-screen-shown'));
-  document.body.replaceChildren();
-});
-
-test('Stories without a loading screen holds no class', async (t) => {
-  document.body.replaceChildren();
-  const host = document.body.appendChild(document.createElement('div'));
-  const app = createApp(StoriesView).use(createPinia());
-  app.mount(host);
-  t.after(() => {
-    app.unmount();
-    localStorage.removeItem('gevStoriesPopSeen');
-  });
-  await settle();
-  assert.ok(!on('loading-screen-shown'));
-});
-
 /** Whether `body:has(#loading-screen:not(.hidden))` holds. */
 const loadingShown = () =>
   Boolean(document.body.querySelector('#loading-screen:not(.hidden)'));
-
-test('Stories follows a loading screen removed, added later, nested or renamed', async (t) => {
-  document.body.replaceChildren();
-  const cover = document.body.appendChild(document.createElement('div'));
-  cover.id = 'loading-screen';
-  const host = document.body.appendChild(document.createElement('div'));
-  const app = createApp(StoriesView).use(createPinia());
-  app.mount(host);
-  t.after(() => {
-    app.unmount();
-    localStorage.removeItem('gevStoriesPopSeen');
-    document.body.replaceChildren();
-  });
-  const agree = async (message) => {
-    await settle();
-    assert.equal(on('loading-screen-shown'), loadingShown(), message);
-  };
-  await agree('shown');
-  assert.ok(on('loading-screen-shown'));
-  cover.remove();
-  await agree('a shown loading screen removed');
-  assert.ok(!on('loading-screen-shown'));
-  const wrap = document.body.appendChild(document.createElement('section'));
-  const late = document.createElement('div');
-  late.id = 'loading-screen';
-  late.className = 'hidden';
-  wrap.append(late);
-  await agree('a hidden one added later, inside another element');
-  late.classList.remove('hidden');
-  await agree('the later one shown');
-  assert.ok(on('loading-screen-shown'));
-  late.id = 'cover';
-  await agree('renamed away');
-  late.id = 'loading-screen';
-  await agree('renamed back');
-  const second = document.body.appendChild(document.createElement('div'));
-  second.id = 'loading-screen';
-  second.className = 'hidden';
-  late.classList.add('hidden');
-  await agree('two, both hidden');
-  second.classList.remove('hidden');
-  await agree('the second one shown');
-  assert.ok(on('loading-screen-shown'));
-  wrap.remove();
-  second.remove();
-  await agree('both gone');
-  assert.ok(!on('loading-screen-shown'));
-});
-
-test('Stories mounted before the loading screen follows it once it is added', async (t) => {
-  document.body.replaceChildren();
-  const host = document.body.appendChild(document.createElement('div'));
-  const app = createApp(StoriesView).use(createPinia());
-  app.mount(host);
-  t.after(() => {
-    app.unmount();
-    localStorage.removeItem('gevStoriesPopSeen');
-    document.body.replaceChildren();
-  });
-  await settle();
-  assert.ok(!on('loading-screen-shown'));
-  const cover = document.body.appendChild(document.createElement('div'));
-  cover.id = 'loading-screen';
-  await settle();
-  assert.ok(on('loading-screen-shown'));
-  cover.classList.add('hidden');
-  await settle();
-  assert.ok(!on('loading-screen-shown'));
-});
 
 // ── The stylesheets ─────────────────────────────────────────────────────────
 
@@ -416,9 +267,7 @@ const ROOT_CLASSES = Object.freeze({
   'omnibar-focus-within': '#gev-omnibar:focus-within',
   'omnibar-has-results': '#gev-omnibar.has-results',
   'assistant-voice-mode': "#gev-voice-control[data-assistant-mode='voice']",
-  'left-panel-open': '#left-panel-stack > .panel-collapsible:not(.collapsed)',
   'launcher-shown': '#first-run-launcher',
-  'loading-screen-shown': '#loading-screen:not(.hidden)',
   'has-world-timeline': '#world-timeline',
 });
 // has-omnibar and dock-has-voice are selected only together, inside a

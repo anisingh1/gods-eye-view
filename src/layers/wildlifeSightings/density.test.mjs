@@ -15,6 +15,7 @@ import {
 import { bindFakeCesiumCamera } from '../../testSupport/fakeCameraPort.mjs';
 import { fakeDrawPort } from '../../testSupport/fakeDrawPort.mjs';
 import { WILDLIFE_WORK_UNIT } from './performance.js';
+import { SPRITE_LAYER_ORDER, spriteDrawOrder } from '../../data/spriteOrder.js';
 
 function cell(column, count = 1, options = {}) {
   const id = `grid:3/4/2:31:${column * 2 + 1}`;
@@ -28,10 +29,7 @@ function cell(column, count = 1, options = {}) {
   };
 }
 
-function harness({
-  documentStyle = 'normal',
-  camera = { positionCartographic: { height: 0 } },
-} = {}) {
+function harness({ camera = { positionCartographic: { height: 0 } } } = {}) {
   const counts = { positions: 0, writes: 0, created: 0, updates: 0 };
   const draw = fakeDrawPort();
   const viewer = { camera, scene: {} };
@@ -88,19 +86,6 @@ function harness({
   const timers = new Map();
   const idle = new Map();
   const renders = [];
-  const listeners = new Map();
-  const eventTarget = {
-    addEventListener(name, listener) {
-      if (!listeners.has(name)) listeners.set(name, new Set());
-      listeners.get(name).add(listener);
-    },
-    removeEventListener(name, listener) {
-      listeners.get(name)?.delete(listener);
-    },
-    emit(name, detail) {
-      for (const listener of listeners.get(name) || []) listener({ detail });
-    },
-  };
   const density = createWildlifeDensity({
     viewer,
     positionForCell(row) {
@@ -118,8 +103,6 @@ function harness({
       return handle;
     },
     cancelIdle: (id) => idle.delete(id),
-    eventTarget,
-    documentRef: { documentElement: { dataset: { gevStyle: documentStyle } } },
   });
   function flushIdle() {
     while (idle.size) {
@@ -143,8 +126,6 @@ function harness({
     renders,
     timers,
     idle,
-    listeners,
-    eventTarget,
     flushIdle,
     fadeStep,
     settle() {
@@ -225,6 +206,12 @@ test('each glow kernel is a pixel-sized splat drawn over depth at its cell', () 
   h.density.update(rows);
   const collection = h.glow();
   assert.equal(collection.length, 2);
+  assert.equal(collection.spec.drawOrder, spriteDrawOrder('shipwrecks') - 1);
+  for (const layer of SPRITE_LAYER_ORDER)
+    assert.ok(
+      collection.spec.drawOrder < spriteDrawOrder(layer),
+      `density draws below ${layer}`,
+    );
   for (let i = 0; i < collection.length; i++) {
     const point = collection.get(i);
     assert.deepEqual(point.size, [
@@ -401,35 +388,39 @@ test('density fades from regional detail to a clear whole-globe view without fra
   h.density.destroy();
 });
 
-test('styles follow persisted mono/CRT and cockpit vision overrides, without adding a second ramp', () => {
-  const h = harness({ documentStyle: 'thermal' });
-  h.density.update([cell(0)]);
+test('normal density keeps the exact teal-to-amber interpolation through arrival fades and reranking', () => {
+  const h = harness();
+  const rows = [cell(0, 1), cell(1, 4), cell(2, 9), cell(3, 100)];
+  h.density.update(rows);
+  const assertColors = (ranks, fade) => {
+    for (let i = 0; i < ranks.length; i++) {
+      const rank = ranks[i];
+      assert.deepEqual(h.glow().get(i).color, {
+        red: 0.3 + (1 - 0.3) * rank,
+        green: 0.8 + (0.78 - 0.8) * rank,
+        blue: 0.78 + (0.38 - 0.78) * rank,
+        alpha: (wildlifeDensityIntensity(rank) * fade) / 3,
+      });
+    }
+  };
+  assertColors([0.25, 0.5, 0.75, 1], 1);
+  h.fadeStep();
+  assertColors([0.25, 0.5, 0.75, 1], 2);
   h.settle();
-  const point = h.glow().get(0);
-  assert.equal(point.color.red, point.color.green);
-  assert.equal(point.color.green, point.color.blue);
-  const alpha = point.color.alpha;
-  h.eventTarget.emit('gev:style-change', { style: 'retro' });
-  h.flushIdle();
-  assert.ok(point.color.green > point.color.red);
-  h.eventTarget.emit('gev:vision-change', { cockpit: true, style: 'nvg' });
-  h.flushIdle();
-  assert.equal(point.color.red, point.color.green);
-  h.eventTarget.emit('gev:style-change', { style: 'normal' });
-  h.flushIdle();
+  assertColors([0.25, 0.5, 0.75, 1], 3);
+  h.density.update(rows.slice(0, 2));
+  assertColors([0.5, 1], 3);
+  const writes = h.counts.writes;
+  h.density.update(rows.slice(0, 2));
   assert.equal(
-    point.color.red,
-    point.color.green,
-    'cockpit vision wins while active',
+    h.counts.writes,
+    writes,
+    'unchanged normal colors write nothing',
   );
-  h.eventTarget.emit('gev:vision-change', { cockpit: false, style: 'normal' });
-  h.flushIdle();
-  assert.notEqual(point.color.red, point.color.green);
-  assert.equal(point.color.alpha, alpha);
   h.density.destroy();
 });
 
-test('clear/disable and destroy release the glow set, coordinates, timers and listeners', () => {
+test('clear/disable and destroy release the glow set, coordinates, timers and idle work', () => {
   const h = harness();
   const row = cell(0);
   h.density.update([row]);
@@ -441,7 +432,6 @@ test('clear/disable and destroy release the glow set, coordinates, timers and li
   assert.equal(h.primitives.length, 0);
   assert.equal(h.timers.size, 0);
   assert.equal(h.idle.size, 0);
-  for (const values of h.listeners.values()) assert.equal(values.size, 0);
   const priorPositions = h.counts.positions;
   h.density.update([row]);
   assert.equal(

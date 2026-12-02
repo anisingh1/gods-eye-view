@@ -12,17 +12,14 @@
  * metadata, and COLL is the current time, not a capture time. Readouts update
  * on independent fixed cadences.
  *
- * The HUD auto-activates when a military-style shader (NVG, FLIR, CRT) is
- * selected and supports the layout variants: tactical, minimal.
- *
- * Color theming is driven by the active shader mode via CSS custom properties.
+ * The Minimal layout is always visible with a fixed color treatment.
  */
 import { applicationServices } from './services/application.js';
 
 import { toDegrees, toRadians } from './geo/index.js';
 import { findCamera } from './render/rendererOf.js';
 import { greatCircleKm } from './geoDistance.js';
-import { observerSolarElevation } from './data/satellitePass.js';
+import { observerSolarElevation } from './hudSun.js';
 import { forward as toMGRS } from 'mgrs';
 import { CITY_POIS } from './cityPois.js';
 import { worldClock, worldTimeFor } from './time/worldClock.js';
@@ -52,13 +49,6 @@ import {
   provenanceTag,
 } from './data/layerSnapshot.js';
 import {
-  DEFAULT_HUD_LAYOUT,
-  normalizeHudLayout,
-  normalizeHudStyle,
-  readSavedHudStyle,
-  saveHudStyle,
-} from './hudLayouts.js';
-import {
   formatNumber,
   getLocale,
   msg,
@@ -69,48 +59,10 @@ import { isRtlLocale } from './i18n/locale.js';
 import { localizeLayerName } from './ui/layerPanel.js';
 import { isEmbeddedInline } from './app/embed.js';
 import { openingPlaying } from './app/openingIntro.js';
-import { subscribeSelectedVessel } from './hudReadouts.js';
 
 // The HUD stamps its readouts with the world time; its sun is the sky's.
 const hudTime = worldTimeFor('hud');
 const skyTime = worldTimeFor('sky');
-
-/** Color palettes keyed by shader mode; applied as CSS custom properties. */
-const HUD_COLORS = {
-  surveillance: {
-    main: 'rgba(51, 255, 51, 0.8)',
-    glow: 'rgba(51, 255, 51, 0.5)',
-    border: 'rgba(51, 255, 51, 0.2)',
-  },
-  thermal: {
-    main: 'rgba(255, 255, 255, 0.7)',
-    glow: 'rgba(255, 255, 255, 0.4)',
-    border: 'rgba(255, 255, 255, 0.15)',
-  },
-  retro: {
-    main: 'rgba(255, 170, 0, 0.8)',
-    glow: 'rgba(255, 170, 0, 0.5)',
-    border: 'rgba(255, 170, 0, 0.2)',
-  },
-  _default: {
-    main: 'rgba(0, 255, 255, 0.6)',
-    glow: 'rgba(0, 255, 255, 0.4)',
-    border: 'rgba(0, 255, 255, 0.15)',
-  },
-};
-
-/**
- * Mode names per style: the same English as STYLE_STATUS_LABELS
- * (ui/visualPresets.js), so both translate alike.
- */
-const MODE_LABELS = Object.freeze({
-  normal: msg('NORMAL'),
-  retro: msg('CRT'),
-  surveillance: msg('NVG'),
-  thermal: msg('FLIR'),
-  anime: msg('ANIME'),
-  noir: msg('NOIR'),
-});
 
 /** Region ids from _regionLabel() and the name shown for each. */
 const REGION_LABELS = Object.freeze({
@@ -207,7 +159,6 @@ function viewBandLabel(band) {
 }
 
 /** Shader modes that automatically show the HUD overlay. */
-const MILITARY_STYLES = new Set(['retro', 'surveillance', 'thermal']);
 
 const HUD_SUMMARY_INTERVAL_MS = 15000;
 
@@ -304,9 +255,6 @@ export class IntelHUD {
    * @param {object} [options]
    * @param {import('./render/contract/camera').CameraPort} [options.camera]
    *   Camera telemetry; default the viewer's renderer's camera.
-   * @param {string} [options.hudStyle] - Initial HUD visual style.
-   * @param {string|null} [options.fixedLayout] - Keep this layout visible,
-   *   ignoring visibility and layout changes from saved states or controls.
    * @param {{classification?: string|null, system?: string|null, accent?: boolean}} [options.identity]
    *   Optional host-supplied classification/system banner lines.
    */
@@ -319,8 +267,6 @@ export class IntelHUD {
       summaryService = applicationServices.summary,
       publish = () => {},
       camera = findCamera(viewer),
-      hudStyle,
-      fixedLayout = null,
       identity,
     } = {},
   ) {
@@ -332,9 +278,7 @@ export class IntelHUD {
     this.basemapContext = basemapContext;
     this.placeSearch = placeSearch;
     this.viewer = viewer;
-    this.fixedLayout =
-      fixedLayout == null ? null : normalizeHudLayout(fixedLayout);
-    this._visible = Boolean(this.fixedLayout);
+    this._visible = true;
     // Whether the HUD's view is on screen (setDisplayed). While it is not,
     // no timer runs and no readout is worked out or published; what was
     // skipped is caught up when it is back.
@@ -348,14 +292,9 @@ export class IntelHUD {
     /** When the view stopped being displayed (Date.now()), or null. */
     this._undisplayedAt = null;
     this._destroyed = false;
-    this._autoMode = !this.fixedLayout;
-    this._currentStyle = 'normal';
     /** The presented HUD; see {@link IntelHUD#_initView}. */
     this._view = null;
     this._viewSignature = '';
-    this._variant = this.fixedLayout ?? DEFAULT_HUD_LAYOUT;
-    this._hudStyle =
-      hudStyle != null ? normalizeHudStyle(hudStyle) : readSavedHudStyle();
     this._identity = normalizeHudIdentity(identity);
     this._recording = false;
     this._recBlinkState = true;
@@ -435,13 +374,6 @@ export class IntelHUD {
 
     this._initView();
     this._clockUnsubscribe = worldClock.subscribe(() => this._syncTimeState());
-    this._vesselUnsubscribe = subscribeSelectedVessel((readout) =>
-      this._present({
-        vessel: readout
-          ? { active: true, text: readout.text }
-          : { active: false, text: t('AIS: --') },
-      }),
-    );
     this._offCamera = [
       camera.on('moveStart', this._onCameraMoveStart),
       camera.on('moveEnd', this._onCameraMoveEnd),
@@ -484,14 +416,9 @@ export class IntelHUD {
     this._lastSummaryReply = null;
     this._summaryRequest?.abort();
     this._present({
-      mode: MODE_LABELS[this._currentStyle]
-        ? t(MODE_LABELS[this._currentStyle])
-        : this._currentStyle.toUpperCase(),
+      mode: t('NORMAL'),
       summaryLabel: t('SUMMARY'),
       ...this._timeViewPatch(),
-      ...(this._view.vessel.active
-        ? {}
-        : { vessel: { active: false, text: t('AIS: --') } }),
     });
     if (this._visible && this._displayed && this._latestMetrics)
       this._updateCameraData();
@@ -548,14 +475,14 @@ export class IntelHUD {
     // i18n-ignore: sensor codes and a classification banner; the rest uses t()
     this._view = {
       active: this._visible,
-      variant: this._variant,
-      style: this._hudStyle,
+      variant: 'minimal',
+      style: 'dual-reg',
       colors: null,
       classification:
         this._identity.classification ?? this._defaultClassification,
       system: this._identity.system ?? this._defaultSystem,
       identityAccent: this._identity.accent,
-      mode: t(MODE_LABELS.normal),
+      mode: t('NORMAL'),
       summaryLabel: t('SUMMARY'),
       summary: t('Awaiting telemetry...'),
       recShown: null,
@@ -565,7 +492,6 @@ export class IntelHUD {
       latlon: `--°--'--"N ---°--'--"W`,
       gsd: 'GSD: --m  NIIRS: --',
       alt: 'ALT: --m   SUN: --° EL',
-      vessel: { active: false, text: t('AIS: --') },
       coll: 'COLL: --:--:--Z',
       ona: 'ONA: --°',
       sensor: ['BAND: PAN', 'BITS: 11', 'LVL: 1A'],
@@ -965,7 +891,7 @@ export class IntelHUD {
     const m = this._latestMetrics;
     if (!m) return t('Awaiting telemetry...');
 
-    const modeLabel = this._view.mode || t(MODE_LABELS.normal);
+    const modeLabel = this._view.mode || t('NORMAL');
     const region = this._regionLabel(m.latDeg, m.lonDeg);
     const nearest = this._nearestKnownPoint(m.latDeg, m.lonDeg);
     const band = this._viewBand(m.altM);
@@ -1272,39 +1198,6 @@ export class IntelHUD {
 
   // ── Public API ──────────────────────────
 
-  /**
-   * React to a shader-style change. Updates the mode label, HUD color
-   * scheme (via CSS custom properties), and auto-shows/hides the overlay
-   * when in auto mode.
-   * @param {string} styleName - Active style key (e.g. `'surveillance'`,
-   *   `'thermal'`, `'retro'`, `'normal'`).
-   */
-  onStyleChange(styleName) {
-    this._currentStyle = styleName;
-
-    // Mode label and color scheme
-    const colors = HUD_COLORS[styleName] || HUD_COLORS._default;
-    this._present({
-      mode: MODE_LABELS[styleName]
-        ? t(MODE_LABELS[styleName])
-        : styleName.toUpperCase(),
-      colors: {
-        '--hud-color': colors.main,
-        '--hud-glow': colors.glow,
-        '--hud-border': colors.border,
-      },
-    });
-
-    // Auto show/hide
-    if (this._autoMode) {
-      if (MILITARY_STYLES.has(styleName)) {
-        this.show();
-      } else {
-        this.hide();
-      }
-    }
-  }
-
   /** Make the HUD visible and immediately refresh all readouts. */
   show() {
     this._visible = true;
@@ -1366,77 +1259,6 @@ export class IntelHUD {
     if (summary && !show && this._visible) void this._updateSummary(true);
   }
 
-  /** Hide the HUD overlay. */
-  hide() {
-    if (this.fixedLayout) return;
-    this._visible = false;
-    this._present({ active: false });
-  }
-
-  /** Toggle HUD visibility and disable auto-mode (user override). */
-  toggle() {
-    if (this._visible) {
-      this._autoMode = false; // user override
-      this.hide();
-    } else {
-      this._autoMode = false;
-      this.show();
-    }
-  }
-
-  /**
-   * Explicit HUD mode control for scene/recording playback.
-   * @param {'auto'|'on'|'off'} mode - `'auto'` re-enables style-driven
-   *   show/hide; `'on'`/`'off'` force visibility and disable auto-mode.
-   */
-  setMode(mode) {
-    if (this.fixedLayout) mode = 'on';
-    if (mode === 'auto') {
-      this._autoMode = true;
-      this.onStyleChange(this._currentStyle);
-      return;
-    }
-
-    this._autoMode = false;
-    if (mode === 'on') this.show();
-    else this.hide();
-  }
-
-  /**
-   * Switch the HUD layout variant. Falls back to `'tactical'` if the
-   * name is unrecognized.
-   * @param {string} variantName - One of `'tactical'`, `'minimal'`.
-   */
-  setVariant(variantName) {
-    this._variant = this.fixedLayout ?? normalizeHudLayout(variantName);
-    this._present({ variant: this._variant });
-  }
-
-  /**
-   * @returns {string} The current HUD layout variant name.
-   */
-  getVariant() {
-    return this._variant;
-  }
-
-  /**
-   * Switch the HUD visual style theme and persist the selection.
-   * @param {string} styleName - One of `'dual-reg'`, `'vault'`, `'dual-bezel'`, `'classic'`.
-   * @returns {string} The normalized HUD style.
-   */
-  setHudStyle(styleName) {
-    this._hudStyle = saveHudStyle(styleName);
-    this._present({ style: this._hudStyle });
-    return this._hudStyle;
-  }
-
-  /**
-   * @returns {string} The current HUD visual style name.
-   */
-  getHudStyle() {
-    return this._hudStyle;
-  }
-
   /**
    * Set or clear optional host-supplied identity banner lines (classification
    * and operator/system line) without DOM/CSS workarounds. Passing null or
@@ -1477,15 +1299,6 @@ export class IntelHUD {
     this._syncTimeState();
   }
 
-  /**
-   * @returns {'auto'|'on'|'off'} Current HUD mode — `'auto'` when style-driven
-   *   show/hide is active, otherwise the explicit visibility override.
-   */
-  getMode() {
-    if (this._autoMode) return 'auto';
-    return this._visible ? 'on' : 'off';
-  }
-
   /** @returns {boolean} Whether the HUD is currently visible. */
   get visible() {
     return this._visible;
@@ -1518,7 +1331,6 @@ export class IntelHUD {
     for (const off of this._offCamera.splice(0)) off();
     this._dataManagerUnsubscribe?.();
     this._clockUnsubscribe?.();
-    this._vesselUnsubscribe?.();
     this._summaryRequest?.abort();
     this._offLocale();
   }

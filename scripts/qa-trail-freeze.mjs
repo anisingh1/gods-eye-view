@@ -2,7 +2,7 @@
 /**
  * Trail freeze gate: freezing a trail chunk never shows a blank frame.
  *
- * A tracked aircraft's trail is cut into chunks; every chunk but the newest
+ * A vehicle's trail is cut into chunks; every chunk but the newest
  * is frozen into static geometry, which Cesium builds asynchronously. Until
  * that geometry is in the scene, the chunk keeps being drawn dynamically.
  *

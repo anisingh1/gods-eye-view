@@ -1,17 +1,3 @@
-/**
- * Content a panel owes. A surface that skips repainting while its panel is
- * closed registers how to catch up. Whatever shows a panel calls in here
- * before anything lays the panel out, measures it or reads its rows, so a
- * shown panel never shows, measures or answers with old content:
- * - the panel chrome as it presents one panel open (`flushPanelContent`);
- * - a phone sheet for the panels of its rail, expanded ones included;
- * - a change of mode that shows panels by a class on the page (clean view,
- *   Cockpit, scene playback: `flushAllPanelContent`);
- * - every panel layout pass, for what is displayed by then
- *   (`flushDisplayedPanelContent`), so nothing a class showed is measured
- *   with old content. Content that is still not displayed stays owed, so the
- *   pass that a repaint itself starts never repaints hidden content.
- */
 const flushers = new Map();
 
 /**

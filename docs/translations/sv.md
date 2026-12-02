@@ -11,7 +11,7 @@ Translation source: [God's Eye View Sverige](https://github.com/Kajjan7610/Gods-
 - Sentence case, not Title Case: "Live Flights" → «Liveflyg», "Provider Settings" → «Leverantörsinställningar». UPPERCASE English stays UPPERCASE: «LIVEDATA AV», NOT AN ALL-CLEAR → «INTE FARA ÖVER».
 - Compounds are written as one word, with a hyphen after a name, code or abbreviation: «datalager», «väderrutor», «TomTom-nyckel», «AIS-fartyg», «Street View-reserv». Never split a compound with a space.
 - Short labels, chips and HUD readouts stay short; use a standard abbreviation with a period over a wrapped line: RÄCKV., HAST., NEDERB., ÖVR., MEDD., FÖRST., KAL. «Jämför» is JFR, without a period.
-- The avionics codes HDG, BRG, CRS, DEST, SPD, ALT, GS, TRK, V/S, FOV and SQUAWK stay in English, as in the cockpit. Words in a sentence are translated: heading → «kurs», bearing → «bäring», range → «räckvidd».
+- The avionics codes HDG, BRG, CRS, ALT, FOV stay in English. Words in a sentence are translated: heading → «kurs», bearing → «bäring», range → «räckvidd».
 - A dash between clauses is a spaced en dash « – ». Quotes are ”…” (Swedish closing quotes on both sides).
 - Status and waiting messages: «Väntar på uppdatering», «Laddar …». Reasons after a dash stay lower case: «Scenen sparades inte – projektet är större än 5 MiB».
 - A layer named in a sentence takes its panel name in quotes: «Lagret ”Liveflyg” är inte aktiverat».
@@ -50,29 +50,20 @@ Abbreviated units and codes do not change: «{count} MEDD.».
 | ON / OFF (state chips)                         | PÅ / AV                                                         |
 | enable / disable                               | aktivera / inaktivera                                           |
 | globe / map / map source / basemap             | glob / karta / kartkälla / bakgrundskarta                       |
-| aircraft / flight / military flights           | luftfartyg (short labels: flygplan) / flygning / militärflyg    |
-| vessel, ship                                   | fartyg                                                          |
-| satellite / shell (Starlink)                   | satellit / skal                                                 |
 | CONFIRMED (sightings chip; a landing)          | BEKRÄFTADE / BEKRÄFTAD                                          |
-| launch (rocket) / launch site / space mission  | uppskjutning / uppskjutningsplats / rymduppdrag                 |
-| contact / tracking                             | kontakt / följning                                              |
 | installation / site                            | anläggning / plats                                              |
-| camera / CCTV camera                           | kamera / CCTV-kamera                                            |
+| camera | kamera |
 | earthquake / active fire / fire perimeter      | jordbävning / aktiv brand / brandgräns                          |
 | cyclone / advisory (NHC) / cone                | cyklon / bulletin / kon                                         |
 | radio station / broadcast FM                   | radiostation / FM-radio                                         |
 | road / traffic flow                            | väg / trafikflöde                                               |
-| transit / bike share                           | kollektivtrafik / hyrcyklar                                     |
+| transit | kollektivtrafik |
 | scene / shot / capture shot / camera move      | scen / tagning / spara tagning / kameraåkning                   |
 | anchor / data pack / bundle                    | ankare / datapaket / paket                                      |
 | briefing / panel / dock                        | genomgång / panel / docka                                       |
-| preset / visual preset                         | förval / visuellt förval                                        |
-| Scope (circular viewport mask) / keyhole       | Scope / nyckelhål                                               |
+| keyhole (detection) | nyckelhål |
 | overlay / detection overlay                    | överlägg / detekteringsöverlägg                                 |
-| Clean UI                                       | Rent gränssnitt                                                 |
-| Night vision / Thermal / Snow (styles)         | Mörkerseende / Värmekamera / Snö                                |
 | heading / altitude / ground speed              | kurs / höjd / markfart                                          |
-| RANGE / PITCH / HGT (CCTV calibration chips)   | RÄCKV. / LUTN. / HÖJD                                           |
 | PREV / NEXT / RESUME                           | FÖRRA / NÄSTA / FORTSÄTT                                        |
 | nearest (spatial)                              | närmaste                                                        |
 | expand / collapse                              | fäll ut / fäll ihop                                             |

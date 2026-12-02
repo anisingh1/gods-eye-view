@@ -13,10 +13,6 @@
 #left-panel-stack > #pp-toggles.collapsed {
   display: none;
 }
-
-/* ── Expanded panel width ───────────────────────────────────────────────
-   Data Layers opens at 295px, the narrowest any side panel opens to. Wider
-   panels (Context, CCTV, Authoring) keep their own width. */
 :root {
   --side-panel-min-expanded-width: 295px;
 }

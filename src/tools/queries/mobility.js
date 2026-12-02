@@ -1,10 +1,6 @@
 /** Bike-share and public transit queries. */
 
 import { suggestView } from '../views.js';
-import {
-  parseStationInformation,
-  parseStationStatus,
-} from '../../sources/gbfsStations.js';
 import { defineTool, ToolError } from '../catalog.js';
 import {
   AREA_SCHEMA,
@@ -51,100 +47,6 @@ const skippedNote = (skipped, nameOf) =>
         `${skipped.length} more not searched: ${skipped.map(nameOf).join(', ')}; use a smaller area`,
       ]
     : [];
-
-export const getBikeShare = defineTool({
-  name: 'get_bike_share',
-  title: 'Bike-share stations',
-  description:
-    'Live bike-share stations in an area from public GBFS feeds, nearest the ' +
-    'center first, with bikes and docks available.',
-  inputSchema: {
-    type: 'object',
-    properties: { area: AREA_SCHEMA, limit: LIMIT_SCHEMA },
-    required: ['area'],
-    additionalProperties: false,
-  },
-  requires: ['bikeshare'],
-  async run(args, { services, signal }) {
-    const area = await resolveArea(args.area, { services, signal });
-    const { bikeshare } = services;
-    const { selected: systems, skipped } = covering(
-      area,
-      bikeshare.systems,
-      (system) => ({ lat: system.centerLat, lon: system.centerLon }),
-      (system) => system.loadRadiusKm,
-    );
-    if (!systems.length)
-      return {
-        summary: `No supported bike-share system covers ${area.label}.`,
-        data: { ...capRows([], args.limit), systems: [] },
-      };
-    const center = areaCenter(area);
-    const results = await Promise.allSettled(
-      systems.map(async (system) => {
-        const [information, status] = await Promise.all([
-          bikeshare.getStations(system.stationInformationUrl, { signal }),
-          bikeshare.getStations(system.stationStatusUrl, { signal }),
-        ]);
-        const live = parseStationStatus(status);
-        return [...parseStationInformation(information).values()].map(
-          (station) => ({ system, station, live: live.get(station.stationId) }),
-        );
-      }),
-    );
-    signal?.throwIfAborted();
-    if (results.every((result) => result.status === 'rejected'))
-      throw new ToolError(
-        'unavailable',
-        'Bike-share feeds are unavailable right now',
-      );
-    const rows = results
-      .flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
-      .filter(({ station }) => areaContains(area, station))
-      .map(({ system, station, live }) => ({
-        system: system.city,
-        provider: system.provider ?? null,
-        station_id: station.stationId,
-        name: station.name || null,
-        lat: round(station.lat, 6),
-        lon: round(station.lon, 6),
-        bikes_available: live?.bikesAvailable ?? null,
-        docks_available: live?.docksAvailable ?? null,
-        capacity: station.capacity,
-        renting: (live?.isRenting ?? station.isRenting) === true,
-        returning: (live?.isReturning ?? station.isReturning) === true,
-        last_reported: Number.isFinite(live?.lastReported)
-          ? isoTime(live.lastReported * 1000)
-          : null,
-        distance_km: round(distanceKm(center, station), 2),
-      }))
-      .sort((a, b) => a.distance_km - b.distance_km);
-    const bikes = rows.reduce(
-      (sum, row) => sum + (row.bikes_available ?? 0),
-      0,
-    );
-    const failed = results.filter(
-      (result) => result.status === 'rejected',
-    ).length;
-    const notes = [
-      ...(failed ? [`${countNoun(failed, 'system')} unavailable`] : []),
-      ...skippedNote(skipped, (system) => system.city),
-    ];
-    return {
-      summary:
-        `${countNoun(rows.length, 'bike-share station')} in ${area.label} with ` +
-        `${countNoun(bikes, 'bike')} available` +
-        (notes.length ? ` (${notes.join('; ')}).` : '.'),
-      data: {
-        view: suggestView(services, { area, layers: ['bikeshare'] }),
-        ...capRows(rows, args.limit),
-        systems: systems.map((system) => system.city),
-        systems_not_searched: skipped.map((system) => system.city),
-        bikes_available: bikes,
-      },
-    };
-  },
-});
 
 export const getTransitVehicles = defineTool({
   name: 'get_transit_vehicles',

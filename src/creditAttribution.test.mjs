@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { trackCreditLineHeight } from './ui/creditLineHeight.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // The Omnibar's desktop footer (src/ui/styles/omnibar-dock.css) is part of
@@ -242,9 +243,8 @@ const RULES = flattenRules(css);
 const RECOGNIZED = new Set([
   // credit
   '#cesium-credits',
-  'body:not(.ui-clean-view):not(.recording-mode) #cesium-credits',
-  "body:not(.ui-clean-view):not(.recording-mode):is(.hud-minimal-active *, #intel-hud[data-variant='minimal'].active) #cesium-credits",
-  'body.ui-clean-view #cesium-credits',
+  'body:not(.recording-mode) #cesium-credits',
+  "body:not(.recording-mode):is(.hud-minimal-active *, #intel-hud[data-variant='minimal'].active) #cesium-credits",
   'body.recording-mode #cesium-credits',
   // dock
   '#command-dock',
@@ -262,9 +262,9 @@ const DOCKED_RAIL = 'body.context-docked #right-context-rail';
 // it, applies on the desktop shell (above the 720px phone breakpoint).
 // Outside them the legacy layout below governs.
 const OMNIBAR_DOCK_SCOPE =
-  'body:not(.cockpit-mode):not(.scene-playback-mode):not(.ui-clean-view):not(.recording-mode):where(.has-omnibar.dock-has-voice *)';
+  'body:not(.scene-playback-mode):not(.recording-mode):where(.has-omnibar.dock-has-voice *)';
 const OMNIBAR_SCOPE =
-  'body:not(.mobile-shell):not(.cockpit-mode):not(.scene-playback-mode):not(.ui-clean-view):not(.recording-mode):where(.has-omnibar.dock-has-voice *)';
+  'body:not(.mobile-shell):not(.scene-playback-mode):not(.recording-mode):where(.has-omnibar.dock-has-voice *)';
 const OMNIBAR = Object.freeze({
   dock: `${OMNIBAR_DOCK_SCOPE} #command-dock`,
   credit: `${OMNIBAR_SCOPE} :is(#cesium-credits, #gev-credits)`,
@@ -419,7 +419,7 @@ function resolve(candidates, prop, width, label) {
 
 /** Evaluate a length. Anything the model cannot resolve exactly fails loudly. */
 function toPx(value, viewportHeight, where) {
-  const trimmed = value.trim();
+  const trimmed = value.trim().replace(/\s+/g, ' ');
   // The larger of its lengths, each resolved the same way.
   if (/^max\(.*\)$/.test(trimmed))
     return Math.max(
@@ -468,6 +468,14 @@ function toPx(value, viewportHeight, where) {
     }
     if (term.startsWith('var(')) {
       const name = term.slice(4, term.lastIndexOf(')')).split(',')[0].trim();
+      if (['--corner-screen-gap', '--screen-vertical-gap'].includes(name)) {
+        const defaults = RULES.filter((rule) => rule.parts.includes(':root'))
+          .flatMap((rule) => rule.decls)
+          .filter((decl) => decl.prop === name);
+        assert.equal(defaults.length, 1, `${name} has one root default`);
+        total += toPx(defaults[0].value, viewportHeight, where);
+        continue;
+      }
       assert.ok(
         VETTED_VARS.has(name),
         `unvetted custom property ${name} in ${where}: "${value}"`,
@@ -495,10 +503,10 @@ const HEIGHTS = [500, 560, 640, 700, 800, 900, 1000, 1080, 1200, 1440, 1600];
 
 const CREDIT_SELECTORS = [
   '#cesium-credits',
-  'body:not(.ui-clean-view):not(.recording-mode) #cesium-credits',
+  'body:not(.recording-mode) #cesium-credits',
 ];
 const MINIMAL_HUD_CREDIT =
-  "body:not(.ui-clean-view):not(.recording-mode):is(.hud-minimal-active *, #intel-hud[data-variant='minimal'].active) #cesium-credits";
+  "body:not(.recording-mode):is(.hud-minimal-active *, #intel-hud[data-variant='minimal'].active) #cesium-credits";
 function creditTopPx(width, height) {
   const bottom = resolve(CREDIT_SELECTORS, 'bottom', width, 'credit');
   return toPx(bottom.decl.value, height, 'credit bottom') + CREDIT_HEIGHT_PX;
@@ -509,10 +517,7 @@ function creditTopPx(width, height) {
 test('the specificity calculator itself is pinned', () => {
   const cases = [
     ['#cesium-credits', [1, 0, 0]],
-    [
-      'body:not(.ui-clean-view):not(.recording-mode) #cesium-credits',
-      [1, 2, 1],
-    ],
+    ['body:not(.recording-mode) #cesium-credits', [1, 1, 1]],
     ['#command-dock > #gev-voice-control', [2, 0, 0]],
     [
       "#command-dock #gev-voice-control[data-status='error']:not(.error-dismissed) .gev-voice-error-tray",
@@ -773,7 +778,7 @@ function omnibarVar(name) {
 }
 
 /** A length in the Omnibar layout, with its scope's own custom properties. */
-function omnibarPx(value, viewportHeight, where) {
+function omnibarPx(value, viewportHeight, where, measured = new Map()) {
   // The scope's properties may name each other ("--omnibar-dock-bottom"
   // clears "--omnibar-credits-clear"): substitute until none is left.
   let substituted = value;
@@ -786,7 +791,57 @@ function omnibarPx(value, viewportHeight, where) {
       omnibarVar(name),
     );
   }
+  substituted = substituted.replace(
+    /var\((--dock-attribution-bottom),\s*0px\)/g,
+    (_, name) => {
+      assert.ok(measured.has(name), `${where}: ${name} requires measurement`);
+      return measured.get(name);
+    },
+  );
   return toPx(substituted, viewportHeight, where);
+}
+
+function measureCreditClearance(viewportHeight, creditTop) {
+  const measured = new Map();
+  const stop = trackCreditLineHeight({
+    documentElement: {
+      style: {
+        setProperty: (name, value) => measured.set(name, value),
+        removeProperty: (name) => measured.delete(name),
+      },
+    },
+    defaultView: {
+      innerHeight: viewportHeight,
+      ResizeObserver: class {
+        observe() {}
+        disconnect() {}
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    },
+    querySelector: (selector) =>
+      selector === '#gev-credits'
+        ? {
+            getBoundingClientRect: () => ({
+              left: 0,
+              right: 1000,
+              top: viewportHeight - creditTop,
+              height: CREDIT_HEIGHT_PX,
+            }),
+          }
+        : null,
+    getElementById: () => ({
+      getBoundingClientRect: () => ({ left: 400, right: 600 }),
+    }),
+  });
+  const snapshot = new Map(measured);
+  stop();
+  assert.equal(
+    measured.size,
+    0,
+    'attribution tracking releases its measurements',
+  );
+  return snapshot;
 }
 
 test('Omnibar reserves a non-overlapping desktop footer at native credit sizing', () => {
@@ -861,14 +916,15 @@ test('Omnibar reserves a non-overlapping desktop footer at native credit sizing'
           omnibarVar('--omnibar-dock-raised').replace(/\s+/g, ' '),
           'calc( var(--omnibar-dock-bottom) + var(--world-timeline-lift, 0px) )',
         );
+        const creditTop =
+          omnibarPx(credit.decl.value, height, 'Omnibar credit bottom') +
+          CREDIT_HEIGHT_PX;
         const dockBottom = omnibarPx(
           'var(--omnibar-dock-bottom)',
           height,
           'Omnibar dock floor',
+          measureCreditClearance(height, creditTop),
         );
-        const creditTop =
-          omnibarPx(credit.decl.value, height, 'Omnibar credit bottom') +
-          CREDIT_HEIGHT_PX;
         assert.ok(
           dockBottom - creditTop >= MIN_CLEARANCE_PX,
           `at ${width}x${height}${minimal ? ' (minimal HUD)' : ''} the Omnibar dock (${dockBottom}px) must clear the credit line (${creditTop}px)`,
@@ -993,7 +1049,7 @@ test('the dock anchor changes at 720px — the 2vh cancellation is band-limited'
   const lift = 'var(--world-timeline-lift, 0px)';
   assert.equal(
     resolve(['#command-dock'], 'bottom', 800, 'dock').decl.value,
-    `calc(2vh + ${lift})`,
+    `calc(var(--screen-vertical-gap) + ${lift})`,
   );
   assert.equal(
     resolve(['#command-dock'], 'bottom', 720, 'dock').decl.value,
@@ -1049,7 +1105,7 @@ test('the credit line is never suppressed to make room', () => {
   }
   assert.match(
     css,
-    /body\.ui-clean-view #cesium-credits,\s*\n\s*body\.recording-mode #cesium-credits \{[^}]*bottom: 36px;/,
+    /body\.recording-mode #cesium-credits \{[^}]*bottom: 36px;/,
   );
 });
 
@@ -1084,7 +1140,7 @@ test('expanded Context keeps the credits beside it right to left and with the mi
   // The minimal HUD puts the credits bottom right, where the column docks.
   assert.ok(
     rule(
-      "^.*body\\.context-docked:not\\(\\.ui-clean-view\\):not\\(\\.recording-mode\\):is\\( \\.hud-minimal-active \\*, #intel-hud\\[data-variant='minimal'\\]\\.active \\)",
+      "^.*body\\.context-docked:not\\(\\.recording-mode\\):is\\( \\.hud-minimal-active \\*, #intel-hud\\[data-variant='minimal'\\]\\.active \\)",
       'right: calc\\(36px \\+ var\\(--context-dock-width\\)\\)',
     ),
     'with the minimal HUD, the credits end before the expanded column',

@@ -49,18 +49,14 @@ test('all built-in authored content exports and normalizes without edit loss', (
   assert.equal(edited.scenes[0].shots[0].camera.pitch, 0);
   assert.equal(edited.scenes[0].shots[0].camera.alt, 42);
 });
-test('v1/v2 bloom migrates once; IDs, edits, pack bindings and zero holds survive', () => {
+test('legacy IDs, edits, pack bindings and zero holds survive', () => {
   for (const version of [undefined, 1, 2]) {
     const project = fixture();
     project.version = version;
-    project.scenes[0].shots[0].visual = {
-      bloom: { enabled: true, intensity: 25 },
-    };
     const migrated = normalizeProject(
       parseSceneDocument(JSON.stringify(project)),
     );
     assert.equal(migrated.version, 7);
-    assert.equal(migrated.scenes[0].shots[0].visual.bloom.intensity, 150);
     assert.equal(migrated.scenes[0].shots[0].id, 'shot');
     assert.deepEqual(
       normalizeProject(parseSceneDocument(stringifySceneDocument(migrated))),
@@ -135,19 +131,9 @@ test('document byte, nesting, collection, finite-number and string bounds are en
   );
 });
 
-test('a shot saved with the retired Snow style migrates to Normal', () => {
-  const project = fixture();
-  project.scenes[0].shots[0].visual = { style: 'snow' };
-  const migrated = normalizeProject(
-    parseSceneDocument(JSON.stringify(project)),
-  );
-  assert.equal(migrated.scenes[0].shots[0].visual.style, 'normal');
-});
-
-test('captured scope and extended detection edits survive migration', () => {
+test('captured extended detection edits survive migration', () => {
   const project = fixture();
   project.scenes[0].shots[0].visual = {
-    scope: { enabled: true, featherPct: 11 },
     detection: {
       mode: 'DENSE',
       density: 75,
@@ -160,38 +146,27 @@ test('captured scope and extended detection edits survive migration', () => {
     parseSceneDocument(JSON.stringify(project)),
   );
   assert.deepEqual(
-    migrated.scenes[0].shots[0].visual.scope,
-    project.scenes[0].shots[0].visual.scope,
-  );
-  assert.deepEqual(
     migrated.scenes[0].shots[0].visual.detection,
     project.scenes[0].shots[0].visual.detection,
   );
 });
 
-test('a shot keeps Sonar beside its HUD layout; one without it reads as before', () => {
-  const project = fixture();
-  const shot = project.scenes[0].shots[0];
-  shot.visual = { hud: { visible: true, variant: 'minimal', sonar: true } };
-  const read = (p) =>
-    normalizeProject(parseSceneDocument(JSON.stringify(p))).scenes[0].shots[0]
-      .visual.hud;
-  assert.deepEqual(read(project), {
-    visible: true,
-    variant: 'minimal',
-    sonar: true,
-  });
-  // Older shots name no Sonar: the layout alone, Cyber included, as before.
-  for (const variant of ['minimal', 'cyber']) {
-    shot.visual = { hud: { visible: true, variant } };
-    assert.deepEqual(read(project), { visible: true, variant });
+test('removed publishing and visual fields are rejected on import', () => {
+  for (const field of ['stories', 'storyTags', 'storyThumb']) {
+    const project = { ...fixture(), version: 7 };
+    project.scenes[0][field] = true;
+    assert.throws(() => validateSceneDocument(project), /unsupported field/);
   }
-  // Off is the meaning of an absent field, so it is not kept.
-  shot.visual = { hud: { variant: 'minimal', sonar: false } };
-  assert.equal(Object.hasOwn(read(project), 'sonar'), false);
-  shot.visual = { hud: { variant: 'minimal', sonar: 'on' } };
-  assert.throws(
-    () => validateSceneDocument(project),
-    /\$\.scenes\[0\]\.shots\[0\]\.visual\.hud\.sonar/,
-  );
+  for (const field of [
+    'style',
+    'styleParams',
+    'bloom',
+    'sharpen',
+    'hud',
+    'scope',
+  ]) {
+    const project = fixture();
+    project.scenes[0].shots[0].visual = { [field]: {} };
+    assert.throws(() => validateSceneDocument(project), /unsupported field/);
+  }
 });

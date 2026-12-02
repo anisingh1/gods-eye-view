@@ -17,8 +17,8 @@ import {
   libraryLayerId,
 } from '../data/libraryLayerIds.js';
 
-/** The three entry kinds this build renders. */
-export const LIBRARY_KINDS = Object.freeze(['dataset', 'tiles', 'pack']);
+/** Entry kinds this build renders. */
+export const LIBRARY_KINDS = Object.freeze(['dataset', 'tiles']);
 
 /** Vector formats a `dataset` entry may declare, normalized to GeoJSON. */
 export const DATASET_FORMATS = Object.freeze([
@@ -140,9 +140,6 @@ export const LIBRARY_FAMILIES = Object.freeze([
   'demographics',
 ]);
 
-/** Host layers a `pack` entry may extend, with the env switch grammar. */
-export const PACK_HOSTS = Object.freeze(['cctv']);
-
 export const DEFAULT_CACHE_SECONDS = 3600;
 export const MIN_CACHE_SECONDS = 60;
 export const MAX_CACHE_SECONDS = 86_400;
@@ -169,7 +166,6 @@ const TOP_LEVEL_KEYS = new Set([
   'coverage',
   'source',
   'display',
-  'pack',
   'licence',
   'attribution',
   'status',
@@ -317,7 +313,6 @@ function checkSource(entry, errors) {
     errors.push(`source.format must be one of ${formats.join(', ')}`);
   if (!libraryUpstreamUrl(source.url))
     errors.push('source.url must be an https URL without credentials');
-  if (kind === 'pack') return;
   if (!FETCH_MODES.includes(source.fetch))
     errors.push(`source.fetch must be one of ${FETCH_MODES.join(', ')}`);
   if (kind === 'tiles' && typeof source.url === 'string') {
@@ -704,17 +699,6 @@ export function validateLibraryManifest(raw) {
   if (LIBRARY_KINDS.includes(raw.kind)) checkSource(raw, errors);
   checkDisplay(raw, errors);
   if (raw.imagery !== undefined) checkImagery(raw, errors);
-  if (raw.kind === 'pack') {
-    const pack = raw.pack;
-    if (
-      !isObject(pack) ||
-      !PACK_HOSTS.includes(pack.host) ||
-      !ENV_PATTERN.test(pack.env ?? '')
-    )
-      errors.push(
-        `pack needs host (${PACK_HOSTS.join(', ')}) and its env switch`,
-      );
-  } else if (raw.pack !== undefined) errors.push('pack applies to packs only');
   const { licence, attribution } = raw;
   if (
     !isObject(licence) ||
@@ -724,8 +708,6 @@ export function validateLibraryManifest(raw) {
       typeof licence.operatorOptIn !== 'boolean')
   )
     errors.push('licence needs name, an https url and optional operatorOptIn');
-  if (raw.kind === 'pack' && licence?.operatorOptIn !== true)
-    errors.push('a pack is switched by its host: licence.operatorOptIn: true');
   if (
     !isObject(attribution) ||
     !isText(attribution.text, 200) ||
@@ -755,16 +737,14 @@ function deepFreeze(value) {
 /** Fill defaults so every consumer reads the same resolved caps. */
 function freezeEntry(raw) {
   const entry = structuredClone(raw);
-  if (entry.kind !== 'pack') {
-    entry.source.cacheSeconds ??= DEFAULT_CACHE_SECONDS;
-    if (entry.kind === 'dataset') {
-      entry.source.maxBytes ??= DEFAULT_MAX_BYTES;
-      entry.source.maxFeatures ??= DEFAULT_MAX_FEATURES;
-      if (entry.source.format === 'arcgis')
-        entry.source.maxPages ??= DEFAULT_ARCGIS_PAGES;
-    }
-    entry.source.key ??= null;
+  entry.source.cacheSeconds ??= DEFAULT_CACHE_SECONDS;
+  if (entry.kind === 'dataset') {
+    entry.source.maxBytes ??= DEFAULT_MAX_BYTES;
+    entry.source.maxFeatures ??= DEFAULT_MAX_FEATURES;
+    if (entry.source.format === 'arcgis')
+      entry.source.maxPages ??= DEFAULT_ARCGIS_PAGES;
   }
+  entry.source.key ??= null;
   entry.display ??= {};
   entry.licence.operatorOptIn ??= false;
   entry.regionsServed ??= null;

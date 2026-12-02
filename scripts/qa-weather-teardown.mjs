@@ -220,7 +220,7 @@ try {
   const a = await boot();
   const others = await a.page.evaluate(() =>
     [...window.__godsEyeView.dataManager.layers.keys()].filter((id) =>
-      /^flights$|^satellites$|vessel|firms|earthquake|cables|^military$/.test(
+      /^(transit|military-installations|local-firms|earthquakes|telegeography-submarine-cables)$/.test(
         id,
       ),
     ),

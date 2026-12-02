@@ -10,7 +10,7 @@
 // ends the walk and no other key is taken.
 //
 // Recipes are data: any data layer gets one from its id, and the main
-// features (styles, HUD, compass, tilt, globe view, share, clear) have their
+// features (compass, tilt, globe view, share, clear) have their
 // own. The walk works the same for all of them.
 
 import { h, render as renderVue } from 'vue';
@@ -34,17 +34,9 @@ const GLOBE_ALTITUDE = 2_500_000;
 /**
  * Layers spread wider than a street-level view, and the camera altitude
  * (metres) from which enough of them are in frame. Traffic layers spread over
- * a region: aircraft cruise kilometres up across hundreds of kilometres, so
- * from a low, tilted camera almost none are in view. Global layers read best
- * from the globe view.
+ * a region; global layers read best from the globe view.
  */
 const VIEW_ALTITUDE = Object.freeze({
-  flights: 150_000,
-  military: 400_000,
-  'local-adsb': 60_000,
-  'ais-live-vessels': 120_000,
-  satellites: GLOBE_ALTITUDE,
-  'rocket-launches': GLOBE_ALTITUDE,
   'weather-cyclones': GLOBE_ALTITUDE,
   'telegeography-submarine-cables': GLOBE_ALTITUDE,
   earthquakes: GLOBE_ALTITUDE,
@@ -242,16 +234,6 @@ export function layerGuide(
 
 /** Walks for features, keyed like the omnibar's commands. */
 export const FEATURE_GUIDES = Object.freeze({
-  styles: () => [
-    ...openVisualSteps(),
-    {
-      prepare: () =>
-        $('.visual-presets__grid')?.scrollIntoView?.({ block: 'center' }),
-      targets: () => [$('.visual-presets__grid')],
-      text: () =>
-        t('Choose Map for streets and place labels, or Satellite for imagery.'),
-    },
-  ],
   'map-source': () => [
     ...openVisualSteps(),
     {
@@ -389,7 +371,6 @@ export const FEATURE_GUIDES = Object.freeze({
 
 /** The omnibar command ids that have a feature walk. */
 export function featureGuideFor(commandId) {
-  if (commandId.startsWith('style-')) return 'styles';
   if (commandId.startsWith('map-')) return 'map-source';
   if (commandId === 'reset') return 'globe';
   return FEATURE_GUIDES[commandId] ? commandId : null;

@@ -1,7 +1,3 @@
-const STYLE_KEYS = Object.freeze({
-  1: 'normal',
-});
-
 /**
  * Bind the application's existing bubbling keyboard shortcuts.
  * Capture-phase surfaces keep first refusal. The caller owns each action and
@@ -19,12 +15,10 @@ export function bindApplicationShortcuts({ documentRef, actions }) {
     // Shift is not a chord here: Shift+C is still C.
     if (event.metaKey || event.ctrlKey || event.altKey) return;
 
-    if (STYLE_KEYS[event.key]) actions.setStyle(STYLE_KEYS[event.key]);
     const key = event.key.toLowerCase();
     if (key === 'o') actions.toggleOrbit();
     if (key === 'f') actions.toggleLayers();
     if (key === 'd') actions.cycleDetection();
-    if (key === 'c') actions.toggleCctv();
   };
   documentRef.addEventListener('keydown', onKeyDown);
   return {

@@ -8,8 +8,6 @@ import { createApp, h, nextTick } from 'vue';
 import { createPinia } from 'pinia';
 import { useDisplayStore } from './stores/display.js';
 import { DisplayBindings } from './displayBindings.js';
-import { VisualSettings } from './visualSettings.js';
-import { StyleManager } from './applicationShell.js';
 import CommandDockView from './views/CommandDockView.vue';
 import DisplayControlsView from './views/DisplayControlsView.vue';
 import DrawControls from './views/panels/DrawControls.vue';
@@ -45,24 +43,10 @@ function input(el, value, type = 'input') {
   el.dispatchEvent(new Event(type, { bubbles: true }));
 }
 
-test('fixed visuals cannot enter Clean UI via its facade or a retained action', () => {
-  const owner = { fixedVisuals: true };
-  for (const value of [true, undefined, false]) {
-    StyleManager.prototype.toggleCleanView.call(owner, value);
-    assert.equal(document.body.classList.contains('ui-clean-view'), false);
-  }
-  const result = StyleManager.prototype.setCleanView.call(owner, true);
-  assert.equal(result.ok, false);
-  assert.equal(result.cleanView, false);
-});
-
 test('remaining buttons and detection sliders call their actions', async (t) => {
   const store = mount(t);
   const { calls } = recorder(store);
-  for (const id of [
-    'detection-toggle',
-  ])
-    $(id).click();
+  for (const id of ['detection-toggle']) $(id).click();
   input($('detection-density-slider'), 75);
   input($('detection-fade-slider'), 12);
   input($('detection-opacity-slider'), 3);
@@ -110,14 +94,11 @@ test('allocation keeps its ids and data attributes without model controls', asyn
   const store = mount(t);
   const { calls } = recorder(store);
   $('detection-allocation-weighted').click();
-  assert.deepEqual(calls, [
-    ['setAllocation', 'WEIGHTED'],
-  ]);
+  assert.deepEqual(calls, [['setAllocation', 'WEIGHTED']]);
   assert.equal(
     $('detection-allocation-weighted').dataset.allocation,
     'WEIGHTED',
   );
-  store.publishModels3d({ pressed: true, mode: 'all' });
   await nextTick();
   assert.equal($('models3d-mode-all'), null);
   assert.equal($('models3d-mode-proximity'), null);
@@ -141,31 +122,29 @@ test('DisplayBindings answers the controls from init until destroy', (t) => {
   const calls = [];
   const bindings = new DisplayBindings({
     viewer: null,
-    services: { isScopeMaskEnabled: () => false, cycleDetectionMode: () => {} },
+    services: { cycleDetectionMode: () => calls.push(['detection']) },
     operations: {
-      _setScope: () => {},
-      _setBloomEnabled: (enabled) => calls.push(['bloom', enabled]),
+      _syncShareState: () => {},
     },
-    readState: () => ({ bloomEnabled: false }),
-    claimDetection: () => {},
+    readState: () => ({}),
     displayStore: store,
   });
   bindings._initUI();
   // Initialising again replaces its own connection rather than stacking one.
   bindings._initUI();
-  store.act('toggleBloom');
-  assert.deepEqual(calls, [['bloom', true]]);
+  store.act('cycleDetection');
+  assert.deepEqual(calls, [['detection']]);
   // A newer owner takes over; the old one's destroy leaves it connected.
   const next = recorder(store);
   bindings.destroy();
-  store.act('toggleBloom');
-  assert.deepEqual(calls, [['bloom', true]]);
-  assert.deepEqual(next.calls, [['toggleBloom']]);
+  store.act('cycleDetection');
+  assert.deepEqual(calls, [['detection']]);
+  assert.deepEqual(next.calls, [['cycleDetection']]);
   store.detach(next.token);
   bindings._initUI();
   bindings.destroy();
-  store.act('toggleBloom');
-  assert.deepEqual(calls, [['bloom', true]]);
+  store.act('cycleDetection');
+  assert.deepEqual(calls, [['detection']]);
 });
 
 test('several owners answer their own actions, the newest first', (t) => {
@@ -177,21 +156,21 @@ test('several owners answer their own actions, the newest first', (t) => {
         names.map((name) => [name, () => calls.push([tag, name])]),
       ),
     );
-  const display = owner('display', ['toggleBloom', 'setStyle']);
+  const display = owner('display', ['cycleDetection', 'setDensity']);
   const draw = owner('draw', ['toggleDraw']);
-  const newer = owner('newer', ['toggleBloom']);
-  store.act('toggleBloom');
+  const newer = owner('newer', ['cycleDetection']);
+  store.act('cycleDetection');
   $('draw-toggle').click();
   store.detach(newer);
-  store.act('toggleBloom');
+  store.act('cycleDetection');
   store.detach(draw);
   $('draw-toggle').click();
   store.detach(display);
-  store.act('toggleBloom');
+  store.act('cycleDetection');
   assert.deepEqual(calls, [
-    ['newer', 'toggleBloom'],
+    ['newer', 'cycleDetection'],
     ['draw', 'toggleDraw'],
-    ['display', 'toggleBloom'],
+    ['display', 'cycleDetection'],
   ]);
 });
 
@@ -214,13 +193,13 @@ test('the Visual panel omits scope opacity while reset and presets call their ac
   const chips = presets.querySelectorAll('.visual-presets__chip');
   chips[0].click();
   chips[1].click();
-  assert.deepEqual(calls, [
-    ['resetVisual'],
-    ['setStyle', 'normal'],
-  ]);
+  assert.deepEqual(calls, [['resetVisual']]);
   assert.deepEqual(selected, ['osm'], 'an unavailable source is not selected');
   // The view choices follow the published map source.
-  assert.equal(presets.querySelector('[data-map-view="map"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(
+    presets.querySelector('[data-map-view="map"]').getAttribute('aria-pressed'),
+    'true',
+  );
   store.publishMapSource({
     status: { text: 'Esri', warn: false },
     chips: [
@@ -230,7 +209,9 @@ test('the Visual panel omits scope opacity while reset and presets call their ac
   });
   await nextTick();
   assert.equal(
-    presets.querySelector('[data-map-view="satellite"]').getAttribute('aria-pressed'),
+    presets
+      .querySelector('[data-map-view="satellite"]')
+      .getAttribute('aria-pressed'),
     'true',
   );
   assert.equal(
@@ -239,77 +220,34 @@ test('the Visual panel omits scope opacity while reset and presets call their ac
   );
 });
 
-test('DisplayBindings retains its legacy scope opacity action and resets Visual to its defaults', (t) => {
+test('DisplayBindings resets the retained detection defaults', (t) => {
   const store = mount(t);
   const calls = [];
   const bindings = new DisplayBindings({
     viewer: null,
-    services: { isScopeMaskEnabled: () => true, cycleDetectionMode: () => {} },
+    services: { cycleDetectionMode: () => {} },
     operations: {
-      setStyle: (style, options) => calls.push(['style', style, options]),
-      _applyGlobalPostDefaults: (options) =>
-        calls.push(['postDefaults', options]),
+      _applyGlobalPostDefaults: () => calls.push(['postDefaults']),
       _setDetectionAllocation: (value) => calls.push(['allocation', value]),
-      _setScope: (scope) => calls.push(['scope', scope]),
-      _setModels3dEnabled: (on) => calls.push(['models3d', on]),
-      _setModels3dMode: (mode) => calls.push(['models3dMode', mode]),
-      _syncModels3dModeRow: () => calls.push(['models3dRow']),
       _syncShareState: () => calls.push(['share']),
-      _adoptDetectionAsRestore: () => calls.push(['adoptDetection']),
     },
     readState: () => ({
       shareLinkManager: {
         claimRestoreLane: (lane) => calls.push(['claim', lane]),
       },
     }),
-    claimDetection: () => calls.push(['claimDetection']),
     displayStore: store,
   });
   bindings._initUI();
   t.after(() => bindings.destroy());
   calls.length = 0;
-  store.act('setScopeOpacity', 65);
-  assert.deepEqual(calls, [
-    ['claim', 'visual'],
-    ['scope', { opacityPct: 65 }],
-    ['share'],
-  ]);
-  calls.length = 0;
   document.querySelector('#pp-toggles .pp-reset-btn').click();
   assert.deepEqual(calls, [
     ['claim', 'visual'],
-    ['style', 'normal', undefined],
-    ['postDefaults', { keepHudVariant: true }],
+    ['postDefaults'],
     ['allocation', 'ELASTIC'],
-    ['scope', { enabled: true, featherPct: 100, opacityPct: 100 }],
-    ['models3d', true],
-    ['models3dMode', 'proximity'],
-    ['models3dRow'],
-    ['claimDetection'],
-    ['adoptDetection'],
     ['share'],
   ]);
-});
-
-test('a reset inside Contacts makes the shown detection what leaving puts back', () => {
-  const adopt = VisualSettings.prototype.adoptDetectionAsRestore;
-  const live = { detectionMode: 'DENSE', densityPct: 75 };
-  const inContacts = {
-    _contactsDetectionRestore: { mode: 'OFF', densityPct: 50 },
-    getDetectionState: () => live,
-  };
-  adopt.call(inContacts);
-  assert.deepEqual(inContacts._contactsDetectionRestore, {
-    mode: 'DENSE',
-    densityPct: 75,
-  });
-  // Outside Contacts there is no saved state to change.
-  const outside = {
-    _contactsDetectionRestore: null,
-    getDetectionState: () => live,
-  };
-  adopt.call(outside);
-  assert.equal(outside._contactsDetectionRestore, null);
 });
 
 test('HUD controls stay absent even when legacy HUD settings are published', async (t) => {
@@ -328,7 +266,12 @@ test('HUD controls stay absent even when legacy HUD settings are published', asy
     hud: { visible: true, variant: 'tactical', style: 'dual-reg' },
   });
   await nextTick();
-  for (const id of ['hud-toggle', 'hud-layout-select', 'hud-style-select', 'cyber-sonar-toggle'])
+  for (const id of [
+    'hud-toggle',
+    'hud-layout-select',
+    'hud-style-select',
+    'cyber-sonar-toggle',
+  ])
     assert.equal($(id), null, id);
 
   store.publish({
@@ -336,7 +279,12 @@ test('HUD controls stay absent even when legacy HUD settings are published', asy
     hud: { visible: true, variant: 'minimal', style: 'vault' },
   });
   await nextTick();
-  for (const id of ['hud-toggle', 'hud-layout-select', 'hud-style-select', 'cyber-sonar-toggle'])
+  for (const id of [
+    'hud-toggle',
+    'hud-layout-select',
+    'hud-style-select',
+    'cyber-sonar-toggle',
+  ])
     assert.equal($(id), null, id);
   assert.deepEqual(calls, []);
 });

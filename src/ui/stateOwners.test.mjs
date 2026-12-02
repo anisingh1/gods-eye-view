@@ -46,7 +46,7 @@ test('navigation generations belong to their owner and teardown closes both entr
   assert.equal(flights, 0);
   const generation = second._navigationGeneration;
   second.destroy();
-  assert.equal(second._navigationGeneration, generation + 1);
+  assert.equal(second._navigationGeneration, generation);
 });
 
 test('share teardown settles its promise, removes gestures and rejects a retained timer callback', async (t) => {
@@ -102,53 +102,4 @@ test('share teardown settles its promise, removes gestures and rejects a retaine
   await Promise.resolve();
   assert.equal(stamps, 1);
   assert.equal(applies, 0);
-});
-
-test('visual teardown restores owned fog and aircraft sensor state once', async (t) => {
-  const { VisualSettings } = await import('./visualSettings.js');
-  const priorDocument = globalThis.document;
-  globalThis.document = {
-    documentElement: { dataset: {} },
-    getElementById: () => null,
-  };
-  t.after(() => {
-    globalThis.document = priorDocument;
-  });
-  const calls = [];
-  const viewer = { scene: { fog: { enabled: false } } };
-  // The fog is the globe port's sky, which writes the scene's, as the
-  // renderer's does.
-  const { bindRenderer } = await import('../render/rendererOf.js');
-  bindRenderer(viewer, {
-    globe: {
-      sky: {
-        get: () => ({ fog: viewer.scene.fog.enabled }),
-        set(settings) {
-          if ('fog' in settings) viewer.scene.fog.enabled = settings.fog;
-        },
-      },
-    },
-  });
-  const owner = new VisualSettings({
-    viewer,
-    elements: {},
-    operations: {},
-    services: {
-      governorRequestRender() {},
-      holdContinuousRender() {},
-      releaseContinuousRender() {},
-    },
-    readDataManager: () => ({ setLayerParams: (...args) => calls.push(args) }),
-  });
-  owner._irBoostActive = true;
-  owner._irFogWasEnabled = true;
-  owner.releaseIrBoost();
-  owner.releaseIrBoost();
-  assert.equal(viewer.scene.fog.enabled, true);
-  assert.deepEqual(calls, [
-    ['flights', { irBoost: false }],
-    ['military', { irBoost: false }],
-  ]);
-  assert.equal(owner._irBoostActive, false);
-  owner.destroy();
 });

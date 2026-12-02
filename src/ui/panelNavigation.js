@@ -31,7 +31,7 @@ export class PanelNavigation {
       const stack = this._stacks[side];
       if (!stack) continue;
       // Inside the stack, the rail shows and hides with its panels in every
-      // presentation mode (Cockpit, clean view, recording, phone sheets).
+
       const host = stack.ownerDocument.createElement('div');
       host.className = `${PANEL_RAIL_HOST_CLASS} ${PANEL_RAIL_HOST_CLASS}--${side}`;
       stack.prepend(host);

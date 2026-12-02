@@ -1,6 +1,6 @@
 import { toDegrees, toRadians } from './geo/index.js';
 import { findCamera } from './render/rendererOf.js';
-import { BLOOM_INTENSITY_DEFAULT, BLOOM_SCALE_VERSION } from './bloom.js';
+
 import {
   migrateDetectionState,
   normalizeAllocationStrategy,
@@ -9,20 +9,16 @@ import {
   KEYHOLE_LABEL_FEATHER_RATIO,
   KEYHOLE_OUTSIDE_OPACITY_DEFAULT,
 } from './celestialRing.js';
-import {
-  SCOPE_FEATHER_RATIO_DEFAULT,
-  clampScopeTerminusPct,
-} from './scopeMask.js';
+
 import { worldClock as pageWorldClock } from './time/worldClock.js';
-import { clampScopeFeatherPct } from './scopeMaskPolicy.js';
+
 import {
   decodeLayerStateParams,
   encodeLayerStateParams,
 } from './data/layerState.js';
-import { STYLE_URL_NAMES } from './view/index.js';
+
 import {
   SHARE_VIEW_PANELS,
-  SHARE_VIEW_STYLE_PARAMS,
   decodeShareView,
   encodeShareView,
   normalizeLibraryTokens,
@@ -41,27 +37,22 @@ import {
  * Share Links — URL Hash State Management
  *
  * The address bar follows the live view in the long hash form:
- * #lat=37.77&lon=-122.42&alt=800&heading=0&pitch=-35&style=nvg&bloom=1&bi=84&bv=2&sharpen=0&si=65&hud=tactical&hv=1&dm=BALANCED&dd=50&da=elastic&kf=16&ko=0&cr=0&map=photoreal
+ * #lat=37.77&lon=-122.42&alt=800&heading=0&pitch=-35&dm=BALANCED&dd=50&da=elastic&kf=7&ko=1&map=photoreal
  *
  * A shared link is the short form, `<app>/share/<code>`, with the code from
  * src/share/viewCodec.js (docs/SHARE-LINK-FORMAT.md). Both forms open here.
  */
 
 const DEBOUNCE_MS = 500;
-const LEGACY_BLOOM_FALLBACK = 50;
 
 const SHARE_UI_STATE_PARAM = 'ui';
-const SHARE_STYLE_PARAMS_PARAM = 'sp';
+
 const SHARE_CREATED_AT_PARAM = 'at';
 
 // The panel and visual-preset parameter tables are the share format's own
 // (src/share/viewCodec.js); the long form spells their entries by token.
 const SHARE_PANEL_STATE_BY_TOKEN = Object.freeze(
   new Map(SHARE_VIEW_PANELS.map((entry) => [entry.token, entry])),
-);
-
-const URL_TO_STYLE = Object.fromEntries(
-  Object.entries(STYLE_URL_NAMES).map(([k, v]) => [v, k]),
 );
 
 export class ShareLinkManager {
@@ -85,19 +76,10 @@ export class ShareLinkManager {
       typeof initialShareCode === 'string' ? initialShareCode : null;
     // Why the share code this page opened with was refused, if it was.
     this.rejectedShareCode = null;
-    this._followSubjectProvider = null;
-    this._onRestore = onRestore; // callback: ({ style, bloom, sharpen }) => void
+
+    this._onRestore = onRestore;
     this._debounceTimer = null;
-    this._currentStyle = 'normal';
-    this._bloomEnabled = false;
-    this._sharpenEnabled = false;
-    this._bloomIntensity = BLOOM_INTENSITY_DEFAULT;
-    this._bloomVersion = BLOOM_SCALE_VERSION;
-    this._sharpenIntensity = 49;
-    this._hudVariant = 'tactical';
-    // Sonar on beside a layout whose code cannot say so (Minimal); `hs`.
-    this._hudSonar = false;
-    this._hudVisible = false;
+
     this._detectionMode = 'OFF';
     this._detectionDensity = 50;
     this._detectionAllocation = 'ELASTIC';
@@ -106,15 +88,7 @@ export class ShareLinkManager {
     this._detectionOutsideOpacityPct = Math.round(
       KEYHOLE_OUTSIDE_OPACITY_DEFAULT * 100,
     );
-    this._celestialRingEnabled = false;
-    this._scopeEnabled = true;
-    this._scopeFeatherPct = Math.round(SCOPE_FEATHER_RATIO_DEFAULT * 100);
-    // How strongly the scope mask shows, 0..100; 100 (the full mask) is the
-    // default and leaves `sco` out of the link.
-    this._scopeOpacityPct = 100;
-    // null = the altitude-adaptive terminus (the default). A number pins the
-    // outside-fill opacity as a percent, 94..100. (`sce`)
-    this._scopeTerminusPct = null;
+
     this._mapStack = 'photoreal';
     this._layerStateProvider = null;
     this._libraryParamsEncoder = null;
@@ -123,7 +97,7 @@ export class ShareLinkManager {
     // without a share, [] for a share that switches no library entry on.
     this._initialLibraryTokens = null;
     this._panelStateProvider = null;
-    this._styleParamStateProvider = null;
+
     this._initialRestorePending = false;
     // Who holds the hash writes (holdWrites).
     this._writeHolds = new Set();
@@ -244,9 +218,7 @@ export class ShareLinkManager {
       parseOr(params.get('dd'), 50),
       50,
     );
-    const style = Object.hasOwn(URL_TO_STYLE, params.get('style'))
-      ? URL_TO_STYLE[params.get('style')]
-      : 'normal';
+
     const decodedLayerState = decodeLayerStateParams(params);
     const state = {
       lat,
@@ -255,18 +227,8 @@ export class ShareLinkManager {
       heading: parseOr(params.get('heading'), 0),
       pitch: parseOr(params.get('pitch'), -35),
       roll: parseOr(params.get('roll'), 0),
-      style,
-      styleParams: decodeStyleParamState(params, style),
-      bloom: params.get('bloom') === '1',
-      sharpen: params.get('sharpen') === '1',
-      bloomIntensity: parseOr(params.get('bi'), LEGACY_BLOOM_FALLBACK),
-      bloomVersion: parseOr(params.get('bv'), 1),
-      sharpenIntensity: parseOr(params.get('si'), 49),
-      hudVariant: params.get('hud') || 'tactical',
-      // Absent in links made before it, which restore Sonar from `hud=cyber`
-      // alone.
-      hudSonar: params.get('hs') === '1',
-      hudVisible: params.get('hv') === '1',
+      style: 'normal',
+
       detectionMode: restoredDetection.enabled
         ? restoredDetection.profile
         : 'OFF',
@@ -282,22 +244,7 @@ export class ShareLinkManager {
         0,
         Math.min(100, Math.round(parseOr(params.get('ko'), 5))),
       ),
-      celestialRing: params.has('cr') ? params.get('cr') === '1' : false,
-      scopeEnabled: params.has('sc') ? params.get('sc') === '1' : true,
-      // Links predating `scf` were authored when 35 was the default. Restore that view.
-      // Later links write `scf` explicitly. The first-run default lives in scopeMask.js.
-      scopeFeatherPct: clampScopeFeatherPct(parseOr(params.get('scf'), 35)),
-      scopeOpacityPct: Math.max(
-        0,
-        Math.min(100, Math.round(parseOr(params.get('sco'), 100))),
-      ),
-      // Absent (or non-numeric) `sce` = adaptive (null), the default behavior;
-      // a value pins the terminus opacity percent, clamped into the SUPPORTED
-      // 94..100 band. `sce=0` used to survive as a sub-94 terminus — a hole in
-      // the mask — and then got written straight back out on the next update.
-      scopeTerminusPct: params.has('sce')
-        ? clampScopeTerminusPct(params.get('sce'))
-        : null,
+
       mapStack: params.get('map') || 'photoreal',
       layerState: decodedLayerState,
       layerStateInvalid:
@@ -464,14 +411,7 @@ export class ShareLinkManager {
     if (this._onRestore) {
       await this._onRestore({
         style: visualCurrent ? state.style : undefined,
-        bloom: visualCurrent ? state.bloom : undefined,
-        sharpen: visualCurrent ? state.sharpen : undefined,
-        bloomIntensity: visualCurrent ? state.bloomIntensity : undefined,
-        bloomVersion: visualCurrent ? state.bloomVersion : undefined,
-        sharpenIntensity: visualCurrent ? state.sharpenIntensity : undefined,
-        hudVariant: visualCurrent ? state.hudVariant : undefined,
-        hudSonar: visualCurrent ? state.hudSonar : undefined,
-        hudVisible: visualCurrent ? state.hudVisible : undefined,
+
         detectionMode: visualCurrent ? state.detectionMode : undefined,
         detectionDensity: visualCurrent ? state.detectionDensity : undefined,
         detectionAllocation: visualCurrent
@@ -481,14 +421,9 @@ export class ShareLinkManager {
         detectionOutsideOpacityPct: visualCurrent
           ? state.detectionOutsideOpacityPct
           : undefined,
-        celestialRing: visualCurrent ? state.celestialRing : undefined,
-        scopeEnabled: visualCurrent ? state.scopeEnabled : undefined,
-        scopeFeatherPct: visualCurrent ? state.scopeFeatherPct : undefined,
-        scopeOpacityPct: visualCurrent ? state.scopeOpacityPct : undefined,
-        scopeTerminusPct: visualCurrent ? state.scopeTerminusPct : undefined,
+
         mapStack: mapCurrent ? state.mapStack : undefined,
         panelState,
-        styleParams: visualCurrent ? state.styleParams : undefined,
       });
       restoreStatus = 'applied';
     }
@@ -549,25 +484,9 @@ export class ShareLinkManager {
     this._scheduleUpdate();
   }
 
-  /**
-   * Install the source of the entity the camera follows, used for share links:
-   * `({ nowMs }) => ({ kind, id, offset, lastKnown, followed? }) | null`, in the share
-   * format's terms (src/share/follow.js), with the fix as of `nowMs`.
-   */
-  setFollowSubjectProvider(provider) {
-    this._followSubjectProvider =
-      typeof provider === 'function' ? provider : null;
-  }
-
   /** Install the finalized panel-state source used by URL generation. */
   setPanelStateProvider(provider) {
     this._panelStateProvider = typeof provider === 'function' ? provider : null;
-  }
-
-  /** Install the active visual preset parameter source used by URL generation. */
-  setStyleParamStateProvider(provider) {
-    this._styleParamStateProvider =
-      typeof provider === 'function' ? provider : null;
   }
 
   /** Called only when the durable layer preference model changes. */
@@ -604,26 +523,7 @@ export class ShareLinkManager {
     else params.delete(SHARE_UI_STATE_PARAM);
   }
 
-  /** Called by StyleManager when style/toggles change */
-  onStyleChange(styleName) {
-    this._currentStyle = styleName;
-    this._scheduleUpdate();
-  }
-
-  onToggleChange(bloom, sharpen, extras = {}) {
-    this._bloomEnabled = bloom;
-    this._sharpenEnabled = sharpen;
-    if (typeof extras.bloomIntensity === 'number')
-      this._bloomIntensity = extras.bloomIntensity;
-    if (typeof extras.bloomVersion === 'number')
-      this._bloomVersion = extras.bloomVersion;
-    if (typeof extras.sharpenIntensity === 'number')
-      this._sharpenIntensity = extras.sharpenIntensity;
-    if (typeof extras.hudVariant === 'string')
-      this._hudVariant = extras.hudVariant;
-    if (typeof extras.hudSonar === 'boolean') this._hudSonar = extras.hudSonar;
-    if (typeof extras.hudVisible === 'boolean')
-      this._hudVisible = extras.hudVisible;
+  onDisplayChange(extras = {}) {
     if (typeof extras.detectionMode === 'string')
       this._detectionMode = extras.detectionMode.toUpperCase();
     if (typeof extras.detectionDensity === 'number')
@@ -645,23 +545,7 @@ export class ShareLinkManager {
         Math.min(100, Math.round(extras.detectionOutsideOpacityPct)),
       );
     }
-    if (typeof extras.celestialRingEnabled === 'boolean')
-      this._celestialRingEnabled = extras.celestialRingEnabled;
-    if (typeof extras.scopeEnabled === 'boolean')
-      this._scopeEnabled = extras.scopeEnabled;
-    if (typeof extras.scopeFeatherPct === 'number') {
-      this._scopeFeatherPct = clampScopeFeatherPct(extras.scopeFeatherPct);
-    }
-    if (typeof extras.scopeOpacityPct === 'number') {
-      this._scopeOpacityPct = Math.max(
-        0,
-        Math.min(100, Math.round(extras.scopeOpacityPct)),
-      );
-    }
-    if (extras.scopeTerminusPct === null) this._scopeTerminusPct = null;
-    else if (typeof extras.scopeTerminusPct === 'number') {
-      this._scopeTerminusPct = clampScopeTerminusPct(extras.scopeTerminusPct);
-    }
+
     if (typeof extras.mapStack === 'string') this._mapStack = extras.mapStack;
     this._scheduleUpdate();
   }
@@ -682,21 +566,6 @@ export class ShareLinkManager {
     state.worldTime = this._worldClock.isLive()
       ? null
       : Math.floor(this._worldClock.now() / 1000) * 1000;
-    let subject = null;
-    try {
-      subject = this._followSubjectProvider?.({ nowMs }) ?? null;
-    } catch {
-      subject = null;
-    }
-    if (subject) {
-      state.view = {
-        kind: 'thing',
-        entity: { kind: subject.kind, id: subject.id },
-        offset: subject.offset ?? null,
-        lastKnown: subject.lastKnown ?? null,
-        followed: subject.followed === true,
-      };
-    }
     return shareLinkUrl(encodeShareView(state), window.location.href);
   }
 
@@ -715,12 +584,12 @@ export class ShareLinkManager {
   /**
    * Hold the address's hash writes, for an owner that covers the view and
    * keeps the person's camera and layers out of the address while it does
-   * (Stories, the opening's flight). Each `owner` holds and releases its own
+   * (the opening camera flight). Each `owner` holds and releases its own
    * hold; once none holds, the current view is written again.
    * @param {boolean} held
    * @param {string} [owner]
    */
-  holdWrites(held, owner = 'stories') {
+  holdWrites(held, owner = 'scene') {
     if (held && !this._writesHeld && this._debounceTimer) {
       // A view change still waiting for its debounce is written first, so
       // the address the owner saves is the live view.
@@ -758,7 +627,7 @@ export class ShareLinkManager {
       : new URL(window.location.href);
     url.hash = params.toString();
     this._knownHash = url.hash.slice(1);
-    // Keep the entry's state: another owner (Stories) may have stored its
+    // Keep the entry's state: another navigation owner may have stored its
     // place there, and a hash update is not a new place.
     history.replaceState(history.state, '', url.href);
   }
@@ -782,42 +651,18 @@ export class ShareLinkManager {
     params.set('heading', Math.round(toDegrees(pose.heading)).toString());
     params.set('pitch', Math.round(toDegrees(pose.pitch)).toString());
     params.set('roll', Math.round(toDegrees(pose.roll)).toString());
-    params.set('style', STYLE_URL_NAMES[this._currentStyle] || 'normal');
-    params.set('bloom', this._bloomEnabled ? '1' : '0');
-    params.set('sharpen', this._sharpenEnabled ? '1' : '0');
-    params.set('bi', Math.round(this._bloomIntensity).toString());
-    params.set('bv', Math.round(this._bloomVersion).toString());
-    params.set('si', Math.round(this._sharpenIntensity).toString());
-    params.set('hud', this._hudVariant);
-    // Only written when on, so a link without Sonar keeps its old form.
-    if (this._hudSonar) params.set('hs', '1');
-    params.set('hv', this._hudVisible ? '1' : '0');
+
     params.set('dm', this._detectionMode);
     params.set('dd', Math.round(this._detectionDensity).toString());
     params.set('da', this._detectionAllocation.toLowerCase());
     params.set('kf', Math.round(this._detectionFadePct).toString());
     params.set('ko', Math.round(this._detectionOutsideOpacityPct).toString());
-    params.set('cr', this._celestialRingEnabled ? '1' : '0');
-    params.set('sc', this._scopeEnabled ? '1' : '0');
-    params.set('scf', Math.round(this._scopeFeatherPct).toString());
-    if (this._scopeOpacityPct !== 100)
-      params.set('sco', String(this._scopeOpacityPct));
-    // Only written when pinned — an absent `sce` IS the adaptive default, so a
-    // shared link never freezes the ramp for the recipient by accident. The
-    // same 94..100 clamp applies on the way OUT, so a link can never carry an
-    // unsupported terminus even if the field was set from somewhere else.
-    const terminusPct = clampScopeTerminusPct(this._scopeTerminusPct);
-    if (terminusPct != null) params.set('sce', String(terminusPct));
+
     params.set('map', this._mapStack);
     const layerState = this._layerStateProvider?.();
     if (layerState) encodeLayerStateParams(params, layerState);
     this._libraryParamsEncoder?.(params);
     this._encodePanelStateParam(params, this._panelStateProvider?.());
-    encodeStyleParamState(
-      params,
-      this._currentStyle,
-      this._styleParamStateProvider?.(this._currentStyle),
-    );
 
     // Creation-time metadata is intentionally absent here. `buildLink()`
     // stamps its own link without aging the live address.
@@ -847,8 +692,7 @@ export class ShareLinkManager {
     this._libraryParamsEncoder = null;
     this._libraryShareListener = null;
     this._panelStateProvider = null;
-    this._styleParamStateProvider = null;
-    this._followSubjectProvider = null;
+
     this._onRestore = null;
   }
 }
@@ -862,46 +706,6 @@ export function decodeShareCreatedAtMs(params, { nowMs = Date.now() } = {}) {
   const timestampMs = seconds * 1000;
   if (!Number.isSafeInteger(timestampMs) || timestampMs > nowMs) return null;
   return timestampMs;
-}
-
-/** Encode allowlisted parameters for the active visual preset. */
-export function encodeStyleParamState(params, styleName, values) {
-  const registry = SHARE_VIEW_STYLE_PARAMS[styleName];
-  if (!registry || !values || typeof values !== 'object') {
-    params.delete(SHARE_STYLE_PARAMS_PARAM);
-    return;
-  }
-  const assignments = [];
-  for (const spec of registry) {
-    const numeric = Number(values[spec.key]);
-    if (!Number.isFinite(numeric)) continue;
-    const clamped = Math.max(spec.min, Math.min(spec.max, numeric));
-    assignments.push(`${spec.token}.${Math.round(clamped * 100)}`);
-  }
-  if (assignments.length)
-    params.set(SHARE_STYLE_PARAMS_PARAM, assignments.join('_'));
-  else params.delete(SHARE_STYLE_PARAMS_PARAM);
-}
-
-/** Decode allowlisted parameters for the selected visual preset. */
-export function decodeStyleParamState(params, styleName) {
-  if (params.get('v') !== '2' || !params.has(SHARE_STYLE_PARAMS_PARAM))
-    return null;
-  const registry = SHARE_VIEW_STYLE_PARAMS[styleName];
-  if (!registry) return null;
-  const byToken = new Map(registry.map((spec) => [spec.token, spec]));
-  const decoded = {};
-  for (const assignment of String(
-    params.get(SHARE_STYLE_PARAMS_PARAM) || '',
-  ).split('_')) {
-    const [token, scaledRaw, ...extra] = assignment.split('.');
-    if (extra.length || !/^-?\d+$/.test(scaledRaw || '')) continue;
-    const spec = byToken.get(token);
-    if (!spec) continue;
-    const numeric = Number(scaledRaw) / 100;
-    decoded[spec.key] = Math.max(spec.min, Math.min(spec.max, numeric));
-  }
-  return Object.keys(decoded).length ? decoded : null;
 }
 
 /** Decode the shareable collapsed and pinned state for known panels. */

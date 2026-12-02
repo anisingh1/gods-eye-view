@@ -134,9 +134,6 @@ body.mobile-shell #right-context-rail {
 body.mobile-shell[data-mobile-sheet='layers'] #left-panel-stack,
 body.mobile-shell[data-mobile-sheet='cameras'] #right-context-rail,
 body.mobile-shell[data-mobile-sheet='context'] #right-context-rail,
-body.mobile-shell[data-mobile-sheet='missions'] #right-context-rail,
-/* Visual opens from the left rail on wider screens, so it lives in the left
-   stack and the More sheet is that stack showing Visual alone. */
 body.mobile-shell[data-mobile-sheet='more'] #left-panel-stack {
   position: fixed;
   top: auto;
@@ -164,8 +161,6 @@ body.mobile-shell[data-mobile-sheet='more'] #left-panel-stack {
 
 body.mobile-shell #left-panel-stack > *,
 body.mobile-shell #right-context-rail > *,
-/* Rail rules show expanded Weather, News and Recent Imagery by id; on phones
-   they belong to the Context sheet only. */
 body.mobile-shell #right-context-rail > #weather-panel,
 body.mobile-shell #right-context-rail > #news-panel,
 body.mobile-shell #right-context-rail > #recent-imagery-panel {
@@ -181,9 +176,6 @@ body.mobile-shell[data-mobile-sheet='layers']
 body.mobile-shell[data-mobile-sheet='layers'] #left-panel-stack > #scene-panel,
 body.mobile-shell[data-mobile-sheet='cameras']
   #right-context-rail
-  > #cctv-panel,
-body.mobile-shell[data-mobile-sheet='cameras']
-  #right-context-rail
   > #street-level-panel,
 body.mobile-shell[data-mobile-sheet='context']
   #right-context-rail
@@ -197,9 +189,6 @@ body.mobile-shell[data-mobile-sheet='context']
 body.mobile-shell[data-mobile-sheet='context']
   #right-context-rail
   > #recent-imagery-panel:not([hidden]),
-body.mobile-shell[data-mobile-sheet='missions']
-  #right-context-rail
-  > #space-missions-panel:not([hidden]),
 body.mobile-shell[data-mobile-sheet='more'] #left-panel-stack > #pp-toggles {
   position: relative;
   inset: auto;
@@ -221,9 +210,9 @@ body.mobile-shell #right-context-rail > #news-panel:not(.collapsed) {
    bar, with touch-sized targets. A keyboard on screen lifts it above the
    keyboard (--mobile-keyboard-inset, mobileShell.js). An open sheet puts it
    away. */
-body.mobile-shell:not(.cockpit-mode):not(.scene-playback-mode):not(
-    .ui-clean-view
-  ):not(.recording-mode):where(.has-omnibar.dock-has-voice *) {
+body.mobile-shell:not(.scene-playback-mode):not(.recording-mode):where(
+    .has-omnibar.dock-has-voice *
+  ) {
   --omnibar-dock-width: calc(
     100vw - 24px - env(safe-area-inset-left, 0px) -
       env(safe-area-inset-right, 0px)
@@ -289,8 +278,7 @@ body.mobile-shell:not(.cockpit-mode):not(.scene-playback-mode):not(
    grounded footer, avoids #view-switcher, and stays out of map-pan/thumb reach.
    Desktop placements (including Minimal HUD's :has() variant) outrank any phone
    selector, so the offset must win. Clean view keeps its own corner. */
-body.mobile-shell:not(.recording-mode):not(.cockpit-mode):not(.ui-clean-view)
-  #cesium-credits {
+body.mobile-shell:not(.recording-mode) #cesium-credits {
   right: auto;
   bottom: calc(
     var(--mobile-tab-space) + 96px + var(--world-timeline-lift, 0px)
@@ -308,8 +296,7 @@ body.mobile-shell:not(.recording-mode):not(.cockpit-mode):not(.ui-clean-view)
   scale: 0.8;
 }
 
-body.mobile-shell:not(.recording-mode):not(.cockpit-mode):not(.ui-clean-view)
-  #gev-credits {
+body.mobile-shell:not(.recording-mode) #gev-credits {
   right: auto;
   bottom: calc(
     var(--mobile-tab-space) + 6px + var(--world-timeline-lift, 0px)
@@ -330,7 +317,7 @@ body.mobile-shell:not(.recording-mode):not(.cockpit-mode):not(.ui-clean-view)
    or dimming the logo. */
 body.mobile-shell:not([data-mobile-sheet]):not(.mobile-keyboard-open):not(
     .recording-mode
-  ):not(.cockpit-mode):not(.ui-clean-view)
+  )
   #gev-credits::before {
   content: '';
   position: fixed;
@@ -373,10 +360,7 @@ body.mobile-shell #gev-credits .gev-credits-expand::after {
 
 /* When the software keyboard raises the Omnibar, there is no footer band below
    it, so keep the attribution directly above the raised dock. */
-body.mobile-shell.mobile-keyboard-open:not(.recording-mode):not(
-    .cockpit-mode
-  ):not(.ui-clean-view)
-  #gev-credits {
+body.mobile-shell.mobile-keyboard-open:not(.recording-mode) #gev-credits {
   bottom: calc(
     var(--omnibar-dock-raised, calc(var(--mobile-keyboard-inset, 0px) + 8px)) +
       56px + 6px
@@ -384,24 +368,18 @@ body.mobile-shell.mobile-keyboard-open:not(.recording-mode):not(
 }
 
 /* An open sheet lifts the required attribution above everything it covers. */
-body.mobile-shell[data-mobile-sheet]:not(.recording-mode):not(
-    .cockpit-mode
-  ):not(.ui-clean-view)
-  #cesium-credits {
+body.mobile-shell[data-mobile-sheet]:not(.recording-mode) #cesium-credits {
   bottom: calc(var(--mobile-sheet-cover, 0px) + 6px) !important;
   z-index: 166;
 }
 
-body.mobile-shell[data-mobile-sheet]:not(.recording-mode):not(
-    .cockpit-mode
-  ):not(.ui-clean-view)
-  #gev-credits {
+body.mobile-shell[data-mobile-sheet]:not(.recording-mode) #gev-credits {
   bottom: calc(var(--mobile-sheet-cover, 0px) + 6px) !important;
   z-index: 166;
 }
 
 /* The view switcher clears the tab bar, footer attribution band, and dock. */
-body.mobile-shell:not(.cockpit-mode) #view-switcher {
+body.mobile-shell #view-switcher {
   right: 12px;
   bottom: calc(
     var(--mobile-tab-space) + 96px + var(--world-timeline-lift, 0px)
@@ -422,9 +400,7 @@ body.mobile-shell.mobile-keyboard-open #corner-actions {
 
 /* Full-screen modes hide the phone chrome like the desktop chrome. Scene
    playback keeps it: the Scenes panel (Layers tab) holds its STOP control. */
-body.mobile-shell.ui-clean-view #mobile-tab-bar,
-body.mobile-shell.recording-mode #mobile-tab-bar,
-body.mobile-shell.cockpit-mode #mobile-tab-bar {
+body.mobile-shell.recording-mode #mobile-tab-bar {
   display: none;
 }
 

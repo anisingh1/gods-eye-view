@@ -28,11 +28,16 @@ test('enabled layers show missing-key setup guidance inline, not only in a toolt
     assert.match(message.textContent, /OPENAQ_API_KEY/);
     assert.match(message.textContent, /Provider Settings/);
     assert.equal(
-      LayerPanel.prototype._presentRow.call(panel, {}, { ...layer, enabled: false }).keyRequirement,
+      LayerPanel.prototype._presentRow.call(
+        panel,
+        {},
+        { ...layer, enabled: false },
+      ).keyRequirement,
       '',
     );
     assert.equal(
-      LayerPanel.prototype._presentRow.call(panel, {}, { ...layer, stats: {} }).keyRequirement,
+      LayerPanel.prototype._presentRow.call(panel, {}, { ...layer, stats: {} })
+        .keyRequirement,
       '',
     );
   } finally {
@@ -45,8 +50,8 @@ test('partial feed controls distinguish incomplete records from stale data and o
   const { LayerPanel, layerFeedState, presentLayerToggle } =
     await import('./layerPanel.js');
   const layer = {
-    id: 'ais-live-vessels',
-    name: 'Live Vessels',
+    id: 'rail',
+    name: 'Live Rail',
     source: 'AISStream',
     enabled: true,
     stats: {
@@ -246,13 +251,13 @@ test('the Recent Imagery readout mounts in its rail body like the weather readou
 test('an omitted source is visibly unavailable and cannot be toggled on', async () => {
   const { presentLayerToggle } = await import('./layerPanel.js');
   const layer = {
-    id: 'flights',
-    name: 'Flights',
+    id: 'transit',
+    name: 'Transit',
     enabled: false,
     stats: {
       sourceUnavailable: true,
       status: 'unavailable',
-      error: 'Data source not configured: flights',
+      error: 'Data source not configured: transit',
     },
   };
   const toggle = presentLayerToggle(layer);
@@ -347,7 +352,7 @@ async function utilitiesFixture({
   withUtilities = true,
   prepare = (list) => document.body.append(list),
   prepareUtilities = (list) => document.body.append(list),
-  ids = ['radio', 'directions', 'flights'],
+  ids = ['radio', 'directions', 'transit'],
 } = {}) {
   const { LayerPanel } = await import('./layerPanel.js');
   document.body.replaceChildren();
@@ -396,7 +401,7 @@ test('Directions renders in the Utilities list without a heading, and Radio unde
   try {
     assert.deepEqual(rowIds(utilities), ['directions']);
     assert.deepEqual(headings(utilities), []);
-    assert.deepEqual(rowIds(container), ['flights', 'radio']);
+    assert.deepEqual(rowIds(container), ['transit', 'radio']);
     assert.deepEqual(headings(container), ['Movement', 'Audio']);
     panel.mount(container);
     assert.deepEqual(
@@ -431,7 +436,6 @@ test('the panel lists Transit and Rail between Street Traffic and Bike Share, an
   const { container, headings, rowIds, restore } = await utilitiesFixture({
     ids: [
       'air-quality',
-      'bikeshare',
       'news',
       'rail',
       'wildlife-sightings',
@@ -446,7 +450,6 @@ test('the panel lists Transit and Rail between Street Traffic and Bike Share, an
       'traffic',
       'transit',
       'rail',
-      'bikeshare',
       'earthquakes',
       'news',
       'wildlife-sightings',
@@ -487,17 +490,17 @@ test('a refresh skips a row list that is not displayed and repaints it once, cur
         .classList.contains('active');
     sizes.report(container, 0, 0);
     sizes.report(utilities, 0, 0);
-    layers.find(({ id }) => id === 'flights').enabled = true;
+    layers.find(({ id }) => id === 'transit').enabled = true;
     panel._refreshTogglePanel();
     layers.find(({ id }) => id === 'directions').enabled = true;
     panel._refreshTogglePanel();
     assert.deepEqual(renders, [], 'no list is rendered while not displayed');
-    assert.equal(active(container, 'flights'), false);
+    assert.equal(active(container, 'transit'), false);
 
     sizes.report(container, 240, 600);
     assert.equal(renders.length, 1, 'one render when Data Layers opens');
     assertSameNode(renders[0], container);
-    assert.equal(active(container, 'flights'), true, 'with the latest rows');
+    assert.equal(active(container, 'transit'), true, 'with the latest rows');
     assert.equal(active(utilities, 'directions'), false, 'still owed');
 
     sizes.report(utilities, 240, 40);
@@ -532,12 +535,12 @@ test('filtering a list a refresh skipped filters its latest rows', async () => {
         .map((row) => row.dataset.layerId);
     sizes.report(container, 0, 0);
     sizes.report(utilities, 0, 0);
-    layers.find(({ id }) => id === 'flights').enabled = true;
+    layers.find(({ id }) => id === 'transit').enabled = true;
     panel._refreshTogglePanel();
     panel.finder.select({ show: 'on' });
-    assert.deepEqual(shown(), ['flights']);
+    assert.deepEqual(shown(), ['transit']);
     panel.finder.select({ show: 'all' });
-    assert.deepEqual(shown(), ['flights', 'radio']);
+    assert.deepEqual(shown(), ['transit', 'radio']);
   } finally {
     restore();
     sizes.restore();
@@ -562,7 +565,7 @@ test('a row read right after its panel is presented open sees current rows', asy
     const renders = countRenders(panel);
     sizes.report(container, 0, 0);
     sizes.report(utilities, 0, 0);
-    layers.find(({ id }) => id === 'flights').enabled = true;
+    layers.find(({ id }) => id === 'transit').enabled = true;
     panel._refreshTogglePanel();
     assert.deepEqual(renders, []);
     // What the panel chrome does as it opens Data Layers, before the
@@ -570,7 +573,7 @@ test('a row read right after its panel is presented open sees current rows', asy
     flushPanelContent(panelEl);
     assert.ok(
       container
-        .querySelector('[data-layer-id="flights"] .data-toggle-btn')
+        .querySelector('[data-layer-id="transit"] .data-toggle-btn')
         .classList.contains('active'),
     );
     const flushed = renders.length;
@@ -609,12 +612,12 @@ test('a mode that shows the panels again repaints owed rows before anything read
     SceneControls.prototype.setPlaybackActive.call({ destroyed: false }, true);
     sizes.report(container, 0, 0);
     sizes.report(utilities, 0, 0);
-    layers.find(({ id }) => id === 'flights').enabled = true;
+    layers.find(({ id }) => id === 'transit').enabled = true;
     panel._refreshTogglePanel();
-    assert.equal(active('flights'), false);
+    assert.equal(active('transit'), false);
     // Leaving playback shows them again: the rows are current at once.
     SceneControls.prototype.setPlaybackActive.call({ destroyed: false }, false);
-    assert.equal(active('flights'), true);
+    assert.equal(active('transit'), true);
     // A refresh before the observer's next report paints rather than owes.
     layers.find(({ id }) => id === 'radio').enabled = true;
     panel._refreshTogglePanel();
@@ -643,7 +646,7 @@ test('a layout pass repaints owed rows only where a list is displayed', async ()
     const renders = countRenders(panel);
     sizes.report(container, 0, 0);
     sizes.report(utilities, 0, 0);
-    layers.find(({ id }) => id === 'flights').enabled = true;
+    layers.find(({ id }) => id === 'transit').enabled = true;
     panel._refreshTogglePanel();
     // Nothing has a layout box: the pass leaves the rows owed.
     container.getClientRects = () => [];
@@ -657,7 +660,7 @@ test('a layout pass repaints owed rows only where a list is displayed', async ()
     assertSameNode(renders[0], container);
     assert.ok(
       container
-        .querySelector('[data-layer-id="flights"] .data-toggle-btn')
+        .querySelector('[data-layer-id="transit"] .data-toggle-btn')
         .classList.contains('active'),
     );
   } finally {
@@ -700,7 +703,7 @@ test('opening one panel paints and marks displayed only the lists inside it', as
     const renders = countRenders(panel);
     sizes.report(container, 0, 0);
     sizes.report(utilities, 0, 0);
-    layers.find(({ id }) => id === 'flights').enabled = true;
+    layers.find(({ id }) => id === 'transit').enabled = true;
     panel._refreshTogglePanel();
     assert.deepEqual(renders, []);
     // The panel chrome opens Data Layers; Utilities stays collapsed.
@@ -738,7 +741,7 @@ test('a layout pass presents no rows when no displayed list is owed', async () =
     // Data Layers is open and current; Utilities is collapsed and owed.
     sizes.report(container, 240, 600);
     sizes.report(utilities, 0, 0);
-    layers.find(({ id }) => id === 'flights').enabled = true;
+    layers.find(({ id }) => id === 'transit').enabled = true;
     panel._refreshTogglePanel();
     container.getClientRects = () => [{}];
     utilities.getClientRects = () => [];
@@ -791,8 +794,8 @@ test('while the page is hidden an invalidation waits, and paints once the page i
   try {
     const renders = countRenders(panel);
     sizes.report(container, 240, 600);
-    layers.find(({ id }) => id === 'flights').enabled = true;
-    panel.invalidate('flights');
+    layers.find(({ id }) => id === 'transit').enabled = true;
+    panel.invalidate('transit');
     panel.paintPending();
     assert.deepEqual(renders, []);
     pageHidden = false;
@@ -803,7 +806,7 @@ test('while the page is hidden an invalidation waits, and paints once the page i
     assert.equal(renders.length, 1, 'nothing left pending');
     assert.ok(
       container
-        .querySelector('[data-layer-id="flights"] .data-toggle-btn')
+        .querySelector('[data-layer-id="transit"] .data-toggle-btn')
         .classList.contains('active'),
     );
   } finally {
@@ -838,7 +841,7 @@ test('without the Utilities list, Directions stays in Data Layers under Utilitie
     withUtilities: false,
   });
   try {
-    assert.deepEqual(rowIds(container), ['flights', 'directions', 'radio']);
+    assert.deepEqual(rowIds(container), ['transit', 'directions', 'radio']);
     assert.deepEqual(headings(container), ['Movement', 'Utilities', 'Audio']);
   } finally {
     restore();
@@ -866,18 +869,18 @@ test('a layer with no feed in view says why instead of "never"', async () => {
       meta: 'GTFS-RT · No feed here yet · 16 regions available',
     },
     {
-      id: 'bikeshare',
-      name: 'Bikeshare',
-      source: 'GBFS',
+      id: 'rail',
+      name: 'Rail',
+      source: 'GTFS-RT',
       enabled: true,
       stats: {
         count: 0,
         lastUpdate: null,
         loading: false,
         status: 'zoom-in',
-        statusMessage: 'Fly below 48 km to a covered city',
+        statusMessage: 'Fly below 2,850 km to a covered region',
       },
-      meta: 'GBFS · Fly below 48 km to a covered city',
+      meta: 'GTFS-RT · Fly below 2,850 km to a covered region',
     },
   ];
   for (const layer of rows) {
@@ -892,7 +895,7 @@ test('a layer with no feed in view says why instead of "never"', async () => {
     for (const layer of rows) {
       const meta = panel._buildMetaText(layer);
       assert.doesNotMatch(meta, /never|Fly below|No feed|covered/, meta);
-      assert.match(meta, /^(GTFS-RT|GBFS) · /, meta);
+      assert.match(meta, /^GTFS-RT · /, meta);
     }
   } finally {
     setLocale('en');
@@ -992,18 +995,18 @@ async function schedulerFixture({ layers: specs }) {
 test('invalidations before a frame share it, and an unchanged row is not rendered again', async () => {
   let label = 'One';
   const f = await schedulerFixture({
-    layers: [{ id: 'flights', controls: () => ({ info: label }) }],
+    layers: [{ id: 'transit', controls: () => ({ info: label }) }],
   });
   try {
     const renders = countRenders(f.panel);
-    for (let i = 0; i < 100; i++) f.panel.invalidate('flights');
+    for (let i = 0; i < 100; i++) f.panel.invalidate('transit');
     assert.deepEqual(renders, [], 'invalidate never paints');
     await f.frame();
-    assert.equal(f.reads.get('flights'), 1, 'one frame reads the row once');
+    assert.equal(f.reads.get('transit'), 1, 'one frame reads the row once');
     assert.deepEqual(renders, [], 'the row it read is the one shown');
     label = 'Two';
-    f.panel.invalidate('flights');
-    f.panel.invalidate('flights');
+    f.panel.invalidate('transit');
+    f.panel.invalidate('transit');
     await f.frame();
     assert.equal(renders.length, 1);
     assert.equal(
@@ -1021,14 +1024,14 @@ test('a hidden list stays owed across invalidations and paints exactly once when
   const sizes = installFakeResizeObserver();
   let label = 'One';
   const f = await schedulerFixture({
-    layers: [{ id: 'flights', controls: () => ({ info: label }) }],
+    layers: [{ id: 'transit', controls: () => ({ info: label }) }],
   });
   try {
     const renders = countRenders(f.panel);
     sizes.report(f.container, 0, 0);
     for (const next of ['Two', 'Three', 'Four']) {
       label = next;
-      f.panel.invalidate('flights');
+      f.panel.invalidate('transit');
       await f.frame();
     }
     assert.deepEqual(renders, [], 'nothing paints while hidden');
@@ -1056,7 +1059,7 @@ test('a layer that follows the time is read again when it moves; others are not'
         followsTime: true,
         controls: () => ({ info: `minute ${minute}` }),
       },
-      { id: 'flights', controls: () => ({ info: 'static' }) },
+      { id: 'transit', controls: () => ({ info: 'static' }) },
     ],
   });
   try {
@@ -1069,7 +1072,7 @@ test('a layer that follows the time is read again when it moves; others are not'
       assert.equal(renders.length, step, `step ${step} paints once`);
     }
     assert.equal(f.reads.get('wind'), 3, 'the follower is read once a step');
-    assert.equal(f.reads.get('flights') ?? 0, 0, 'the other row is not read');
+    assert.equal(f.reads.get('transit') ?? 0, 0, 'the other row is not read');
     f.layers[0].enabled = false;
     f.panel.invalidate();
     await f.frame();
@@ -1084,14 +1087,14 @@ test('a layer that follows the time is read again when it moves; others are not'
 
 test('the Recent Imagery readout updates on its layer invalidation, once per frame', async () => {
   const f = await schedulerFixture({
-    layers: [{ id: 'recent-imagery' }, { id: 'flights' }],
+    layers: [{ id: 'recent-imagery' }, { id: 'transit' }],
   });
   try {
     f.readout.updates = 0;
     for (let i = 0; i < 10; i++) f.panel.invalidate('recent-imagery');
     await f.frame();
     assert.equal(f.readout.updates, 1);
-    f.panel.invalidate('flights');
+    f.panel.invalidate('transit');
     await f.frame();
     assert.equal(f.readout.updates, 1, 'another layer does not update it');
   } finally {
@@ -1101,7 +1104,7 @@ test('the Recent Imagery readout updates on its layer invalidation, once per fra
 
 test('a rebuild between an invalidation and its frame keeps it: the readout still updates', async () => {
   const f = await schedulerFixture({
-    layers: [{ id: 'recent-imagery' }, { id: 'flights' }],
+    layers: [{ id: 'recent-imagery' }, { id: 'transit' }],
   });
   try {
     f.readout.updates = 0;

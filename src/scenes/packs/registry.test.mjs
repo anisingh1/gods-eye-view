@@ -31,7 +31,7 @@ test('registered pack rules apply to another source without editing the Director
     sourcePackId: 'sample',
     durationSec: 2,
     holdSec: 1,
-    visual: { style: 'normal' },
+    visual: {},
     layers: {
       sample: {
         enabled: true,

@@ -37,7 +37,6 @@ const earthquakes = {
   ],
 };
 const fires = (snapshot) => ({ getSnapshot: async () => snapshot });
-const launches = (payload) => ({ getLaunches: async () => payload });
 const taiwan = {
   resolve: async () => ({
     name: 'Taiwan',
@@ -135,59 +134,6 @@ test('fires need an area and report a missing key as unavailable', async () => {
     keyless.call('get_active_fires', { area: { bbox: [0, 0, 1, 1] } }),
     (error) =>
       error.code === 'unavailable' && /NASA FIRMS key/.test(error.message),
-  );
-});
-
-test('recent launches are newest first with missing fields as null', async () => {
-  const catalog = composeCatalog({
-    tools: coreTools,
-    services: {
-      launches: launches({
-        results: [
-          {
-            id: 'old',
-            name: 'Falcon 9 | Starlink',
-            net: '2026-01-01T00:00:00Z',
-            status: { name: 'Launch Successful' },
-          },
-          {
-            id: 'new',
-            name: 'Electron | Mission',
-            net: '2026-01-05T00:00:00Z',
-            launch_service_provider: { name: 'Rocket Lab' },
-            rocket: { configuration: { full_name: 'Electron' } },
-            pad: { name: 'LC-1A', location: { name: 'Mahia' } },
-            mission: { name: 'Mission', orbit: { name: 'Low Earth Orbit' } },
-          },
-          { id: 'unnamed' },
-        ],
-      }),
-    },
-  });
-  const result = await catalog.call('get_recent_launches', {});
-  assert.equal(
-    result.summary,
-    '2 launches in the last 30 days; latest Electron | Mission.',
-  );
-  assert.deepEqual(result.data.rows[0], {
-    id: 'new',
-    name: 'Electron | Mission',
-    time: '2026-01-05T00:00:00Z',
-    status: null,
-    provider: 'Rocket Lab',
-    rocket: 'Electron',
-    pad: 'LC-1A',
-    location: 'Mahia',
-    mission: 'Mission',
-    orbit: 'Low Earth Orbit',
-  });
-  const broken = composeCatalog({
-    tools: coreTools,
-    services: { launches: launches({}) },
-  });
-  await assert.rejects(
-    broken.call('get_recent_launches', {}),
-    (error) => error.code === 'malformed',
   );
 });
 

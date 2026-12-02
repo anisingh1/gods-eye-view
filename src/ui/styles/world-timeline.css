@@ -10,17 +10,11 @@
 body:is(.has-world-timeline *, #world-timeline) {
   --world-timeline-lift: 66px;
 }
-
-/* Clean view, recording and the cockpit put the dock away; the bar goes too. */
-body.ui-clean-view,
-body.recording-mode,
-body.cockpit-mode {
+body.recording-mode {
   --world-timeline-lift: 0px !important;
 }
 
-body.ui-clean-view #world-timeline,
-body.recording-mode #world-timeline,
-body.cockpit-mode #world-timeline {
+body.recording-mode #world-timeline {
   display: none;
 }
 

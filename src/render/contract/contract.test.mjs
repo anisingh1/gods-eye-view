@@ -111,6 +111,29 @@ test('the contract type-checks under strict TypeScript', () => {
   assert.deepEqual(diagnostics, []);
 });
 
+test('card previews retain the model hook without aircraft-only APIs or types', () => {
+  const previews = checker.getTypeAtLocation(declared('CardPreviews').name);
+  assert.deepEqual(
+    checker.getPropertiesOfType(previews).map((property) => property.name),
+    ['model'],
+  );
+  const model = previews.getProperty('model');
+  const signature = checker
+    .getTypeOfSymbolAtLocation(model, model.valueDeclaration)
+    .getCallSignatures()[0];
+  assert.equal(
+    checker.typeToString(signature.getReturnType()),
+    'CardPreview<void>',
+  );
+  const preview = checker.getTypeAtLocation(declared('CardPreview').name);
+  assert.deepEqual(
+    checker.getPropertiesOfType(preview).map((property) => property.name),
+    ['setActive', 'update', 'destroy'],
+  );
+  for (const name of ['CardRoute', 'CardCraft', 'CardPlace'])
+    assert.throws(() => declared(name), /not declared/);
+});
+
 test('PORTS lists every member of every port, required exactly when the type requires it', () => {
   for (const [port, interfaceName] of Object.entries(PORT_INTERFACES)) {
     const type = checker.getTypeAtLocation(declared(interfaceName).name);

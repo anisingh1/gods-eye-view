@@ -234,8 +234,8 @@
    picker), and wraps rather than running under it. Below 1200px the dock
    keeps to the bottom edge and the row sits above it. `.hud-minimal-active`
    and the Omnibar layout's classes are page-root classes (src/ui/rail/rootClass.js). */
-body:not(.ui-clean-view):not(.recording-mode) #cesium-credits,
-body:not(.ui-clean-view):not(.recording-mode):is(
+body:not(.recording-mode) #cesium-credits,
+body:not(.recording-mode):is(
     .hud-minimal-active *,
     #intel-hud[data-variant='minimal'].active
   )
@@ -248,8 +248,8 @@ body:not(.ui-clean-view):not(.recording-mode):is(
   text-align: left;
 }
 
-body:not(.ui-clean-view):not(.recording-mode) #gev-credits,
-body:not(.ui-clean-view):not(.recording-mode):is(
+body:not(.recording-mode) #gev-credits,
+body:not(.recording-mode):is(
     .hud-minimal-active *,
     #intel-hud[data-variant='minimal'].active
   )
@@ -263,19 +263,8 @@ body:not(.ui-clean-view):not(.recording-mode):is(
   text-align: left;
 }
 
-#intel-hud[data-variant='tactical'] .hud-bottom-left,
-#intel-hud[data-variant='tactical'] .hud-bottom-right {
-  bottom: calc(2vh + 6.5rem + var(--world-timeline-lift, 0px));
-}
-
 #intel-hud[data-variant='minimal'] .hud-bottom-left {
   bottom: calc(2vh + 5.4rem + var(--world-timeline-lift, 0px));
-}
-
-:root[data-scope-mask='off']
-  #intel-hud[data-variant='minimal']
-  .hud-bottom-left {
-  bottom: calc(2vh + 6.5rem + var(--world-timeline-lift, 0px));
 }
 
 #intel-hud[data-variant='minimal'] .hud-bottom-bar {
@@ -285,23 +274,19 @@ body:not(.ui-clean-view):not(.recording-mode):is(
 /* The coordinate readout shares the bottom-left corner with the attribution
    row below 1200px: it sits clear of the row's 28px logo line, with a 6px gap
    (from 1200px, rail-split.css). */
-#intel-hud:is([data-variant='tactical'], [data-variant='minimal'])
-  .hud-bottom-left,
-:root[data-scope-mask='off']
-  #intel-hud[data-variant='minimal']
-  .hud-bottom-left {
+#intel-hud:is([data-variant='minimal']) .hud-bottom-left {
   bottom: calc(2vh + 7.125rem + var(--world-timeline-lift, 0px));
 }
 
 @media (max-width: 1199px) {
-  body:not(.ui-clean-view):not(.recording-mode) #cesium-credits,
-  body:not(.ui-clean-view):not(.recording-mode):is(
+  body:not(.recording-mode) #cesium-credits,
+  body:not(.recording-mode):is(
       .hud-minimal-active *,
       #intel-hud[data-variant='minimal'].active
     )
     #cesium-credits,
-  body:not(.ui-clean-view):not(.recording-mode) #gev-credits,
-  body:not(.ui-clean-view):not(.recording-mode):is(
+  body:not(.recording-mode) #gev-credits,
+  body:not(.recording-mode):is(
       .hud-minimal-active *,
       #intel-hud[data-variant='minimal'].active
     )
@@ -317,9 +302,9 @@ body:not(.ui-clean-view):not(.recording-mode):is(
    #cesium-credits anchor, so the cap and the wrapping go on that box: from
    1200px, and in the Omnibar layout at every width, whose attribution row
    shares the bottom edge with the corner row (omnibar-dock.css). */
-body:not(.mobile-shell):not(.cockpit-mode):not(.scene-playback-mode):not(
-    .ui-clean-view
-  ):not(.recording-mode):where(.has-omnibar.dock-has-voice *)
+body:not(.mobile-shell):not(.scene-playback-mode):not(.recording-mode):where(
+    .has-omnibar.dock-has-voice *
+  )
   #cesium-credits
   .cesium-widget-credits {
   width: max-content;
@@ -330,11 +315,9 @@ body:not(.mobile-shell):not(.cockpit-mode):not(.scene-playback-mode):not(
 /* Right to left that layout puts the row at the bottom right at every
    width, so the box hangs from the anchor's right edge. */
 html[dir='rtl']
-  body:not(.mobile-shell):not(.cockpit-mode):not(.scene-playback-mode):not(
-    .ui-clean-view
-  ):not(.recording-mode):not(.context-docked):where(
-    .has-omnibar.dock-has-voice *
-  )
+  body:not(.mobile-shell):not(.scene-playback-mode):not(.recording-mode):not(
+    .context-docked
+  ):where(.has-omnibar.dock-has-voice *)
   #cesium-credits
   .cesium-widget-credits {
   right: 0;
@@ -354,10 +337,10 @@ html[dir='rtl']
   /* The Minimal HUD's placement above names #intel-hud too: matched here,
      so right to left wins over it. */
   html[dir='rtl']
-    body:not(.context-docked):not(.ui-clean-view):not(.recording-mode)
+    body:not(.context-docked):not(.recording-mode)
     :is(#cesium-credits, #gev-credits),
   html[dir='rtl']
-    body:not(.context-docked):not(.ui-clean-view):not(.recording-mode):is(
+    body:not(.context-docked):not(.recording-mode):is(
       .hud-minimal-active *,
       #intel-hud[data-variant='minimal'].active
     )
@@ -368,7 +351,7 @@ html[dir='rtl']
   }
 
   html[dir='rtl']
-    body:not(.context-docked):not(.ui-clean-view):not(.recording-mode)
+    body:not(.context-docked):not(.recording-mode)
     #cesium-credits
     .cesium-widget-credits {
     right: 0;
@@ -377,8 +360,8 @@ html[dir='rtl']
 }
 
 @media (max-width: 900px) {
-  body:not(.ui-clean-view):not(.recording-mode) #cesium-credits,
-  body:not(.ui-clean-view):not(.recording-mode):is(
+  body:not(.recording-mode) #cesium-credits,
+  body:not(.recording-mode):is(
       .hud-minimal-active *,
       #intel-hud[data-variant='minimal'].active
     )
@@ -388,8 +371,8 @@ html[dir='rtl']
     max-width: calc(100vw - 1.5rem);
   }
 
-  body:not(.ui-clean-view):not(.recording-mode) #gev-credits,
-  body:not(.ui-clean-view):not(.recording-mode):is(
+  body:not(.recording-mode) #gev-credits,
+  body:not(.recording-mode):is(
       .hud-minimal-active *,
       #intel-hud[data-variant='minimal'].active
     )

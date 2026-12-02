@@ -1,6 +1,5 @@
 /* Embed mode (?embed=1): the globe alone, on top of clean view. Provider
    attribution stays visible. */
-body.ui-embed #clean-view-exit,
 body.ui-embed #intel-hud,
 body.ui-embed #key-setup-chip,
 body.ui-embed #corner-actions,
@@ -21,10 +20,6 @@ body.ui-embed .sl-viewer-wrap-embed {
   inset: 12px;
   z-index: 1000;
 }
-
-/* Cockpit, recording and scene playback own the screen, as they hide the
-   panel elsewhere: the lifted photo steps out of their way. */
-body.ui-embed.cockpit-mode .sl-viewer-wrap-embed,
 body.ui-embed.recording-mode .sl-viewer-wrap-embed,
 body.ui-embed.scene-playback-mode .sl-viewer-wrap-embed {
   display: none;

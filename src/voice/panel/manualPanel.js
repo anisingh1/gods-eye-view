@@ -5,7 +5,6 @@ export function createManualVoicePanel({
   ui,
   card,
   getPreviewEnabled,
-  getCockpitActive = () => false,
   copy,
   onPresentationIntent,
 }) {
@@ -26,7 +25,6 @@ export function createManualVoicePanel({
   let view = 'preview';
   let graceTimer;
   const enabled = () => getPreviewEnabled() === true;
-  const suppressed = () => view === 'preview' && getCockpitActive() === true;
   const holdsFocus = (name) =>
     Boolean(ui.element(name)?.contains?.(globalThis.document?.activeElement));
   const snapshot = () => ({
@@ -39,7 +37,6 @@ export function createManualVoicePanel({
       !disposed &&
       open &&
       view === 'preview' &&
-      !suppressed() &&
       enabled() &&
       ui.state.card.visible &&
       // The error tray takes the card's place.
@@ -48,17 +45,17 @@ export function createManualVoicePanel({
   });
   const sync = () => {
     if (disposed) return;
-    const hidePanel = !open || suppressed();
+    const hidePanel = !open;
     const restoreFocus = hidePanel && holdsFocus('voicePanel');
     ui.update('voicePanel', {
       hidden: hidePanel,
       view,
-      previewHidden: !open || view !== 'preview' || suppressed(),
+      previewHidden: !open || view !== 'preview',
       settingsHidden: !open || view !== 'settings',
       settingsExpanded: open && view === 'settings',
       selected: view,
     });
-    card?.setPresented?.(open && view === 'preview' && !suppressed());
+    card?.setPresented?.(open && view === 'preview');
     const previewOn = enabled();
     ui.update('previewEmpty', {
       hidden: ui.state.card.visible,

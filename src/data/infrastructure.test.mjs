@@ -285,9 +285,7 @@ test('consumer build includes only infrastructure code and resolves assets under
     'rendererOf.js',
     'rhumb.js',
     'scenePick.js',
-    'sensorPick.js',
     'sphere.js',
-    'styleStages.js',
     'vector.js',
   ]);
   assert.deepEqual(entry.imports, [], 'it reaches no Cesium of its own');

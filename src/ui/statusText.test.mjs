@@ -11,10 +11,6 @@ import {
 } from './statusText.js';
 
 const STATUS_LINES = [
-  'feed 1090 unreachable',
-  'feeds 1090, entry 2 invalid',
-  '3 heard · USB 5.8 msg/s · feed 1090 stale',
-  '2 feeds live · 14 heard',
   'TTC 0 (95s old)',
   'TTC 0 · GO Transit 4 (95s old)',
   'Loading TTC, MiWay',
@@ -34,23 +30,16 @@ test('en: status lines and errors show as they came', () => {
 });
 
 for (const locale of ['es', 'ru']) {
-  test(`${locale}: a lone feed problem translates like a joined one`, () => {
+  test(`${locale}: a lone provider problem translates like a joined one`, () => {
     inLocale(locale, () => {
-      const lone = translateFeedError('feed 1090 unreachable');
-      assert.doesNotMatch(lone, /unreachable/, lone);
+      const lone = translateFeedError('Provider network error');
+      assert.doesNotMatch(lone, /network error/, lone);
       assert.equal(
-        translateFeedError('feed 1090 unreachable · 2 heard').split(' · ')[0],
+        translateFeedError('Provider network error · Loading TTC').split(
+          ' · ',
+        )[0],
         lone,
       );
-    });
-  });
-
-  test(`${locale}: a feed with no band is named in the UI language`, () => {
-    inLocale(locale, () => {
-      const shown = translateFeedError('feeds 1090, entry 2 invalid');
-      assert.doesNotMatch(shown, /\b(entry|invalid)\b/, shown);
-      assert.ok(shown.includes(t('entry {n}', { n: 2 })), shown);
-      assert.ok(shown.includes('1090'), shown);
     });
   });
 
@@ -73,12 +62,10 @@ for (const locale of ['es', 'ru']) {
 }
 
 // A layer's coverage note when no feed covers the view: one sentence with a
-// " · " in it (transit/queries.js, bikeshare/controls.js).
+// " · " in it (transit/queries.js).
 const COVERAGE_NOTES = [
   'Fly below 2,850 km to a covered region',
   'No feed here yet · 16 regions available',
-  'Fly below 48 km to a covered city',
-  'No bike share here yet · 61 systems available',
 ];
 
 test('en: coverage notes show as they came', () => {
@@ -86,8 +73,8 @@ test('en: coverage notes show as they came', () => {
   for (const text of COVERAGE_NOTES)
     assert.equal(translateStatusMessage(text), text);
   assert.equal(
-    translateStatusMessage('No bike share here yet · 1 systems available'),
-    'No bike share here yet · 1 system available',
+    translateStatusMessage('No feed here yet · 1 regions available'),
+    'No feed here yet · 1 region available',
   );
 });
 
@@ -98,10 +85,10 @@ for (const locale of ['es', 'ru', 'ja']) {
         const shown = translateStatusMessage(text);
         assert.doesNotMatch(
           shown,
-          /\b(Fly|below|covered|feed|bike share|available)\b/,
+          /\b(Fly|below|covered|feed|available)\b/,
           shown,
         );
-        const number = /[\d,]+(?= km| regions| systems)/.exec(text)[0];
+        const number = /[\d,]+(?= km| regions)/.exec(text)[0];
         assert.ok(
           shown.replace(/[^\d]/g, '').includes(number.replace(/,/g, '')),
           shown,
@@ -117,8 +104,8 @@ for (const locale of ['es', 'ru', 'ja']) {
         t('Upstream response too large'),
       );
       assert.equal(
-        translateStatusMessage('2 feeds live · 14 heard'),
-        translateStatusLine('2 feeds live · 14 heard'),
+        translateStatusMessage('Loading TTC · GO Transit 4 (95s old)'),
+        translateStatusLine('Loading TTC · GO Transit 4 (95s old)'),
       );
     });
   });

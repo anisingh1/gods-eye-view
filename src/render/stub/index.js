@@ -1949,14 +1949,6 @@ export function createStubRenderer(options = {}) {
     (id === effectState.style || fading.has(id)) && styleIntensity(id) > 0;
   /** Styles the app defined, by id. */
   const defined = new Map();
-  const STYLES = Object.freeze([
-    {
-      id: 'retro',
-      params: [{ key: 'grain', min: 0, max: 1, default: 0.5 }],
-      animated: true,
-    },
-    { id: 'thermal', params: [], animated: false },
-  ]);
   function effectsChanged() {
     const d = effects.diagnostics();
     deliver(effectListeners, d);
@@ -1965,10 +1957,7 @@ export function createStubRenderer(options = {}) {
   const effects = {
     styles: () =>
       capabilities.has('styles')
-        ? [
-            ...STYLES.filter((s) => !defined.has(s.id)),
-            ...defined.values(),
-          ].map(({ id, params, animated }) => ({
+        ? [...defined.values()].map(({ id, params, animated }) => ({
             id,
             params: params.map((p) => ({ ...p })),
             animated,

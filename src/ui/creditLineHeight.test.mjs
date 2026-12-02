@@ -82,24 +82,33 @@ test('the command dock only rises for attribution that reaches its horizontal la
   const resizing = fakeResizing();
   let stop;
   try {
-    document.body.innerHTML = '<div id="gev-credits"></div><div id="command-dock"></div>';
+    document.body.innerHTML =
+      '<div id="gev-credits"></div><div id="command-dock"></div>';
     const viewportHeight = document.defaultView.innerHeight;
-    const creditRect = { left: 20, right: 300, top: viewportHeight - 32, height: 16 };
+    const creditRect = {
+      left: 20,
+      right: 300,
+      top: viewportHeight - 32,
+      height: 16,
+    };
     const dockRect = { left: 400, right: 800, height: 56 };
-    document.getElementById('gev-credits').getBoundingClientRect = () => creditRect;
-    document.getElementById('command-dock').getBoundingClientRect = () => dockRect;
+    document.getElementById('gev-credits').getBoundingClientRect = () =>
+      creditRect;
+    document.getElementById('command-dock').getBoundingClientRect = () =>
+      dockRect;
     stop = trackCreditLineHeight(document);
     const root = document.documentElement.style;
-    const update = () => document.defaultView.dispatchEvent(new Event('resize'));
+    const update = () =>
+      document.defaultView.dispatchEvent(new Event('resize'));
     assert.equal(root.getPropertyValue('--dock-attribution-bottom'), '');
 
     creditRect.right = 650;
     update();
-    assert.equal(root.getPropertyValue('--dock-attribution-bottom'), '38px');
+    assert.equal(root.getPropertyValue('--dock-attribution-bottom'), '40px');
     creditRect.height = 40;
     creditRect.top = viewportHeight - 56;
     update();
-    assert.equal(root.getPropertyValue('--dock-attribution-bottom'), '62px');
+    assert.equal(root.getPropertyValue('--dock-attribution-bottom'), '64px');
 
     dockRect.left = 700;
     update();

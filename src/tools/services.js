@@ -8,21 +8,15 @@
  * the panel's requests must include.
  */
 
-import { createAlprTileSource } from '../layers/alpr/source.js';
-import { GBFS_CITY_REGISTRY } from '../layers/bikeshare/registry.js';
-import { createBikeshareSource } from '../layers/bikeshare/source.js';
-import { createCctvSource } from '../layers/cctv/source.js';
 import { createCycloneSource } from '../layers/cyclones/source.js';
 import { createUsgsEarthquakeSource } from '../layers/earthquakes/source.js';
 import { createFirmsSource } from '../layers/firms/source.js';
 import { createInstallationSource } from '../layers/installations/source.js';
-import { createLaunchSource } from '../layers/launches/source.js';
 import { createWfigsPerimeterSource } from '../layers/perimeters/source.js';
 import { createRadioSource } from '../layers/radio/source.js';
 import { createBundledCableSource } from '../layers/submarineCables/bundledSource.js';
 import { searchHls } from '../layers/recentImagery/catalog.js';
 import { rankLatest, wvsSnapshotUrl } from '../layers/recentImagery/model.js';
-import { createSatelliteSource } from '../layers/satellites/source.js';
 import { createTrafficSource } from '../layers/traffic/source.js';
 import { createTransitSource } from '../layers/transit/source.js';
 import { createWeatherSource } from '../layers/weather/source.js';
@@ -30,11 +24,6 @@ import { createWindSource } from '../layers/wind/source.js';
 import { createApplicationRequestServices } from '../services/requests.js';
 import { createEventPackSource } from '../sources/eventPacks.js';
 import { createInfrastructureSource } from '../sources/infrastructureData.js';
-import {
-  createMilitarySource,
-  createVesselSource,
-  createFlightSource,
-} from '../sources/live/standalone.js';
 import {
   createGeocodePlaceService,
   createPlaceSearchService,
@@ -50,22 +39,9 @@ export function createToolServices({ fetchImpl, appUrl, panelKey }) {
     app: { baseUrl: appUrl, fetch: fetchImpl, panelKey },
     earthquakes: createUsgsEarthquakeSource({ fetchImpl }),
     fires: createFirmsSource({ fetchImpl }),
-    launches: createLaunchSource({ fetchImpl }),
-    aircraft: createFlightSource({ fetchImpl }),
-    military: createMilitarySource({ fetchImpl }),
-    vessels: createVesselSource({
-      fetchImpl,
-      origin: () => new URL(appUrl).origin,
-    }),
-    satellites: createSatelliteSource({ fetchImpl }),
-    cctv: createCctvSource({ fetchImpl }),
     radio: createRadioSource({ fetchImpl }),
     placeSearch: createPlaceSearchService({ fetchImpl }),
     routing: createRouteService({ fetchImpl }),
-    bikeshare: {
-      systems: GBFS_CITY_REGISTRY,
-      getStations: createBikeshareSource({ fetchImpl }).getStations,
-    },
     transit: createTransitSource({ fetchImpl }),
     traffic: createTrafficSource({ fetchImpl, tileFetchImpl: fetchImpl }),
     weather: requests.weather,
@@ -73,7 +49,6 @@ export function createToolServices({ fetchImpl, appUrl, panelKey }) {
     wind: createWindSource({ fetchImpl }),
     imagery: createImageryService({ fetchImpl }),
     cables: createBundledCableSource({ fetchImpl }),
-    alpr: createAlprTileSource({ tileFetchImpl: fetchImpl }),
     infrastructure: createInfrastructureSource({ fetchImpl }),
     events: createEventPackSource({ fetchImpl }),
     regional: requests.regional,

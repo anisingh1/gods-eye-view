@@ -81,9 +81,7 @@ export function createDataLibrary({
   if (!dataManager?.registerLibraryLayer)
     throw new TypeError('A sealed layer manager is required');
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
-  const switchable = new Set(
-    entries.filter(({ kind }) => kind !== 'pack').map(({ id }) => id),
-  );
+  const switchable = new Set(entries.map(({ id }) => id));
   const tokens = readLibraryLedger(ledger);
   let availability = new Map();
   let serverPresent = false;
@@ -542,11 +540,11 @@ export function createDataLibrary({
    * The library at a glance, for the Browse dialog's stats strip.
    * `features` sums the features currently loaded by dataset layers that are
    * on; tiles are drapes and have no count.
-   * @returns {{ entries: number, kinds: { dataset: number, tiles: number, pack: number }, themes: string[], available: number, unavailable: number, added: number, on: number, features: number, featureLayers: number }}
+   * @returns {{ entries: number, kinds: { dataset: number, tiles: number }, themes: string[], available: number, unavailable: number, added: number, on: number, features: number, featureLayers: number }}
    */
   function summary() {
     const rows = list();
-    const kinds = { dataset: 0, tiles: 0, pack: 0 };
+    const kinds = { dataset: 0, tiles: 0 };
     let features = 0;
     let featureLayers = 0;
     for (const row of rows) {

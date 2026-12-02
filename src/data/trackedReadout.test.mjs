@@ -68,14 +68,14 @@ function makeHostRecorder() {
 
 test('tracked label text becomes an explicit title/details/accent model', () => {
   assert.deepEqual(
-    trackedLabelModelFromText('UAL123 · FL350 · 451 kts', '#39d0ff'),
-    { title: 'UAL123', details: ['FL350 · 451 kts'], accent: '#39d0ff' },
+    trackedLabelModelFromText('BUS 123 · ROUTE 5 · 24 km/h', '#39d0ff'),
+    { title: 'BUS 123', details: ['ROUTE 5 · 24 km/h'], accent: '#39d0ff' },
   );
   assert.deepEqual(
-    trackedLabelModelFromText('RCH123\nC-17 · 01-0186\nUSAF · FL310', '#ffd166'),
+    trackedLabelModelFromText('TRAIN 123\nLINE C · LOCAL\nEASTBOUND', '#ffd166'),
     {
-      title: 'RCH123',
-      details: ['C-17 · 01-0186', 'USAF · FL310'],
+      title: 'TRAIN 123',
+      details: ['LINE C · LOCAL', 'EASTBOUND'],
       accent: '#ffd166',
     },
   );
@@ -94,14 +94,11 @@ test('tracked position source reads only the record\'s displayPosition and never
 });
 
 test('the tracked card anchors to the visual position without repurposing the display accessor', () => {
-  // A grounded aircraft's 3D model rides a ground snap while its billboard stays
-  // at the reported (buried) altitude — ~100 m apart. The card must follow the
-  // model you can see, while the record's `displayPosition` keeps returning the cached
-  // dead-reckoned value the follow camera settled on (anti-jitter contract).
+  // Terrain clamping must not move the cached position the camera follows.
   const display = { x: 1, y: 2, z: 3 };
   const visual = { x: 1, y: 2, z: 103 };
   let displayReads = 0;
-  const entity = withEntityRecord({}, { trackedId: 'flights:aaa077', displayPosition: () => { displayReads += 1; return display; }, visualPosition: () => visual, labelModel: { title: 'SWA143', details: ['ON GROUND'], accent: '#6be8ff' } });
+  const entity = withEntityRecord({}, { trackedId: 'transit:bus77', displayPosition: () => { displayReads += 1; return display; }, visualPosition: () => visual, labelModel: { title: 'BUS 77', details: ['MOVING'], accent: '#6be8ff' } });
   assert.equal(cachedTrackedVisualPosition(entity), visual);
   assert.equal(displayReads, 0, 'the visual accessor short-circuits the display read');
   assert.equal(cachedTrackedDisplayPosition(entity), display,
@@ -125,8 +122,8 @@ test('the tracked card anchors to the visual position without repurposing the di
 
 test('tracked entry factory pins the production protected-lane policy', () => {
   const display = { x: 4, y: 5, z: 6 };
-  const entry = createTrackedOverlayEntry(withEntityRecord({}, { trackedId: 'satellites:25544', displayPosition: () => display, labelModel: { title: 'ISS', details: ['420 km · NORAD 25544'], accent: '#ffd84d' } }));
-  assert.equal(entry.id, 'satellites:25544');
+  const entry = createTrackedOverlayEntry(withEntityRecord({}, { trackedId: 'rail:123', displayPosition: () => display, labelModel: { title: 'TRAIN 123', details: ['LINE C'], accent: '#ffd84d' } }));
+  assert.equal(entry.id, 'rail:123');
   assert.equal(entry.position(), display);
   assert.equal(entry.protected, true);
   assert.equal(entry.paintLane, 'tracked');
@@ -134,9 +131,9 @@ test('tracked entry factory pins the production protected-lane policy', () => {
   assert.equal(entry.edgeFade, 'keyhole');
 });
 
-test('selected camera readout carries tactical animation and fixed badge clearance', () => {
-  const entry = createTrackedOverlayEntry(withEntityRecord({ id: 'alpr:42' }, { displayPosition: () => ({ x: 1, y: 2, z: 3 }), labelModel: {
-      title: 'ALPR-0042', details: ['OSM MAPPED'], accent: '#ff6474',
+test('selected annotation readout carries tactical animation and fixed badge clearance', () => {
+  const entry = createTrackedOverlayEntry(withEntityRecord({ id: 'annotation:42' }, { displayPosition: () => ({ x: 1, y: 2, z: 3 }), labelModel: {
+      title: 'LANDMARK', details: ['MAP ANNOTATION'], accent: '#ff6474',
       cardStyle: 'tactical', selected: true, leaderStyle: 'elbow',
       leaderAnimationMs: 440, leaderAnimationStartedAt: 100, leaderDrawRatio: 0.68,
       anchorRadiusPx: 30, anchorRadiusScale: null,
@@ -156,7 +153,7 @@ test('tracked entity publishes a protected host entry backed by the frame cache'
   const fakeWindow = new EventTarget();
   const changed = makeCesiumEvent();
   const display = { x: 10, y: 20, z: 30 };
-  const entity = withEntityRecord({ id: 'generated' }, { trackedId: 'flights:abc123', displayPosition: () => display, labelModel: { title: 'UAL123', details: ['FL350 · 451 kts'], accent: '#39d0ff' } });
+  const entity = withEntityRecord({ id: 'generated' }, { trackedId: 'transit:bus123', displayPosition: () => display, labelModel: { title: 'BUS 123', details: ['ROUTE 5 · 24 km/h'], accent: '#39d0ff' } });
   const { viewer, follow } = followingViewer(entity, changed);
   const recorder = makeHostRecorder();
   globalThis.window = fakeWindow;
@@ -168,7 +165,7 @@ test('tracked entity publishes a protected host entry backed by the frame cache'
     assert.equal(publication.sourceId, 'tracked');
     assert.equal(publication.entries.length, 1);
     const entry = publication.entries[0];
-    assert.equal(entry.id, 'flights:abc123');
+    assert.equal(entry.id, 'transit:bus123');
     assert.equal(entry.variant, 'tracked');
     assert.equal(entry.tracked, true);
     assert.equal(entry.protected, true);
@@ -176,13 +173,12 @@ test('tracked entity publishes a protected host entry backed by the frame cache'
     assert.equal(entry.collisionGroup, 'ambient-card');
     assert.equal(entry.position(), display);
     assert.equal(publication.options.collisionCapacity, 0);
-    assert.equal(publication.options.hideInCockpit, true);
-    assert.equal(getActiveTrackedReadoutId(), 'flights:abc123');
+    assert.equal(getActiveTrackedReadoutId(), 'transit:bus123');
 
-    entityRecord(entity).labelModel = { ...readEntityRecord(entity)?.labelModel, details: ['FL360 · 455 kts'] };
+    entityRecord(entity).labelModel = { ...readEntityRecord(entity)?.labelModel, details: ['ROUTE 5 · 30 km/h'] };
     refreshTrackedReadout(entity);
     assert.deepEqual(recorder.calls.filter(({ op }) => op === 'set').at(-1).entries[0].details, [
-      'FL360 · 455 kts',
+      'ROUTE 5 · 30 km/h',
     ]);
 
     follow(null);
@@ -195,7 +191,7 @@ test('tracked entity publishes a protected host entry backed by the frame cache'
   }
 });
 
-test('selection lifecycle leaves installations to their own entry and retains ALPR cards', () => {
+test('selection lifecycle leaves installations to their own entry and releases listeners', () => {
   const originalWindow = globalThis.window;
   const fakeWindow = new EventTarget();
   const changed = makeCesiumEvent();
@@ -208,7 +204,7 @@ test('selection lifecycle leaves installations to their own entry and retains AL
     initTrackedReadout(viewer);
     const setsBefore = recorder.calls.filter(({ op }) => op === 'set').length;
     fakeWindow.dispatchEvent(new CustomEvent('gev:entity-selected', {
-      detail: { layerId: 'ais-live-vessels', entity: installation },
+      detail: { layerId: 'transit', entity: installation },
     }));
     assert.equal(recorder.calls.filter(({ op }) => op === 'set').length, setsBefore);
 
@@ -217,23 +213,6 @@ test('selection lifecycle leaves installations to their own entry and retains AL
     }));
     assert.equal(getActiveTrackedReadoutId(), null);
     assert.equal(recorder.calls.filter(({ op }) => op === 'set').length, setsBefore, 'installation selection cannot create a second overlay');
-
-    // ALPR cameras are static context too: a click publishes the same card.
-    const camera = withEntityRecord({}, { trackedId: 'alpr:42', displayPosition: () => ({ x: 4, y: 5, z: 6 }), labelModel: { title: 'FLOCK SAFETY ALPR', details: ['CITY PD'], accent: '#ff66c4' } });
-    fakeWindow.dispatchEvent(new CustomEvent('gev:entity-selected', {
-      detail: { layerId: 'alpr-cameras', entity: camera },
-    }));
-    assert.equal(getActiveTrackedReadoutId(), 'alpr:42');
-    assert.equal(recorder.calls.filter(({ op }) => op === 'set').at(-1).entries[0].title, 'FLOCK SAFETY ALPR');
-
-    fakeWindow.dispatchEvent(new CustomEvent('gev:entity-selected', {
-      detail: { layerId: 'ais-live-vessels', entity: installation },
-    }));
-    assert.equal(getActiveTrackedReadoutId(), null, 'sibling selection clears an installation card');
-
-    fakeWindow.dispatchEvent(new CustomEvent('gev:entity-selected', {
-      detail: { layerId: 'military-installations', entity: installation },
-    }));
 
     fakeWindow.dispatchEvent(new CustomEvent('gev:entity-selection-cleared', {
       detail: { layerId: 'military-installations' },
@@ -273,16 +252,16 @@ test('a clicked selection shows its card with nothing followed, and takes it awa
   _resetSelectionForTest();
   const changed = makeCesiumEvent();
   const display = { x: 1, y: 2, z: 3 };
-  const entity = withEntityRecord({ id: 'generated' }, { trackedId: 'ais-live-vessels:v1', displayPosition: () => display, labelModel: { title: 'NORTHERN STAR', details: [] } });
+  const entity = withEntityRecord({ id: 'generated' }, { trackedId: 'transit:bus1', displayPosition: () => display, labelModel: { title: 'BUS 1', details: [] } });
   const { viewer } = followingViewer(null, changed);
   const recorder = makeHostRecorder();
   _setTrackedOverlayHostForTest(recorder.host);
   try {
     initTrackedReadout(viewer);
     assert.equal(getActiveTrackedReadoutId(), null);
-    claimSelection('satellites', '25544', { subject: entityFollowTarget(entity, {}) });
-    assert.equal(getActiveTrackedReadoutId(), 'ais-live-vessels:v1', 'the card shows without a follow');
-    releaseSelection('satellites', '25544');
+    claimSelection('transit', 'bus1', { subject: entityFollowTarget(entity, {}) });
+    assert.equal(getActiveTrackedReadoutId(), 'transit:bus1', 'the card shows without a follow');
+    releaseSelection('transit', 'bus1');
     assert.equal(getActiveTrackedReadoutId(), null);
     assert.equal(recorder.calls.at(-1).op, 'clear');
   } finally {

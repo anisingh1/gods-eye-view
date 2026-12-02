@@ -11,12 +11,12 @@ test('place lookup retains comma qualifiers in standalone and combined requests'
     [{ kind: 'place', place: 'Paris, Texas' }],
   );
   const { steps } = parseOmnibar(
-    'north up, flights near Paris, Texas, follow AAL123',
+    'north up, flights near Paris, Texas',
     matchLayers,
   );
   assert.deepEqual(
     steps.map(({ kind }) => kind),
-    ['place', 'camera', 'layer', 'follow'],
+    ['place', 'camera', 'layer'],
   );
   assert.equal(steps[0].place, 'paris, texas');
 });
@@ -111,26 +111,15 @@ test('near-miss lines read as people mean them', () => {
   assert.deepEqual(read('remove everything'), clear);
   assert.equal(isPanelText('hide everything'), false);
   assert.equal(isPanelText('close all panels'), true);
-  assert.deepEqual(read('track flights near austin'), [
+  assert.deepEqual(read('show flights near austin'), [
     { kind: 'place', place: 'austin' },
     { kind: 'layer', id: 'flights', enabled: true },
-  ]);
-  assert.deepEqual(read('follow AAL123'), [
-    { kind: 'follow', query: 'aal123' },
   ]);
   assert.deepEqual(read('show earthquake data layer'), [
     { kind: 'layer', id: 'earthquakes', enabled: true },
   ]);
   assert.equal(isPanelText('show earthquake data layer'), false);
   assert.equal(read('open data layers')[0].item, 'data-panel');
-  assert.equal(
-    read('open space missions panel')[0].item,
-    'space-missions-panel',
-  );
-  assert.equal(
-    read('close the missions panel')[0].item,
-    'space-missions-panel',
-  );
   // Without "panel" it is the layer, not its panel.
   assert.equal(isPanelText('show space missions'), false);
   assert.deepEqual(read('go to trinidad and tobago and show flights'), [
@@ -185,7 +174,6 @@ test('place names holding a command word are places, or ambiguous at most', () =
     const { steps } = read(text);
     assert.deepEqual([...steps], [{ kind: 'place', place: text }], text);
   }
-  assert.deepEqual([...read('enter cockpit').steps], [{ kind: 'cockpit' }]);
   assert.equal(
     read('Radio City Music Hall').steps.some((step) => step.kind === 'radio'),
     false,
@@ -195,51 +183,33 @@ test('place names holding a command word are places, or ambiguous at most', () =
   for (const text of [
     'Radio City Music Hall',
     'Radio Free Europe',
-    'Thermal, California',
     'Tilt Cove',
-    'Hud Valley',
     'tokyo traffic',
   ])
     assert.equal(read(text).ambiguous, true, text);
   // A verb, a joining "and" or "near" makes it a plan.
   // Keywords nobody asked for, joined to the rest of a name, leave the
   // whole line a place first too ("Storm Lake and Spencer").
-  assert.equal(read('noir and tokyo').ambiguous, true);
+  assert.equal(read('radio and tokyo').ambiguous, true);
   for (const text of [
     'flights near austin',
     'show traffic in tokyo',
     'tilt and go to cove',
-    'show noir and tokyo',
+    'show traffic and tokyo',
   ])
     assert.equal(read(text).ambiguous, false, text);
 });
 
-test('nearest to, several places, and what can be followed', () => {
+test('several places are separated without treating names as commands', () => {
   const read = (text) => layersOf(parseOmnibar(text, matchNamed).steps);
-  assert.deepEqual(read('nearest plane to Heathrow'), [
-    { kind: 'place', place: 'heathrow' },
-    { kind: 'nearest' },
-  ]);
   const both = parseOmnibar('flights near New York and Paris', matchNamed);
   assert.equal(both.steps[0].place, 'new york');
   assert.deepEqual(both.extraPlaces, ['paris']);
   assert.deepEqual(read('Follow Me Bar'), [
     { kind: 'place', place: 'Follow Me Bar' },
   ]);
-  // A name without a digit is followed only when it is loaded on the map.
-  assert.deepEqual(
-    layersOf(
-      parseOmnibar('follow the iss', matchNamed, {
-        isEntity: (name) => name === 'iss',
-      }).steps,
-    ),
-    [{ kind: 'follow', query: 'iss' }],
-  );
   assert.deepEqual(read('Track Hill'), [
     { kind: 'place', place: 'Track Hill' },
-  ]);
-  assert.deepEqual(read('follow UAL 123'), [
-    { kind: 'follow', query: 'ual 123' },
   ]);
 });
 
@@ -328,7 +298,6 @@ test('a "go to" clause is all place, and radio verbs apply to the radio', () => 
     { kind: 'place', place: 'kill devil hills' },
     { kind: 'radio', action: 'enable' },
   ]);
-  assert.deepEqual(read('enter the cockpit view'), [{ kind: 'cockpit' }]);
   // Only a real question asks GEV by default; small talk goes there too.
   assert.equal(parseOmnibar('hi', matchNamed).asks, false);
   // Small talk is no question: it may be a place, with Ask GEV after it.
@@ -346,14 +315,7 @@ test('a "go to" clause is all place, and radio verbs apply to the radio', () => 
 test('a request ending a "go to" clause is peeled off, and the line is ambiguous', () => {
   const read = (text) => parseOmnibar(text, matchNamed);
   for (const [text, place, step] of [
-    ['go to tokyo in noir', 'tokyo', { kind: 'style', style: 'noir' }],
-    ['go to tokyo, noir', 'tokyo', { kind: 'style', style: 'noir' }],
     ['go to Tokyo, north up', 'tokyo', { kind: 'camera', act: 'northUp' }],
-    [
-      'take me to Austin in thermal',
-      'austin',
-      { kind: 'style', style: 'thermal' },
-    ],
     [
       'go to London with flights',
       'london',
@@ -382,14 +344,10 @@ test('a request ending a "go to" clause is peeled off, and the line is ambiguous
   ])
     assert.equal(read(text).steps.length, 1, text);
   // A joining word left alone names no place.
-  assert.deepEqual(
-    layersOf(read('go to Austin and show flights in noir').steps),
-    [
-      { kind: 'place', place: 'austin' },
-      { kind: 'style', style: 'noir' },
-      { kind: 'layer', id: 'flights', enabled: true },
-    ],
-  );
+  assert.deepEqual(layersOf(read('go to Austin and show flights').steps), [
+    { kind: 'place', place: 'austin' },
+    { kind: 'layer', id: 'flights', enabled: true },
+  ]);
   // A named layer without a verb may be a name: "Hurricane, Utah".
   assert.equal(read('fires, utah').ambiguous, true);
   assert.equal(read('flights near austin').placeFrom, 'near');

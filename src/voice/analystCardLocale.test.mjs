@@ -32,7 +32,7 @@ const analyst = {
   partial: true,
   feedState: 'degraded',
   unanswered: ['earthquakes'],
-  coverage: { layersQueried: [{ layerKey: 'flights', source: 'OpenSky' }] },
+  coverage: { layersQueried: [{ layerKey: 'transit', source: 'GTFS-RT' }] },
   display: { scope: 'anywhere in the loaded data' },
   items: [],
 };
@@ -48,12 +48,11 @@ const radius = {
   display: {
     scope: 'within 42 km of the view centre',
     window: 'last 24 h',
-    caveat:
-      'counted 1,000 of 2,345 loaded records; earthquakes loading; flights: distance is ground distance, not overhead',
+    caveat: 'counted 1,000 of 2,345 loaded records; earthquakes loading',
   },
   coverage: {
-    layersQueried: [{ layerKey: 'flights', source: 'OpenSky' }],
-    note: 'the flights layer loads by viewport',
+    layersQueried: [{ layerKey: 'transit', source: 'GTFS-RT' }],
+    note: 'the count is a lower bound because at least one layer reached its retained limit.',
   },
 };
 
@@ -74,10 +73,10 @@ test('analyst scope, window and caveats in ru', () => {
   setLocale('ru');
   try {
     const { shaped, view } = cardFor('analyst_query', radius);
-    assert.match(shaped.say, /^At least 1,234 aircraft in view/);
+    assert.match(shaped.say, /^At least 1,234 buses in view/);
     assert.doesNotMatch(
       JSON.stringify(view.result),
-      /aircraft|within|view centre|last 24 h|counted|loading|ground distance|loads by viewport/,
+      /buses|within|view centre|last 24 h|counted|loading|lower bound|retained limit/,
     );
     assert.match(view.result.title, /^1\s234 /);
   } finally {
@@ -107,19 +106,23 @@ test('a station-discovery caveat shows in the UI language, as on the layer card'
 
 test('en: the card keeps its English text and names layers', () => {
   const { shaped, view } = cardFor('analyst_query', analyst);
-  assert.equal(view.result.title, '3 aircraft anywhere in the loaded data');
+  assert.equal(view.result.title, '3 buses anywhere in the loaded data');
   assert.deepEqual(view.result.chips, ['degraded', 'partial']);
   assert.ok(view.result.notes.includes('Not answered: Earthquakes (24h)'));
   // The model still gets the layer key.
   assert.match(shaped.say, /earthquakes not answered/);
   const capped = cardFor('analyst_query', radius).view.result;
-  assert.equal(capped.title, 'At least 1,234 aircraft in view');
+  assert.equal(capped.title, 'At least 1,234 buses in view');
   assert.deepEqual(capped.lines, [
     'within 42 km of the view centre',
     'last 24 h',
   ]);
   assert.ok(capped.notes.includes('counted 1,000 of 2,345 loaded records'));
-  assert.ok(capped.notes.includes('the flights layer loads by viewport'));
+  assert.ok(
+    capped.notes.includes(
+      'the count is a lower bound because at least one layer reached its retained limit.',
+    ),
+  );
 });
 
 test('ar: the analyst card title keeps the bidi isolates around its values', () => {

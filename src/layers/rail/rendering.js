@@ -761,24 +761,13 @@ export function createRendering({ state, services, parts }) {
   }
 
   /**
-   * Whether a train's icon is drawn: shown, not drawn by its model, and no
-   * first-person view rides it (cockpitSubject.js). A held train keeps its
-   * playback; only its icon and model hide.
+   * Whether a train's icon is drawn: shown and not drawn by its model.
    */
   function markerShown(entry) {
     return (
       categoryShown(entry) &&
-      (!entry.modelOwnsVisual || Boolean(entry.dissolve)) &&
-      entry.key !== state._cockpitSubjectKey
+      (!entry.modelOwnsVisual || Boolean(entry.dissolve))
     );
-  }
-
-  /**
-   * Whether the train's playback runs: it is drawn, or a first-person view
-   * rides it, which keeps it moving, hidden, in a category turned off.
-   */
-  function playing(entry) {
-    return categoryShown(entry) || entry.key === state._cockpitSubjectKey;
   }
 
   /**
@@ -910,13 +899,13 @@ export function createRendering({ state, services, parts }) {
     if (!entry.marker) return;
     place(entry);
     const sample = entry.sample;
-    const moving = playing(entry) && playbackMoving(entry);
+    const moving = categoryShown(entry) && playbackMoving(entry);
     if (moving) {
       state._moving.add(entry);
       return;
     }
     state._moving.delete(entry);
-    if (!playing(entry)) return;
+    if (!categoryShown(entry)) return;
     // A train a host-supplied placement holds still is asked again every
     // PLACED_WAKE_MS: it moves on once the placement does.
     const monoNow = performance.now();
@@ -1099,9 +1088,7 @@ export function createRendering({ state, services, parts }) {
     item.headingDeg = Number.isFinite(entry.courseDeg) ? entry.courseDeg : 0;
     // The icon's drawn size, so the model matches the sprite it dissolves from.
     setTransitModelHandoff(item, entry.marker.trueSizeM, entry.marker.width);
-    // A train a first-person view rides draws no model: the camera is inside
-    // it (cockpitSubject.js).
-    item.show = categoryShown(entry) && entry.key !== state._cockpitSubjectKey;
+    item.show = categoryShown(entry);
     return item;
   }
 

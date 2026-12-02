@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Native form-field regression gate. CCTV ports are fixtures, never live writes. */
+/** Native Scene and FM radio form-field regression gate. */
 import fs from 'node:fs';
 import puppeteer from 'puppeteer';
 
@@ -30,22 +30,18 @@ try {
   );
   await page.waitForFunction(
     () =>
-      window.__godsEyeView?.styleManager?._cctvControls &&
+      window.__godsEyeView?.styleManager &&
       document.getElementById('loading-screen')?.classList.contains('hidden'),
     { timeout: 60000 },
   );
   const inventory = await page.evaluate(() => {
-    const selects = [
-      'scene-select',
-      'cctv-camera-select',
-      'hud-layout-select',
-      'radio-filter',
-      'sdr-gain-select',
-    ].map((id) => document.getElementById(id));
+    const selects = ['scene-select', 'radio-filter', 'sdr-gain-select'].map(
+      (id) => document.getElementById(id),
+    );
     return {
       ids: selects.map((node) => node.id),
       shared:
-        selects.length === 5 &&
+        selects.length === 3 &&
         selects.every((node) => node.classList.contains('gev-field')),
       native: selects.every(
         (node) =>
@@ -57,7 +53,7 @@ try {
     };
   });
   check(
-    'all five panel dropdowns retain native select semantics and shared surface',
+    'retained panel dropdowns keep native select semantics and shared surface',
     inventory.shared && inventory.native,
     inventory,
   );
@@ -72,10 +68,6 @@ try {
       persist: false,
       syncShare: false,
     });
-    manager.setPanelCollapsed('cctv-panel', false, {
-      persist: false,
-      syncShare: false,
-    });
     window.__qaFormChanges = [];
     document
       .getElementById('scene-select')
@@ -84,48 +76,6 @@ try {
       );
   });
   const ownerSetup = await page.evaluate(() => {
-    const owner = window.__godsEyeView.styleManager._cctvControls;
-    owner._cctvUnsubscribe?.();
-    owner._cctvUnsubscribe = null;
-    window.__qaFormCalls = [];
-    owner.actions = {
-      ...owner.actions,
-      isEnabled: () => true,
-      toggleEnabled: async () => true,
-      setParams: (...args) => window.__qaFormCalls.push(args),
-      runExplicitFocus: (select, focus) => focus(select()),
-      showToast: () => {},
-    };
-    owner.cctv = {
-      setParams() {},
-      focusCamera: (id) => window.__qaFormCalls.push(['focus', id]),
-      selectCamera: (id) => id,
-    };
-    owner._cctvState = {
-      enabled: true,
-      activeCameraId: 'a',
-      cameras: [
-        { id: 'a', name: 'A' },
-        { id: 'b', name: 'B' },
-      ],
-      activeCamera: {
-        id: 'a',
-        headingDeg: 30,
-        pitchDeg: -10,
-        fovDeg: 45,
-        rangeM: 120,
-        mountHeightM: 8,
-        calibration: {},
-        basePose: {
-          headingDeg: 20,
-          pitchDeg: -10,
-          fovDeg: 45,
-          rangeM: 120,
-          mountHeightM: 8,
-        },
-      },
-    };
-    owner._renderCctvState(owner._cctvState);
     const input = document.getElementById('sdr-frequency-input');
     return {
       min: input.min,
@@ -161,126 +111,6 @@ try {
     'native numeric validity preserves underflow, overflow, steps and empty drafts',
     validity,
   );
-  await page.select('#cctv-camera-select', 'b');
-  await page.waitForFunction(() => window.__qaFormCalls.length === 2);
-  const cameraSelection = await page.evaluate(() => window.__qaFormCalls);
-  check(
-    'camera dropdown retains selection, focus and user-origin dispatch',
-    cameraSelection[0][0] === 'focus' &&
-      cameraSelection[0][1] === 'b' &&
-      cameraSelection[1][0].selectedCameraId === 'b' &&
-      cameraSelection[1][1].origin === 'user',
-    cameraSelection,
-  );
-  await page.evaluate(() => {
-    window.__qaFormCalls = [];
-    document.getElementById('cctv-camera-select').disabled = true;
-  });
-  await page.focus('#scene-select');
-  await page.focus('#cctv-camera-select');
-  check(
-    'disabled native selects cannot receive keyboard focus',
-    await page.evaluate(
-      () => document.activeElement.id !== 'cctv-camera-select',
-    ),
-  );
-  await page.evaluate(() => {
-    document.getElementById('cctv-camera-select').disabled = false;
-  });
-  const begin = async (field) => {
-    await page.evaluate((field) => {
-      const owner = window.__godsEyeView.styleManager._cctvControls;
-      owner._beginCctvCalValueEdit(
-        document.querySelector(`[data-cal-field="${field}"]`),
-      );
-    }, field);
-  };
-  for (const [field, step, value] of [
-    ['heading', '0.1', '30.0'],
-    ['pitch', '0.1', '-10.0'],
-    ['fov', '1', '45'],
-    ['range', '1', '120'],
-    ['height', '1', '8'],
-    ['north', '0.1', '0.0'],
-    ['east', '0.1', '0.0'],
-  ]) {
-    await begin(field);
-    const result = await page.$eval('.cctv-cal-input', (input) => ({
-      step: input.step,
-      value: input.value,
-      native: input.type === 'number',
-      shared: input.classList.contains('gev-field'),
-      label: input.getAttribute('aria-label'),
-      focus: document.activeElement === input,
-    }));
-    check(
-      `${field} editor retains precision, initial value and focus`,
-      result.step === step &&
-        result.value === value &&
-        result.native &&
-        result.shared &&
-        !!result.label &&
-        result.focus,
-      result,
-    );
-    await page.keyboard.press('Escape');
-  }
-  check(
-    'Escape cancels each field without a calibration write',
-    await page.evaluate(() => window.__qaFormCalls.length === 0),
-  );
-  await begin('heading');
-  await page.keyboard.press('Backspace');
-  await page.type('.cctv-cal-input', '100');
-  await page.evaluate(() => {
-    window.__godsEyeView.styleManager._cctvControls._cctvState.activeCamera.basePose.headingDeg = 60;
-  });
-  await page.keyboard.press('Enter');
-  const commit = await page.evaluate(() => window.__qaFormCalls);
-  check(
-    'Enter commits once against the frozen camera base',
-    commit.length === 1 &&
-      commit[0][0].calibration.patch.headingDeg === 80 &&
-      commit[0][0].calibration.cameraId === 'a' &&
-      commit[0][1].origin === 'user',
-    commit,
-  );
-  await begin('north');
-  await page.keyboard.press('Backspace');
-  await page.type('.cctv-cal-input', '12.5');
-  await page.$eval('.cctv-cal-input', (input) => input.blur());
-  const blur = await page.evaluate(() => window.__qaFormCalls);
-  check(
-    'blur commits a decimal offset exactly once',
-    blur.length === 2 && blur[1][0].calibration.patch.offsetNorthM === 12.5,
-    blur,
-  );
-  await begin('east');
-  await page.keyboard.press('Backspace');
-  await page.keyboard.press('Enter');
-  check(
-    'an empty numeric draft does not write calibration',
-    await page.evaluate(() => window.__qaFormCalls.length === 2),
-  );
-  await begin('heading');
-  await page.type('.cctv-cal-input', '90');
-  await page.evaluate(() => {
-    window.__godsEyeView.styleManager._cctvControls._cctvState.activeCameraId =
-      'b';
-  });
-  await page.keyboard.press('Enter');
-  check(
-    'a stale camera editor cannot commit to the next camera',
-    await page.evaluate(() => window.__qaFormCalls.length === 2),
-  );
-
-  await page.evaluate(() => {
-    for (const panel of ['pp-toggles', 'scene-panel', 'cctv-panel'])
-      window.__godsEyeView.styleManager.setPanelCollapsed(panel, false, {
-        persist: false,
-        syncShare: false,
-      });
-  });
   for (const lang of ['en']) {
     await page.evaluate((lang) => {
       document.documentElement.lang = lang;
@@ -288,7 +118,7 @@ try {
     for (const width of [1440, 620, 390]) {
       await page.setViewport({ width, height: 900 });
       const layout = await page.evaluate(() => {
-        const ids = ['scene-select', 'cctv-camera-select', 'hud-layout-select'];
+        const ids = ['scene-select'];
         return ids.map((id) => {
           const node = document.getElementById(id),
             rect = node.getBoundingClientRect(),
@@ -315,23 +145,8 @@ try {
   await page.evaluate(() => {
     document.documentElement.lang = 'en';
   });
-  await begin('heading');
-  await page.evaluate(() => {
-    const owner = window.__godsEyeView.styleManager._cctvControls;
-    window.__qaDetachedInput = document.querySelector('.cctv-cal-input');
-    owner.destroy();
-    window.__qaDetachedInput.dispatchEvent(new Event('blur'));
-  });
-  check(
-    'disposal removes the editor and prevents late commits',
-    await page.evaluate(
-      () =>
-        !document.querySelector('.cctv-cal-input') &&
-        window.__qaFormCalls.length === 2,
-    ),
-  );
   // Scene selection can restore application settings. Exercise it after the
-  // fixture-owned CCTV phase so those asynchronous effects cannot replace ports.
+  // native-input checks so its asynchronous effects cannot replace ports.
   page.once('dialog', (dialog) => dialog.accept('Baseline selection fixture'));
   await page.click('#scene-new-btn');
   await page.waitForFunction(() =>
@@ -391,30 +206,26 @@ try {
   await page.goto(localized.href, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(
     () =>
-      window.__godsEyeView?.styleManager?._cctvControls &&
+      window.__godsEyeView?.styleManager &&
       document.getElementById('loading-screen')?.classList.contains('hidden'),
     { timeout: 60000 },
   );
   await page.evaluate(() => {
-    for (const panel of ['pp-toggles', 'scene-panel', 'cctv-panel'])
+    for (const panel of ['scene-panel'])
       window.__godsEyeView.styleManager.setPanelCollapsed(panel, false, {
         persist: false,
         syncShare: false,
       });
   });
   await page.evaluate(() => {
-    for (const panel of ['pp-toggles', 'scene-panel', 'cctv-panel'])
+    for (const panel of ['scene-panel'])
       window.__godsEyeView.styleManager.setPanelCollapsed(panel, false, {
         persist: false,
         syncShare: false,
       });
   });
   const translated = await page.evaluate(() => {
-    const nodes = [
-      'scene-select',
-      'cctv-camera-select',
-      'hud-layout-select',
-    ].map((id) => document.getElementById(id));
+    const nodes = ['scene-select'].map((id) => document.getElementById(id));
     return (
       document.documentElement.lang === 'ru' &&
       nodes.every(

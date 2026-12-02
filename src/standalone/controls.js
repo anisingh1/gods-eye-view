@@ -2,7 +2,6 @@ import { createApplicationControls } from '../app/controls.js';
 import { applicationServices } from '../services/application.js';
 import { getStandaloneCatalog } from './catalog.js';
 import { homeCountryView } from '../homeCountry.js';
-import { APP_VISUAL_STYLES } from '../featurePolicy.js';
 import { createTomTomLabels } from '../maps/tomtomLabels.js';
 import { useDisplayStore } from '../ui/stores/display.js';
 import { applicationPinia } from '../ui/vueRuntime.js';
@@ -13,10 +12,6 @@ export function createStandaloneControls(options) {
     startView: homeCountryView(),
     spotWeatherService: applicationServices.weather,
     ...options,
-    allowedStyles: APP_VISUAL_STYLES,
-    fixedHudLayout: 'minimal',
-    fixedScopeOpacityPct: 0,
-    fixedVisuals: true,
   });
   const labels = createTomTomLabels({
     viewer: options.scene.viewer,

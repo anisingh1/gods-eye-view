@@ -1477,7 +1477,7 @@ test('Radio picks resolve ordinary, selected, primitive, and clustered entity id
   assert.equal(radioStationIdFromPick({ id: { id: 'radio:selected:gamma' } }), 'gamma');
   assert.equal(radioStationIdFromPick({ id: [{ id: 'other' }, { id: 'radio:delta' }] }), 'delta');
   assert.equal(radioStationIdFromPick({ primitive: { id: [{ id: 'radio:cluster-first' }, { id: 'radio:cluster-second' }] } }), 'cluster-first');
-  assert.equal(radioStationIdFromPick({ id: 'flights:abc' }), null);
+  assert.equal(radioStationIdFromPick({ id: 'transit:abc' }), null);
 });
 
 test('selected Radio station bracket is a transparent four-corner category-colored SVG', () => {
@@ -1666,7 +1666,7 @@ test('Radio camera navigation yields to every live tracked-entity owner', () => 
   bindRenderer(viewer, { camera });
   assert.equal(radioCameraNavigationAllowed(viewer), true);
   assert.equal(radioCameraNavigationAllowed({}), false, 'no camera to move');
-  for (const trackedId of ['flights:abc123', 'military:def456']) {
+  for (const trackedId of ['transit:bus123', 'rail:train456']) {
     const trackedEntity = withEntityRecord({}, { trackedId });
     camera.follow(entityFollowTarget(trackedEntity, {}));
     assert.equal(radioCameraNavigationAllowed(viewer), false, trackedId);

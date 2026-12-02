@@ -291,7 +291,7 @@ test('Stop cancels only the reply in flight and keeps the conversation', async (
   assert.equal(ui.state.chat.status, 'Reply stopped.');
   assert.deepEqual(texts(), ['user:Fly to Tokyo', 'assistant:Flying']);
   // The same session takes the next message.
-  await send('Show live flights');
+  await send('Show buses');
   assert.equal(session.sent.length, 2);
   assert.equal(ui.state.chat.busy, true);
 });
@@ -360,7 +360,7 @@ test('a layer attaches with the Attach button or Enter, not as the choice moves'
   const { pinia, settle } = mountVoiceView(t);
   const dataManager = {
     layers: new Map([
-      ['flights', { module: { name: 'Live flights' } }],
+      ['transit', { module: { name: 'Transit' } }],
       ['quakes', { module: { name: 'Earthquakes' } }],
     ]),
     isEnabled: () => true,
@@ -374,7 +374,7 @@ test('a layer attaches with the Attach button or Enter, not as the choice moves'
   const attach = $('#gev-chat-layer-attach');
   assert.equal(attach.disabled, true);
   // Arrow keys on a closed select change it once per press.
-  for (const value of ['flights', 'quakes']) {
+  for (const value of ['transit', 'quakes']) {
     select.value = value;
     select.dispatchEvent(new Event('change', { bubbles: true }));
     await settle();
@@ -389,7 +389,7 @@ test('a layer attaches with the Attach button or Enter, not as the choice moves'
   );
   $('#gev-chat-attach').click();
   await settle();
-  select.value = 'flights';
+  select.value = 'transit';
   select.dispatchEvent(new Event('change', { bubbles: true }));
   const enter = new KeyboardEvent('keydown', {
     key: 'Enter',
@@ -401,7 +401,7 @@ test('a layer attaches with the Attach button or Enter, not as the choice moves'
   assert.equal(enter.defaultPrevented, true);
   assert.deepEqual(
     ui.state.chat.attachments.map((item) => item.name),
-    ['Earthquakes', 'Live flights'],
+    ['Earthquakes', 'Transit'],
   );
 });
 
@@ -440,14 +440,14 @@ test('the conversation follows new messages only while read at the bottom', asyn
   await show(
     ['user', 'Fly to Tokyo'],
     ['assistant', 'Flying to Tokyo.'],
-    ['user', 'Show live flights'],
+    ['user', 'Show buses'],
   );
   assert.equal(top, 800);
   list.dispatchEvent(new Event('scroll'));
   await show(
     ['user', 'Fly to Tokyo'],
     ['assistant', 'Flying to Tokyo.'],
-    ['user', 'Show live flights'],
+    ['user', 'Show buses'],
     ['assistant', 'Showing'],
   );
   assert.equal(top, 800);
@@ -481,10 +481,10 @@ test('a message sent from higher up a full, capped log is still followed', async
   });
   top = 300;
   list.dispatchEvent(new Event('scroll'));
-  await send('Show live flights');
+  await send('Show buses');
   await settle();
   assert.equal(ui.chatMessages.length, 60);
-  assert.equal(ui.chatMessages.at(-1).text, 'Show live flights');
+  assert.equal(ui.chatMessages.at(-1).text, 'Show buses');
   assert.equal(top, 800, 'the new request is brought into view');
 });
 

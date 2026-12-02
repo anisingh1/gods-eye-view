@@ -24,7 +24,7 @@ const fakeViewer = () => {
 };
 const fakeLayers = (enabled) => ({
   getAll: () =>
-    ['flights', 'earthquakes', 'ais-live-vessels'].map((id) => ({
+    ['transit', 'earthquakes', 'radio'].map((id) => ({
       id,
       enabled: enabled.has(id),
     })),
@@ -54,8 +54,7 @@ test('a view is applied through the app actions in order', async () => {
   const { calls, run } = recorder();
   const view = createView({
     camera: { lat: 25, lon: 121, altitude_m: 300000, pitch_deg: -40 },
-    layers: ['ais-live-vessels'],
-    style: 'thermal',
+    layers: ['radio'],
     map: 'osm',
     annotations: [{ type: 'pin', target: 'Taipei 101' }],
   });
@@ -67,15 +66,14 @@ test('a view is applied through the app actions in order', async () => {
   assert.deepEqual(
     calls.map(([name, args]) => [
       name,
-      args.layerId ?? args.style ?? args.stack ?? null,
+      args.layerId ?? args.stack ?? null,
       args.enabled ?? null,
     ]),
     [
-      ['set_visual_style', 'thermal', null],
       ['set_map_stack', 'osm', null],
       ['set_layer_visibility', 'earthquakes', false],
-      ['set_layer_visibility', 'ais-live-vessels', true],
-      ['stop_tracking', null, null],
+      ['set_layer_visibility', 'radio', true],
+
       ['clear_annotations', null, null],
       ['annotate_map', null, null],
     ],
@@ -98,32 +96,13 @@ test("a view's street-level step replays the sender's view: nothing it switches 
   assert.equal(runOptions?.origin, 'programmatic');
 });
 
-test('a followed entity is retried until its layer has it', async () => {
-  let tries = 0;
-  const { run } = recorder({
-    track_entity: () => ({ ok: ++tries >= 3 }),
-  });
-  const view = createView({
-    camera: { lat: 0, lon: 0 },
-    follow: { kind: 'aircraft', id: 'abc123' },
-  });
-  const steps = await applyView(view, {
-    viewer: fakeViewer(),
-    dataManager: fakeLayers(new Set()),
-    run,
-    retryMs: 1,
-  });
-  assert.equal(tries, 3);
-  assert.deepEqual(steps.at(-1), { step: 'follow', ok: true });
-});
-
 test('a posted view without a photo point opens its photos where the camera looks over the ground', async () => {
   const parent = { postMessage() {} };
   const windowRef = new EventTarget();
   windowRef.parent = parent;
   windowRef.document = { body: { classList: new Set() } };
   windowRef.document.body.classList.add = Set.prototype.add;
-  const shell = { initialRestorePromise: Promise.resolve(), setCleanView() {} };
+  const shell = { initialRestorePromise: Promise.resolve() };
   const { calls, run } = recorder();
   const asked = [];
   // Denver: the ground is 1,590 m above the ellipsoid under a camera at 1,909 m.
@@ -191,10 +170,6 @@ test('an embedded page takes views only from its parent and answers it', async (
   windowRef.document.body.classList.add = Set.prototype.add;
   const shell = {
     initialRestorePromise: Promise.resolve(),
-    clean: null,
-    setCleanView(value) {
-      this.clean = value;
-    },
   };
   const { calls, run } = recorder();
   const remove = installViews({
@@ -206,7 +181,7 @@ test('an embedded page takes views only from its parent and answers it', async (
     windowRef,
   });
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(shell.clean, true);
+  assert.equal(windowRef.document.body.classList.has('ui-embed'), true);
   assert.deepEqual(posted, [{ type: 'gev:ready' }]);
   const send = (source, data, origin = 'https://host.example') => {
     const event = new Event('message');
@@ -218,13 +193,13 @@ test('an embedded page takes views only from its parent and answers it', async (
   send(parent, {
     type: 'gev:view',
     id: 3,
-    view: { camera: { lat: 1, lon: 2 }, layers: ['flights'] },
+    view: { camera: { lat: 1, lon: 2 }, layers: ['transit'] },
   });
-  // A view kept from before Snow was retired still applies, on Normal.
+  // A later valid view still applies after an invalid one.
   send(parent, {
     type: 'gev:view',
     id: 4,
-    view: { camera: { lat: 1, lon: 2 }, style: 'snow' },
+    view: { camera: { lat: 1, lon: 2 }, map: 'osm' },
   });
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.deepEqual(posted[1], {
@@ -238,14 +213,14 @@ test('an embedded page takes views only from its parent and answers it', async (
   assert.ok(
     calls.some(
       ([name, args]) =>
-        name === 'set_layer_visibility' && args.layerId === 'flights',
+        name === 'set_layer_visibility' && args.layerId === 'transit',
     ),
   );
   assert.equal(posted[3].id, 4);
   assert.equal(posted[3].ok, true);
   assert.ok(
     calls.some(
-      ([name, args]) => name === 'set_visual_style' && args.style === 'normal',
+      ([name, args]) => name === 'set_map_stack' && args.stack === 'osm',
     ),
   );
   assert.equal(posted.filter((message) => message.id === 1).length, 0);
@@ -380,8 +355,8 @@ test('polled layers keep refreshing in an inline panel its host reports hidden',
     { visibilityTarget: panelAwareVisibility(doc) },
   );
   manager.register({
-    id: 'flights',
-    name: 'flights',
+    id: 'transit',
+    name: 'transit',
     icon: '',
     source: 'test',
     updateInterval: 1000,
@@ -396,7 +371,7 @@ test('polled layers keep refreshing in an inline panel its host reports hidden',
   });
   globalThis.GEV_EMBED_INLINE = true;
   try {
-    await manager.setEnabled('flights', true);
+    await manager.setEnabled('transit', true);
     await settle();
     const enabled = updates;
     t.mock.timers.tick(1000);
@@ -435,33 +410,6 @@ test('annotations in a link are drawn after it restores, embedded or not', async
   ]);
 });
 
-test('a followed aircraft owns the camera, and cockpit view is entered after it', async () => {
-  const viewer = fakeViewer();
-  const { calls, run } = recorder();
-  const steps = await applyView(
-    createView({
-      camera: { lat: 32.7, lon: -117.2 },
-      follow: { kind: 'military_aircraft', id: 'AE1234', cockpit: true },
-    }),
-    { viewer, dataManager: fakeLayers(new Set()), run, retryMs: 0 },
-  );
-  // Following worked at once, so no camera flight ended it.
-  assert.equal(viewer.flights.length, 0);
-  assert.deepEqual(calls.slice(-2), [
-    ['track_entity', { query: 'ae1234', layerId: 'military' }],
-    ['control_cockpit', { action: 'enter', targetLayer: 'military' }],
-  ]);
-  assert.ok(steps.every((step) => step.ok));
-  assert.throws(
-    () =>
-      createView({
-        camera: { lat: 0, lon: 0 },
-        follow: { kind: 'satellite', id: '25544', cockpit: true },
-      }),
-    /no cockpit view/,
-  );
-});
-
 test('a view with street-level photos lets the action fly and open them', async () => {
   const viewer = fakeViewer();
   const { calls, run } = recorder();
@@ -476,12 +424,7 @@ test('a view with street-level photos lets the action fly and open them', async 
   });
   assert.deepEqual(
     calls.map(([name]) => name),
-    [
-      'set_map_stack',
-      'stop_tracking',
-      'clear_annotations',
-      'show_street_level',
-    ],
+    ['set_map_stack', 'clear_annotations', 'show_street_level'],
   );
   assert.deepEqual(calls.at(-1)[1], {
     latitude: 38.5799,
@@ -567,27 +510,6 @@ test('a link to street-level photos opens them after it restores', async () => {
   );
 });
 
-test('a link that follows an entity keeps the camera: its photos are not opened', async () => {
-  const { calls, run } = recorder();
-  const params = viewToParams(
-    createView({
-      camera: { lat: 1, lon: 2 },
-      follow: { kind: 'satellite', id: '25544' },
-    }),
-  );
-  params.set('sl', 'mapillary,1.00000,2.00000');
-  installViews({
-    shell: { initialRestorePromise: Promise.resolve() },
-    viewer: fakeViewer(),
-    dataManager: fakeLayers(new Set()),
-    run,
-    location: { search: '', hash: `#${params}` },
-    windowRef: new EventTarget(),
-  });
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(calls, []);
-});
-
 test('a failing link step does not take the next one with it', async () => {
   const calls = [];
   const run = async (name, args) => {
@@ -634,7 +556,7 @@ test('a link whose source has no working key says why instead of doing nothing; 
     installViews({
       shell: {
         initialRestorePromise: Promise.resolve(),
-        setCleanView() {},
+
         _showToast: (text) => toasts.push(text),
         setPanelCollapsed() {
           throw new Error('nothing to arm');
@@ -710,7 +632,7 @@ test('a plain link never auto-loads a billed photo: it arms the panel and says s
   installViews({
     shell: {
       initialRestorePromise: Promise.resolve(),
-      setCleanView() {},
+
       _showToast: (text) => framedToasts.push(text),
       setPanelCollapsed: (...args) => framedPanels.push(args),
     },
@@ -748,7 +670,7 @@ test('a plain link never auto-loads a billed photo: it arms the panel and says s
         clearInterval() {},
       });
       const stop = installViews({
-        shell: { initialRestorePromise: Promise.resolve(), setCleanView() {} },
+        shell: { initialRestorePromise: Promise.resolve() },
         viewer: fakeViewer(),
         dataManager: fakeLayers(new Set()),
         run: inline.run,
@@ -806,7 +728,7 @@ test('a view whose photos fail before any flight still gets its camera', async (
     steps.map((step) => [step.step, step.ok]),
     [
       ['set_map_stack', true],
-      ['stop_tracking', true],
+
       ['clear_annotations', true],
       ['show_street_level', false],
       ['camera', true],
@@ -861,7 +783,7 @@ test('a link runs its marks and photos in order, and posted views wait behind th
     JSON.stringify([{ type: 'pin', target: 'Austin' }]),
   );
   installViews({
-    shell: { initialRestorePromise: Promise.resolve(), setCleanView() {} },
+    shell: { initialRestorePromise: Promise.resolve() },
     viewer: fakeViewer(),
     dataManager: fakeLayers(new Set()),
     run,
@@ -899,7 +821,7 @@ test('a link runs its marks and photos in order, and posted views wait behind th
     'start:show_street_level',
   ]);
   assert.ok(
-    !log.includes('start:stop_tracking'),
+    !log.includes('start:clear_annotations'),
     'the posted view waits for the link',
   );
   releaseStreetLevel();
@@ -910,7 +832,8 @@ test('a link runs its marks and photos in order, and posted views wait behind th
   )
     await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(
-    log.indexOf('end:show_street_level') < log.indexOf('start:stop_tracking'),
+    log.indexOf('end:show_street_level') <
+      log.indexOf('start:clear_annotations'),
     true,
   );
   assert.ok(log.includes('post:gev:view-applied'), log.join(' '));

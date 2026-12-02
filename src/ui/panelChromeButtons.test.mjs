@@ -341,47 +341,6 @@ test('a panel root draws its state at once, keeping classes others own', async (
   assert.equal(panel.classList.contains('panel-collapsible'), true);
 });
 
-test('destroying the chrome inside Cockpit puts back the panels its entry closed', () => {
-  document.body.innerHTML = `
-    <div id="data-panel"></div>
-    <div id="cctv-panel" class="collapsed"></div>`;
-  const store = usePanelChromeStore(createPinia());
-  const chrome = panelChrome(store);
-  const data = document.getElementById('data-panel');
-  followPanelState(store, 'data-panel', data);
-  chrome.enterCockpit();
-  assert.equal(data.classList.contains('collapsed'), true);
-  chrome.destroy();
-  assert.equal(data.classList.contains('collapsed'), false);
-  chrome.exitCockpit();
-  assert.equal(data.classList.contains('collapsed'), false);
-});
-
-test('Cockpit entry folds the Space Missions panel away and exit brings it back', () => {
-  document.body.innerHTML = `<div id="space-missions-panel"></div>`;
-  const store = usePanelChromeStore(createPinia());
-  const chrome = panelChrome(store);
-  const missions = document.getElementById('space-missions-panel');
-  followPanelState(store, 'space-missions-panel', missions);
-  chrome.enterCockpit();
-  assert.equal(missions.classList.contains('collapsed'), true);
-  chrome.exitCockpit();
-  assert.equal(missions.classList.contains('collapsed'), false);
-  chrome.destroy();
-});
-
-test('a share link records whether the Space Missions panel is open', () => {
-  document.body.innerHTML = `<div id="space-missions-panel"></div>`;
-  const store = usePanelChromeStore(createPinia());
-  const chrome = panelChrome(store);
-  const state = chrome._buildSharePanelState();
-  assert.deepEqual(
-    state.specs.filter((spec) => spec.id === 'space-missions-panel'),
-    [{ id: 'space-missions-panel', collapsed: false }],
-  );
-  chrome.destroy();
-});
-
 test('the accordion closes peers through the real store, and opens them again', () => {
   document.body.innerHTML = `
     <div id="data-panel" data-panel-id="data-panel"></div>
@@ -532,45 +491,4 @@ test('F that folds a focused peer hands the focus to a rail entry', (t) => {
     document.activeElement?.matches?.('.ui-rail [data-rail-item]'),
     `focus lands on a rail entry, not inside the hidden peer (got ${document.activeElement?.id || document.activeElement?.tagName})`,
   );
-});
-
-test('opening Data Layers in Cockpit hands the focus from the folded Contact card to its toggle', (t) => {
-  document.body.innerHTML = `
-    <div id="left-panel-stack">
-      <div id="data-panel" data-panel-id="data-panel" class="active collapsed"><button class="panel-collapse-btn" data-collapse-target="data-panel"></button></div>
-    </div>
-    <aside id="cockpit-context"><button id="cockpit-context-toggle"></button><button id="cockpit-weather-toggle"></button></aside>`;
-  const store = usePanelChromeStore(createPinia());
-  const cockpit = {
-    active: true,
-    contextCollapsed: false,
-    setContextCollapsed(collapsed) {
-      this.contextCollapsed = collapsed;
-    },
-    setSignalCollapsed() {},
-    scheduleContextLayout() {},
-  };
-  const chrome = new PanelChrome({
-    elements: { _leftPanelStack: document.getElementById('left-panel-stack') },
-    operations: { _showToast() {}, _syncCctvPanelViewport() {} },
-    readHud: () => ({ visible: false, getVariant: () => null }),
-    readCockpit: () => cockpit,
-    readShareLinks: () => null,
-    readInitialShare: () => null,
-    readScrollRestoreOwner: () => null,
-    readDisplayScrollTop: () => 0,
-    store,
-  });
-  t.after(() => chrome.destroy());
-  followPanelState(store, 'data-panel', document.getElementById('data-panel'));
-  chrome._disclosurePanelIds = new Set(['data-panel']);
-  document.getElementById('cockpit-weather-toggle').focus();
-  chrome._togglePanel('data-panel');
-  assert.equal(
-    store.panels['data-panel']?.collapsed,
-    false,
-    'Data Layers opens',
-  );
-  assert.equal(cockpit.contextCollapsed, true, 'Contact folds for it');
-  assert.equal(document.activeElement?.id, 'cockpit-context-toggle');
 });

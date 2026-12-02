@@ -10,10 +10,9 @@ import {
   toolsForSurface,
 } from '../../src/tools/index.js';
 import { realtimeSessionTools } from '../providers/openai/tools.js';
-import { enabledTools } from '../../src/featurePolicy.js';
 
 export function standaloneVoiceTools() {
-  return enabledTools(
-    realtimeSessionTools(toFunctionTools(toolsForSurface(coreTools, 'voice'))),
+  return realtimeSessionTools(
+    toFunctionTools(toolsForSurface(coreTools, 'voice')),
   );
 }

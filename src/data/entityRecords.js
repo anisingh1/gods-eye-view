@@ -2,11 +2,11 @@
  * @module entityRecords
  * @description Records for the entities layers draw, so layer state lives in the app
  * rather than on the renderer's objects. A layer writes the record for an entity it draws;
- * the tracked readout, follow camera, cockpit, share links and awareness read it back
+ * the tracked readout, follow camera and selection read it back
  * through the entity the renderer hands them (a pick or the tracked entity).
  *
  * Fields a record may hold:
- * - `trackedId`: the normalized `layer:id` identity, e.g. `flights:a1b2c3`.
+ * - `trackedId`: the normalized `layer:id` identity, e.g. `transit:bus123`.
  * - `displayPosition()`: the layer's cached display position (the follow camera's
  *   anti-jitter contract: the value the camera settled on, never recomputed late).
  * - `visualPosition()`: where a 3D model is actually drawn, for the tracked card.
@@ -14,8 +14,6 @@
  * - `selectionOrigin`: what started the selection (`'user'`, …).
  * - `sprite`: a tracked billboard's pushed `{ width, height, scale, scaleByDistance }`, for
  *   the close-range camera guard and the screen annotations' tracked footprint.
- * - `groundSets()`: the draw set ids a height sample under the contact sees through (its own
- *   icons and models), for Cockpit's ground probe.
  *
  * A layer's private per-entity state goes in its own store ({@link createEntityStore}).
  */

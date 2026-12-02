@@ -95,7 +95,11 @@ test('the panel renders the presented directory, station, transport and playback
     filter: 'jazz',
   });
   assert.equal(panel.classList.contains('radio-enabled'), true);
-  assert.equal(panel.classList.contains('collapsed'), true, 'chrome keeps its class');
+  assert.equal(
+    panel.classList.contains('collapsed'),
+    true,
+    'chrome keeps its class',
+  );
   assert.equal($('radio-layer-state').className, 'radio-layer-state active');
   assert.equal($('radio-layer-state').textContent, '3/3');
   const enable = $('radio-enable-btn');
@@ -115,9 +119,15 @@ test('the panel renders the presented directory, station, transport and playback
   assert.equal(filter.disabled, false);
   assert.ok(filter.style.color);
   assert.equal($('radio-station-name').textContent, 'KJAZ');
-  assert.equal($('radio-station-meta').textContent, 'Texas · US  /  MP3 · 128 kbps');
+  assert.equal(
+    $('radio-station-meta').textContent,
+    'Texas · US  /  MP3 · 128 kbps',
+  );
   assert.equal($('radio-station-tags').textContent, 'TAGS · jazz · blues');
-  assert.equal($('radio-station-homepage').getAttribute('href'), 'https://example.org/');
+  assert.equal(
+    $('radio-station-homepage').getAttribute('href'),
+    'https://example.org/',
+  );
   assert.equal($('radio-station-homepage').hidden, false);
   const play = $('radio-play-btn');
   assert.equal(coreClasses(play), 'active');
@@ -129,7 +139,10 @@ test('the panel renders the presented directory, station, transport and playback
 
   await render({ audioState: 'error', filter: 'all' });
   assert.equal(coreClasses(play), '');
-  assert.equal($('radio-playback-state').className, 'radio-playback-state error');
+  assert.equal(
+    $('radio-playback-state').className,
+    'radio-playback-state error',
+  );
   assert.equal($('radio-station-homepage').hasAttribute('href'), false);
   assert.equal($('radio-station-homepage').hidden, true);
   assert.equal(filter.getAttribute('style'), null);
@@ -137,14 +150,23 @@ test('the panel renders the presented directory, station, transport and playback
 
 test('the markup’s tag option stands until the categories first change', async (t) => {
   const { $, render } = fixture(t);
-  await render({ enabled: false, categories: [], filteredCount: 0, stationCount: 0 });
+  await render({
+    enabled: false,
+    categories: [],
+    filteredCount: 0,
+    stationCount: 0,
+  });
   const filter = $('radio-filter');
   assert.equal(filter.options.length, 1);
   assert.equal(filter.options[0].textContent, 'All');
   await render({});
   assert.equal(filter.options.length, 2);
   await render({ categories: [] });
-  assert.equal(filter.options.length, 0, 'categories that empty clear the list');
+  assert.equal(
+    filter.options.length,
+    0,
+    'categories that empty clear the list',
+  );
 });
 
 test('a render puts back the published tag after a refused pick', async (t) => {
@@ -177,7 +199,11 @@ test('a volume the person is dragging is not rewritten; its readout follows the 
 
 test('a Radio lifecycle in transition marks Enable busy without disabling it', async (t) => {
   const { $, render, setLifecycle } = fixture(t);
-  setLifecycle({ lifecycleState: 'enabling', enabled: false, uncertain: false });
+  setLifecycle({
+    lifecycleState: 'enabling',
+    enabled: false,
+    uncertain: false,
+  });
   await render({});
   const enable = $('radio-enable-btn');
   assert.equal(enable.textContent, 'ENABLING');
@@ -190,15 +216,23 @@ test('a Radio lifecycle in transition marks Enable busy without disabling it', a
   await render({});
   assert.equal(enable.textContent, 'RECONCILE');
   assert.equal(enable.getAttribute('aria-busy'), 'false');
-  assert.equal($('radio-panel').classList.contains('lifecycle-uncertain'), true);
-  assert.equal($('radio-playback-state').className, 'radio-playback-state error');
+  assert.equal(
+    $('radio-panel').classList.contains('lifecycle-uncertain'),
+    true,
+  );
+  assert.equal(
+    $('radio-playback-state').className,
+    'radio-playback-state error',
+  );
 });
 
 test('tag options show localized text and names', async (t) => {
   const { $, render } = fixture(t);
   setLocale('zh-CN');
   t.after(() => setLocale('en'));
-  await render({ categories: [{ id: 'all', label: '全部', count: 750, color: '' }] });
+  await render({
+    categories: [{ id: 'all', label: '全部', count: 750, color: '' }],
+  });
   const [option] = $('radio-filter').options;
   assert.equal(option.textContent, '● 全部（750）');
   assert.equal(option.getAttribute('aria-label'), '全部（750）');
@@ -211,14 +245,22 @@ test('a toggle that ends mid-transition does not leave Enable marked idle', asyn
   showRadioEnableBusy.call(owner, true);
   await nextTick();
   assert.equal(enable.getAttribute('aria-busy'), 'true');
-  setLifecycle({ lifecycleState: 'enabling', enabled: false, uncertain: false });
+  setLifecycle({
+    lifecycleState: 'enabling',
+    enabled: false,
+    uncertain: false,
+  });
   await render({});
   // The toggle was refused while the lifecycle is still enabling.
   showRadioEnableBusy.call(owner, false);
   await nextTick();
   assert.equal(enable.getAttribute('aria-busy'), 'false');
   await render({});
-  assert.equal(enable.getAttribute('aria-busy'), 'true', 'the next render reports it');
+  assert.equal(
+    enable.getAttribute('aria-busy'),
+    'true',
+    'the next render reports it',
+  );
   assert.equal(enable.getAttribute('aria-disabled'), 'true');
 });
 
@@ -229,14 +271,41 @@ function sdrReceiver() {
     connected: false,
     status: 'idle',
     message: 'Connect an RTL-SDR to begin.',
-    mode: 'fm',
     frequencyHz: 98_500_000,
     volume: 0.8,
     gain: 'auto',
-    locationStatus: 'unknown',
+    audioState: 'idle',
   };
   return {
     volumes: [],
+    calls: [],
+    connect() {
+      this.calls.push('connect');
+    },
+    stop() {
+      this.calls.push('stop');
+    },
+    tuneFm(hz) {
+      this.calls.push(['tune', hz]);
+    },
+    seekFm(direction) {
+      this.calls.push(['seek', direction]);
+    },
+    cancelSeek() {
+      this.calls.push('cancel');
+    },
+    changeDevice() {
+      this.calls.push('device');
+    },
+    setGain(gain) {
+      this.calls.push(['gain', gain]);
+    },
+    destroy() {
+      this.calls.push('destroy');
+    },
+    get listenerCount() {
+      return listeners.size;
+    },
     getState: () => ({ ...state }),
     subscribe(listener) {
       listeners.add(listener);
@@ -248,6 +317,7 @@ function sdrReceiver() {
     },
     setVolume(value) {
       this.volumes.push(value);
+      this.emit({ volume: value });
     },
   };
 }
@@ -255,45 +325,53 @@ function sdrReceiver() {
 test('the RTL-SDR card renders what LocalSdrControls presents', async (t) => {
   const { $, owner } = fixture(t);
   const receiver = sdrReceiver();
-  const controls = new LocalSdrControls({ document, receiver, store: owner.store });
+  const controls = new LocalSdrControls({
+    document,
+    receiver,
+    store: owner.store,
+  });
   t.after(() => controls.destroy());
   const frame = () => new Promise((resolve) => setTimeout(resolve, 40));
   await nextTick();
-  assert.equal($('sdr-connection-state').getAttribute('class'), null);
+  assert.equal($('sdr-connection-state').classList.contains('active'), false);
   assert.equal($('sdr-connect-btn').textContent, 'CONNECT');
   assert.equal($('sdr-connect-btn').disabled, false);
-  assert.equal(coreClasses($('sdr-mode-fm-btn')), 'active');
-  assert.equal($('sdr-mode-adsb-btn').getAttribute('aria-pressed'), 'false');
-  assert.equal($('sdr-adsb-stats').hidden, true);
+  for (const id of [
+    'sdr-mode-fm-btn',
+    'sdr-mode-adsb-btn',
+    'sdr-adsb-stats',
+    'sdr-stat-heard',
+    'sdr-stat-positioned',
+    'sdr-feed-status',
+    'sdr-location-btn',
+  ])
+    assert.equal($(id), null, id);
   assert.equal($('sdr-frequency-input').value, '98.5');
-  assert.equal($('sdr-feed-status').hidden, true);
 
   receiver.emit({
     connected: true,
     status: 'streaming',
-    mode: 'adsb',
     gain: 20.7,
-    aircraftHeard: 3,
-    aircraftPositioned: 2,
-    messagesPerSecond: 41.25,
   });
   await frame();
   const panel = $('radio-panel');
-  assert.equal(panel.classList.contains('sdr-connected'), true);
-  assert.equal(panel.classList.contains('collapsed'), true, 'chrome keeps its class');
+  assert.equal(
+    panel.querySelector('.local-sdr-card').classList.contains('sdr-connected'),
+    true,
+  );
+  assert.equal(
+    panel.classList.contains('collapsed'),
+    true,
+    'chrome keeps its class',
+  );
   assert.equal($('sdr-connection-state').className, 'active');
   assert.equal($('sdr-connect-btn').textContent, 'DISCONNECT');
   assert.equal(coreClasses($('sdr-connect-btn')), 'panel-layer-toggle active');
-  assert.equal(coreClasses($('sdr-mode-fm-btn')), '');
-  assert.equal(coreClasses($('sdr-mode-adsb-btn')), 'active');
-  assert.equal($('sdr-adsb-stats').hidden, false);
-  assert.equal($('sdr-stat-heard').textContent, '3');
-  assert.equal($('sdr-stat-positioned').textContent, '2');
   assert.equal($('sdr-gain-select').value, '20.7');
-  assert.equal($('sdr-frequency-input').disabled, true);
+  assert.equal($('sdr-frequency-input').disabled, false);
 
   // A focused field keeps the value the person is setting (FM volume).
-  receiver.emit({ mode: 'fm' });
+  receiver.emit({});
   await frame();
   const volume = $('sdr-volume');
   assert.equal(volume.disabled, false);
@@ -311,26 +389,19 @@ test('the RTL-SDR card renders what LocalSdrControls presents', async (t) => {
   await frame();
   assert.equal(volume.value, '60');
   assert.equal($('sdr-volume-value').textContent, '60%');
-  assert.equal(panel.classList.contains('sdr-connected'), false);
+  assert.equal(
+    panel.querySelector('.local-sdr-card').classList.contains('sdr-connected'),
+    false,
+  );
 });
 
 test('focused RTL-SDR fields keep what the person typed or picked', async (t) => {
   const { $, owner, render } = fixture(t);
   const receiver = sdrReceiver();
-  let feeds = { configured: null, polling: false, feeds: [] };
-  const feedListeners = new Set();
   const controls = new LocalSdrControls({
     document,
     receiver,
     store: owner.store,
-    feeds: {
-      getState: () => feeds,
-      subscribe(listener) {
-        feedListeners.add(listener);
-        return () => feedListeners.delete(listener);
-      },
-      probe: async () => {},
-    },
   });
   t.after(() => controls.destroy());
   const frame = () => new Promise((resolve) => setTimeout(resolve, 40));
@@ -356,13 +427,74 @@ test('focused RTL-SDR fields keep what the person typed or picked', async (t) =>
   await frame();
   assert.equal(gain.value, '20.7', 'the pick stands while focused');
 
-  feeds = {
-    configured: true,
-    polling: true,
-    feeds: [{ band: '1090', status: 'live' }],
+  frequency.value = '101.1';
+  frequency.form.dispatchEvent(new Event('submit', { cancelable: true }));
+  $('sdr-device-btn').click();
+  $('sdr-seek-up-btn').click();
+  await nextTick();
+  assert.deepEqual(receiver.calls, [
+    'cancel',
+    ['tune', 101_100_000],
+    'device',
+    ['seek', 1],
+  ]);
+  assert.equal(receiver.listenerCount, 1);
+  await controls.destroy();
+  assert.equal(receiver.listenerCount, 0);
+  assert.deepEqual(receiver.calls.slice(-2), ['cancel', 'destroy']);
+  await nextTick();
+  assert.equal($('sdr-frequency-input'), null);
+});
+
+test('FM-only receiver availability keeps WebUSB security guidance and disables unsupported actions', async (t) => {
+  const { $, owner } = fixture(t);
+  const receiver = sdrReceiver();
+  receiver.emit({ webUsbSupported: false, status: 'unsupported' });
+  const controls = new LocalSdrControls({ receiver, store: owner.store });
+  t.after(() => controls.destroy());
+  await nextTick();
+  assert.equal($('sdr-connect-btn').disabled, true);
+  assert.equal($('sdr-device-btn').disabled, true);
+  assert.equal($('sdr-frequency-input').disabled, true);
+  assert.match(
+    document.querySelector('.local-sdr-card').textContent,
+    /WebUSB requires desktop Chrome or Edge on localhost\/HTTPS/,
+  );
+  $('sdr-connect-btn').click();
+  assert.deepEqual(receiver.calls, []);
+});
+
+test('FM tuning rejects out-of-band input and surfaces receiver errors without losing cleanup', async (t) => {
+  const { $, owner } = fixture(t);
+  const receiver = sdrReceiver();
+  const controls = new LocalSdrControls({ receiver, store: owner.store });
+  t.after(() => controls.destroy());
+  for (const value of ['not-a-frequency', 0, 87.4, 108.1]) {
+    assert.equal(await owner.store.act('tuneSdrFm', value), false);
+  }
+  await nextTick();
+  assert.deepEqual(receiver.calls, []);
+  assert.match($('sdr-status').textContent, /87.5-108/);
+  const warnings = t.mock.method(console, 'warn', () => {});
+  receiver.connect = async () => {
+    throw new Error('USB receiver is busy');
   };
-  for (const listener of feedListeners) listener(feeds);
-  await frame();
-  assert.equal($('sdr-feed-status').hidden, false);
-  assert.equal($('sdr-feed-status').textContent, 'Decoder feeds: 1090 live');
+  assert.equal(await owner.store.act('toggleSdrConnection'), false);
+  await nextTick();
+  assert.match($('sdr-status').textContent, /USB receiver is busy/);
+  assert.equal(warnings.mock.callCount(), 1);
+  assert.equal($('sdr-status').classList.contains('error'), true);
+
+  receiver.emit({ connected: true, status: 'streaming', seeking: true });
+  await nextTick();
+  $('sdr-cancel-seek-btn').click();
+  $('sdr-gain-select').value = '20.7';
+  $('sdr-gain-select').dispatchEvent(new Event('change'));
+  $('sdr-connect-btn').click();
+  await nextTick();
+  assert.deepEqual(receiver.calls, ['cancel', ['gain', 20.7], 'stop']);
+  await controls.destroy();
+  await controls.destroy();
+  assert.equal(receiver.listenerCount, 0);
+  assert.equal(receiver.calls.filter((call) => call === 'destroy').length, 1);
 });

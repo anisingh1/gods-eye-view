@@ -11,7 +11,7 @@ Translation sources: abiyeenzo (#914) and EDIT-Aeterna (#979).
 - Full-width punctuation in Chinese text: ，。：；？！（）“”. A dash is 「——」 without spaces; keep `·` as the HUD separator and `…` for ellipsis.
 - One space between Chinese and Latin letters or digits: 「AIS 船舶」, 「24 小时」, 「{count} 个」. No space next to full-width punctuation.
 - Units: km, m, km/h, m/s, kn, ft, MW, °, % stay as written; time words are 小时, 分钟, 秒 after a number (「5 分钟前」).
-- Product names, provider names and codes stay as they are: Google, Cesium, CelesTrak, NOAA, FIRMS, AIS, ADS-B, GNSS, CCTV, HUD, CRT, NVG, FLIR, WHOT/BHOT, Ironbow, CONUS.
+- Product names, provider names and codes stay as they are: Google, Cesium, NOAA, FIRMS, GNSS, HUD, CONUS.
 
 ## Plurals
 
@@ -31,29 +31,21 @@ Translation sources: abiyeenzo (#914) and EDIT-Aeterna (#979).
 | key (API key) / POWER UP              | 密钥（API 密钥）/ 增强      |
 | Provider Settings                     | 服务商设置                  |
 | globe / map / map source / basemap    | 地球 / 地图 / 地图源 / 底图 |
-| aircraft / flight / military flights  | 飞机 / 航班 / 军用航班      |
-| vessel, ship                          | 船舶                        |
-| satellite                             | 卫星                        |
-| launch (rocket) / space mission       | 发射 / 太空任务             |
-| contact (tracked object)              | 目标                        |
 | installation, site                    | 设施                        |
-| camera / CCTV camera                  | 摄像头 / CCTV 摄像头        |
+| camera | 摄像头 |
 | earthquake / active fire              | 地震 / 活跃火点             |
 | scene / shot                          | 场景 / 镜头                 |
 | briefing / panel / dock               | 简报 / 面板 / 停靠栏        |
-| preset / visual preset                | 预设 / 视觉预设             |
-| Display / HUD layout                  | 显示 / HUD 布局             |
-| Tactical / Minimal                    | 战术 / 精简                 |
-| Scope (circular viewport mask) / keyhole | 视域                      |
-| Clean UI                              | 纯净界面                    |
-| cockpit                               | 座舱                        |
+| Display                               | 显示                        |
+| Minimal (fixed HUD) | 精简 |
+| keyhole (detection) | 视域 |
 | heading / altitude / ground speed     | 航向 / 高度 / 地速          |
 | map heading / North up                | 方位 / 正北朝上             |
 | Street Level / Street View (Google)   | 街景 / 街景（Google）       |
 | Recent Imagery                        | 近期影像                    |
 | Global Context / Context (panel)      | 全局态势 / 态势             |
 | radio (station)                       | 电台                        |
-| transit / bikeshare                   | 公共交通 / 共享单车         |
+| transit | 公共交通 |
 | Previous / Next                       | 上一个 / 下一个             |
 | compass points (N, NNE, …)            | 北, 北东北, …               |
 | weather field / FIELD (selector)       | 气象场 / 要素               |
@@ -68,7 +60,6 @@ Translation sources: abiyeenzo (#914) and EDIT-Aeterna (#979).
 | provider / embedded provider controls | 服务商 / 平台控件           |
 | share (a view or link)                | 分享                        |
 | AI agent                              | AI 智能体                   |
-| stage (rocket) / downrange            | 子级 / 航程                 |
 | capture shot / camera move            | 保存镜头 / 运镜             |
 | story beat / evidence beat            | 事件节点 / 证据节点         |
 | camera pose                           | 位姿                        |

@@ -13,7 +13,8 @@ import {
   TRANSIT_VIEWS,
   transitViewQuadDiameterM,
 } from '../../data/transitViews.js';
-import { TRANSIT_MODE_COLORS } from './policy.js';
+import { MARKER_PIXEL_SIZE, TRANSIT_MODE_COLORS } from './policy.js';
+import { haloFrame, transitIcon } from '../../data/transitIcons.js';
 import { spriteDrawOrder } from '../../data/spriteOrder.js';
 
 const noop = () => {};
@@ -26,7 +27,6 @@ function vehicles(t, capabilities) {
   t.after(unbind);
   const state = {
     _viewer: viewer,
-    _stylePreset: 'normal',
     _selectedKey: null,
     _vehicles: new Map(),
     _visible: new Set(),
@@ -62,8 +62,26 @@ function vehicles(t, capabilities) {
       if (!set.disposed && set.items.has(key)) return set.items.get(key);
     return null;
   };
-  return { draw, add, item, rendering };
+  return { draw, add, item, rendering, state };
 }
+
+test('mode colors and body size survive selection, with only the normal halo and raster changing', (t) => {
+  const { add, item, rendering, state } = vehicles(t, new Set());
+  for (const mode of Object.keys(TRANSIT_MODE_COLORS)) {
+    const entry = add(mode, { mode, courseDeg: 90 });
+    for (const selected of [false, true, false]) {
+      state._selectedKey = selected ? mode : null;
+      rendering.applySpriteStyle(entry);
+      const marker = item(mode);
+      const expected =
+        MARKER_PIXEL_SIZE *
+        haloFrame(selected ? 1.5 : 1, MARKER_PIXEL_SIZE).ratio;
+      assert.deepEqual(marker.size, [expected, expected], mode);
+      assert.deepEqual(marker.color, TRANSIT_MODE_COLORS[mode], mode);
+      assert.equal(marker.image, transitIcon(mode, selected ? 96 : 48), mode);
+    }
+  }
+});
 
 test('a bus, ferry, tram or train with a course draws its model’s view along it, in its mode colour', async (t) => {
   await fleetModelFakes();

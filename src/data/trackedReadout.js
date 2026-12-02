@@ -21,7 +21,6 @@ export const TRACKED_OVERLAY_SOURCE_OPTIONS = Object.freeze({
   collisionCapacity: 0,
   moving: true,
   solveIntervalMs: 0,
-  hideInCockpit: true,
 });
 const TRACKED_BILLBOARD_SCALE = Object.freeze({
   near: 1000,
@@ -39,10 +38,6 @@ const DEFAULT_TRACKED_OVERLAY_HOST = Object.freeze({
 let _viewer = null;
 let _trackedEntityChangedRemove = null;
 let _selectionChangedRemove = null;
-let _selectedContext = null;
-let _contextSelectedHandler = null;
-let _contextClearedHandler = null;
-let _aircraftSelectedHandler = null;
 let _activeEntryId = null;
 let _overlayHost = DEFAULT_TRACKED_OVERLAY_HOST;
 
@@ -97,9 +92,8 @@ export function cachedTrackedDisplayPosition(entity) {
  *
  * A layer that renders its tracked contact as a 3D model publishes
  * the entity record's `visualPosition`, which returns the translation that model is actually rendering
- * with. For a grounded aircraft that differs from the display position by the full
- * ground-snap offset (~100 m at an inland airport), so a card anchored to the display
- * position sits below the aircraft and climbs slowly as the coarse floor cell warms.
+ * with. A terrain-clamped visual can differ from its cached display position,
+ * so its card must follow the rendered position.
  *
  * Falls back to the display position, so layers without a 3D visual (and any layer
  * before its model is ready) are unchanged. This deliberately does NOT repurpose
@@ -130,15 +124,11 @@ function entryIdFor(entity) {
 
 /**
  * The card's thing: what the camera follows, else what a click selected
- * (src/data/clickSelect.js: a click selects without following), else a
- * static layer's selection.
+ * (src/data/clickSelect.js: a click selects without following).
  */
 function activeEntity() {
   return (
-    followedOf(_viewer)?.entity ||
-    currentSelection()?.subject?.entity ||
-    _selectedContext?.entity ||
-    null
+    followedOf(_viewer)?.entity || currentSelection()?.subject?.entity || null
   );
 }
 
@@ -235,9 +225,6 @@ export function getActiveTrackedReadoutId() {
   return _activeEntryId;
 }
 
-/** Static-context layers whose click selection publishes the readout card. */
-const READOUT_CONTEXT_LAYERS = new Set(['alpr-cameras', 'local-adsb']);
-
 /**
  * Initialize the model bridge and selection listeners. No render listener is
  * installed; the already-initialized world-overlay host owns the frame lane.
@@ -248,52 +235,9 @@ export function initTrackedReadout(viewer) {
   if (_viewer) destroyTrackedReadout();
   _viewer = viewer;
   _overlayHost.setVisible(TRACKED_OVERLAY_SOURCE_ID, true);
-  _trackedEntityChangedRemove = onFollowChanged(viewer, (followed) => {
-    if (followed) _selectedContext = null;
-    syncActiveEntity();
-  });
-  _selectionChangedRemove = onSelectionChanged((selection) => {
-    if (selection?.subject) _selectedContext = null;
-    syncActiveEntity();
-  });
-  _contextSelectedHandler = (event) => {
-    const record = event.detail;
-    if (READOUT_CONTEXT_LAYERS.has(record?.layerId)) {
-      _selectedContext = record;
-      publishEntity(record.entity);
-      return;
-    }
-    if (_selectedContext) {
-      _selectedContext = null;
-      syncActiveEntity();
-    }
-  };
-  _contextClearedHandler = (event) => {
-    if (
-      !_selectedContext ||
-      event.detail?.layerId === _selectedContext.layerId
-    ) {
-      _selectedContext = null;
-      syncActiveEntity();
-    }
-  };
-  _aircraftSelectedHandler = () => {
-    _selectedContext = null;
-    syncActiveEntity();
-  };
-  window.addEventListener('gev:entity-selected', _contextSelectedHandler);
-  window.addEventListener(
-    'gev:entity-selection-cleared',
-    _contextClearedHandler,
-  );
-  window.addEventListener(
-    'gev:awareness-subject-selected',
-    _aircraftSelectedHandler,
-  );
+  _trackedEntityChangedRemove = onFollowChanged(viewer, syncActiveEntity);
+  _selectionChangedRemove = onSelectionChanged(syncActiveEntity);
   syncActiveEntity();
-  // Boot-verification contract: the track regression harness asserts this
-  // exact line at init (dropped by the host migration; restored).
-  console.log('[TrackedReadout] Initialized');
 }
 
 /** Tear down selection listeners and clear the host source. */
@@ -302,22 +246,6 @@ export function destroyTrackedReadout() {
   _trackedEntityChangedRemove = null;
   _selectionChangedRemove?.();
   _selectionChangedRemove = null;
-  if (_contextSelectedHandler)
-    window.removeEventListener('gev:entity-selected', _contextSelectedHandler);
-  if (_contextClearedHandler)
-    window.removeEventListener(
-      'gev:entity-selection-cleared',
-      _contextClearedHandler,
-    );
-  if (_aircraftSelectedHandler)
-    window.removeEventListener(
-      'gev:awareness-subject-selected',
-      _aircraftSelectedHandler,
-    );
-  _contextSelectedHandler = null;
-  _contextClearedHandler = null;
-  _aircraftSelectedHandler = null;
-  _selectedContext = null;
   clearTrackedSource();
   _overlayHost.setVisible(TRACKED_OVERLAY_SOURCE_ID, false);
   _viewer = null;

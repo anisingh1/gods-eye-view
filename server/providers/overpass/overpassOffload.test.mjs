@@ -22,7 +22,6 @@ import {
   resolveOutlineWithRetry,
   createAnnotationEngine,
 } from '../../../src/annotations/annotationEngine.js';
-import { buildOverpassQuery } from '../../../src/layers/alpr/records.js';
 
 function env(t, value) {
   const prior = process.env.OVERPASS_UPSTREAMS;
@@ -106,72 +105,6 @@ test('the shared transport refuses an unset chain without calling fetch', async 
     code: 'OVERPASS_NOT_CONFIGURED',
     retryable: false,
   });
-});
-
-test('zero egress: every Overpass consumer reaches real default handlers, and regional context never calls Nominatim', async (t) => {
-  env(t);
-  const seen = [];
-  t.mock.method(globalThis, 'fetch', async (url) => {
-    seen.push(String(url));
-    throw new Error('Network unavailable');
-  });
-  const handlers = routes(
-    overpassProxy(),
-    militaryInstallationsProxy(),
-    regionalBriefProxy(),
-  );
-  const queries = [
-    '[out:json];way["highway"="primary"](30.2,-97.8,30.3,-97.7);out geom;',
-    buildOverpassQuery(30.2, -97.8, 30.3, -97.7),
-  ];
-  for (const q of queries) {
-    const response = await call(handlers, '/api/overpass', {
-      method: 'POST',
-      body: `data=${encodeURIComponent(q)}`,
-    });
-    assert.equal(response.status, 503);
-    assert.equal((await response.json()).code, 'OVERPASS_NOT_CONFIGURED');
-  }
-  // A fresh source for each operation proves every query crosses the server guard.
-  const operations = [
-    'getAdministrativeAreas',
-    'getAreaGeometry',
-    'getNeighborhoodAreas',
-    'getStreetAreas',
-    'getStreetLines',
-    'getFootprints',
-    'getEnclosingAreas',
-    'getMonuments',
-    'getFocusFootprints',
-  ];
-  for (const operation of operations) {
-    const services = createApplicationRequestServices({
-      fetchImpl: (url, options) => call(handlers, url, options),
-    });
-    const result = await services.features[operation](
-      operation === 'getAreaGeometry'
-        ? 3600012345
-        : { lat: 30.2672, lon: -97.7431 },
-    );
-    assert.equal(result.code, 'OVERPASS_NOT_CONFIGURED', operation);
-    assert.equal(result.retryable, false, operation);
-  }
-  const installations = await call(
-    handlers,
-    '/api/military-installations?south=30.2&west=-97.8&north=30.3&east=-97.7',
-  );
-  assert.equal(installations.status, 200);
-  assert.equal((await installations.json()).code, 'OVERPASS_NOT_CONFIGURED');
-  const regional = await call(
-    handlers,
-    '/api/regional-brief?latitude=30.2672&longitude=-97.7431',
-  );
-  assert.equal(regional.status, 200);
-  assert.equal((await regional.json()).place.source, 'Natural Earth');
-  assert.ok(
-    seen.every((url) => !/overpass|nominatim/i.test(new URL(url).hostname)),
-    JSON.stringify(seen),
-  );
 });
 
 test('the installations proxy refuses cross-site and forwarded requests before any Overpass work', async (t) => {

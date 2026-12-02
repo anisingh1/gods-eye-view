@@ -55,7 +55,7 @@ test('the application controls start and stop with the host weather service', ()
   });
 });
 
-test("the host's entity lookup reaches the shell beside its place search", () => {
+test("the host's place search reaches the shell", () => {
   let options;
   class Controls {
     constructor(_viewer, given) {
@@ -66,7 +66,6 @@ test("the host's entity lookup reaches the shell beside its place search", () =>
     hud = { destroy() {} };
     dispose() {}
   }
-  const entityLookup = async () => [];
   const placeSearch = { geocode: async () => null };
   const cleanups = [];
   createApplicationControls({
@@ -86,10 +85,8 @@ test("the host's entity lookup reaches the shell beside its place search", () =>
     Controls,
     catalog: { get: (id) => ({ id }) },
     placeSearch,
-    entityLookup,
     defer: (cleanup) => cleanups.push(cleanup),
   });
   for (const cleanup of cleanups.reverse()) cleanup();
-  assert.equal(options.entityLookup, entityLookup);
   assert.equal(options.placeSearch, placeSearch);
 });

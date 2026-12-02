@@ -12,7 +12,7 @@ Translation sources: abiyeenzo (#915).
 - A label followed by its value takes a colon, so it does not read as a sentence: «الصوت: نشط»، «السياق: {value}»، «الاحتواء: {percent}%». A named mode or control quoted in a sentence takes «»: «يظهر في وضع «كثيف» فقط».
 - Arabic punctuation in Arabic text: ، ؛ ؟ and «» for quotes. Keep `·` as the HUD separator, `—` with spaces, and `…`.
 - Arrows that show a sequence point the way Arabic reads: «الإشارات ← الأخبار ← المحلي», «{origin} ← {destination}».
-- Product names, provider names and codes stay in Latin letters: Google, Cesium ion, CelesTrak, NOAA, FIRMS, AIS, ADS-B, GNSS, CCTV, HUD, CRT, NVG, FLIR, WHOT/BHOT, Ironbow, Street View, Mapillary. Aviation and camera abbreviations stay Latin too: HDG, FOV, BRG, CRS, GS, TRK, V/S, SQUAWK. Local place names from the Bhote Koshi scene (Rasuwagadhi, Bidur, Timure…) stay Latin, and a site known by two names takes one Arabic noun in front: «جسر Mailung / Upper Trishuli»; well-known cities and countries are written in Arabic (أوستن، طوكيو، نيبال).
+- Product names, provider names and codes stay in Latin letters: Google, Cesium ion, NOAA, FIRMS, GNSS, HUD, Street View, Mapillary. Aviation and camera abbreviations stay Latin too: HDG, FOV, BRG, CRS, GS, TRK, V/S. Local place names from the Bhote Koshi scene (Rasuwagadhi, Bidur, Timure…) stay Latin, and a site known by two names takes one Arabic noun in front: «جسر Mailung / Upper Trishuli»; well-known cities and countries are written in Arabic (أوستن، طوكيو، نيبال).
 - Months are the international names used across the Arab world: يناير، فبراير … أغسطس.
 
 ## Digits and direction
@@ -61,25 +61,16 @@ Every form must keep `{count}`. For one and two, Arabic names the quantity with 
 | globe / map / map source / basemap         | الكرة الأرضية / الخريطة / مصدر الخريطة / الخريطة الأساسية  |
 | globe map (map source drawn on the globe)  | خريطة على الكرة الأرضية (not خريطة كروية)                  |
 | tiles                                      | بلاطات                                                     |
-| aircraft / flight / military flights       | طائرة / رحلة / الرحلات العسكرية                            |
-| Live Flights / Live Vessels (layers)       | تتبّع الرحلات / السفن المباشر (not الرحلات المباشرة)       |
 | call sign                                  | رمز النداء                                                 |
-| vessel, ship                               | سفينة                                                      |
-| satellite                                  | قمر صناعي                                                  |
 | CONFIRMED (sightings chip; a landing)      | مؤكَّدة / مؤكَّد                                           |
-| launch (rocket) / space mission            | إطلاق / مهمة فضائية                                        |
-| contact (tracked object)                   | هدف                                                        |
 | installation, site / mapped                | منشأة، موقع / مرسوم                                        |
-| camera / CCTV camera                       | كاميرا / كاميرا CCTV                                       |
+| camera | كاميرا |
 | earthquake / active fire / fire perimeter  | زلزال / حريق نشط / محيط حريق                               |
 | containment (wildfire)                     | احتواء (not السيطرة)                                       |
 | cyclone advisory                           | نشرة إعصار                                                 |
 | scene / shot / scene recipe                | مشهد / لقطة / قالب المشهد                                  |
 | briefing / panel / dock                    | إحاطة / لوحة / الشريط السفلي                               |
-| preset / visual preset                     | إعداد مسبق / نمط بصري                                      |
-| Scope (circular viewport mask) / keyhole   | المنظار / الفتحة                                           |
-| Clean UI / EXIT CLEAN VIEW                 | واجهة نظيفة / الخروج من الواجهة النظيفة (not العرض)        |
-| cockpit                                    | القمرة (قمرة القيادة)                                      |
+| keyhole (detection) | الفتحة |
 | heading / altitude / ground speed          | الاتجاه (HDG) / الارتفاع / السرعة الأرضية                  |
 | Street Level / Street View                 | مستوى الشارع / Street View                                 |
 | Recent Imagery                             | الصور الحديثة                                              |
@@ -88,13 +79,11 @@ Every form must keep `{count}`. For one and two, Arabic names the quantity with 
 | broadcaster (radio stream)                 | محطة البث (not المحطة المُذيعة)                            |
 | VOLUME (slider) / VOICE                    | مستوى الصوت / الصوت                                        |
 | decoder (SDR)                              | مفكّك                                                      |
-| transit / bike share                       | النقل العام / الدراجات المشتركة                            |
+| transit | النقل العام |
 | Previous / Next                            | السابق / التالي                                            |
 | compass points (N, NNE, …)                 | شمال، شمال شمال شرق، …                                     |
 | forecast / valid (time) / issued           | توقع / عند، وقت التوقع (not صالح حتى) / صدر                |
 | observation / observed                     | رصد / مرصود                                                |
-| heard (aircraft received by the SDR)       | الملتقطة                                                   |
-| upstream (camera feed)                     | المصدر الأصلي (in every CCTV message, not bare المصدر)     |
 | field (weather) / model                    | حقل / نموذج                                                |
 | parameters / ellipsoid                     | المعلمات / المجسّم الإهليلجي                               |
 | scene cloud                                | غيوم المشهد                                                |
@@ -107,9 +96,7 @@ Every form must keep `{count}`. For one and two, Arabic names the quantity with 
 | share (a view or link)                     | مشاركة                                                     |
 | AI agent                                   | وكيل ذكاء اصطناعي                                          |
 | spacecraft                                 | مركبة فضائية (مركبة alone is any vehicle)                  |
-| stage (rocket) / downrange                 | مرحلة / على امتداد المسار                                  |
 | landing position: CONFIRMED / PAD (RTLS)   | مؤكَّد / منصة الإطلاق                                      |
-| recovery (rocket stage)                    | استعادة (not استرجاع)                                      |
 | Arrive at your destination (route step)    | الوصول إلى وجهتك (a step, not وصلت)                        |
 | forecast lead hours                        | مدة التوقع بالساعات (not ساعات المهلة)                     |
 | cel-shaded                                 | بتظليل كرتوني                                              |

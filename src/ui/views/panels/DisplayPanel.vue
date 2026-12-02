@@ -3,7 +3,6 @@ import { storeToRefs } from 'pinia';
 import { computed } from 'vue';
 import { t } from '../../../i18n/index.js';
 import { vPanelState } from '../../rail/panelState.js';
-import { vClassToggle } from '../../rail/classToggle.js';
 import PanelCollapseButton from '../../rail/PanelCollapseButton.vue';
 import UiPanelEdge from '../../kit/UiPanelEdge.vue';
 import { availableTabs, tabTarget } from '../../contextLayerTabs.js';
@@ -13,17 +12,16 @@ import { useDisplayStore } from '../../stores/display.js';
 import UiButton from '../../kit/UiButton.vue';
 import UiCheckbox from '../../kit/UiCheckbox.vue';
 import UiIcon from '../../kit/UiIcon.vue';
-import { StyleParameterRows } from '../../styleParameters.js';
 import VisualPresets from './VisualPresets.vue';
 
 // The Display panel renders the detection state VisualSettings publishes.
 // Draw and Import live in UTILITIES (LayerPanelsView).
 const display = useDisplayStore();
-const { view, parameters, cockpitPortal, groups } = storeToRefs(display);
-// Cockpit takes these controls first; otherwise, while a layer they act on is
+const { view, groups } = storeToRefs(display);
+
 // on, they move into that layer's tab in Context.
 const inContext = (id) => availableTabs.value.some((tab) => tab.id === id);
-const detectionTarget = computed(() => cockpitPortal.value?.detection ?? (inContext('labels') ? tabTarget('labels') : null));
+const detectionTarget = computed(() => inContext('labels') ? tabTarget('labels') : null);
 // A control's change goes to its owner (DisplayBindings).
 const act = (name, ...args) => display.act(name, ...args);
 const pct = (value) => `${value}%`;
@@ -53,7 +51,7 @@ const allocationOptions = computed(() => [
   </div>
   <div class="pp-panel-body ui-scroll" data-rail-scroller :style="pillWords">
   <VisualPresets />
-  <!-- Teleports move shared groups into the Cockpit display popover or Context. -->
+  
   <p class="pp-section-heading">{{ t('Overlay') }}</p>
   <Teleport :to="detectionTarget ?? 'body'" :disabled="!detectionTarget">
   <div class="pp-toggle-group">
@@ -82,22 +80,11 @@ const allocationOptions = computed(() => [
     </div>
   </div>
   </Teleport>
-  <!-- The one shared preset-parameter surface: the active style's parameters, as VisualSettings publishes them. -->
-  <Teleport :to="cockpitPortal?.parameters ?? 'body'" :disabled="!cockpitPortal?.parameters">
-  <div id="param-slider-panel" v-panel-state="'param-slider-panel'" v-class-toggle="{ active: !!parameters }">
-    <div class="param-panel-header">
-      <span class="param-panel-title">{{ t('PARAMETERS') }}</span>
-      <span class="param-panel-divider"></span>
-      <PanelCollapseButton id="param-panel-collapse-btn" target="param-slider-panel" />
-    </div>
-    <div id="param-sliders"><StyleParameterRows v-if="parameters" :key="parameters.style" :rows="parameters.rows" :on-input="(name, value) => act('setStyleParameter', name, value)" /></div>
-  </div>
-  </Teleport>
   <p v-if="groups.length" class="pp-section-heading">{{ t('Effects') }}</p>
   <!-- Groups the application adds (store `publishGroup`). -->
   <div v-for="group in groups" :key="group.id" class="pp-toggle-group" :id="`${group.id}-group`">
     <template v-for="row in group.rows" :key="row.id">
-      <UiCheckbox v-if="row.kind === 'toggle'" class="pp-toggle-btn pp-scope-toggle" :title="row.title" :input-id="`${group.id}-${row.id}-toggle`" trailing :model-value="row.checked" @update:model-value="row.onChange?.($event)">
+      <UiCheckbox v-if="row.kind === 'toggle'" class="pp-toggle-btn pp-group-toggle" :title="row.title" :input-id="`${group.id}-${row.id}-toggle`" trailing :model-value="row.checked" @update:model-value="row.onChange?.($event)">
         <UiIcon v-if="row.icon" class="pp-icon" :name="row.icon" :size="null" />
         <span class="pp-label">{{ row.label }}</span>
       </UiCheckbox>

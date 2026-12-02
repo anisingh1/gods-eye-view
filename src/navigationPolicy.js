@@ -1,64 +1,6 @@
-/**
- * Camera-ownership policy for explicit and deferred navigation.
- *
- * Immediate destinations refuse Cockpit before mutation, then stamp, release,
- * and fly. Deferred destinations stamp without releasing; after resolution
- * they must recheck the stamp and Cockpit immediately before releasing and
- * flying.
- */
-
-import { t, msg } from './i18n/index.js';
 import { canvasOf } from './render/rendererOf.js';
 
 export const NAVIGATION_AUTHORITY_EVENT = 'gev:navigation-authority-taken';
-
-// The Cockpit refusal per destination noun. Nouns are English identifiers
-// from the callers ('camera', 'location', 'photo'…);
-// navigationPolicyFrame.test.mjs collects every noun the callers pass and
-// fails when one has no sentence here.
-const COCKPIT_REFUSALS = Object.freeze({
-  camera: msg('Exit cockpit to fly to a camera'),
-  location: msg('Exit cockpit to fly to a location'),
-  photo: msg('Exit cockpit to fly to a photo'),
-  'shared view': msg('Exit cockpit to fly to a shared view'),
-  target: msg('Exit cockpit to fly to a target'),
-  vessel: msg('Exit cockpit to fly to a vessel'),
-  fire: msg('Exit cockpit to fly to a fire'),
-  earthquake: msg('Exit cockpit to fly to an earthquake'),
-  sighting: msg('Exit cockpit to fly to a sighting'),
-  'sighting-area': msg('Exit cockpit to fly to a sighting area'),
-  train: msg('Exit cockpit to fly to a train'),
-  route: msg('Exit cockpit to fly to a route'),
-  file: msg('Exit cockpit to fly to a file'),
-  layer: msg('Exit cockpit to fly to a layer'),
-  drawing: msg('Exit cockpit to fly to a drawing'),
-  scene: msg('Exit cockpit to fly to a scene'),
-  // Radar, satellite and lightning fly to the layer's coverage area (their
-  // «View coverage» button); the cyclone layer flies to the selected storm.
-  weather: msg('Exit cockpit to view weather coverage'),
-  'air quality': msg('Exit cockpit to fly to a location'),
-  cyclone: msg('Exit cockpit to fly to a cyclone'),
-  // The News panel's cards and the news layer's hotspots fly to the event.
-  news: msg('Exit cockpit to fly to a news report'),
-  // A covered city's marker on Bike Share flies down into the city.
-  'bike share': msg('Exit cockpit to fly to a bike share city'),
-  // Voice track_entity (TRACKABLE_FAMILIES kinds in gevActions.js) and
-  // frame_overhead, which frames the contacts around the current view.
-  aircraft: msg('Exit cockpit to fly to an aircraft'),
-  satellite: msg('Exit cockpit to fly to a satellite'),
-  frame: msg('Exit cockpit to frame contacts'),
-  // Opening Stories (src/stories/controller.js) takes the camera.
-  stories: msg('Exit cockpit to open Stories'),
-});
-
-/** The destination nouns with their own Cockpit refusal (for tests). */
-export const COCKPIT_REFUSAL_NOUNS = Object.freeze(
-  Object.keys(COCKPIT_REFUSALS),
-);
-
-function cockpitRefusal(noun) {
-  return t(COCKPIT_REFUSALS[noun]);
-}
 
 /**
  * Announce that a layer-owned camera flight is taking navigation authority.
@@ -125,47 +67,20 @@ export function stampInitialShareGesture(stamp) {
   return stamp?.({ cancelPendingSelection: true });
 }
 
-/**
- * Run an immediate explicit camera navigation.
- * @param {Object} options
- * @returns {*} Navigation result, or false when disposed or Cockpit refuses.
- */
 export function runExplicitNavigation({
   disposed = false,
-  cockpitActive = false,
-  noun = 'target',
-  showToast,
   stamp,
   release,
   navigate,
 } = {}) {
   if (disposed) return false;
-  if (cockpitActive) {
-    showToast?.(cockpitRefusal(noun));
-    return false;
-  }
   const generation = stamp?.();
   release?.();
   return navigate?.(generation);
 }
 
-/**
- * Accept a deferred navigation intent without releasing the current owner.
- * @param {Object} options
- * @returns {number|false} Generation stamp, or false when disposed or Cockpit refuses.
- */
-export function beginDeferredNavigation({
-  disposed = false,
-  cockpitActive = false,
-  noun = 'location',
-  showToast,
-  stamp,
-} = {}) {
+export function beginDeferredNavigation({ disposed = false, stamp } = {}) {
   if (disposed) return false;
-  if (cockpitActive) {
-    showToast?.(cockpitRefusal(noun));
-    return false;
-  }
   return stamp?.();
 }
 
@@ -177,16 +92,10 @@ export function beginDeferredNavigation({
 export function reassertNavigationHandoff({
   generation,
   currentGeneration,
-  cockpitActive = false,
   disposed = false,
-  showToast,
   release,
 } = {}) {
   if (disposed || generation !== currentGeneration) return false;
-  if (cockpitActive) {
-    showToast?.(cockpitRefusal('location'));
-    return false;
-  }
   release?.();
   return true;
 }

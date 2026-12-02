@@ -6,7 +6,7 @@
  * with their pins, the divider and the Esri surface on Google 3D, Escape
  * order, the oversized-view refusal and ZOOM IN, CLEAR, the share link,
  * map-switch rebind (a manual switch to Google 3D keeps the imagery on
- * Esri), CCTV stability at 900 and 700 px, scroll preservation, a
+ * Esri), Weather stability at 900 and 700 px, scroll preservation, a
  * layout-shift measurement across every transition, and disable.
  *
  * Run: start the app (`./scripts/dev-fresh.sh`) and
@@ -1243,7 +1243,7 @@ try {
     }
   }
 
-  // ── collapse / expand, CCTV stability, DISPLAY + CONTEXT reachable ──────
+  // ── collapse / expand, Weather stability, DISPLAY + CONTEXT reachable ──────
   /** Click a panel's collapse button; resolves to whether it is expanded. */
   const togglePanel = (id) =>
     page.evaluate((panelId) => {
@@ -1255,6 +1255,14 @@ try {
       return !document.getElementById(panelId)?.classList.contains('collapsed');
     }, id);
   const imageryPanel = 'recent-imagery-panel';
+  await page.evaluate(async () => {
+    const app = window.__godsEyeView;
+    await app.dataManager.setEnabled('wind', true);
+    app.styleManager.setPanelCollapsed('weather-panel', true, {
+      persist: false,
+      syncShare: false,
+    });
+  });
   const collapsedNow = (await togglePanel(imageryPanel)) === false;
   await wait(400);
   const headerOnly = await page.evaluate(() => ({
@@ -1288,7 +1296,7 @@ try {
         await page.evaluate(() => ({
           imagery: document.getElementById('recent-imagery-panel')
             ?.offsetHeight,
-          cctv: document.getElementById('cctv-panel')?.offsetHeight,
+          weather: document.getElementById('weather-panel')?.offsetHeight,
         })),
       );
       await wait(100);
@@ -1296,8 +1304,8 @@ try {
     const tail = (key) =>
       new Set(samples.slice(-HEIGHT_TAIL_SAMPLES).map((s) => s[key]));
     return {
-      settled: tail('imagery').size === 1 && tail('cctv').size === 1,
-      detail: `imagery=${samples.map((s) => s.imagery).join(',')} cctv=${samples.map((s) => s.cctv).join(',')}`,
+      settled: tail('imagery').size === 1 && tail('weather').size === 1,
+      detail: `imagery=${samples.map((s) => s.imagery).join(',')} weather=${samples.map((s) => s.weather).join(',')}`,
     };
   };
   const railFit = () =>
@@ -1306,11 +1314,11 @@ try {
         parseFloat(
           element?.style.getPropertyValue('--right-panel-allocated-height'),
         );
-      const cctv = document.getElementById('cctv-panel');
+      const weather = document.getElementById('weather-panel');
       const imagery = document.getElementById('recent-imagery-panel');
       const rail = document.getElementById('right-context-rail');
       // Reachable: its header is on screen, or the rail's exclusive policy
-      // (an expanded panel under the tactical HUD) hid it while collapsed.
+      // (an expanded panel under the fixed minimal HUD) hid it while collapsed.
       const reach = (id) => {
         const element = document.getElementById(id);
         return (
@@ -1321,8 +1329,8 @@ try {
         );
       };
       return {
-        cctvRendered: cctv?.offsetHeight ?? null,
-        cctvAllocated: px(cctv),
+        weatherRendered: weather?.offsetHeight ?? null,
+        weatherAllocated: px(weather),
         imageryRendered: imagery?.offsetHeight ?? null,
         imageryAllocated: px(imagery),
         imageryCollapsed: Boolean(imagery?.classList.contains('collapsed')),
@@ -1338,21 +1346,21 @@ try {
     await page.setViewport({ width: 1280, height });
     await wait(600);
     check(
-      `the CCTV panel expands from its launcher ${at}`,
-      (await togglePanel('cctv-panel')) === true,
+      `the Weather panel expands from its launcher ${at}`,
+      (await togglePanel('weather-panel')) === true,
     );
     const expanded = await settledHeights();
     check(
-      `the imagery and CCTV panel heights settle with CCTV expanded ${at}`,
+      `the imagery and Weather panel heights settle with Weather expanded ${at}`,
       expanded.settled,
       expanded.detail,
     );
     const fit = await railFit();
     check(
-      `CCTV renders at its allocated height beside the imagery panel ${at}`,
+      `Weather renders at its allocated height beside the imagery panel ${at}`,
       !fit.focus ||
-        (Number.isFinite(fit.cctvAllocated) &&
-          Math.abs(fit.cctvRendered - fit.cctvAllocated) <= 2),
+        (Number.isFinite(fit.weatherAllocated) &&
+          Math.abs(fit.weatherRendered - fit.weatherAllocated) <= 2),
       JSON.stringify(fit),
     );
     // A collapsed panel has no allocation, so it is judged on its own terms:
@@ -1375,14 +1383,14 @@ try {
       fit.display && fit.context,
       JSON.stringify(fit),
     );
-    await shot(`07-cctv-expanded-${height}`);
+    await shot(`07-weather-expanded-${height}`);
     check(
-      `the CCTV panel collapses again ${at}`,
-      (await togglePanel('cctv-panel')) === false,
+      `the Weather panel collapses again ${at}`,
+      (await togglePanel('weather-panel')) === false,
     );
     const collapsed = await settledHeights();
     check(
-      `the panel heights settle with CCTV collapsed ${at}`,
+      `the panel heights settle with Weather collapsed ${at}`,
       collapsed.settled,
       collapsed.detail,
     );
@@ -1400,12 +1408,12 @@ try {
           'pp-toggles',
           'global-context-panel',
           'recent-imagery-panel',
-          'cctv-panel',
+          'weather-panel',
         ].map((id) => [id, window.__riQa.headerOnScreen(id)]),
       ),
     );
     check(
-      `DISPLAY, CONTEXT, CCTV and the imagery header are all on screen once everything is collapsed ${at}`,
+      `DISPLAY, CONTEXT, Weather and the imagery header are all on screen once everything is collapsed ${at}`,
       Object.values(onScreen).every(Boolean),
       JSON.stringify(onScreen),
     );

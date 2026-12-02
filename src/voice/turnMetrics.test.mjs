@@ -38,7 +38,7 @@ function harness() {
 
 test('hedge lint finds filler phrases and ignores plain answers', () => {
   assert.deepEqual(
-    findHedges('Keep in mind, it seems there are roughly 40 flights.'),
+    findHedges('Keep in mind, it seems there are roughly 40 buses.'),
     ['keep in mind', 'it seems', 'roughly'],
   );
   assert.deepEqual(
@@ -137,7 +137,7 @@ test('a new user turn closes the previous one and counts an interruption', () =>
 test('a running tool keeps the turn open and progress responses are counted separately', () => {
   const { metrics, spans, advance, event } = harness();
   metrics.userText();
-  const tool = metrics.toolStart('select_nearest_aircraft');
+  const tool = metrics.toolStart('fly_to_location');
   advance(5000);
   assert.equal(spans.length, 0);
   metrics.narration('progress');

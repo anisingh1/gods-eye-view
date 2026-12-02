@@ -1,9 +1,4 @@
 import {
-  presetSpriteScale,
-  presetSpriteOutlinePx,
-  transitStyleProfile,
-} from './transitPresetStyle.js';
-import {
   TRANSIT_HEADING_BODIES,
   TRANSIT_ICON_VIEW,
   TRANSIT_NEUTRAL_BODIES,
@@ -13,7 +8,7 @@ import {
  * Front-up transit-vehicle silhouettes, one per mode, as SVG data URIs for
  * Cesium billboards.
  *
- * Same house language as `aircraftIcons.js`: a 96-unit viewBox with the glyph
+ * A 96-unit viewBox with the glyph
  * centred at (48,48), drawn nose toward -Y so the screen-projected rotation in
  * `iconOrientation.js` can spin the whole glyph, filled WHITE with a dark
  * hairline edge so the tint pipeline (billboard.color = the mode colour, plus
@@ -49,7 +44,7 @@ const C = VIEW / 2; // 48 — glyph centre
  * near-symmetric box gives no hint which way it is going, and a hairline
  * windscreen is far below one pixel. The front is part of the OUTLINE, not
  * interior ink, so it survives the tint, the halo (which strokes the outline)
- * and the sensor profiles (which keep only the outline).
+ * without relying on interior detail.
  *
  * `NEUTRAL_BODIES` is what a vehicle with NO known course wears. Its billboard
  * sits at rotation 0, so a pointed glyph would claim it is heading north; these
@@ -69,7 +64,7 @@ const _b64 = (s) =>
     : Buffer.from(s, 'utf8').toString('base64');
 
 /**
- * Fleet raster size. Same reasoning as the aircraft fleet glyphs: Cesium's
+ * Fleet raster size. Cesium's
  * billboard atlas has no mipmaps, so a texture far larger than its on-screen
  * footprint is GPU-minified into mush. Transit billboards render around 14–20
  * CSS px, so 48 px of source covers the band on a Retina display with very
@@ -123,14 +118,11 @@ export function transitIconCacheSize() {
  *
  * With a halo, the body is drawn twice: first as a wide dark stroke, then as
  * the shipped white fill with its hairline edge on top, so the ring sits
- * OUTSIDE the silhouette and the interior detail is untouched. The dark ring
- * is what survives NVG's auto-gain and FLIR's luma mapping when the bright
- * core alone would merge with a bright road.
+ * OUTSIDE the silhouette and the interior detail is untouched.
  *
  * @param {string} kind One of TRANSIT_ICON_KINDS; anything else draws `unknown`.
  * @param {number} [px] Raster size.
- * @param {{haloScreenPx?: number, screenPx?: number, style?: string,
- *   heading?: boolean}} [options] `heading: false` draws the symmetric outline
+ * @param {{heading?: boolean}} [options] `heading: false` draws the symmetric outline
  *   for a vehicle whose course is unknown (its billboard is not rotated, so a
  *   front would point north for no reason).
  * @returns {string} `data:image/svg+xml;base64,...`
@@ -139,40 +131,21 @@ export function transitIcon(kind, px = FLEET_RASTER_PX, options = {}) {
   const k = HEADING_BODIES[kind] ? kind : 'unknown';
   const selected = px > FLEET_RASTER_PX;
   px = selected ? SELECTED_ICON_PX : FLEET_RASTER_PX;
-  const profile = transitStyleProfile(
-    options.style ||
-      (options.haloScreenPx >= 2
-        ? 'thermal'
-        : options.haloScreenPx === 1.25
-          ? 'retro'
-          : 'normal'),
-  );
-  const style =
-    profile === 'mono' ? 'thermal' : profile === 'crt' ? 'retro' : 'normal';
-  // Selected or not, the glyph is drawn at the fleet's size.
-  const displayPx = FLEET_SCREEN_PX * presetSpriteScale(style, selected);
-  const frame = haloFrame(presetSpriteOutlinePx(style, selected), displayPx);
+  const frame = haloFrame(selected ? 1.5 : 1);
   const heading = options.heading !== false;
   const bodies = heading ? HEADING_BODIES : NEUTRAL_BODIES;
-  const key = `${k}:${selected ? 1 : 0}:${profile}:${heading ? 'h' : 'n'}`;
+  const key = `${k}:${selected ? 1 : 0}:${heading ? 'h' : 'n'}`;
   let uri = _iconCache.get(key);
   if (!uri) {
     const size = VIEW + 2 * frame.pad;
-    // Reuse the exact outer path. Sensors fill its interior without panel ink.
-    const silhouette = bodies[k].match(/<path d="([^"]+)"/)[1];
-    const body =
-      profile === 'mono'
-        ? `<path d="${silhouette}" fill="white" />`
-        : bodies[k];
+    const body = bodies[k];
     const halo =
       frame.units > 0
-        ? profile === 'mono'
-          ? `<path d="${silhouette}" fill="none" stroke="#05080C" stroke-opacity="1" stroke-width="${frame.units.toFixed(2)}" stroke-linejoin="round"/>`
-          : body.replace(
-              /<path d="([^"]+)"\s+fill="white" [^/]*\/>/,
-              (_m, d) =>
-                `<path d="${d}" fill="none" stroke="#05080C" stroke-opacity="0.95" stroke-width="${frame.units.toFixed(2)}" stroke-linejoin="round"/>`,
-            )
+        ? body.replace(
+            /<path d="([^"]+)"\s+fill="white" [^/]*\/>/,
+            (_m, d) =>
+              `<path d="${d}" fill="none" stroke="#05080C" stroke-opacity="0.95" stroke-width="${frame.units.toFixed(2)}" stroke-linejoin="round"/>`,
+          )
         : '';
     const svg =
       `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(px * frame.ratio)}" height="${Math.round(px * frame.ratio)}" viewBox="${-frame.pad} ${-frame.pad} ${size} ${size}">` +

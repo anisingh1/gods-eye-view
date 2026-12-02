@@ -32,7 +32,7 @@ async function toggleSearch(event) {
   if (searching.value) doc.getElementById('layer-finder-input')?.focus();
 }
 // Escape in the field closes the search and stays there: it must not also
-// fold the panel or leave the cockpit.
+
 async function closeSearch(event) {
   event.preventDefault();
   const doc = event.currentTarget.ownerDocument;

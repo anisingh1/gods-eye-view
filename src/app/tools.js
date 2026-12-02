@@ -1,11 +1,4 @@
 import { onFollowChanged } from '../data/followed.js';
-import {
-  bootStories,
-  stopVoiceForStories,
-  storiesOpener,
-} from '../stories/boot.js';
-import { t } from '../i18n/index.js';
-import { useStoriesStore } from '../ui/stores/stories.js';
 import { SceneDirector } from '../scenes/director.js';
 import { initAnnotations } from '../annotations/index.js';
 import { initDrawTool } from '../annotations/drawTool.js';
@@ -27,14 +20,7 @@ import { createLibraryBrowser } from '../ui/libraryBrowser.js';
 import { useDataLibraryStore } from '../ui/stores/dataLibrary.js';
 import { localGeoJsonServices } from './localGeojsonServices.js';
 import { initGevVoiceCommands } from '../voice/gevRealtime.js';
-import { isStoriesOpen } from '../voice/realtimeInputPolicy.js';
 import { installViews, isEmbeddedInline } from './embed.js';
-import {
-  installScopeMask,
-  destroyScopeMask,
-  isScopeMaskEnabled,
-} from '../scopeMask.js';
-import { KEYHOLE_OUTER_RADIUS } from '../celestialRing.js';
 import { installGlobeInViewRecovery } from './globeInViewRecovery.js';
 import { installLayerReleaseTrim } from '../sceneCommandRelease.js';
 import {
@@ -58,7 +44,6 @@ import { overlayHost } from './layers/overlayHost.js';
  * `library.requireCatalog` offers only what the server's library catalog
  * names, and nothing while it does not answer. `library: false` leaves the
  * Data Library out: no catalog is asked, and no Browse button is drawn.
- * `storiesEnabled: false` leaves Stories out, including URL/history entry.
  */
 export function createApplicationTools({
   scene,
@@ -71,14 +56,13 @@ export function createApplicationTools({
   onSceneDirector,
   sceneDataPacks,
   sceneAvailable,
-  storiesEnabled = true,
   drawMarkActions = [],
   library = {},
   signal,
   defer,
 }) {
   const { viewer, renderer, tileset, mapStackController, operations } = scene;
-  const { styleManager, cockpitCloudEffects } = controls;
+  const { styleManager } = controls;
   const { dataManager } = data;
   const sceneDirector = new SceneDirector(viewer, styleManager, dataManager, {
     isSceneAvailable: sceneAvailable,
@@ -92,34 +76,12 @@ export function createApplicationTools({
   defer(() => sceneDirector.destroy());
   defer(
     installGlobeInViewRecovery(viewer, {
-      // The scope mask hides everything outside its keyhole.
-      keyholeRadius: () => (isScopeMaskEnabled() ? KEYHOLE_OUTER_RADIUS : 0),
       // An authored scene frames its own shots, holds included, and the
       // opening starts with the globe as a speck.
       paused: () => sceneDirector.running || openingPlaying(),
     }),
   );
   onSceneDirector?.(sceneDirector);
-  // Stories: GEV scenes on this globe, from a Stories button. Its screens,
-  // styles, story data and controller load on first use.
-  const storiesStore = useStoriesStore(applicationPinia());
-  let voiceCommands;
-  const stories = bootStories({
-    // Inline in a host page, the URL and history are the host's.
-    available: storiesEnabled && !isEmbeddedInline(),
-    viewer,
-    director: sceneDirector,
-    store: storiesStore,
-    onEnter: () => {
-      if (stopVoiceForStories(voiceCommands?.session))
-        storiesStore.flashToast(t('Voice is disabled in Stories.'), 4000);
-    },
-    onLoadFailed: () =>
-      styleManager._showToast?.(
-        t('Stories could not load. Check the connection and try again.'),
-      ),
-  });
-  defer(() => stories.destroy());
   const annotations = initAnnotations({
     viewer,
     tileset,
@@ -181,8 +143,8 @@ export function createApplicationTools({
       fetchTile: library.fetchTile ?? null,
       fetchData: library.fetchData ?? null,
       requireCatalog: library.requireCatalog === true,
-      // Zoom to layer: an immediate navigation, so Cockpit can refuse it and
-      // the current follow owner is released first (as for imported files).
+      // Immediate navigation releases the current follow owner first,
+      // as it does for imported files.
       zoomTo: (extent) =>
         styleManager.runImmediateNavigation('layer', () =>
           flyToLibraryExtent(viewer, extent),
@@ -273,10 +235,6 @@ export function createApplicationTools({
       }),
     );
 
-  // Install the explicit scope mask used by the DISPLAY controls.
-  installScopeMask(viewer);
-  defer(() => destroyScopeMask());
-
   // The follow camera recomputes the tracked target's dead-reckon position
   // every frame — tracking anything is a per-frame animation.
   const removeTrackingListener = onFollowChanged(viewer, (followed) => {
@@ -295,7 +253,6 @@ export function createApplicationTools({
     // keeps drawing itself (see keepPanelRendering in app/panelRendering.js).
     const hidden = document.hidden && !isEmbeddedInline();
     renderer.frame.suspend(hidden);
-    cockpitCloudEffects?.setSuspended?.(hidden);
     if (!hidden) {
       data.presentation.flushVisible();
       governorRequestRender('visibility-restore');
@@ -323,7 +280,6 @@ export function createApplicationTools({
       sceneDirector,
       mapStackController,
       annotations,
-      cockpitCloudEffects,
       getRenderGovernorDiagnostics,
       surfaceServices: operations.surface,
       requestRender: governorRequestRender,
@@ -338,15 +294,8 @@ export function createApplicationTools({
   defer(() => {
     if (window.__godsEyeView === debug) delete window.__godsEyeView;
   });
-  voiceCommands = initGevVoiceCommands({
+  const voiceCommands = initGevVoiceCommands({
     ...voice,
-    canStartVoice: () => !isStoriesOpen(),
-    // An app may supply what open_stories does; the Stories page by default.
-    openStories: storiesOpener({
-      openStories: voice?.openStories,
-      store: storiesStore,
-      stories,
-    }),
     floorServices: operations.surface.groundFloor,
     annotationResolver: operations.annotationResolver,
     searchNavigation: operations.searchAndFlyTo,

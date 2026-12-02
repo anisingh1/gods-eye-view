@@ -67,7 +67,7 @@ try {
     const item = {
       id: 'qa-icon',
       pos: C.Cartesian3.fromDegrees(lon, lat, 5_000),
-      // Held in place on the GPU, as a live aircraft or vessel icon is.
+      // Held in place on the GPU, as a live transit vehicle icon is.
       motion: { kind: 'hold', courseDeg: 0 },
       image: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
         '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#f0f"/></svg>',

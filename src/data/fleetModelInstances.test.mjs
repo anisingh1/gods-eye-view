@@ -17,10 +17,10 @@ import {
 import {
   loadFleetModelSet,
   transitModelSpec,
-  vesselModelSpec,
+  fleetModelSpec,
 } from './fleetModels.js';
 import { fetchPublicFile } from '../testSupport/fleetGlb.mjs';
-import { FLEET_MODEL_POLICY } from '../layers/flights/policy.js';
+import { FLEET_MODEL_POLICY } from '../fleet/policy.js';
 import { bindFakeDraw } from '../testSupport/fakeDrawPort.mjs';
 import { eastNorthUp } from '../geo/frames.js';
 import { fromDegrees, toLonLatH } from '../geo/ellipsoid.js';
@@ -85,7 +85,7 @@ test('models are drawn from the up-front set, never fetched by URL', () => {
     policy: POLICY,
     resolveAsset: (url) => `/base${url}`,
   });
-  const spec = vesselModelSpec(set, { type: '70', length: 200, beam: 32 });
+  const spec = fleetModelSpec(set, 'fast_ferry', 200);
   layer.frame(new Map([['s', itemAt(10, spec, { pickId: 's' })]]), 0);
   const item = modelSet(draw).items.get('s');
   assert.ok(item.gltf instanceof Uint8Array, 'the loaded GLB bytes');
@@ -213,7 +213,7 @@ test('a tinted model is painted with its route colour; an untinted one is not', 
     policy: POLICY,
   });
   const tram = transitModelSpec(set, { mode: 'tram' });
-  const ship = vesselModelSpec(set, { type: '70', length: 180 });
+  const ship = fleetModelSpec(set, 'fast_ferry', 180);
   assert.equal(tram.tinted, true);
   assert.equal(ship.tinted, false);
   const items = new Map([
@@ -247,33 +247,6 @@ test('an elevated vehicle is raised by its type elevation', () => {
   const lifted = toLonLatH(placed.pos).height;
   const ground = toLonLatH(item.position).height;
   assert.ok(Math.abs(lifted - ground - monorail.elevationM) < 1e-3);
-  layer.destroy();
-});
-
-test('a vessel stretched to its reported beam keeps its length scale on the model', () => {
-  const spec = vesselModelSpec(set, { type: '70', length: 200, beam: 60 });
-  assert.ok(spec.scaleXYZ[1] > spec.scaleXYZ[0], 'a wide hull for its length');
-  // Along the model's glTF axes: x its length, y its height, z its beam.
-  const [x, y, z] = fleetAxisScale(spec);
-  assert.equal(x, 1);
-  assert.ok(Math.abs(y - spec.scaleXYZ[2] / spec.scaleXYZ[0]) < 1e-12);
-  assert.ok(Math.abs(z - spec.scaleXYZ[1] / spec.scaleXYZ[0]) < 1e-12);
-  assert.equal(
-    fleetAxisScale(transitModelSpec(set, { mode: 'tram' })),
-    undefined,
-    'a model at its own proportions is not stretched',
-  );
-
-  const { viewer, draw } = fakeViewer();
-  const layer = createFleetModelLayer({
-    viewer,
-    display: () => ({ models3d: true }),
-    policy: POLICY,
-  });
-  layer.frame(new Map([['s', itemAt(10, spec, { pickId: 's' })]]), 0);
-  const item = modelSet(draw).items.get('s');
-  assert.equal(item.scale, spec.scale, 'its length scale');
-  assert.deepEqual(item.axisScale, [x, y, z], 'stretched to its beam');
   layer.destroy();
 });
 
@@ -348,8 +321,8 @@ test('a model that did not change is not written, nor built anew to find that ou
   layer.destroy();
 });
 
-test('under NVG/FLIR models draw unlit white, and lit again on exit, without loading again', () => {
-  const display = { models3d: true, irBoost: false };
+test('a transit model keeps lit route colors while its tint changes in place', () => {
+  const display = { models3d: true };
   const { layer, frame } = readyLayer({ display });
   const tram = transitModelSpec(set, { mode: 'tram' });
   const items = new Map([
@@ -359,15 +332,15 @@ test('under NVG/FLIR models draw unlit white, and lit again on exit, without loa
   let item = models.items.get('t');
   assert.equal(item.shading, 'pbr');
   assert.equal(item.maskColor, '#ff0000');
-  display.irBoost = true;
+  items.get('t').tint = '#00ff00';
   layer.frame(items, 100);
   item = models.items.get('t');
-  assert.equal(item.shading, 'unlit');
-  assert.deepEqual(item.tint, [1, 1, 1, 1]);
-  assert.deepEqual(item.colorBlend, { mode: 'mix', amount: 1 });
-  assert.equal(item.maskColor, undefined, 'no route colour under NVG/FLIR');
+  assert.equal(item.shading, 'pbr');
+  assert.equal(item.tint, undefined);
+  assert.equal(item.colorBlend, undefined);
+  assert.equal(item.maskColor, '#00ff00');
   assert.equal(item.show, true, 'still the visual: restyled in place');
-  display.irBoost = false;
+  items.get('t').tint = '#ff0000';
   layer.frame(items, 200);
   item = models.items.get('t');
   assert.equal(item.shading, 'pbr');
@@ -380,7 +353,7 @@ test('a waterline layer clips each model at its origin, keeping the part above',
     display: { models3d: true },
     waterline: true,
   });
-  const ship = vesselModelSpec(set, { type: '70', length: 200, beam: 32 });
+  const ship = fleetModelSpec(set, 'fast_ferry', 200);
   const models = frame(new Map([['s', itemAt(10, ship, { pickId: 's' })]]), 0);
   assert.equal(models.items.get('s').clip, 'belowOrigin');
   layer.destroy();
@@ -494,7 +467,7 @@ test('models float on a sea surface: raised by its height, tilted by its slope',
       };
     },
   });
-  const ship = vesselModelSpec(set, { type: '70', length: 200, beam: 32 });
+  const ship = fleetModelSpec(set, 'fast_ferry', 200);
   const item = itemAt(10, ship, { pickId: 's', headingDeg: 40 });
   const items = new Map([['s', item]]);
   const models = frame(items, 0);
@@ -534,7 +507,7 @@ test('without a sea surface models stand level, as before', () => {
     display: { models3d: true },
     waterline: true,
   });
-  const ship = vesselModelSpec(set, { type: '70', length: 200, beam: 32 });
+  const ship = fleetModelSpec(set, 'fast_ferry', 200);
   const item = itemAt(10, ship, { pickId: 's' });
   const placed = frame(new Map([['s', item]]), 0).items.get('s');
   assert.equal(placed.orientation.pitch, 0);
@@ -557,12 +530,8 @@ test('with iconTrueSize, fleet eligibility scales by apparent pixel size: large 
     display: () => ({ models3d: true, models3dMode: 'proximity' }),
     policy: { ...POLICY, altitudeCeilingM: 30_000 },
   });
-  const tankerSpec = vesselModelSpec(set, {
-    type: '80',
-    length: 300,
-    beam: 50,
-  });
-  const boatSpec = vesselModelSpec(set, { type: '37', length: 14, beam: 4 });
+  const tankerSpec = fleetModelSpec(set, 'fast_ferry', 300);
+  const boatSpec = fleetModelSpec(set, 'fast_ferry', 14);
   const items = new Map([
     [
       'tanker',
@@ -597,11 +566,7 @@ test('with iconTrueSize, prewarm admits hidden models ahead of addPx, handoff ma
     display: () => ({ models3d: true, models3dMode: 'proximity' }),
     policy: { ...POLICY, altitudeCeilingM: 30_000, intervalMs: 0 },
   });
-  const tankerSpec = vesselModelSpec(set, {
-    type: '80',
-    length: 250,
-    beam: 42,
-  });
+  const tankerSpec = fleetModelSpec(set, 'fast_ferry', 250);
   const items = new Map([
     [
       'tanker',
@@ -710,7 +675,7 @@ test('with iconTrueSize, fleet models trigger enter and exit icon dissolves whil
     display: () => ({ models3d: true, models3dMode: 'proximity' }),
     policy: { ...POLICY, intervalMs: 0 },
   });
-  const shipSpec = vesselModelSpec(set, { type: '70', length: 200, beam: 32 });
+  const shipSpec = fleetModelSpec(set, 'fast_ferry', 200);
   const items = new Map([
     ['s', itemAt(0, shipSpec, { pickId: 's', trueSizeM: 223, symPx: 22 })],
   ]);
@@ -767,11 +732,7 @@ test('with iconTrueSize, distance-based items without trueSizeM still admit mode
     policy: { ...POLICY, cap: 4 },
   });
   const tramSpec = transitModelSpec(set, { mode: 'tram' });
-  const tankerSpec = vesselModelSpec(set, {
-    type: '80',
-    length: 300,
-    beam: 50,
-  });
+  const tankerSpec = fleetModelSpec(set, 'fast_ferry', 300);
   const items = new Map([
     ['tram-in', itemAt(100, tramSpec, { pickId: 'tram-in' })],
     ['tram-out', itemAt(3_500, tramSpec, { pickId: 'tram-out' })],
@@ -800,7 +761,7 @@ test('with iconTrueSize, reversing an exit dissolve mid-fade preserves sprite op
     display: () => ({ models3d: true, models3dMode: 'proximity' }),
     policy: { ...POLICY, intervalMs: 0 },
   });
-  const shipSpec = vesselModelSpec(set, { type: '70', length: 200, beam: 32 });
+  const shipSpec = fleetModelSpec(set, 'fast_ferry', 200);
   const items = new Map([
     ['s', itemAt(0, shipSpec, { pickId: 's', trueSizeM: 223, symPx: 22 })],
   ]);
@@ -848,7 +809,7 @@ test('prewarm promotion never exceeds the active model cap while an exiting mode
     display: () => ({ models3d: true, models3dMode: 'proximity' }),
     policy: { ...POLICY, cap: 1, intervalMs: 0 },
   });
-  const shipSpec = vesselModelSpec(set, { type: '70', length: 200, beam: 32 });
+  const shipSpec = fleetModelSpec(set, 'fast_ferry', 200);
   // Camera straight down from 1,000 m (mpp ≈ 1.155 m/px at 1000 px height / 60° FOV):
   // Ship A (trueSizeM 223 → ~193 px) is inside addPx; ship B (trueSizeM 18 → ~15.6 px)
   // is right under the camera (inView=true) in the prewarm band [12, 22).
@@ -934,7 +895,7 @@ test('negative-geoid low-altitude orbit keeps 3D ship models visible instead of 
     display: () => ({ models3d: true, models3dMode: 'proximity' }),
     policy: { ...POLICY, intervalMs: 0 },
   });
-  const shipSpec = vesselModelSpec(set, { type: '70', length: 200, beam: 32 });
+  const shipSpec = fleetModelSpec(set, 'fast_ferry', 200);
   const items = new Map([
     [
       'fl-ship',
@@ -959,7 +920,7 @@ test('negative-geoid low-altitude orbit keeps 3D ship models visible instead of 
 });
 
 test('handoff minPixelSize scales by drawing-buffer pixelRatio and respects symScaleCurve', () => {
-  const shipSpec = vesselModelSpec(set, { type: '70', length: 100, beam: 16 });
+  const shipSpec = fleetModelSpec(set, 'fast_ferry', 100);
   // Camera at 3,500 m => mpp ≈ 4.04 m/px, trueSizeM 114 m => truePx ≈ 28.2 px (inside [addPx, symPx + 8)).
   const runWith = (pixelRatio) => {
     const viewer = {

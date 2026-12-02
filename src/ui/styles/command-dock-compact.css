@@ -164,11 +164,11 @@
 }
 
 /* Compact dock clearance keeps the reference-like low profile. */
-body:not(.ui-clean-view):not(.recording-mode) #cesium-credits {
+body:not(.recording-mode) #cesium-credits {
   bottom: calc(2vh + 4.7rem + var(--world-timeline-lift, 0px));
 }
 
-body:not(.ui-clean-view):not(.recording-mode) #gev-credits {
+body:not(.recording-mode) #gev-credits {
   bottom: calc(2vh + 4.7rem + var(--world-timeline-lift, 0px));
 }
 

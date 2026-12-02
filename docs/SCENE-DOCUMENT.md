@@ -1,8 +1,9 @@
 # Scene document format
 
-Authoring exports a UTF-8 JSON project. Version 7 records Stories metadata.
-Versions 1 through 6 and unversioned legacy files migrate on import, including
-version 6 projects written by early Stories builds. Existing shots keep their
+Authoring exports a UTF-8 JSON project using version 7.
+Supported older versions and unversioned legacy files migrate on import.
+Removed Stories fields (`stories`, `storyThumb`, `storyTags`) and retired visual
+fields are rejected, not silently migrated. Existing supported shots keep their
 camera behavior. Unknown versions or unsupported fields are rejected with a
 field path before the current project, selection or saved bytes change.
 
@@ -19,7 +20,7 @@ field path before the current project, selection or saved bytes change.
       "holdSec": 1,
       "camera": { "lat": 51.5, "lon": -0.12, "alt": 800,
         "heading": 0, "pitch": -35, "roll": 0 },
-      "visual": { "style": "normal" },
+      "visual": { "detection": { "mode": "DENSE", "density": 75 } },
       "layers": { "traffic": { "enabled": true } }
     }]
   }]
@@ -34,9 +35,6 @@ Each scene requires a `shots` array; optional fields are `id`, `title`,
 `releaseLayerIds`, `appliedShotPacks` and version-4 `anchors`. A pack marker has `id`, optional numeric
 `version` and `shotBindings` (original shot title to saved shot ID). These markers
 retain the editor's existing pack-update and rename behavior.
-From version 6 (written by early Stories builds), scenes may include `stories`
-(true when saved to Stories), `storyThumb` (a JPEG or PNG data URL of at most
-300,000 characters) and `storyTags` (up to five supported topic keys).
 
 Shots accept `id`, `title`, `durationSec`, `holdSec`, `camera`, `visual`, `layers`,
 `sourcePackId`, `sourcePackVersion` and version-4 `move`. Scene IDs are unique within the project;
@@ -52,24 +50,13 @@ terrain-relative inputs are rejected. See the camera contract for exact semantic
 Flight durations retain the editor's minimum of 0.2 seconds and its 4-second
 fallback for zero; holds may be zero.
 
-Visual fields are `style`, `mapStack`, `styleParams`, `bloom`, `sharpen`, `hud`, and
-`detection`, and `scope`. Bloom has `enabled`, `intensity`, `version`; sharpen has `enabled`,
-`intensity`; HUD has `visible`, `variant` and an optional `sonar`; detection has `mode`, `density`,
-`allocation`, `fadePct` and `outsideOpacityPct`. Scope has `enabled`, `featherPct`.
-HUD `sonar: true` is Sonar on beside a layout that cannot say it (Minimal); it
-is written only then, so Tactical with Sonar stays the variant `cyber` and a
-shot without Sonar has no `sonar`. A shot without it opens with Sonar on only
-when its variant is `cyber`. A build from before `sonar` refuses a project
-that has it, as it refuses any field it does not know; every other project
-still opens there.
-The latter settings were written by Update Shot but previously lost during
-normalization; they now survive import and capture.
-Version-1/2 bloom without an explicit scale version uses the original inverted
-scale and migrates once to scale 2. The scene document and bloom scale versions
-are separate. Legacy numeric strings are accepted for numeric fields.
+Visual fields are `detection` and optional `mapStack`. Detection has `mode`,
+`density`, `allocation`, `fadePct` and `outsideOpacityPct`. The map is always
+unfiltered; scenes cannot configure post-processing, HUD layout or scope.
+Legacy numeric strings are accepted for supported numeric fields.
 
 Layer entries accept a boolean shorthand or `{ "enabled": true, "params": {} }`.
-Parameters and style parameters retain nested JSON data. They are interpreted by
+Layer parameters retain nested JSON data. They are interpreted by
 already registered components; importing a file does not fetch its URLs, register
 modules, evaluate code or apply its layers. Unsupported structural fields are
 rejected instead of silently dropping potential edits. Map-stack selection
@@ -85,12 +72,12 @@ UTF-8 size before JSON decoding; the file importer also checks file size before
 reading it. Migration/defaults live separately in `src/scenes/project.js`.
 
 Limits are 5 MiB, 256 scenes, 10,000 total shots, 10,000 entries per collection,
-24 levels of nesting, 200,000 visited values, 65,536 characters per JSON string
-(300,000 for a Stories thumbnail), 256 characters per field/ID, and 4,096 characters per title. Numeric values must
+24 levels of nesting, 200,000 visited values, 65,536 characters per JSON string,
+256 characters per field/ID, and 4,096 characters per title. Numeric values must
 be finite. Camera limits are latitude ±90, longitude ±180, altitude −12,000 to
 1 billion meters, heading/roll ±360 and pitch ±90; durations/holds are at most
-86,400 seconds. Post-processing values are bounded and normalized to the existing
-slider ranges. Object prototype keys are refused at every depth.
+86,400 seconds. Detection values are bounded and normalized to their supported
+ranges. Object prototype keys are refused at every depth.
 
 An invalid import leaves the current project and playback untouched. A valid
 import cancels and settles pending playback before replacing the project. If

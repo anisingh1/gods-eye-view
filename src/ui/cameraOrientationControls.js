@@ -23,7 +23,6 @@ import {
   findFrame,
   findQuery,
 } from '../render/rendererOf.js';
-import { placeFollowEye } from './shareFollow.js';
 
 function trackedTarget(viewer) {
   // The visual's sample first: sampling a flight CallbackProperty twice can
@@ -122,11 +121,10 @@ function setCameraTargetFrame(viewer, frame) {
     range: frame.range,
   };
   try {
-    // Following keeps the follow's own frame (satellite frames included):
-    // its next update carries the new offset along with the target.
-    if (isFollowing(viewer))
-      return placeFollowEye(viewer, frame.target, offset);
+    // A followed target carries the new offset with it on its next update.
+    const following = isFollowing(viewer);
     camera.lookAt(frame.target, offset);
+    if (following) return true;
     const pose = camera.pose();
     camera.release();
     if (pose?.position && pose.direction && pose.up)

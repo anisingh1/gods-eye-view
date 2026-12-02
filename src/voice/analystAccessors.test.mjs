@@ -1,7 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createControls as bikeshareControls } from '../layers/bikeshare/controls.js';
-import { createControls as launchControls } from '../layers/launches/controls.js';
 import { createControls as installationControls } from '../layers/installations/controls.js';
 import { createQueries as transitQueries } from '../layers/transit/queries.js';
 import { createCyclonesLayer } from '../layers/cyclones/index.js';
@@ -21,86 +19,6 @@ function assertDeclaredFields(layerId, record) {
   assert.equal(typeof record.lat, 'number');
   assert.equal(typeof record.lon, 'number');
 }
-
-test('bikeshare stations join coordinates from station information', () => {
-  const state = {
-    _enabled: true,
-    _stationRenderMap: new Map([
-      [
-        'austin:1',
-        {
-          cityId: 'austin',
-          stationId: '1',
-          stationName: 'Congress',
-          bikesAvailable: 4,
-          docksAvailable: 6,
-          capacity: 10,
-          isRenting: true,
-        },
-      ],
-      [
-        'austin:2',
-        {
-          cityId: 'austin',
-          stationId: '2',
-          stationName: 'No coordinates',
-          bikesAvailable: 1,
-        },
-      ],
-    ]),
-    _stationInfoCache: new Map([
-      ['austin', new Map([['1', { lat: 30.27, lon: -97.74 }]])],
-    ]),
-  };
-  const { methods } = bikeshareControls({ state, parts: {} });
-  const rows = methods.getAnalystRecords();
-  assert.equal(
-    rows.length,
-    1,
-    'a station without coordinates is not countable',
-  );
-  assert.deepEqual(rows[0], {
-    id: 'Congress',
-    name: 'Congress',
-    city: 'austin',
-    lat: 30.27,
-    lon: -97.74,
-    bikesAvailable: 4,
-    docksAvailable: 6,
-    capacity: 10,
-    renting: true,
-  });
-  assertDeclaredFields('bikeshare', rows[0]);
-  state._enabled = false;
-  assert.deepEqual(methods.getAnalystRecords(), []);
-});
-
-test('launches carry time and hours until launch at the world time', () => {
-  const now = Date.UTC(2026, 10, 1);
-  const at = now + 5 * 3_600_000;
-  const state = {
-    now: () => now,
-    _enabled: true,
-    _launches: [
-      {
-        id: 'L1',
-        name: 'Falcon 9 | Starlink',
-        provider: 'SpaceX',
-        status: 'Go',
-        launchSite: 'SLC-40',
-        missionName: 'Starlink',
-        lat: 28.56,
-        lon: -80.58,
-        launchTime: new Date(at).toISOString(),
-      },
-    ],
-  };
-  const { methods } = launchControls({ state, parts: {} });
-  const [row] = methods.getAnalystRecords();
-  assert.equal(row.launchTimeMs, at);
-  assert.equal(row.hoursUntil, 5);
-  assertDeclaredFields('rocket-launches', row);
-});
 
 test('mapped installations flatten latitude/longitude', () => {
   const state = {

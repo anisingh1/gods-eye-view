@@ -73,7 +73,7 @@ export function createState({ services }) {
    * @type {{south:number,north:number,west:number,east:number}|null}
    */
   state._viewBounds = null;
-  /** How many vehicles are currently drawn, as opposed to held. */
+  /** How many vehicles are currently drawn. */
   state._shownCount = 0;
   /** Deferred shown/hidden sweep bookkeeping. */
   state._visibilityDirty = true;
@@ -102,13 +102,6 @@ export function createState({ services }) {
   state._selectedKey = null;
   /** When the user last selected a vehicle, even the selected one (ms). */
   state._selectedAtMs = null;
-  /**
-   * The vehicle a first-person view holds (cockpitSubject.js), or null: its
-   * sprite, 3D model, card, trail and detection box are hidden, and it keeps
-   * moving out of the camera's view.
-   * @type {string|null}
-   */
-  state._cockpitSubjectKey = null;
   state._selectedCardAt = 0;
   /** The card text last published, so an unchanged card is not re-sent. */
   state._selectedCardText = null;
@@ -120,15 +113,6 @@ export function createState({ services }) {
   state._detectRevision = 0;
   /** The candidate list DETECT was last handed, and the revision it was built at. */
   state._detectCache = null;
-  /**
-   * Active post-FX style the sprites are drawn for. Read from the document
-   * at init and followed through the style and cockpit-vision events; a
-   * cockpit override wins over the map style while it lasts.
-   */
-  state._stylePreset = 'normal';
-  state._cockpitVision = false;
-  /** @type {Array<[string, EventListener]>} window listeners to remove on destroy. */
-  state._styleListeners = [];
   /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
   state._panel = null;
   /** @type {number|null} */

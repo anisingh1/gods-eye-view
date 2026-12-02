@@ -1,47 +1,3 @@
-/**
- * Voice manifest for every data layer the application catalog constructs.
- *
- * One plain-data entry per layer declares each voice capability separately:
- * the spoken aliases the action runner accepts, `toggle` (set_layer_visibility),
- * `context` (registers in-view entity context), `track` (track_entity), and
- * `query` — the analyst_query fields with type and unit — or `noQuery`, the
- * reason it has none. No layer has a voice timeline yet.
- *
- * Both the server tool builder (`actionSchemas.js` → the Realtime tool JSON)
- * and the browser runner (`gevActions.js`) derive their layer enums and alias
- * tables from here, so a new layer is reachable by voice as soon as it has an
- * entry. `layerManifest.test.mjs` fails when a catalog layer is neither listed
- * nor named in `VOICE_OFF_LAYERS`.
- *
- * Pure data: no Cesium, DOM or Node imports (the server imports this module).
- * @module voice/layerManifest
- */
-
-/**
- * Field type shorthands: n = number, t = text, f = flag (boolean),
- * ms = epoch-milliseconds time (filters also accept ISO strings).
- * A second array element is the unit.
- */
-const AIRCRAFT_FIELDS = {
-  altitudeM: ['n', 'm'],
-  speedMps: ['n', 'm/s'],
-  verticalRateMps: ['n', 'm/s'],
-  heading: ['n', 'deg'],
-  callsign: ['t'],
-  icao24: ['t'],
-  originCountry: ['t'],
-  operator: ['t'],
-  aircraftClass: ['t'],
-  military: ['f'],
-  onGround: ['f'],
-  squawk: ['t'],
-  emergency: ['f'],
-  emergencyKind: ['t'],
-  emergencySource: ['t'],
-  emergencyBroadcast: ['t'],
-  lastContactAtMs: ['ms'],
-};
-
 const layers = [
   {
     id: 'gnss-integrity',
@@ -82,104 +38,6 @@ const layers = [
     aliases: ['ski slopes', 'ski runs', 'snow map', 'opensnowmap'],
     context: false,
     noQuery: 'raster tile overlay; no countable records',
-  },
-  {
-    id: 'flights',
-    track: true,
-    aliases: ['planes', 'aircraft', 'air traffic'],
-    context: false,
-    query: {
-      fields: {
-        ...AIRCRAFT_FIELDS,
-        routeOrigin: ['t'],
-        routeDestination: ['t'],
-      },
-      viewportLoaded: true,
-    },
-  },
-  {
-    id: 'military',
-    track: true,
-    aliases: ['military flights', 'military aircraft', 'military planes'],
-    context: false,
-    query: { fields: AIRCRAFT_FIELDS },
-  },
-  {
-    id: 'local-adsb',
-    aliases: [
-      'my receiver',
-      'local adsb',
-      'local ads-b',
-      'my antenna',
-      'my sdr',
-    ],
-    context: true,
-    query: {
-      fields: {
-        altitudeM: ['n', 'm'],
-        speedKts: ['n', 'kn'],
-        heading: ['n', 'deg'],
-        callsign: ['t'],
-        icao24: ['t'],
-        onGround: ['f'],
-      },
-    },
-  },
-  {
-    id: 'ais-live-vessels',
-    track: true,
-    aliases: ['ships', 'vessels', 'boats', 'ais', 'live vessels'],
-    context: true,
-    query: {
-      fields: {
-        speedKts: ['n', 'kn'],
-        courseDeg: ['n', 'deg'],
-        name: ['t'],
-        mmsi: ['t'],
-        shipType: ['t'],
-        destination: ['t'],
-      },
-    },
-  },
-  {
-    id: 'satellites',
-    track: true,
-    aliases: ['satellite', 'sats'],
-    context: false,
-    query: {
-      fields: {
-        altitudeM: ['n', 'm'],
-        speedMps: ['n', 'm/s'],
-        name: ['t'],
-        noradId: ['t'],
-        satelliteClass: ['t'],
-        group: ['t'],
-      },
-      caveat: 'distance is ground distance, not overhead',
-    },
-  },
-  {
-    id: 'rocket-launches',
-    aliases: [
-      'rocket launches',
-      'launches',
-      'space missions',
-      'space mission',
-      'missions',
-    ],
-    context: false,
-    query: {
-      fields: {
-        name: ['t'],
-        provider: ['t'],
-        status: ['t'],
-        launchSite: ['t'],
-        missionName: ['t'],
-        launchTimeMs: ['ms'],
-        hoursUntil: ['n', 'h'],
-      },
-      window: 'past 30 d and upcoming',
-    },
   },
   {
     id: 'earthquakes',
@@ -347,47 +205,6 @@ const layers = [
     },
   },
   {
-    id: 'bikeshare',
-    aliases: ['bike share', 'bikes', 'bike stations'],
-    context: false,
-    query: {
-      fields: {
-        bikesAvailable: ['n'],
-        docksAvailable: ['n'],
-        capacity: ['n'],
-        name: ['t'],
-        city: ['t'],
-        renting: ['f'],
-      },
-    },
-  },
-  {
-    id: 'cctv',
-    aliases: ['traffic cameras', 'cameras', 'webcams'],
-    context: false,
-    noQuery: 'use control_cctv',
-  },
-  {
-    id: 'alpr-cameras',
-    aliases: [
-      'flock cameras',
-      'license plate readers',
-      'alpr',
-      'alpr cameras',
-      'license plate cameras',
-      'plate readers',
-    ],
-    context: true,
-    query: {
-      fields: {
-        operator: ['t'],
-        manufacturer: ['t'],
-        cameraType: ['t'],
-        directionDeg: ['n', 'deg'],
-      },
-    },
-  },
-  {
     id: 'radio',
     aliases: ['internet radio', 'radio stations'],
     context: false,
@@ -470,15 +287,6 @@ const layers = [
         city: ['t'],
       },
     },
-  },
-  {
-    // Global Context owns this layer; voice reaches it through
-    // set_context_mode, never a bare toggle.
-    id: 'military-awareness',
-    aliases: [],
-    toggle: false,
-    context: false,
-    noQuery: 'use set_context_mode contacts',
   },
 ];
 
@@ -594,9 +402,6 @@ export function voiceLayerAliasMap() {
 
 /** Plain-word ids the model already maps from speech without a hint. */
 const SELF_EVIDENT_IDS = new Set([
-  'flights',
-  'military',
-  'satellites',
   'earthquakes',
   'traffic',
   'radio',

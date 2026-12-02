@@ -49,7 +49,7 @@ function attachLayer() {
   if (value) emit('chat-layer', value);
 }
 
-const quickPrompts = () => [t('Fly to Tokyo'), t('Show live flights')];
+const quickPrompts = () => [t('Fly to Tokyo'), t('Show earthquakes')];
 </script>
 
 <template>

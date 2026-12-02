@@ -1,6 +1,8 @@
-import { bearingBetweenCoordinates } from '../cockpitMath.js';
 import { codeWord } from '../data/entityContext.js';
-import { greatCircleKm } from '../geoDistance.js';
+import {
+  greatCircleKm,
+  initialBearingDeg as bearingBetweenCoordinates,
+} from '../geoDistance.js';
 import { formatNumber, msg, t, tn } from '../i18n/index.js';
 import { createUsgsEarthquakeSource } from '../layers/earthquakes/source.js';
 import { createCycloneSource } from '../layers/cyclones/source.js';

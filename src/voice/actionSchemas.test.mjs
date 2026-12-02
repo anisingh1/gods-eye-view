@@ -7,10 +7,7 @@ import { GEV_REALTIME_TOOLS } from '../../server/providers/openai/tools.js';
 import { createAreaStore } from '../data/areaStore.js';
 import { createAreaResolver } from '../data/areaResolver.js';
 import { findAdminCandidates } from '../data/adminBoundaries.js';
-import {
-  validateArgs,
-  validateCall,
-} from '../../scripts/voice-bench/grade.mjs';
+import { validateArgs } from '../../scripts/voice-bench/grade.mjs';
 
 const stable = (value) =>
   Array.isArray(value)
@@ -23,50 +20,13 @@ const stable = (value) =>
         )
       : value;
 
-test('the complete Realtime tool payload pins the manifest-generated layer release', () => {
+test('the complete Realtime tool payload pins the retained layer release', () => {
   const digest = createHash('sha256')
-    .update(
-      JSON.stringify(
-        stable(
-          GEV_REALTIME_TOOLS.filter((tool) => tool.name !== 'set_cyber_sonar'),
-        ),
-      ),
-    )
+    .update(JSON.stringify(stable(GEV_REALTIME_TOOLS)))
     .digest('hex');
   assert.equal(
     digest,
-    // Re-derived for Provider Settings and explicit Visual Presets/Scenes routing,
-    // plus the deliberate direct Panel tool/target additions and voice layer manifest (generated layer enums and
-    // aliases), point-and-ask (pointer sentinels, referent args) and the
-    // consolidated tool wording (each policy stated once); model-facing tools
-    // omit top-level anyOf (OpenAI rejects it). Contacts list routing preserves
-    // requested radius and center authority in descriptions only.
-    // Street Level and GNSS extend the manifest; tracked and analyst aircraft describe broadcasts.
-    // Air quality includes each station's value, pollutant, averaging period, kind and method note.
-    // Globe rotation adds one motion; visual keyhole fit and explicit
-    // reset guidance/defaults update only move_camera and mode descriptions.
-    // S2 GhostMaps extends the generated layer enums.
-    // The Utilities panel (Directions, Draw, Import) adds one panel target.
-    // Panel adds named voice targets and timeout; shared Panel/Cockpit guidance
-    // is consolidated without changing either feature's arguments.
-    // Snow leaves the set_visual_style enum.
-    // The Operator HUD layout leaves set_hud's layout enum.
-    // The layer alias hint leaves out aliases the layer id already spells.
-    // Voice geometry adds resolve_area, find_imagery, osm_query, the analyst
-    // area scopes and the osm-places layer; natural-region candidates and the
-    // tightened area tool wording follow review.
-    // control_cockpit states the own-layer entry rule (Contacts not required).
-    // move_camera tilt takes an optional pitchDeg angle, described as
-    // absolute with its -45 default, with steps sent as a direction.
-    // show_street_level (map, source, photo) adds one tool.
-    // open_stories adds the Stories Explore entry action.
-    // The Cyber HUD layout leaves set_hud's layout enum (its sonar is a
-    // visual style; set_cyber_sonar is excluded above).
-    // The Space Missions panel adds one panel target.
-    // Fire Perimeters queries add lastGrowthTime.
-    // The dock's Location and Visual Presets trays leave set_panel_open's
-    // targets; Visual (pp-toggles) takes the presets' and map sources' names.
-    '8df28dafaafde3e83e983528e2cc486dc68f282df99f6cde939325a2ee5461a0',
+    'cce423ef1114a210b5f1751a6265a32f4f31232c26fe26bd09ad5dc7a109539e',
   );
 });
 
@@ -153,40 +113,10 @@ test('metadata cannot add tools, fields, types or enum values', () => {
     assert.throws(() => createActionTools(descriptions), TypeError);
 });
 
-test('all legacy action arguments are byte-identical after removing the deliberate additions', () => {
-  const legacy = structuredClone(GEV_ACTION_SCHEMAS).filter(
-    (tool) =>
-      ![
-        'next_satellite_pass',
-        'set_cyber_sonar',
-        'set_voice_inactivity_timeout',
-        'resolve_area',
-        'find_imagery',
-        'osm_query',
-        'show_street_level',
-        'open_stories',
-      ].includes(tool.name),
-  );
-  // Layer enums are generated from the voice layer manifest and pinned by
-  // layerManifest.test.mjs; the two shipped right-rail panels are additive.
+test('retained action arguments and panel targets stay explicit after retirement', () => {
   const property = (name) =>
-    legacy.find((tool) => tool.name === name).parameters.properties;
-  delete property('control_cockpit').voicePanel;
-  delete property('set_layer_visibility').layerId.enum;
-  delete property('show_data_layers_menu').layerId.enum;
-  delete property('get_entity_context').layerId.enum;
-  // The dock's Location and Visual Presets trays are gone, and their panel
-  // ids with them.
-  property('set_panel_open').panelId.enum.splice(
-    1,
-    0,
-    'location-bar',
-    'control-panel',
-  );
-  delete property('analyst_query').layers.items.enum;
-  // Earth-centered rotation is additive; local camera yaw keeps its contract.
-  const motion = property('move_camera').motion;
-  assert.deepEqual(motion.enum, [
+    GEV_ACTION_SCHEMAS.find((tool) => tool.name === name).parameters.properties;
+  assert.deepEqual(property('move_camera').motion.enum, [
     'orbit',
     'pan',
     'tilt',
@@ -194,75 +124,44 @@ test('all legacy action arguments are byte-identical after removing the delibera
     'rotate_globe',
     'stop',
   ]);
-  motion.enum = motion.enum.filter((value) => value !== 'rotate_globe');
-  // Tilt to an angle is additive.
-  delete property('move_camera').pitchDeg;
-  const panels = property('set_panel_open').panelId;
-  panels.enum = panels.enum.filter(
-    (id) =>
-      ![
-        'weather-panel',
-        'recent-imagery-panel',
-        'voice-settings',
-        'voice-preview',
-        'provider-settings',
-        'utilities-panel',
-        'space-missions-panel',
-      ].includes(id),
-  );
-  for (const tool of legacy) {
-    // Point-and-ask adds `referent` arguments and 'pointer' enum values.
-    delete tool.parameters.properties.referent;
-    for (const value of Object.values(tool.parameters.properties)) {
-      if (value.enum)
-        value.enum = value.enum.filter((key) => key !== 'pointer');
-    }
-  }
-  const track = legacy.find((tool) => tool.name === 'track_entity').parameters;
-  delete track.anyOf;
-  delete track.properties.query.minLength;
-  delete track.properties.query.pattern;
-  track.required = ['query'];
-  const analystScopeKind = legacy.find((tool) => tool.name === 'analyst_query')
-    .parameters.properties.scope.properties.kind;
-  analystScopeKind.enum = analystScopeKind.enum.filter(
-    (key) => key !== 'pointer',
-  );
-  // Area handles add three scope kinds and their two identifiers.
-  const scope = property('analyst_query').scope;
-  scope.properties.kind.enum = scope.properties.kind.enum.filter(
-    (kind) => !['area', 'drawn', 'annotation'].includes(kind),
-  );
-  delete scope.properties.areaId;
-  delete scope.properties.id;
-  // The analyst centre now requires a real coordinate.
-  const center = property('analyst_query').scope.properties.center;
-  delete center.required;
-  for (const axis of ['lat', 'lon']) {
-    delete center.properties[axis].minimum;
-    delete center.properties[axis].maximum;
-  }
-  // Operator and then Cyber were retired.
-  const hud = property('set_hud').layout;
-  assert.deepEqual(hud.enum, ['tactical', 'minimal']);
-  hud.enum = ['tactical', 'operator', 'minimal'];
-  // Snow is retired from set_visual_style; restore it to keep the legacy pin.
-  const visualStyle = legacy.find((tool) => tool.name === 'set_visual_style')
-    .parameters.properties.style;
-  assert.deepEqual(visualStyle.enum, [
-    'normal',
-    'retro',
-    'surveillance',
-    'thermal',
-    'anime',
-    'noir',
+  assert.deepEqual(property('set_panel_open').panelId.enum, [
+    'data-panel',
+    'radio-panel',
+    'scene-panel',
+    'utilities-panel',
+    'pp-toggles',
+    'global-context-panel',
+    'weather-panel',
+    'recent-imagery-panel',
+    'voice-settings',
+    'voice-preview',
+    'provider-settings',
   ]);
-  visualStyle.enum = [...visualStyle.enum, 'snow'];
-  // Derived by applying the same removals to the 4b56d0e9 actionSchemas.
-  assert.equal(
-    createHash('sha256').update(JSON.stringify(legacy)).digest('hex'),
-    '01f14fdb1523eebfcbff8b115e48e6ab99e36fa06f55a3bb13c65e198f79d758',
-  );
+  for (const name of ['fly_to_location', 'get_entity_context'])
+    assert.equal(property(name).referent.type, 'integer');
+  for (const name of [
+    'track_entity',
+    'select_nearest_aircraft',
+    'frame_overhead',
+    'next_satellite_pass',
+    'set_context_mode',
+    'control_cockpit',
+    'open_stories',
+    'set_visual_style',
+    'set_hud',
+    'set_cyber_sonar',
+  ]) {
+    assert.equal(
+      GEV_ACTION_SCHEMAS.some((tool) => tool.name === name),
+      false,
+      name,
+    );
+    assert.equal(
+      GEV_REALTIME_TOOLS.some((tool) => tool.name === name),
+      false,
+      name,
+    );
+  }
 });
 
 test('globe rotation is an additive camera motion with the existing control arguments', () => {
@@ -283,43 +182,12 @@ test('globe rotation is an additive camera motion with the existing control argu
   assert.ok(validateArgs(schema, { motion: 'spin_camera' }).length > 0);
 });
 
-test('track_entity accepts a referent alone but rejects an empty target', () => {
-  const schema = GEV_ACTION_SCHEMAS.find(
-    (tool) => tool.name === 'track_entity',
-  ).parameters;
-  assert.deepEqual(validateArgs(schema, { referent: 2 }), []);
-  assert.deepEqual(validateArgs(schema, { referent: -1 }), []);
-  assert.deepEqual(validateArgs(schema, { query: 'UPS793' }), []);
-  assert.ok(validateArgs(schema, {}).length > 0);
-  assert.ok(validateArgs(schema, { query: '' }).length > 0);
-  assert.ok(validateArgs(schema, { query: '   ' }).length > 0);
-  assert.ok(validateArgs(schema, { referent: 0 }).length > 0);
-  assert.ok(validateArgs(schema, { referent: 6 }).length > 0);
-});
-
 test('tools sent to the model never carry a top-level schema combinator', () => {
   for (const tool of createActionTools()) {
     assert.equal(tool.parameters.type, 'object', tool.name);
     for (const key of ['anyOf', 'oneOf', 'allOf', 'enum', 'not'])
       assert.equal(tool.parameters[key], undefined, `${tool.name}.${key}`);
   }
-  // The runner still knows track_entity needs a query or a referent.
-  const track = GEV_ACTION_SCHEMAS.find((s) => s.name === 'track_entity');
-  assert.ok(track.parameters.anyOf);
-});
-
-test('the benchmark still rejects an empty track_entity although the model-facing tool omits anyOf', () => {
-  assert.ok(
-    validateCall(GEV_REALTIME_TOOLS, { name: 'track_entity', args: {} })
-      .length > 0,
-  );
-  assert.deepEqual(
-    validateCall(GEV_REALTIME_TOOLS, {
-      name: 'track_entity',
-      args: { referent: 2 },
-    }),
-    [],
-  );
 });
 
 test('globe reset guidance requires a separate explicit command after refusal', () => {
@@ -353,19 +221,5 @@ test('tilt accepts an angle with no direction', () => {
   // No range in the schema (prompt budget): the runner clamps to -89..-5.
   assert.ok(
     validateArgs(schema, { motion: 'tilt', pitchDeg: 'steep' }).length > 0,
-  );
-});
-
-test('set_panel_open accepts the Space Missions panel', () => {
-  const schema = GEV_ACTION_SCHEMAS.find(
-    (tool) => tool.name === 'set_panel_open',
-  ).parameters;
-  assert.deepEqual(
-    validateArgs(schema, { panelId: 'space-missions-panel', open: true }),
-    [],
-  );
-  assert.ok(
-    validateArgs(schema, { panelId: 'space-missions', open: true }).length > 0,
-    'the Context mode name is not a panel id',
   );
 });

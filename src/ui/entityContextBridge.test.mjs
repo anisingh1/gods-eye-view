@@ -17,7 +17,7 @@ import { useEntityCardStore } from './stores/entityCard.js';
 import { useLayerCountsStore } from './stores/layerCounts.js';
 import { useOmnibarStore } from './stores/omnibar.js';
 import { usePanelChromeStore } from './stores/panelChrome.js';
-import { useSpaceMissionsStore } from './stores/spaceMissions.js';
+
 import { bindRenderer, findCamera } from '../render/rendererOf.js';
 import { fakeInput } from '../input/testDoubles.mjs';
 import {
@@ -108,129 +108,6 @@ test('Context names nothing under a card painted on top, and keeps its card', (t
 
 // A vessel's layer announces its selection with the context store's id; the
 // card names it by the vessel's own id, as a click on it does.
-test('a vessel announced by its layer is named by its own id', (t) => {
-  // The page's events, which Node lacks.
-  const events = new EventTarget();
-  for (const name of [
-    'addEventListener',
-    'removeEventListener',
-    'dispatchEvent',
-  ])
-    globalThis[name] = events[name].bind(events);
-  t.after(() => {
-    for (const name of [
-      'addEventListener',
-      'removeEventListener',
-      'dispatchEvent',
-    ])
-      delete globalThis[name];
-  });
-  const pinia = createPinia();
-  const viewer = { scene: { pick: () => null, drillPick: () => [] } };
-  const input = fakeInput(viewer);
-  const disconnect = installEntityContext({
-    viewer,
-    getDataManager: () => ({
-      isEnabled: () => true,
-      layers: new Map(),
-      getAll: () => [],
-    }),
-    pinia,
-  });
-  t.after(() => {
-    disconnect();
-    input.destroy();
-  });
-  const store = useEntityCardStore(pinia);
-  const named = [];
-  store.select = (identity) => named.push(identity.id);
-  globalThis.dispatchEvent(
-    new CustomEvent('gev:entity-selected', {
-      detail: {
-        layerId: 'ais-live-vessels',
-        id: 'ais-5fdca702',
-        properties: { vesselId: '5fdca702' },
-        latitude: 1,
-        longitude: 2,
-      },
-    }),
-  );
-  globalThis.dispatchEvent(
-    new CustomEvent('gev:entity-selected', {
-      detail: { layerId: 'fires', id: 'fire:1', latitude: 1, longitude: 2 },
-    }),
-  );
-  assert.deepEqual(named, ['5fdca702', 'fire:1']);
-});
-
-test('Context keeps the selected source vessel when a different hull shares its MMSI', async (t) => {
-  const { createApplicationVessels } =
-    await import('../app/layers/aisLiveVessels.js');
-  const mmsi = '123456789';
-  const first = {
-    id: 'hull-first',
-    mmsi,
-    name: 'First Hull',
-    lat: 1,
-    lon: 1,
-    position: { x: 1, y: 2, z: 3 },
-  };
-  // A provider can use the MMSI as one row's id and another hull's attribute.
-  const second = { ...first, id: mmsi, name: 'Second Hull', lon: 2 };
-  const module = createApplicationVessels({});
-  const row = { id: module.id, name: module.name, enabled: true, module };
-  const dataManager = {
-    isEnabled: () => true,
-    layers: new Map([[row.id, row]]),
-    getAll: () => [row],
-  };
-  module.testing._setVesselStateForTest({ records: [first, second] });
-  registerPickOwner(row.id, (id) => id === second.id);
-  t.after(() => unregisterPickOwner(row.id));
-  const viewer = {
-    scene: { pick: () => ({ id: { id: second.id } }), drillPick: () => [] },
-  };
-  const input = fakeInput(viewer);
-  const pinia = createPinia();
-  const chrome = usePanelChromeStore(pinia);
-  const owner = chrome.connect({});
-  chrome.publish(owner, 'global-context-panel', { collapsed: false });
-  const disconnect = installEntityContext({
-    viewer,
-    getDataManager: () => dataManager,
-    pinia,
-  });
-  t.after(() => {
-    disconnect();
-    input.destroy();
-  });
-  const store = useEntityCardStore(pinia);
-  input.click();
-  assert.equal(store.card.title, 'Second Hull');
-  assert.equal(store.card.lon, 2);
-
-  module.testing._setVesselStateForTest({ records: [first] });
-  store.refresh();
-  assert.equal(store.card.title, 'Second Hull');
-  assert.equal(store.card.lon, 2);
-  assert.equal(store.lost, true);
-
-  // An untyped MMSI lookup still works for a caller with an old identity.
-  assert.equal(store.select({ layerId: row.id, id: mmsi }), true);
-  assert.equal(store.card.title, 'First Hull');
-
-  module.testing._setVesselStateForTest({ records: [first, second] });
-  const center = { lat: 1, lon: 1.5 };
-  const expected = [`${row.id}:${first.id}`, `${row.id}:${second.id}`].sort();
-  const keys = (items) => items.map((item) => item.key).sort();
-  assert.deepEqual(keys(store.search(mmsi)), expected);
-  assert.deepEqual(
-    keys(store.nearbyLayers(center.lat, center.lon)[0].items),
-    expected,
-  );
-  store.setView({ center, rect: { west: 0, south: 0, east: 3, north: 2 } });
-  assert.deepEqual(keys(store.inView({ viewport: true })[0].items), expected);
-});
 
 for (const [id, keyed] of [
   ['geojson:park-7', false],
@@ -626,87 +503,6 @@ test('an explicit moving row takes over a pending place flight, is selected in i
   assert.deepEqual(flights, ['aircraft', 'aircraft']);
 });
 
-test('a vessel card offers Follow, which tracks it as for an aircraft, and says Following while the camera follows it', async (t) => {
-  const viewer = { scene: {} };
-  const input = fakeInput(viewer);
-  let followed = null;
-  const listeners = new Set();
-  const unbind = bindRenderer(viewer, {
-    camera: {
-      pose: () => ({ heading: 0 }),
-      on: (name, cb) => {
-        if (name !== 'followChanged') return () => {};
-        listeners.add(cb);
-        return () => listeners.delete(cb);
-      },
-      get followed() {
-        return followed;
-      },
-      follow(target) {
-        followed = target;
-        for (const cb of [...listeners]) cb();
-      },
-      flyToBounds: () => {},
-    },
-  });
-  const vessel = {
-    id: 'v1',
-    layerId: 'ais-live-vessels',
-    label: 'NORTHERN STAR',
-    latitude: 30,
-    longitude: -97,
-    properties: { vesselId: 'v1' },
-  };
-  const layer = {
-    id: 'ais-live-vessels',
-    enabled: true,
-    module: { getAnalystRecords: () => [vessel] },
-  };
-  const dm = {
-    layers: new Map([[layer.id, layer]]),
-    getAll: () => [layer],
-    isEnabled: () => true,
-  };
-  const pinia = createPinia();
-  const disconnect = installEntityContext({
-    viewer,
-    pinia,
-    getDataManager: () => dm,
-  });
-  const store = useEntityCardStore(pinia);
-  t.after(() => {
-    store.clear();
-    disconnect();
-    input.destroy();
-    unbind();
-  });
-  const tracked = [];
-  useOmnibarStore(pinia).connectRunner((name, args) =>
-    tracked.push([name, args.query, args.layerId]),
-  );
-  assert.ok(
-    store.select({
-      layerId: 'ais-live-vessels',
-      id: 'v1',
-      label: 'NORTHERN STAR',
-      lat: 30,
-      lon: -97,
-    }),
-  );
-  assert.equal(store.canFollow(), true, 'Follow is offered for a ship');
-  store.follow();
-  await setImmediate();
-  assert.deepEqual(tracked, [['track_entity', 'v1', 'ais-live-vessels']]);
-  assert.equal(Boolean(store.isFollowing()), false);
-  // The layer follows it with the key naming it.
-  findCamera(viewer).follow({
-    key: 'ais-live-vessels:v1',
-    position: () => null,
-  });
-  await setImmediate();
-  assert.equal(Boolean(store.isFollowing()), true, 'Following');
-});
-
 test('a row its layer cannot select now is still framed', (t) => {
   const viewer = { scene: {} };
   const input = fakeInput(viewer);
@@ -780,10 +576,8 @@ test('closing the card deselects its item in its layer, followed or only selecte
     enabled: true,
     module: {
       getAnalystRecords: () => [aircraft],
-      stopTracking: (options) => {
-        stops.push(options.origin);
-        // A person's letting go: a layer that knows the globe view uses it.
-        assert.equal(options.globeView, true);
+      clearSelection: () => {
+        stops.push('user');
         releaseSelection('flights', 'abc123');
       },
     },
@@ -1019,7 +813,7 @@ test('on a tilted globe view, what is in view is bounded by the camera, not the 
 });
 
 const countAnswer = (count) => ({
-  counts: [{ layerId: 'flights', count, at: 10 }],
+  counts: [{ layerId: 'local-firms', count, at: 10 }],
 });
 const reading = {
   temperatureC: 16,
@@ -1036,7 +830,6 @@ function inspectorFixture(
   const store = useEntityCardStore(pinia);
   const countStore = useLayerCountsStore(pinia);
   const chrome = usePanelChromeStore(pinia);
-  const missions = useSpaceMissionsStore(pinia);
   const panel = chrome.connect({});
   chrome.publish(panel, 'global-context-panel', { collapsed: false });
   const viewer = { scene: {} };
@@ -1130,7 +923,6 @@ function inspectorFixture(
   return {
     store,
     countStore,
-    missions,
     pose,
     cameraEvents,
     weatherRequests,
@@ -1297,24 +1089,14 @@ test('a globe-only refresh updates an unapplied count sample when post callbacks
   );
 });
 
-test('Radio and the Missions roster prevent a counts request; a pulse finds a silent manager replacement', async (t) => {
+test('Radio prevents a counts request; a pulse finds a silent manager replacement', async (t) => {
   const f = inspectorFixture(t);
   f.setRows([enabled('radio')]);
   f.show(true);
   await nextTick();
   assert.equal(f.countRequests.length, 0, 'Radio alone fills the Inspector');
 
-  f.setRows([]);
-  f.missions.setEnabled(true);
-  await nextTick();
-  assert.equal(
-    f.countRequests.length,
-    0,
-    'the roster alone fills the Inspector',
-  );
-
   f.setRows([enabled('flights')]);
-  f.missions.setEnabled(false);
   await nextTick();
   f.replaceManager([]);
   await nextTick();
@@ -1387,7 +1169,7 @@ test('counts recover from an observed coalesced hide; a delivered hide aborts pe
   assert.equal(f.countRequests.length, 2);
   f.countRequests[1].resolve(countAnswer(900));
   await Promise.resolve();
-  assert.equal(f.countStore.state.counts.flights.count, 900);
+  assert.equal(f.countStore.state.counts['local-firms'].count, 900);
 
   weather.resolve({ weather: reading });
   f.show(false);
@@ -1569,7 +1351,7 @@ test('bridge replacement keeps saved counts, cancels both old requests, and wait
   const disposeOld = f.disconnect;
   f.countStore.publish({
     ...f.countStore.state,
-    counts: { flights: { count: 900, at: 10 } },
+    counts: { 'local-firms': { count: 900, at: 10 } },
   });
   await f.openAndRead();
   const [oldWeather] = f.weatherRequests;
@@ -1580,7 +1362,7 @@ test('bridge replacement keeps saved counts, cancels both old requests, and wait
   assert.equal(f.cameraEvents.size, 0);
   assert.equal(f.store.viewWeather, null);
   assert.deepEqual(f.store.inspectorRows, []);
-  assert.equal(f.countStore.state.counts.flights.count, 900);
+  assert.equal(f.countStore.state.counts['local-firms'].count, 900);
   assert.equal(f.countStore.state.lastAttemptAt, null);
 
   f.pose.lat = NaN;
@@ -1612,7 +1394,7 @@ test('bridge replacement keeps saved counts, cancels both old requests, and wait
   disposeOld();
   await setImmediate();
   assert.deepEqual(f.store.viewWeather.reading, reading);
-  assert.equal(f.countStore.state.counts.flights.count, 1000);
+  assert.equal(f.countStore.state.counts['local-firms'].count, 1000);
 
   f.pose.lat = 49;
   f.cameraEvents.get('moveEnd')();
@@ -1628,5 +1410,5 @@ test('bridge replacement keeps saved counts, cancels both old requests, and wait
     'replacement respects the completed cooldown',
   );
   assert.equal(f.countStore.state.lastAttemptAt, completedAttempt);
-  assert.equal(f.countStore.state.counts.flights.count, 1000);
+  assert.equal(f.countStore.state.counts['local-firms'].count, 1000);
 });

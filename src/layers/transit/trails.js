@@ -9,7 +9,6 @@ import {
 import { createContactTrailRenderer } from '../../data/contactTrailRenderer.js';
 import { approxDistanceM } from '../../data/approxDistance.js';
 import { TRANSIT_MODE_COLORS } from './policy.js';
-import { transitStyleProfile } from '../../data/transitPresetStyle.js';
 
 // Final Cesium batching uses 3,152 bytes per two-lane edge.
 // The 1,278-instance body plus 64 bytes/instance reserve stays below 2 MiB.
@@ -31,9 +30,7 @@ export function createTrails({ state, services, parts, source }) {
   }
   function style() {
     renderer?.setStyle(
-      transitStyleProfile(state._stylePreset) === 'mono'
-        ? '#FFFFFF'
-        : TRANSIT_MODE_COLORS[selected?.mode] || TRANSIT_MODE_COLORS.unknown,
+      TRANSIT_MODE_COLORS[selected?.mode] || TRANSIT_MODE_COLORS.unknown,
     );
   }
   function releaseSelectionGeometry(entry) {
@@ -239,11 +236,8 @@ export function createTrails({ state, services, parts, source }) {
   }
   function update() {
     if (!selected || !renderer) return;
-    // A first-person view on the vehicle rides where its trail would start.
     renderer.setVisible(
-      state._enabled &&
-        state._vehicles.get(selected.key) === selected &&
-        selected.key !== state._cockpitSubjectKey,
+      state._enabled && state._vehicles.get(selected.key) === selected,
     );
     renderer.setDisplaySample(selected.sample, selected.marker?.position);
   }

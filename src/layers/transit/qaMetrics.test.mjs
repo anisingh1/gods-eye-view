@@ -162,56 +162,6 @@ test('variable GPU work after sampling cannot change the judged playback speed',
   assert.equal(reduceScriptedMotion('mbta:sim-straight', frames).pass, true);
 });
 
-test('sensor thresholds retain in-scene NVG peak, halo and six-sprite minimum', async () => {
-  const { reduceSensorContrast } = await import('./qaMetrics.js');
-  const pixels = (p, n = 6) =>
-    Array.from({ length: n }, (_, i) => ({
-      key: `bus-${i}`,
-      verified: true,
-      ...p,
-    }));
-  assert.equal(
-    reduceSensorContrast(
-      pixels({ centre: 0.64, ringMin: 0.03, background: 0.3 }),
-      'white',
-      'surveillance',
-    ).pass,
-    true,
-  );
-  assert.equal(
-    reduceSensorContrast(
-      pixels({ centre: 0.64, ringMin: 0.03, background: 0.9 }),
-      'white',
-      'surveillance',
-    ).pass,
-    true,
-  );
-  assert.equal(
-    reduceSensorContrast(
-      pixels({ centre: 0.59, ringMin: 0.03, background: 0.1 }),
-      'white',
-      'surveillance',
-    ).pass,
-    false,
-  );
-  assert.equal(
-    reduceSensorContrast(pixels({ centre: 0.64, ringMin: 0.03 })).pass,
-    false,
-  );
-  assert.equal(
-    reduceSensorContrast(pixels({ centre: 0.86, ringMin: 0.2 })).pass,
-    true,
-  );
-  assert.equal(
-    reduceSensorContrast(pixels({ centre: 0.14, ringMax: 0.8 }), 'black').pass,
-    true,
-  );
-  assert.equal(
-    reduceSensorContrast(pixels({ centre: 1, ringMin: 0.1 }, 5)).unexercised,
-    true,
-  );
-});
-
 test('initial scripted synchronization is disclosed but subsequent resets fail', async () => {
   const { reduceScenario } = await import('./qaMetrics.js');
   const trace = {

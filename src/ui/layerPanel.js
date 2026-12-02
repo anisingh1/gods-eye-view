@@ -42,26 +42,15 @@ function lifecycleStateLabel(lifecycleState) {
 const PANEL_GROUPS = [
   {
     label: msg('Movement'),
-    ids: [
-      'satellites',
-      'flights',
-      'military',
-      'local-adsb',
-      'ais-live-vessels',
-      'traffic',
-      'transit',
-      'rail',
-      'bikeshare',
-    ],
+    ids: ['traffic', 'transit', 'rail'],
   },
   {
     label: msg('Cameras'),
-    ids: ['cctv', 'recent-imagery', 'street-level'],
+    ids: ['recent-imagery', 'street-level'],
   },
   {
     label: msg('Infrastructure'),
     ids: [
-      'alpr-cameras',
       'military-installations',
       'drone-airspace',
       'local-datacenters',
@@ -74,7 +63,6 @@ const PANEL_GROUPS = [
   {
     label: msg('Events'),
     ids: [
-      'rocket-launches',
       'earthquakes',
       'local-firms',
       'fire-perimeters',

@@ -434,10 +434,8 @@ async function matchingContext(fetchFlowForBounds) {
   };
   const parts = {
     style: {
-      presetProfileActive: () => false,
       jamDensityOn: () => false,
       baseDotSize: () => 2,
-      activeSizeDelta: () => 0,
       showDot: (dot, show) => {
         dot.point.show = show;
       },

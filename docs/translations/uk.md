@@ -42,21 +42,14 @@ A `tn()` entry needs four forms. `Intl.PluralRules('uk')` picks:
 | key (API key) / POWER UP                        | ключ / ЗАПУСК                                                    |
 | Provider Settings / provider                    | Налаштування постачальників / постачальник                       |
 | globe / map / map source / basemap              | глобус / карта / джерело карти / підкладка                       |
-| aircraft / flight / military flights            | літак (short HUD: борт) / рейс / військові рейси                 |
-| vessel, ship / vessels                          | судно / судна (gen. pl. суден)                                   |
-| satellite                                       | супутник                                                         |
 | CURRENTLY OVER (orbit, before a place name)     | ПРОЛІТ                                                           |
-| launch (rocket) / space mission                 | запуск / космічна місія                                          |
-| ascent (rocket) / booster FLIGHT {n}            | виведення / ПОЛІТ {n} (not рейс)                                 |
-| contact / tracking                              | контакт / стеження                                               |
 | installation, site / mapped                     | обʼєкт / нанесений (обʼєкт, контакт)                             |
-| camera / CCTV camera                            | камера / камера CCTV                                             |
+| camera | камера |
 | earthquake / active fire / fire perimeter       | землетрус / активна пожежа / контур пожежі                       |
 | advisory (NHC/CPHC cyclone)                     | зведення                                                         |
 | scene / shot / scene recipe                     | сцена / кадр / рецепт сцени                                      |
 | briefing / panel / dock                         | брифінг / панель / док                                           |
-| preset / visual preset                          | пресет / візуальний пресет                                       |
-| Scope, keyhole (circular viewport mask)         | приціл                                                           |
+| keyhole (detection) | приціл |
 | overlay (detection overlay) / world overlay     | накладка / накладка на глобусі                                   |
 | heading / altitude / ground speed               | курс / висота / шляхова швидкість                                |
 | map bearing, map heading                        | азимут карти                                                     |
@@ -68,26 +61,22 @@ A `tn()` entry needs four forms. `Intl.PluralRules('uk')` picks:
 | infrared                                        | інфрачервоний (short: ІЧ)                                        |
 | receiver / gain / decoder                       | приймач / підсилення / декодер                                   |
 | broadcaster                                     | мовник                                                           |
-| CONUS, WHOT/BHOT, Ironbow, CRT, NVG, FLIR       | без перекладу                                                    |
+| CONUS | CONUS |
 | PREV / NEXT (HUD) / Previous / Next             | ПОПЕР. / ДАЛІ / Попередній / Наступний                           |
 | anchor / data pack / bundle (scene)             | якір / пакет даних / архів                                       |
 | box (Recent Imagery area)                       | область                                                          |
 | camera move                                     | переліт                                                          |
-| SIG / NEWS / LOCAL (briefing tabs)              | СИГН. / НОВИНИ / МІСЦ.                                           |
 | compass points (N, NNE, NE, …)                  | Пн, ПнПнСх, ПнСх, …                                              |
 | L / R (relative bearing)                        | Л / П                                                            |
 | click / tap                                     | клацнути / натиснути                                             |
 | session (voice, OAuth)                          | сеанс                                                            |
 | sequence (street-level photos)                  | послідовність                                                    |
 | search (place search)                           | пошук місця                                                      |
-| pitch (CCTV camera pose)                        | нахил                                                            |
 | traffic (road traffic layer)                    | дорожній рух                                                     |
 | phosphor (CRT)                                  | люмінофор                                                        |
 | view (map extent) / view centre / in view       | видима область (карти) / центр карти / у кадрі                   |
 | select (verb) / selected                        | вибрати / вибраний (not обрати)                                  |
-| ping (cockpit proximity contacts)               | контакт                                                          |
 | merge (turn-by-turn) / on ramp                  | влитися в потік / вʼїзд (off ramp: зʼїзд)                        |
-| watch (Earth/Orbital Watch)                     | спостереження                                                    |
 | timeout                                         | тайм-аут                                                         |
 | icon                                            | значок (not іконка)                                              |
 | run (scene playback) / RUN LOG                  | відтворення / ЖУРНАЛ ВІДТВОРЕННЯ (запуск is a rocket launch)     |
@@ -95,13 +84,8 @@ A `tn()` entry needs four forms. `Intl.PluralRules('uk')` picks:
 | Marine (radio tag) / pleasure craft             | море (not флот) / прогулянкове судно                             |
 | emergency (ADS-B) / Emergency (radio tag)       | аварійний стан / надзвичайні ситуації                            |
 | confidence (FIRMS fire detection)               | достовірність (short: достов.)                                   |
-| thermal (FLIR-style imaging)                    | тепловий (not термальний)                                        |
 | map stack                                       | набір карт                                                       |
-| stage (rocket) re-entry / recovery              | вхід ступеня в атмосферу / повернення                            |
 | ON / OFF (toggle chips)                         | УВІМК. / ВИМК.                                                   |
-| Clean UI / EXIT CLEAN VIEW                      | чистий інтерфейс / ПОВЕРНУТИ ІНТЕРФЕЙС                           |
 | full globe view                                 | вигляд всього глобуса                                            |
-| inputs (cockpit context chip)                   | потоки (not вхідні дані)                                         |
-| downrange (rocket stage)                        | дальність                                                        |
 | resolution (spatial)                            | роздільна здатність (not роздільність)                           |
 | shared follow expired                           | посилання на стеження застаріло                                  |

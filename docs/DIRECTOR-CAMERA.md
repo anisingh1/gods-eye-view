@@ -28,7 +28,7 @@ path editor remains a later extension.
         "from": { "anchorId": "west", "heading": 350, "pitch": -45, "roll": 0 },
         "easing": "cubic-in-out"
       },
-      "visual": { "style": "normal" },
+      "visual": { "detection": { "mode": "DENSE", "density": 75 } },
       "layers": {}
     }]
   }]
@@ -95,7 +95,7 @@ Each active explicit move owns one animation-frame callback. Stop, replacement,
 import, teardown, a navigation handoff or manual pointer/wheel input revokes that
 callback and settles the move. Navigation also cancels a run during an authored
 hold, so the next shot cannot retake the camera. Camera claims still respect
-Cockpit's refusal. Already queued callbacks cannot move a replacement scene.
+navigation refusal. Already queued callbacks cannot move a replacement scene.
 The timing diagnostic includes the active authored camera animation.
 
 The renderer-independent `gods-eye-view/director` export provides
@@ -106,5 +106,5 @@ scene controller supplies camera application and lifecycle cancellation.
 
 Version-1/2/3 projects migrate to version 4 without converting their ordinary
 shots into explicit moves. IDs, positions, durations, visual settings, packs and
-source attribution survive. The bloom scale remains independent of the document
-version; version-3 bloom is never interpreted as the older inverted scale.
+source attribution survive. Visual state contains detection settings and an
+optional map stack, not configurable effects.

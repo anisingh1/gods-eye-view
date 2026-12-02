@@ -19,8 +19,6 @@ export const useStatusStore = defineStore('gev-status', () => {
   const [loading, publishLoading] = presented();
   /** `{visible, label, immediate, progress, stopped}`, or null. */
   const [traffic, publishTraffic] = presented();
-  /** `{visible, label, immediate, progress, stopped}`, or null. */
-  const [cctv, publishCctv] = presented();
 
   /**
    * The page toast, `{text, visible, shown}`; null until the first one.
@@ -50,8 +48,6 @@ export const useStatusStore = defineStore('gev-status', () => {
     publishLoading,
     traffic,
     publishTraffic,
-    cctv,
-    publishCctv,
     renderFailure,
     publishRenderFailure,
   };

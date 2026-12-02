@@ -45,16 +45,6 @@ export function createSelection({ state, services, parts }) {
   function refreshSelectedCard(force) {
     const entry = state._trains.get(state._selectedKey);
     if (!entry) return;
-    // A train a first-person view rides shows no card.
-    if (entry.key === state._cockpitSubjectKey) {
-      state._selectedCardText = null;
-      setOverlayEntries(
-        RAIL_SELECTED_OVERLAY_SOURCE_ID,
-        [],
-        SELECTED_VEHICLE_OVERLAY_SOURCE_OPTIONS,
-      );
-      return;
-    }
     const now = Date.now();
     if (!force && now - state._selectedCardAt < SELECTED_CARD_REFRESH_MS)
       return;
@@ -124,7 +114,7 @@ export function createSelection({ state, services, parts }) {
    */
   function selectAndFocusTrain(key) {
     if (!state._trains.has(key)) return;
-    // A selection by the user, even of the selected train (cockpitSubject.js).
+    // A selection by the user, even of the selected train (selectedTrain.js).
     state._selectedAtMs = Date.now();
     selectTrain(key);
     parts.focus.focus(state._trains.get(key));
@@ -152,8 +142,6 @@ export function createSelection({ state, services, parts }) {
   }
 
   function onKeyDown(event) {
-    // While a first-person view rides the train, Escape is the view's.
-    if (state._cockpitSubjectKey) return;
     if (event.key === 'Escape' && state._selectedKey) clearSelection();
   }
 
@@ -171,12 +159,9 @@ export function createSelection({ state, services, parts }) {
 
   function installClickHandler(viewer) {
     if (state._clickSubscription) return;
-    // The dispatcher maps a sensor-style click back into the pick buffer
-    // and skips it while a tool holds the pointer.
+    // The dispatcher skips selection while a tool holds the pointer.
     state._clickSubscription = inputFor(viewer).onClick((event) => {
       if (!state._enabled) return;
-      // A held train keeps the selection until its view lets it go.
-      if (state._cockpitSubjectKey) return;
       // Another layer's card or label painted on top takes the click: the item
       // under it does not act, and the click is not empty space either.
       if (isUnderOtherCard(event)) return;
@@ -186,9 +171,8 @@ export function createSelection({ state, services, parts }) {
     });
     globalThis.document?.addEventListener?.('keydown', onKeyDown);
     // Another layer's selection, or anything the camera starts following,
-    // takes the scene from the train, unless a first-person view holds it.
-    const yields = () =>
-      state._selectedKey !== null && !state._cockpitSubjectKey;
+    // takes the scene from the train.
+    const yields = () => state._selectedKey !== null;
     yieldOffs = [
       yieldSelectionToOthers('rail', yields, () => clearSelection()),
       onFollowChanged(viewer, (followed) => {

@@ -1,7 +1,4 @@
-import {
-  allocatePanelStackHeights,
-  panelStackAutoCollapseIndices,
-} from '../panelStackLayout.js';
+import { allocatePanelStackHeights } from '../panelStackLayout.js';
 import {
   preferredFirst,
   resolveHudRailLayout,
@@ -10,8 +7,6 @@ import {
 } from './panelRailGeometry.js';
 
 import { settleSideAccordion } from './panelAccordion.js';
-
-const pendingCollapseRetries = new WeakSet();
 
 /**
  * Where the left rail's top will settle, not where it is mid-transition:
@@ -57,11 +52,9 @@ function settledCssTop(element, getComputedStyle) {
  * @param {HTMLElement} options.stack Rail element.
  * @param {Iterable<HTMLElement>} options.obstacles Caller-selected obstacle nodes.
  * @param {Window} options.windowRef Viewport and style reader.
- * @param {{visible: boolean, variant: string}} options.hud Current HUD presentation.
  * @param {string} options.preferredPanelId Most recently opened panel.
  * @param {Function} options.onCollapse Present a panel's collapse:
  *   `(panel, {collapsed, auto})`.
- * @param {Function} options.onRetry Request another pass after automatic collapse.
  * @param {Function} [options.getComputedStyle] Optional DOM style reader override.
  * @param {HTMLElement} options.leftStack Rail supplying the shared top baseline.
  * @param {HTMLElement} options.displayPanel Panel whose allocation owns its scroll.
@@ -72,10 +65,8 @@ export function layoutRightPanelRail({
   stack,
   obstacles,
   windowRef,
-  hud,
   preferredPanelId,
   onCollapse,
-  onRetry,
   leftStack,
   displayPanel,
   readDisplayScrollTop,
@@ -83,8 +74,6 @@ export function layoutRightPanelRail({
   getComputedStyle = (element) => windowRef.getComputedStyle(element),
 }) {
   if (!stack) return;
-  // A collapse may schedule one follow-up, which only measures and allocates.
-  const isCollapseRetry = pendingCollapseRetries.delete(stack);
 
   // Other CSS may hide a panel, such as an event view: it is not laid out.
   // Exclusive presentation hides collapsed panels itself; those stay in the
@@ -98,15 +87,7 @@ export function layoutRightPanelRail({
       !panel.hidden &&
       (hiddenByRail(panel) || getComputedStyle(panel).display !== 'none'),
   );
-  if (!hud.visible || hud.variant !== 'tactical') {
-    for (const panel of panels.filter((item) =>
-      item.classList.contains('layout-auto-collapsed'),
-    )) {
-      onCollapse(panel, { collapsed: false, auto: null });
-    }
-  }
-  // One panel is open per desktop side; this marker is distinct from
-  // Tactical's space-based collapse.
+  // One panel is open per desktop side.
   const isMobile = windowRef.matchMedia('(max-width: 720px)').matches;
   settleSideAccordion({
     panels,
@@ -216,15 +197,13 @@ export function layoutRightPanelRail({
     gap * Math.max(0, measuredPanels.length - 1);
   // An open Context panel takes the column's full height: up to just under
   // the HUD readouts at the top of the screen, down to the usual bottom.
-  // CCTV does the same, so its feed and controls have the room.
-  const FULL_HEIGHT = new Set(['global-context-panel', 'cctv-panel']);
+  const FULL_HEIGHT = new Set(['global-context-panel']);
   const contextOpen = panels.some(
     (panel) =>
       FULL_HEIGHT.has(panel.id) && !panel.classList.contains('collapsed'),
   );
   // Every panel starts level with the left rail, open or not, so the two
-  // rails line up in every HUD layout (Minimal has no top-right readout to
-  // push this column down) and switching between Context, CCTV and Street
+  // rails line up with the minimal HUD, and switching between Context and Street
   // Level does not move it. Only the two above also stretch to the bottom.
   const layout = resolveHudRailLayout({
     viewportHeight,
@@ -281,27 +260,6 @@ export function layoutRightPanelRail({
     naturalHeights: expandedPanels.map((panel) => naturalHeights.get(panel)),
     availableHeight: expandedAvailableHeight,
   });
-  // Other HUD variants restore automatic collapse at the start of each pass.
-  // Do not immediately collapse those panels again and schedule a loop.
-  const autoCollapseIndices =
-    hud.visible && hud.variant === 'tactical'
-      ? panelStackAutoCollapseIndices({
-          naturalHeights: expandedPanels.map((panel) =>
-            naturalHeights.get(panel),
-          ),
-          allocatedHeights: expandedHeights,
-          collapseLaterPanels: shouldFocus && hud.variant === 'tactical',
-        })
-      : [];
-  if (!isCollapseRetry && autoCollapseIndices.length) {
-    for (const index of autoCollapseIndices) {
-      const panel = expandedPanels[index];
-      onCollapse(panel, { collapsed: true, auto: 'layout' });
-    }
-    pendingCollapseRetries.add(stack);
-    onRetry();
-    return;
-  }
   // Write-if-changed. This pass runs on the 500 ms stats cadence. Rewriting
   // an unchanged allocation wakes the world-overlay occluder observer and
   // defeats parked-idle render savings. Measurement leaves these values intact.

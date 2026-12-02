@@ -37,15 +37,15 @@
 }
 
 /* Right: open panels move right by the rail's width and sit over it. */
-body.panels-edge-right:not(.mobile-shell):not(.cockpit-mode) {
+body.panels-edge-right:not(.mobile-shell) {
   --right-rail-x: calc(var(--panel-screen-gap) + var(--panel-rail-clearance));
 }
 
-body.panels-edge-left:not(.mobile-shell):not(.cockpit-mode) {
+body.panels-edge-left:not(.mobile-shell) {
   --left-stack-x: calc(var(--panel-screen-gap) + var(--panel-rail-clearance));
 }
 
-body.panels-edge-right:not(.mobile-shell):not(.cockpit-mode)
+body.panels-edge-right:not(.mobile-shell)
   #right-context-rail
   > :not(.gev-panel-rail) {
   z-index: 2;
@@ -53,15 +53,14 @@ body.panels-edge-right:not(.mobile-shell):not(.cockpit-mode)
 }
 
 /* Left: the same, moving left. */
-body.panels-edge-left:not(.mobile-shell):not(.cockpit-mode)
+body.panels-edge-left:not(.mobile-shell)
   #left-panel-stack
   > :not(.gev-panel-rail) {
   z-index: 2;
   transform: translateX(calc(-1 * var(--panel-rail-clearance, 48px)));
 }
 
-body.mobile-shell .ui-panel-edge,
-body.cockpit-mode .ui-panel-edge {
+body.mobile-shell .ui-panel-edge {
   display: none;
 }
 
@@ -71,18 +70,18 @@ body.cockpit-mode .ui-panel-edge {
   --edge-rail-row: 50px;
 }
 
-body.panels-edge-left:not(.mobile-shell):not(.cockpit-mode)
+body.panels-edge-left:not(.mobile-shell)
   .gev-panel-rail--left:has(.ui-rail--collapsible:not(.ui-rail--expanded)),
-body.panels-edge-right:not(.mobile-shell):not(.cockpit-mode)
+body.panels-edge-right:not(.mobile-shell)
   .gev-panel-rail--right:has(.ui-rail--collapsible:not(.ui-rail--expanded)) {
   top: 0 !important;
   z-index: 3;
 }
 
-body.panels-edge-left:not(.mobile-shell):not(.cockpit-mode)
+body.panels-edge-left:not(.mobile-shell)
   .gev-panel-rail--left
   .ui-rail--collapsible:not(.ui-rail--expanded),
-body.panels-edge-right:not(.mobile-shell):not(.cockpit-mode)
+body.panels-edge-right:not(.mobile-shell)
   .gev-panel-rail--right
   .ui-rail--collapsible:not(.ui-rail--expanded) {
   flex-direction: row;
@@ -90,7 +89,7 @@ body.panels-edge-right:not(.mobile-shell):not(.cockpit-mode)
   gap: 4px;
 }
 
-body.panels-edge-left:not(.mobile-shell):not(.cockpit-mode)
+body.panels-edge-left:not(.mobile-shell)
   #left-panel-stack
   > :not(.gev-panel-rail):not(.collapsed) {
   transform: translate(
@@ -100,7 +99,7 @@ body.panels-edge-left:not(.mobile-shell):not(.cockpit-mode)
   max-height: calc(100% - var(--edge-rail-row)) !important;
 }
 
-body.panels-edge-right:not(.mobile-shell):not(.cockpit-mode)
+body.panels-edge-right:not(.mobile-shell)
   #right-context-rail
   > :not(.gev-panel-rail):not(.collapsed) {
   transform: translate(var(--panel-rail-clearance, 48px), var(--edge-rail-row));

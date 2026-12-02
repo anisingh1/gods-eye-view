@@ -30,7 +30,7 @@ const actionLabel = computed(() =>
     class="data-library-item"
     :class="{
       'is-unavailable': !row.available,
-      'is-on': entry.kind !== 'pack' && row.added && row.on,
+      'is-on': row.added && row.on,
     }"
     :data-library-id="entry.id"
   >
@@ -66,7 +66,7 @@ const actionLabel = computed(() =>
       }}</a>
     </p>
     <p v-if="reason" class="data-library-reason">{{ reason }}</p>
-    <div v-if="entry.kind !== 'pack'" class="data-library-actions">
+    <div class="data-library-actions">
       <UiButton
         v-if="row.added && row.canZoom"
         class="panel-surface-control data-library-action"

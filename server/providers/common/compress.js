@@ -6,8 +6,8 @@ const gzipAsync = promisify(gzip);
 /**
  * Opt-in gzip for text bodies a proxy already holds in memory.
  *
- * Not a middleware: `cctv/media.js` streams bodies and answers range requests,
- * and several providers forward binary upstream types that gzip only grows.
+ * Not a middleware: several providers forward binary upstream types that
+ * gzip only grows.
  * `encodedBody` returns the body with its headers so the two cannot disagree.
  */
 

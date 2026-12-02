@@ -146,8 +146,6 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
   /** The track reference of the card's item, kept for when it leaves its feed. */
   let reference = null;
   let locating = null;
-  /** An aircraft found again is followed once it is back in its feed. */
-  let followWhenBack = false;
   /**
    * What the camera shows, for the panel to describe when nothing is picked:
    * `{center: {lat, lon}, rect: {west, south, east, north}, heightM}`.
@@ -269,10 +267,6 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
     const layer = dm?.getAll?.().find((row) => row.id === current.layerId);
     return layerSourceText(layer) || '';
   }
-  const canCockpit = () => Boolean(shell.value?.canCockpit?.(card.value));
-  function cockpit() {
-    if (card.value) shell.value?.cockpit?.(card.value);
-  }
 
   /**
    * @param {?object} next The view, or null.
@@ -284,17 +278,6 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
     viewMoving.value = Boolean(next) && !settled;
     view.value = next ? markRaw(next) : null;
   }
-  /** Ask a flight's layer for its route, so the card can draw it. */
-  function requestRoute(identity) {
-    if (!identity?.id || !['flights'].includes(identity.layerId)) return;
-    const layer = shell.value?.dataManager?.()?.layers?.get?.(identity.layerId);
-    try {
-      layer?.module?.requestRoute?.(identity.id);
-    } catch {
-      // No route then; the card shows without one.
-    }
-  }
-
   /** A layer's items in an area that pass a test (see layerMatches). */
   function matchesIn(layerId, area) {
     const dm = shell.value?.dataManager?.();
@@ -658,7 +641,7 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
     lost.value = false;
     // The camera follows it where it is drawn, which can be ahead of its last
     // reading; one being followed is always in view.
-    away.value = !isFollowing() && !shown(next);
+    away.value = !shown(next);
     tick.value++;
     if (wasLost) back(next);
   }
@@ -669,18 +652,13 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
     return typeof test === 'function' ? test(current) !== false : true;
   }
 
-  /**
-   * The item is back in its feed: its layer selects it again, as the click
-   * that picked it did, and an aircraft just found is followed.
-   */
+  /** The live feed supersedes any pending lookup or last-known reading. */
   function back(current) {
-    const follows = followWhenBack;
     // A lookup still running is no longer needed: the feed has it.
     stopLocating();
     reference =
       layerOf(current.layerId)?.referenceOf?.(current.identity?.id) ??
       reference;
-    shell.value?.reselect?.(current, { follow: follows });
   }
 
   const layerOf = (layerId) =>
@@ -688,18 +666,17 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
 
   /**
    * Take the camera back to the item. One the camera can see or one still in
-   * its feed is flown to (an aircraft followed); one out of its feed is
+   * its feed is flown to; one out of its feed is
    * looked up at the layer's time (the world clock's while it follows the
    * clock) on its own track, shown there and flown to, and its layer picks
-   * it up again once its feed has it.
+   * supplies its current position again once its feed has it.
    * @returns {Promise<void>}
    */
   async function locate() {
     const current = card.value;
     if (!current) return;
     if (!lost.value) {
-      if (canFollow()) follow();
-      else flyTo();
+      flyTo();
       return;
     }
     const layer = layerOf(current.layerId);
@@ -738,7 +715,6 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
         ? result.altitudeM
         : now.altitudeM,
     });
-    followWhenBack = canFollow();
     shell.value?.flyTo?.(card.value);
   }
 
@@ -747,7 +723,6 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
     locating = null;
     finding.value = 'idle';
     located.value = null;
-    followWhenBack = false;
   }
 
   /**
@@ -768,7 +743,6 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
    * The key of the item the camera follows, if any. The shell sets it from
    * the camera's own follow, so it is never claimed before the camera does.
    */
-  const following = ref(null);
 
   /**
    * Picking an item never follows it, whatever it is: the card's Follow
@@ -792,7 +766,6 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
     // selects and centres it when it can, else the camera flies to it.
     if (fly && !shell.value?.pick?.(current))
       shell.value?.flyTo?.(current, { fromSelection: true });
-    requestRoute(current?.identity);
     return true;
   }
 
@@ -801,7 +774,6 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
     // Closing the card deselects its item in its layer (the shell checks
     // the item is still the one selected or followed).
     if (card.value) shell.value?.letGo?.(card.value);
-    following.value = null;
     clearInterval(timer);
     timer = null;
     card.value = null;
@@ -812,17 +784,10 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
   }
 
   function currentActionCard() {
-    // A mount edit can land between the card's regular refreshes.
-    if (card.value?.layerId === 'cctv') refresh({ forAction: true });
+    refresh({ forAction: true });
     return card.value;
   }
   const flyTo = () => currentActionCard() && shell.value?.flyTo?.(card.value);
-  const follow = () => {
-    if (!card.value) return;
-    shell.value?.follow?.(card.value);
-  };
-  const isFollowing = () =>
-    Boolean(card.value && following.value === card.value.key);
   const ask = () => currentActionCard() && shell.value?.ask?.(card.value);
   /** Reads the shell's regional brief for the selected card's weather. */
   const readBrief = (lat, lon, options) =>
@@ -837,9 +802,6 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
     shell.value?.spotWeather
       ? shell.value.spotWeather(lat, lon, options)
       : readBrief(lat, lon, options);
-  const canFollow = () => Boolean(shell.value?.canFollow?.(card.value));
-  /** The renderer's card previews (`CardPreviews`), or null without them. */
-  const previews = () => shell.value?.previews?.() ?? null;
   /** Loaded items whose name or id matches typed text, for the omnibar. */
   const search = (query, options) =>
     shell.value
@@ -865,13 +827,8 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
     clear,
     refresh,
     flyTo,
-    follow,
     ask,
     readBrief,
-    previews,
-    canFollow,
-    isFollowing,
-    following,
     search,
     nearbyGroups,
     nearbySelected,
@@ -898,33 +855,18 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
     publishViewWeather,
     matchesIn,
     sourceOf,
-    canCockpit,
-    cockpit,
     inView,
     askAboutView,
   };
 });
 
-/**
- * Opens what a voice or chat action selected in the Context panel, as a click
- * on it does (`src/ui/entityContextBridge.js` selects the same way): its card
- * opens, and the panel with it. The app hands it to voice, which reads
- * `generation()` when a selection is asked and passes it back as `since`.
- * The action has already selected or followed the item in its own layer;
- * opening the card does not move the camera. A card picked or cleared since
- * the action was asked stays, and nothing opens in Cockpit, where Context is
- * hidden.
- * @param {import('pinia').Pinia} pinia
- * @returns {{generation: () => number, show: (identity: {layerId: string, id: string|number, label?: string, lat?: number, lon?: number}, options?: {since?: number|null, cockpitActive?: boolean}) => boolean}}
- */
 export function createContextCardOpener(pinia) {
   const store = () => useEntityCardStore(pinia);
   return {
     generation: () => store().selectionGeneration(),
-    show(identity, { since = null, cockpitActive = false } = {}) {
+    show(identity, { since = null } = {}) {
       if (!identity?.layerId || identity.id == null || identity.id === '')
         return false;
-      if (cockpitActive) return false;
       if (since !== null && store().selectionGeneration() !== since)
         return false;
       return store().select({ ...identity, id: String(identity.id) });

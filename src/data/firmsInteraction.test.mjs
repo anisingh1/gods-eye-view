@@ -28,8 +28,6 @@ import { fakeDrawPort } from '../testSupport/fakeDrawPort.mjs';
 import { fakeGlobePort } from '../testSupport/fakeGlobePort.mjs';
 import { bindRenderer } from '../render/rendererOf.js';
 import { HEAT_REBUILD_MS } from '../layers/firms/policy.js';
-import { registerStyleStages } from '../styles/styleStages.js';
-import { sensorPickPosition } from '../input/sensorPick.js';
 
 const LAYER_SOURCE = readLayerSource(
   new URL('../layers/firms/ingestion.js', import.meta.url),
@@ -962,17 +960,11 @@ test('taking the stand-in away brings the markers and their cards back and keeps
   }
 });
 
-test('the stand-in is asked where a marker is picked: the click as the sensor style draws it', () => {
+test('the stand-in is asked at the unmodified click position', () => {
   const fire = makeFire();
   const asked = [];
   const h = harness({ fires: [fire] });
   try {
-    registerStyleStages(h.viewer, {
-      surveillance: {
-        enabled: true,
-        uniforms: { intensity: 1, pixelation: 4 },
-      },
-    });
     h.layer.setMarkerStandIn({
       hitTest: (screen) => {
         asked.push(screen);
@@ -980,13 +972,7 @@ test('the stand-in is asked where a marker is picked: the click as the sensor st
       },
     });
     h.click();
-    const expected = sensorPickPosition(
-      h.viewer,
-      { x: 400, y: 300 },
-      h.viewer.scene.canvas,
-    );
-    assert.notDeepEqual([expected.x, expected.y], [400, 300]);
-    assert.deepEqual([asked[0].x, asked[0].y], [expected.x, expected.y]);
+    assert.deepEqual([asked[0].x, asked[0].y], [400, 300]);
   } finally {
     h.cleanup();
   }

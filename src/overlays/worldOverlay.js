@@ -2,15 +2,10 @@ import { WORLD_OVERLAY_OCCLUDER_SELECTORS } from './worldOverlayChrome.js';
 import { setClickCardHitTest } from '../data/pickRegistry.js';
 export { WORLD_OVERLAY_OCCLUDER_SELECTORS } from './worldOverlayChrome.js';
 import {
-  createCyberSonarSampler,
-  isCyberContactSonarActive as isCyberSonarActive,
-  CYBER_SONAR_RENDER_INTERVAL_MS,
-} from '../cyberSonar.js';
-import {
   getKeyholeFadeTuning,
   getKeyholeGeometry,
   keyholeLabelAlphaFromGeometry,
-} from '../celestialRing.js';
+} from '../data/keyholeFade.js';
 import { BoundedCohort, stableIdentityHash } from '../data/detectionCohort.js';
 import { LabelArbiter, LABEL_ARBITER_TIMING } from '../data/labelArbiter.js';
 import {
@@ -96,7 +91,6 @@ const PAINT_LANE_INDEX = new Map(
 /**
  * @typedef {object} WorldOverlaySourceOptions
  * @property {boolean} [visible=true]
- * @property {boolean} [hideInCockpit=false]
  * @property {number} [alpha=1]
  * @property {number} [cohortLimit=256] Ambient surplus retained per domain.
  * @property {number} [collisionCapacity=96] Shared domain paint budget.
@@ -153,12 +147,9 @@ let _resizeObserver = null;
 let _mutationObserver = null;
 let _observedOccluderElements = new WeakSet();
 let _occluderRefreshTimer = null;
-let _sonarRenderTimer = null;
-let _cockpitModeHandler = null;
 let _windowResizeHandler = null;
 /** Stops watching for a fine pointer attached or taken away (`watchTouchOnly`). */
 let _stopTouchOnlyWatch = null;
-let _cockpitActive = false;
 /**
  * Set by `destroyWorldOverlay` when it actually tore a host down, and cleared
  * by `initWorldOverlay`. A torn-down host must not be resurrected by a late
@@ -700,10 +691,6 @@ function normalizeSourceOptions(options = {}, previous = {}) {
       options.visible !== undefined
         ? options.visible !== false
         : previous.visible !== false,
-    hideInCockpit:
-      options.hideInCockpit !== undefined
-        ? options.hideInCockpit === true
-        : previous.hideInCockpit === true,
     alpha: clamp01(options.alpha, previous.alpha ?? 1),
     cohortLimit: Math.max(
       1,
@@ -791,9 +778,7 @@ export function selectBoundedOverlayCohort(
 }
 
 function sourceActive(source) {
-  return (
-    source.options.visible && !(_cockpitActive && source.options.hideInCockpit)
-  );
+  return source.options.visible;
 }
 
 function getOrCreateDomain(domainId) {
@@ -1526,7 +1511,7 @@ function refreshUiOccluders(timestamp, force = false) {
   // on) — and the host no longer punches holes in anything. As placement
   // geometry the unions were actively wrong: a chain of pairwise-overlapping
   // panels collapsed into one enormous rectangle that swept unrelated world
-  // space, jumped in size whenever a panel expanded, and in cockpit coalesced
+
   // to 94-98 % of the viewport. Per-rect exclusions hug the real chrome.
   _solveDirty = true;
   _layoutRevision++;
@@ -2099,7 +2084,7 @@ function snapshotAndProject(entry, source, viewProjection, keyhole) {
   //
   // The soft half exists because deleting an entry whose every variant collides
   // is what made cards hop between corners and then fade out near a panel, and
-  // what left cockpit with nothing. Keeping the placement is safe only when the
+
   // chrome paints over the card anyway.
   //
   // That justification fails for chrome UNDER the host — `#intel-hud` is z2,
@@ -2560,7 +2545,7 @@ function paintCustomLane(lane) {
       // chrome, while brackets, labels, the focus ring, the banner and the
       // scanline wash cover the whole field. Clipping this surface punched
       // hard-edged rectangular voids through the detection field, and in
-      // cockpit — where the exclusions coalesced to nearly the full viewport —
+
       // blanked Panoptic entirely while it was still solving and painting.
       record.painter(_customPaintFrame);
       if (detectionTarget) _detectionSurfaceNeedsClear = true;
@@ -2585,7 +2570,7 @@ function entryKeyholeAlpha(entry, placement, keyhole) {
       );
 }
 
-function paintEntryItem(item, keyhole, sonar) {
+function paintEntryItem(item, keyhole) {
   if (item.collisionHidden) return;
   const { record, placement } = item;
   const entry = record.entry;
@@ -2598,8 +2583,7 @@ function paintEntryItem(item, keyhole, sonar) {
     item.temporalAlpha *
     record.distanceAlpha *
     record.altitudeAlpha *
-    keyholeAlpha *
-    (sonar ? sonar.label(sonar.at(placement.anchorX, placement.anchorY)) : 1);
+    keyholeAlpha;
   if (finalAlpha <= 0.001) return;
   if (record.paintScale === 1) {
     paintOverlayEntry(
@@ -2723,9 +2707,6 @@ function syncPaintVisibility(painted = true) {
 
 function paintFrame(keyhole) {
   const started = nowMs();
-  const sonar = isCyberSonarActive()
-    ? createCyberSonarSampler(_canvasWidth, _canvasHeight, started)
-    : null;
   clearCanvas(true, false);
   _detectionSurfacePrepared = false;
   if (
@@ -2747,7 +2728,7 @@ function paintFrame(keyhole) {
     // retains its former z5 position below every ordinary host entry at z6.
     paintCustomLane(lane);
     while (itemIndex < _paintCount && _paintQueue[itemIndex].lane === lane) {
-      paintEntryItem(_paintQueue[itemIndex], keyhole, sonar);
+      paintEntryItem(_paintQueue[itemIndex], keyhole);
       itemIndex++;
     }
   }
@@ -2801,10 +2782,6 @@ function resetFrameDiagnostics() {
 }
 
 function drawWorldOverlay() {
-  if (_sonarRenderTimer !== null) {
-    clearTimeout(_sonarRenderTimer);
-    _sonarRenderTimer = null;
-  }
   if (_destroyed || !_viewer || !_canvas || !_ctx) return;
   const timestamp = nowMs();
   if (!overlayHasPaintWork(timestamp)) {
@@ -2849,14 +2826,6 @@ function drawWorldOverlay() {
   _diagnostics.projectionMs = nowMs() - projectionStarted;
   solveDomains(timestamp);
   paintFrame(keyhole);
-  // Labels-only layers need a bounded sweep refresh even with detection off.
-  // Empty/hidden hosts and teardown never retain scanner render demand.
-  if (_paintRectCount > 0 && isCyberSonarActive()) {
-    _sonarRenderTimer = setTimeout(() => {
-      _sonarRenderTimer = null;
-      if (!_destroyed && isCyberSonarActive()) requestOverlayRender();
-    }, CYBER_SONAR_RENDER_INTERVAL_MS);
-  }
   const animationsRemaining =
     activeFadeCount(timestamp) + activeLeaderAnimationCount(timestamp);
   if (animationsRemaining > 0) requestOverlayRender();
@@ -2891,12 +2860,6 @@ export function initWorldOverlay(viewer) {
   _query = query;
   ensureOverlayDom();
   _occluder = _horizon;
-  _cockpitActive = !!document.body?.classList?.contains('cockpit-mode');
-  _cockpitModeHandler = (event) => {
-    _cockpitActive = event?.detail?.active === true;
-    invalidateHost();
-  };
-  window.addEventListener('gev:cockpit-mode-changed', _cockpitModeHandler);
   _removePostRender = frame.on('postRender', () => drawWorldOverlay());
   // Click handlers read the card painted on top through the pick registry.
   setClickCardHitTest(hitTestWorldOverlay);
@@ -2916,8 +2879,6 @@ export function initWorldOverlay(viewer) {
 
 /** Remove all listeners, observers, entries, diagnostics, and overlay DOM. */
 export function destroyWorldOverlay() {
-  if (_sonarRenderTimer !== null) clearTimeout(_sonarRenderTimer);
-  _sonarRenderTimer = null;
   // Tearing down a host that was never initialized must not arm the
   // post-destroy guard: sources are allowed to publish before the first
   // `initWorldOverlay`, and that buffering has to survive a stray destroy.
@@ -2926,10 +2887,6 @@ export function destroyWorldOverlay() {
   _removePostRender = null;
   _removeMoveEnd?.();
   _removeMoveEnd = null;
-  if (_cockpitModeHandler && typeof window !== 'undefined') {
-    window.removeEventListener('gev:cockpit-mode-changed', _cockpitModeHandler);
-  }
-  _cockpitModeHandler = null;
   if (_windowResizeHandler && typeof window !== 'undefined') {
     window.removeEventListener('resize', _windowResizeHandler);
   }
@@ -3011,7 +2968,6 @@ export function destroyWorldOverlay() {
   _keyholeHeight = -1;
   _keyholeFadeRatio = Number.NaN;
   _keyholeOutsideOpacity = Number.NaN;
-  _cockpitActive = false;
   _resizeDirty = true;
   _occludersDirty = true;
   _solveDirty = true;

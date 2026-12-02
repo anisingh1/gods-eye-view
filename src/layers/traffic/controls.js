@@ -4,10 +4,7 @@ import {
   roadModesSimulate,
   trafficSourceLabel,
 } from './roadModes.js';
-import {
-  trafficBucketTier,
-  trafficStyleProfile,
-} from '../../data/trafficPresetStyle.js';
+import { trafficBucketTier } from '../../data/trafficPresetStyle.js';
 import { TRAFFIC_TIMING_ENABLED } from './policy.js';
 import { t, translateKnown } from '../../i18n/index.js';
 import { findFrame } from '../../render/rendererOf.js';
@@ -181,15 +178,6 @@ export function createControls({ state: layerState, parts, source }) {
       if (['none', 'density', 'heatline', 'both'].includes(params.jamViz)) {
         layerState._jamViz = params.jamViz;
       }
-      // Preset-aware dot styling kill switch (owner A/B): 'off' forces the
-      // shipped palette under every post-FX preset. Applies immediately via
-      // in-place restyle — no refetch — so A/B legs share identical dots.
-      if (params.presetDots === 'on' || params.presetDots === 'off') {
-        if (params.presetDots !== layerState._presetDots) {
-          layerState._presetDots = params.presetDots;
-          parts.style.restyleDotsInPlace();
-        }
-      }
     },
 
     /**
@@ -206,7 +194,6 @@ export function createControls({ state: layerState, parts, source }) {
         speedScale: layerState._speedScale,
         uncoveredRoads: layerState._uncoveredMode,
         jamViz: layerState._jamViz,
-        presetDots: layerState._presetDots,
       };
     },
 
@@ -282,8 +269,7 @@ export function createControls({ state: layerState, parts, source }) {
     },
 
     /**
-     * Return a sub-sampled list of active dot positions for detection overlays
-     * (e.g. CCTV bounding-box rendering).
+     * Return a sub-sampled list of active dot positions for detection overlays.
      *
      * Uses a deterministic stride-based sampling so different seeds yield
      * non-overlapping subsets without sorting or shuffling.
@@ -321,11 +307,7 @@ export function createControls({ state: layerState, parts, source }) {
           // bracket and callout wherever the scene hides its dot.
           depthTested: true,
         };
-        // Live mode: the detection bracket carries the congestion signal —
-        // its canvas sits ABOVE the post-FX chain, so tier colors survive
-        // every preset (owner round 2: "bounding boxes do the heavy
-        // lifting"). Keyless mode sets no tier: contacts keep the stock
-        // 'vehicle' bracket and the keyless experience stays untouched.
+        // Live brackets carry congestion; keyless dots keep the stock tier.
         if (layerState._liveMode) {
           const tier = trafficBucketTier(layerState._dots[i].bucket || 'sim');
           if (tier) entry.tier = tier;
@@ -473,12 +455,6 @@ export function createControls({ state: layerState, parts, source }) {
         // Jam-viz prototype diagnostics (additive — harness contract untouched).
         heatLines: layerState._heatLineCount,
         jamViz: layerState._jamViz,
-        // Preset-styling diagnostics (additive): active style + profile.
-        stylePreset: layerState._stylePreset,
-        styleProfile:
-          layerState._presetDots === 'on'
-            ? trafficStyleProfile(layerState._stylePreset)
-            : 'normal',
         // Sync-chip text: shown while busy, and flashed on its own for 1.5 s
         // after each completed load (ui.js _updateTrafficSyncChip semantics).
         // The settled flash carries NO progress number beside it — this label's

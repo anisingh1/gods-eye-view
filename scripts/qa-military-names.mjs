@@ -210,34 +210,6 @@ try {
     assert.ok(fps >= 55, `${name} fps ${fps.toFixed(1)} < 55`);
   }
   await page.evaluate(() =>
-    window.__godsEyeView.styleManager.setCleanView(true),
-  );
-  await sleep(300);
-  result.cleanUi = await page.evaluate(async () => {
-    const host = await import('/src/overlays/worldOverlay.js');
-    const root = document.getElementById('world-overlay-root');
-    return {
-      active: document.body.classList.contains('ui-clean-view'),
-      visible: root.checkVisibility({
-        visibilityProperty: true,
-        opacityProperty: true,
-      }),
-      labels:
-        host.getWorldOverlayDiagnostics().paintedBySource[
-          'military-installations'
-        ] || 0,
-    };
-  });
-  assert.ok(
-    result.cleanUi.active &&
-      result.cleanUi.visible &&
-      result.cleanUi.labels > 0,
-  );
-  await page.screenshot({ path: `${dir}/clean-ui.png` });
-  await page.evaluate(() =>
-    window.__godsEyeView.styleManager.setCleanView(false),
-  );
-  await page.evaluate(() =>
     window.__godsEyeView.dataManager.setEnabled(
       'military-installations',
       false,
@@ -431,48 +403,6 @@ try {
         .querySelector('[data-collapse-target="global-context-panel"]')
         .click();
   });
-  await page.waitForSelector('#global-context-flights-btn', { visible: true });
-  await page.evaluate(() => {
-    const button = document.getElementById('global-context-flights-btn');
-    if (button.getAttribute('aria-selected') !== 'true') button.click();
-  });
-  await page.waitForFunction(
-    () => {
-      const state = window.__godsEyeView.styleManager.getContextModeState();
-      return state.mode === 'flights' && !state.changing;
-    },
-    { timeout: 60000 },
-  );
-  result.card = await page.evaluate(() => {
-    const g = window.__godsEyeView;
-    return g.dataManager.layers
-      .get('military-installations')
-      .module.focusById('osm:military:r13529728');
-  });
-  assert.equal(result.card, true);
-  await page.waitForFunction(
-    () =>
-      document
-        .getElementById('military-awareness-panel')
-        ?.textContent.includes('Named areas') &&
-      document
-        .getElementById('military-awareness-panel')
-        .checkVisibility({ visibilityProperty: true, opacityProperty: true }),
-    { timeout: 15000 },
-  );
-  result.cardText = await page.$eval(
-    '#military-awareness-panel',
-    (el) => el.textContent,
-  );
-  assert.match(result.cardText, /Fort Hood/);
-  assert.match(result.cardText, /TA-25/);
-  await sleep(1800);
-  await page.$eval(
-    '#military-awareness-panel .military-awareness-names',
-    (el) => {
-      el.open = true;
-    },
-  );
   await page.screenshot({ path: `${dir}/member-names-card.png` });
   assert.equal(result.packs.length, 1, 'single lazy asset fetch');
   assert.deepEqual(result.forbidden, []);

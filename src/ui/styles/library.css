@@ -332,7 +332,7 @@
   }
 }
 
-body:is(.ui-clean-view, .recording-mode) .data-library-dialog {
+body:is(.recording-mode) .data-library-dialog {
   display: none;
 }
 

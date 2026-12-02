@@ -114,7 +114,6 @@ test('Radio listeners, actions and subscriptions are revoked once before tuning 
     f.controls.destroy();
     f.controls.destroy();
     const snapshot = structuredClone(f.calls);
-    f.controls._setCockpitDisclosure('display', true);
     f.store.act('cycleRadio', 1);
     f.document.dispatchEvent(new Event('gev:radio-selected'));
     f.subscribers[0]({ enabled: true });

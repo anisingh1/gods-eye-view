@@ -109,7 +109,7 @@ async function open() {
   if (search.value) search.value.value = '';
   render();
   // Window capture runs before the document-level shortcut handlers
-  // (cockpit, hotkeys, push-to-talk), so keys typed in the list stay here.
+  
   globalThis.addEventListener('keydown', onWindowKeyDown, true);
   document.addEventListener('pointerdown', onDocumentPointerDown, true);
   // The popup shows when Vue renders it; focus it after.

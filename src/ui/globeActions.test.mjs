@@ -8,7 +8,6 @@ import { createApp, nextTick } from 'vue';
 import { createPinia } from 'pinia';
 import { useGlobeActionsStore } from './stores/globeActions.js';
 import GlobeActions from './views/panels/GlobeActions.vue';
-import CockpitView from './views/CockpitView.vue';
 
 function mount(t) {
   document.body.replaceChildren();
@@ -148,28 +147,4 @@ test('a reset under way relabels the reset button for its owner', async (t) => {
   store.detach(token);
   await nextTick();
   assert.equal(reset.getAttribute('aria-label'), 'Reset to full globe view');
-});
-
-test('the cockpit reset asks the reset owner and shows its reset', async (t) => {
-  document.body.replaceChildren();
-  const pinia = createPinia();
-  const store = useGlobeActionsStore(pinia);
-  const calls = [];
-  const token = store.connect({ reset: () => calls.push('reset') });
-  const app = createApp(CockpitView).use(pinia);
-  app.mount(document.body.appendChild(document.createElement('div')));
-  t.after(() => app.unmount());
-  const reset = $('cockpit-reset-globe');
-  assert.equal(
-    reset.getAttribute('aria-label'),
-    'Reset cockpit to full globe view',
-  );
-  reset.click();
-  assert.deepEqual(calls, ['reset']);
-  store.publishResetting(token, true);
-  await nextTick();
-  assert.equal(
-    reset.getAttribute('aria-label'),
-    'Resetting cockpit to full globe view',
-  );
 });

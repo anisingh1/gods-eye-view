@@ -28,8 +28,6 @@ const STATUS_LABEL_KEYS = Object.freeze({
   'MAPPED SITES LOADED': msg('MAPPED SITES LOADED'),
   'RETRYING MAPPED SITES': msg('RETRYING MAPPED SITES'),
   'FETCHING MAPPED SITES': msg('FETCHING MAPPED SITES'),
-  'RETRYING ALPR CAMERAS': msg('RETRYING ALPR CAMERAS'),
-  'FETCHING ALPR CAMERAS': msg('FETCHING ALPR CAMERAS'),
   'OVERPASS TEMPORARILY UNAVAILABLE': msg('OVERPASS TEMPORARILY UNAVAILABLE'),
   // The other mapped-site failure reasons (src/data/installationFeedback.js),
   // upper-cased by presentGlobalLoadingStatus.
@@ -47,18 +45,12 @@ const STATUS_LABEL_KEYS = Object.freeze({
   'syncing road network': msg('syncing road network'),
 });
 
-// The ALPR retry chip shows the layer's English error upper-cased
-// (loadingFeedback.js). These are the camera and vector tile failures it can
-// carry, by their upper-cased text; each is translated through its own
-// sentence-case key, the one the layer row shows, and upper-cased again.
+// Tile failures on a status chip are upper-cased after translation.
 const CHIP_ERROR_KEYS = new Map(
   [
     msg('Vector tile metadata unavailable'),
     msg('Vector tiles unavailable'),
     msg('Vector tile request timed out'),
-    msg('Camera coverage unavailable'),
-    msg('Camera source temporarily unavailable'),
-    msg('Overpass returned an incomplete camera response'),
   ].map((key) => [key.toUpperCase(), key]),
 );
 const CHIP_TILE_HTTP_RE = /^VECTOR TILES UNAVAILABLE \(HTTP (\d+)\)$/;
@@ -76,21 +68,17 @@ function localizeStatusLabel(label) {
   ).toLocaleUpperCase(getLocale());
 }
 
-// A retry detail is "retrying in Ns" or "retry pending", optionally prefixed
-// by the ALPR layer name (loadingFeedback.js). The prefix is kept in every
-// language: it is what tells the chip apart from a mapped-sites retry.
-const RETRY_DETAIL_RE =
-  /^(?:(ALPR cameras) · )?(?:retrying in (\d+)s|(retry pending))$/;
+const RETRY_DETAIL_RE = /^(?:retrying in (\d+)s|(retry pending))$/;
 
 function localizeStatusDetail(detail) {
   if (typeof detail !== 'string' || !detail) return detail;
   const match = detail.trim().match(RETRY_DETAIL_RE);
   if (match) {
-    const [, prefix, seconds, pending] = match;
+    const [, seconds, pending] = match;
     const retry = pending
       ? t('retry pending')
       : t('retrying in {seconds}s', { seconds });
-    return prefix ? `${t('ALPR cameras')} · ${retry}` : retry;
+    return retry;
   }
   return localizeLayerRoster(detail);
 }

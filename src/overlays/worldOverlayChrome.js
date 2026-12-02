@@ -1,12 +1,9 @@
 // Solid chrome that card placement should avoid. It composites above the
-// overlay; the host needs no paint mask. Cockpit line art is intentionally
-// excluded so its large bounds cannot suppress world-space content.
+// overlay; the host needs no paint mask.
 export const WORLD_OVERLAY_OCCLUDER_SELECTORS = Object.freeze([
   '#title-bar',
-  '#style-indicator',
   '#top-center-actions',
   '#traffic-sync-chip',
-  '#cctv-sync-chip',
   '#left-panel-stack',
   '#right-context-rail',
   '.weather-summary',
@@ -17,11 +14,5 @@ export const WORLD_OVERLAY_OCCLUDER_SELECTORS = Object.freeze([
   '#gev-credits',
   '.hud-top-right',
   '.hud-bottom-right',
-  '#space-mission-panel',
-  '#space-mission-panel-host',
-  '#military-awareness-panel',
   '#bhote-koshi-event-panel',
-  // Only the cockpit's solid windows obstruct readable cards.
-  '#cockpit-context',
-  '#cockpit-signal-stream',
 ]);

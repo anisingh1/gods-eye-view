@@ -596,7 +596,7 @@ function fakeMutationObserver() {
   };
 }
 
-for (const mode of ['ui-clean-view', 'recording-mode', 'cockpit-mode'])
+for (const mode of ['recording-mode'])
   test(`entering ${mode} takes the photo out of full screen`, () =>
     withDom(async (dom) => {
       const saved = globalThis.MutationObserver;
@@ -621,14 +621,13 @@ for (const mode of ['ui-clean-view', 'recording-mode', 'cockpit-mode'])
       }
     }));
 
-test('in embed mode, which keeps Clean View on for its globe, EXPAND stays; the cockpit still ends it', () =>
+test('in embed mode EXPAND stays open until recording hides the panels', () =>
   withDom(async (dom) => {
     const saved = globalThis.MutationObserver;
     const watch = fakeMutationObserver();
     globalThis.MutationObserver = watch.FakeObserver;
     try {
       dom.document.body.classList.add('ui-embed');
-      dom.document.body.classList.add('ui-clean-view');
       const { layer, controls } = await stubPanel(
         dom,
         uiState({ open: false }),
@@ -640,7 +639,7 @@ test('in embed mode, which keeps Clean View on for its globe, EXPAND stays; the 
       watch.fire();
       await settle();
       assert.equal(controls.isViewerExpanded(), true, 'EXPAND stays open');
-      dom.document.body.classList.toggle('cockpit-mode', true);
+      dom.document.body.classList.toggle('recording-mode', true);
       watch.fire();
       await settle();
       await settle();

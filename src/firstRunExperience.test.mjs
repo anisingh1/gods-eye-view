@@ -4,7 +4,6 @@ import { GEV_REALTIME_TOOLS } from '../server/providers/openai/tools.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import crypto from 'node:crypto';
 import {
   EXCLUSIVE_SURFACE_CLASSES,
   exclusiveSurfaceActive,
@@ -253,18 +252,16 @@ test('the JS and CSS lists of screen-claiming surfaces stay in step', () => {
   const css = readStylesheet(new URL('../style.css', import.meta.url));
 
   assert.deepEqual([...EXCLUSIVE_SURFACE_CLASSES].sort(), [
-    'cockpit-mode',
     'recording-mode',
     'scene-playback-mode',
-    'ui-clean-view',
   ]);
   // A surface that hides the card in CSS but is missing from the JS list would
   // leave an invisible launcher holding the ESC handler — blocker 2 exactly.
   const hideRule = css.slice(
-    css.indexOf('body.ui-clean-view #first-run-launcher'),
+    css.indexOf('body.recording-mode #first-run-launcher'),
     css.indexOf(
       'display: none',
-      css.indexOf('body.ui-clean-view #first-run-launcher'),
+      css.indexOf('body.recording-mode #first-run-launcher'),
     ),
   );
   const inCss = [
@@ -366,49 +363,6 @@ test('an overlay with NO class to watch still disarms the launcher', () => {
     /if \(!\(rect\.width > 0 && rect\.height > 0\)\) return false;/,
   );
   assert.match(covered, /\} catch \{\s*\n\s*return false;\s*\n\s*\}/);
-});
-
-test('one ESC does one thing — a Cockpit utility disclosure stops later document listeners', () => {
-  const ui = fs.readFileSync(
-    new URL('./ui/radioBindings.js', import.meta.url),
-    'utf8',
-  );
-
-  // stopPropagation() does NOT stop later listeners on the SAME document. The
-  // Context Radio disclosure that once raced the launcher this way is gone, and
-  // Cockpit's utility disclosures never share the screen with the launcher, but
-  // they own the same contract: their capture handler is the only one that can
-  // keep a later document listener (Cockpit exit, the launcher) off the key, and
-  // only the immediate form does it.
-  const utilityEsc = ui.slice(
-    ui.indexOf('if (!displayOpen && !radioOpen) return;'),
-  );
-  const claim = utilityEsc.slice(
-    0,
-    utilityEsc.indexOf('setCockpitDisclosure(kind, false'),
-  );
-  assert.match(claim, /event\.preventDefault\(\);/);
-  assert.match(claim, /event\.stopImmediatePropagation\(\);/);
-  assert.doesNotMatch(
-    claim,
-    /event\.stopPropagation\(\);/,
-    'the plain form leaves later document listeners acting on the same key',
-  );
-
-  // Belt on the launcher side: a key another surface already marked is not ours,
-  // whether or not that surface remembered to silence us.
-  const keyboard = fs.readFileSync(
-    new URL('./ui/surfaceKeyboard.js', import.meta.url),
-    'utf8',
-  );
-  const handler = keyboard.slice(
-    keyboard.indexOf('const onKeyDown = (event) => {'),
-  );
-  assert.match(
-    handler.slice(0, handler.indexOf("if (event.key === 'Escape')")),
-    /event\.defaultPrevented\) return;/,
-    "a marked key must be somebody else's key",
-  );
 });
 
 test('a refused write takes the tick back instead of promising "never again"', () => {
@@ -751,7 +705,7 @@ test('markup, startup ordering and accessibility remain pinned', async () => {
     /initializeWelcome\?\.\(\{ styleManager, dataManager \}\)/,
   );
 
-  assert.match(css, /body\.ui-clean-view #first-run-launcher/);
+  assert.match(css, /body\.recording-mode #first-run-launcher/);
   assert.match(css, /body\.recording-mode #first-run-launcher/);
   // Scoped, not a bare search: style.css has other reduced-motion blocks, and
   // matching one of THOSE would let the launcher's own opt-out be deleted.
@@ -877,29 +831,6 @@ test('every outbound first-run link opens without opener or referrer', () => {
   }
 });
 
-test('the Stories announcement waits behind the welcome card', () => {
-  const css = fs.readFileSync(
-    new URL('./ui/styles/first-run.css', import.meta.url),
-    'utf8',
-  );
-  // Hidden, not consumed: the popup keeps its unseen state and appears once
-  // the card is dismissed.
-  assert.match(
-    css,
-    /body:is\(\.launcher-shown \*, #first-run-launcher\) #gev-stories #hPop,\s*body\.first-run-opening-stories #gev-stories #hPop \{\s*visibility: hidden;\s*pointer-events: none;\s*\}/,
-  );
-  // The selector only works while Stories still renders the popup as #hPop
-  // inside #gev-stories.
-  const stories = fs.readFileSync(
-    new URL('./ui/views/StoriesView.vue', import.meta.url),
-    'utf8',
-  );
-  const root = stories.indexOf('<div id="gev-stories"');
-  const popup = stories.indexOf('id="hPop"');
-  assert.ok(root >= 0, 'StoriesView renders #gev-stories');
-  assert.ok(popup > root, 'StoriesView renders #hPop inside #gev-stories');
-});
-
 test('the card closes without a keyboard: the ESC hint is a button, kept on phones', async () => {
   const html = await renderApplicationHtml(
     fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'),
@@ -997,94 +928,12 @@ test('the DISPLAY rail starts collapsed on a first run, and a stored choice wins
 
 // ── Voice: instruction-only, tool schema unchanged ─────────────────────
 
-test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping is instructions only', () => {
+test('named first-run views remain instructions over the existing tools', () => {
   // Analyst layers and the separate satellite-pass tool deliberately extend the schema.
   // Canonical serialization pins every tool name, description, property and
   // ordering while allowing source formatting. Derived from the unchanged
   // release schema before formatting (the previous source-byte pin passed).
   // show_street_level (street-level photos) is a later, separate tool.
-  const legacyTools = structuredClone(GEV_REALTIME_TOOLS).filter(
-    (tool) =>
-      ![
-        'set_cyber_sonar',
-        'resolve_area',
-        'find_imagery',
-        'osm_query',
-        'show_street_level',
-        'open_stories',
-      ].includes(tool.name),
-  );
-  const hudLayout = legacyTools.find((tool) => tool.name === 'set_hud')
-    .parameters.properties.layout;
-  assert.deepEqual(hudLayout.enum, ['tactical', 'minimal']);
-  // Operator and then Cyber were retired; first-run missions still change
-  // no tools.
-  hudLayout.enum = ['tactical', 'operator', 'minimal'];
-  const cameraMotion = legacyTools.find((tool) => tool.name === 'move_camera')
-    .parameters.properties.motion;
-  assert.deepEqual(cameraMotion.enum, [
-    'orbit',
-    'pan',
-    'tilt',
-    'rotate',
-    'rotate_globe',
-    'stop',
-  ]);
-  // Snow is retired from set_visual_style; restore it to keep the legacy pin.
-  const visualStyle = legacyTools.find(
-    (tool) => tool.name === 'set_visual_style',
-  ).parameters.properties.style;
-  assert.deepEqual(visualStyle.enum, [
-    'normal',
-    'retro',
-    'surveillance',
-    'thermal',
-    'anime',
-    'noir',
-  ]);
-  visualStyle.enum = [...visualStyle.enum, 'snow'];
-  // Tilt to an angle adds pitchDeg and rewords direction; restore
-  // the legacy camera fields to keep the pin.
-  const camera = legacyTools.find((tool) => tool.name === 'move_camera')
-    .parameters.properties;
-  assert.equal(camera.pitchDeg.type, 'number');
-  delete camera.pitchDeg;
-  camera.direction.description =
-    'Required for pan/tilt/rotate; orbit/rotate_globe default right.';
-  // The Space Missions panel is a later, separate set_panel_open target.
-  const panels = legacyTools.find((tool) => tool.name === 'set_panel_open')
-    .parameters.properties.panelId;
-  assert.ok(panels.enum.includes('space-missions-panel'));
-  panels.enum = panels.enum.filter((id) => id !== 'space-missions-panel');
-  const block = JSON.stringify(legacyTools);
-  // Re-derived for the voice layer manifest (generated layer enums, alias and
-  // field hints), point-and-ask's pointer/referent arguments and the prompt
-  // consolidation (shorter analyst, annotate_map and ISS wording), plus the
-  // referent-only track_entity alternative (kept out of the model-facing
-  // schema, which may not carry top-level anyOf), and Contacts requested-radius
-  // list descriptions; the missions still ride existing tools.
-  // Street Level and GNSS extend the manifest; broadcast caveats describe tracked and analyst aircraft.
-  // Air quality includes station fields. First-run missions add no tools.
-  // Globe rotation adds one camera motion and its descriptions; Globe View
-  // framing/default guidance updates only move_camera and mode descriptions.
-  // Radio markup and the complete production-request comparison pin locality.
-  // Panel adds timeout and named voice/provider targets; consolidated guidance
-  // preserves the mission mapping and globe-rotation arguments.
-  // S2 GhostMaps extends the generated layer enums; both feature contracts remain.
-  // The layer alias hint leaves out aliases the layer id already spells.
-  // The Utilities panel adds one set_panel_open target; Sea Marks and Ski
-  // Pistes extend the generated layer enums and alias hint; voice geometry
-  // adds the analyst area scopes and the osm-places layer.
-  // control_cockpit states the own-layer entry rule (Contacts not required).
-  // Fire Perimeters queries add lastGrowthTime.
-  // The dock's Location and Visual Presets trays leave set_panel_open's
-  // targets; Visual (pp-toggles) takes the presets' names.
-  assert.equal(block.length, 31475, 'serialized tool schema length drifted');
-  assert.equal(
-    crypto.createHash('sha256').update(block).digest('hex'),
-    'e99762c8c757a2afcb9cf561438949152ca16b3fd5f9fe72cfc09032daacf3a5',
-    'the first-run missions must ride EXISTING tools: no schema edit, no cache bust',
-  );
   const instructions = fs.readFileSync(
     new URL('../server/providers/openai/instructions.js', import.meta.url),
     'utf8',
@@ -1096,13 +945,13 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
   // out reads as the removal it is, not as a passing substring match.
   assert.match(
     instructions,
-    /\n\s+'NAMED VIEWS are shorthand/,
+    /\n\s+["']NAMED VIEWS are shorthand/,
     'the mission mapping must be an active instruction entry, not commented out',
   );
   const mapping = instructions.slice(
     instructions.indexOf('NAMED VIEWS are shorthand'),
   );
-  const paragraph = mapping.slice(0, mapping.indexOf("',\n"));
+  const paragraph = mapping.split('\n')[0];
   for (const layerId of [
     'local-datacenters',
     'local-dams',

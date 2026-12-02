@@ -2,30 +2,29 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as Cesium from 'cesium';
 import {
-  ORBITAL_EARTH_RADIUS_M,
-  ORBITAL_PREFETCH_INTERVAL_MS,
-  ORBITAL_PREFETCH_MAX_TILES,
+  MEAN_EARTH_RADIUS_M,
+  PREFETCH_INTERVAL_MS,
+  PREFETCH_MAX_TILES,
   fovForZoom,
-  orbitalBaseFovRad,
-} from '../../cockpitOrbital.js';
+  baseViewFovRad,
+} from './imageryLookAheadMath.js';
 import { destinationPoint } from '../../geoDistance.js';
 import { preloadImageryAhead } from './imageryLookAhead.js';
 
-/** A WorldView-3 pass: 617 km up, heading 52° over the ground, at 30° N. */
+/** A fast nadir camera: 617 km up, heading 52° over the ground, at 30° N. */
 const ALTITUDE_M = 617_000;
-const ORBITAL_MPS = 7_560;
+const CAMERA_MPS = 7_560;
 const GROUND_MPS =
-  (ORBITAL_MPS * ORBITAL_EARTH_RADIUS_M) /
-  (ORBITAL_EARTH_RADIUS_M + ALTITUDE_M);
+  (CAMERA_MPS * MEAN_EARTH_RADIUS_M) / (MEAN_EARTH_RADIUS_M + ALTITUDE_M);
 const TRACK_DEG = 52;
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 /**
- * A viewer whose camera rides the pass looking straight down at `zoom`,
+ * A viewer whose moving camera looks straight down at `zoom`,
  * with a globe draping one Web Mercator base map.
  */
-function orbitingViewer({ zoom = 1, requestImage, sceneTimeMs } = {}) {
+function movingViewer({ zoom = 1, requestImage, sceneTimeMs } = {}) {
   const requests = [];
   const requestObjects = [];
   const provider = {
@@ -88,7 +87,7 @@ function orbitingViewer({ zoom = 1, requestImage, sceneTimeMs } = {}) {
     );
   };
   const setZoom = (next) => {
-    camera.frustum.fovy = fovForZoom(orbitalBaseFovRad(ALTITUDE_M), next);
+    camera.frustum.fovy = fovForZoom(baseViewFovRad(ALTITUDE_M), next);
   };
   setZoom(zoom);
   pose();
@@ -98,7 +97,7 @@ function orbitingViewer({ zoom = 1, requestImage, sceneTimeMs } = {}) {
   setSceneTime(sceneTimeMs ?? Date.now());
   const lookAhead = preloadImageryAhead(viewer);
   let nowMs = 0;
-  /** Run frames `stepMs` apart, the camera carried along the pass. */
+  /** Run frames `stepMs` apart along the camera's ground track. */
   const run = (durationMs, stepMs = 16) => {
     let asked = 0;
     for (let elapsed = 0; elapsed < durationMs; elapsed += stepMs) {
@@ -131,32 +130,32 @@ function orbitingViewer({ zoom = 1, requestImage, sceneTimeMs } = {}) {
 }
 
 test('from 16x the imagery ahead of the ground track is pre-loaded', () => {
-  const view = orbitingViewer({ zoom: 2 });
+  const view = movingViewer({ zoom: 2 });
   for (const zoom of [2, 4, 8]) {
     view.setZoom(zoom);
-    view.run(ORBITAL_PREFETCH_INTERVAL_MS);
+    view.run(PREFETCH_INTERVAL_MS);
   }
   assert.deepEqual(view.requests, [], 'nothing below 16x');
   view.setZoom(16);
   view.run(16 * 20);
   const first = view.requests.length;
   assert.ok(first > 0, 'tiles ahead are asked for');
-  assert.ok(first <= ORBITAL_PREFETCH_MAX_TILES, 'bounded');
+  assert.ok(first <= PREFETCH_MAX_TILES, 'bounded');
   assert.equal(new Set(view.requests.map((key) => key.split('/')[0])).size, 1);
   // Not again until the interval has passed, and never the same tile twice.
   view.run(16 * 5);
   assert.equal(view.requests.length, first);
-  view.run(ORBITAL_PREFETCH_INTERVAL_MS);
+  view.run(PREFETCH_INTERVAL_MS);
   assert.equal(new Set(view.requests).size, view.requests.length, 'no repeats');
   // A tighter zoom needs a finer level.
   view.setZoom(32);
-  view.run(ORBITAL_PREFETCH_INTERVAL_MS);
+  view.run(PREFETCH_INTERVAL_MS);
   const levels = view.requests.map((key) => Number(key.split('/')[0]));
   assert.equal(levels.at(-1), levels[0] + 1);
   // Back below 16x, and with the view widened for good: no more work.
   const before = view.requests.length;
   view.setZoom(8);
-  view.run(ORBITAL_PREFETCH_INTERVAL_MS * 2);
+  view.run(PREFETCH_INTERVAL_MS * 2);
   assert.equal(view.requests.length, before, 'stops below 16x');
   view.lookAhead.destroy();
   view.setZoom(16);
@@ -165,27 +164,27 @@ test('from 16x the imagery ahead of the ground track is pre-loaded', () => {
 });
 
 test('the pre-load skips a hidden globe and a provider that cannot fetch', () => {
-  const view = orbitingViewer({ zoom: 16 });
+  const view = movingViewer({ zoom: 16 });
   // Google 3D tiles drawn, the globe hidden: nothing to pre-load.
   view.viewer.scene.globe.show = false;
-  view.run(ORBITAL_PREFETCH_INTERVAL_MS * 2);
+  view.run(PREFETCH_INTERVAL_MS * 2);
   assert.deepEqual(view.requests, []);
   view.viewer.scene.globe.show = true;
   // No requestImage, or one that throws: no error, nothing remembered.
   delete view.provider.requestImage;
-  assert.doesNotThrow(() => view.run(ORBITAL_PREFETCH_INTERVAL_MS * 2));
+  assert.doesNotThrow(() => view.run(PREFETCH_INTERVAL_MS * 2));
   view.provider.requestImage = () => {
     throw new Error('offline');
   };
-  assert.doesNotThrow(() => view.run(ORBITAL_PREFETCH_INTERVAL_MS * 2));
+  assert.doesNotThrow(() => view.run(PREFETCH_INTERVAL_MS * 2));
   assert.deepEqual(view.requests, []);
 });
 
 test('the pre-load is throttled, at the level Cesium draws, and waits out a tilt', () => {
-  const view = orbitingViewer({ zoom: 16 });
+  const view = movingViewer({ zoom: 16 });
   // Tilted off nadir the view looks away from the track: nothing asked.
   view.tilt(5);
-  view.run(ORBITAL_PREFETCH_INTERVAL_MS * 2);
+  view.run(PREFETCH_INTERVAL_MS * 2);
   assert.deepEqual(view.requests, [], 'nothing while tilted');
   view.tilt(0);
   view.run(16 * 30);
@@ -215,7 +214,7 @@ test('widening the view cancels pending pre-loads, and a dropped one is asked ag
   const asked = [];
   const pending = [];
   let fail = true;
-  const view = orbitingViewer({
+  const view = movingViewer({
     zoom: 16,
     requestImage: (x, y, level, request) => {
       asked.push(`${level}/${x}/${y}`);
@@ -232,7 +231,7 @@ test('widening the view cancels pending pre-loads, and a dropped one is asked ag
   fail = false;
   // Two seconds on, the far leads still cover tiles the first look-ahead
   // asked for: dropped, they are asked for again.
-  view.run(ORBITAL_PREFETCH_INTERVAL_MS);
+  view.run(PREFETCH_INTERVAL_MS);
   const again = asked.slice(firstAsk.length);
   assert.ok(
     again.some((key) => firstAsk.includes(key)),
@@ -248,20 +247,20 @@ test('widening the view cancels pending pre-loads, and a dropped one is asked ag
 });
 
 test('the pre-load waits while the scene clock is away from now', () => {
-  const view = orbitingViewer({
+  const view = movingViewer({
     zoom: 16,
     sceneTimeMs: Date.now() - 3_600_000,
   });
-  view.run(ORBITAL_PREFETCH_INTERVAL_MS * 2);
+  view.run(PREFETCH_INTERVAL_MS * 2);
   assert.deepEqual(view.requests, []);
   view.setSceneTime(Date.now());
-  view.run(ORBITAL_PREFETCH_INTERVAL_MS);
+  view.run(PREFETCH_INTERVAL_MS);
   assert.ok(view.requests.length > 0, 'back at now it pre-loads');
 });
 
 test('a tile that fails to load is not asked again', async () => {
   const asked = [];
-  const view = orbitingViewer({
+  const view = movingViewer({
     zoom: 16,
     requestImage: (x, y, level) => {
       asked.push(`${level}/${x}/${y}`);
@@ -271,12 +270,12 @@ test('a tile that fails to load is not asked again', async () => {
   view.run(16 * 20);
   await settle();
   assert.ok(asked.length > 0);
-  view.run(ORBITAL_PREFETCH_INTERVAL_MS * 3);
+  view.run(PREFETCH_INTERVAL_MS * 3);
   assert.equal(new Set(asked).size, asked.length, 'none asked twice');
 });
 
 test('a camera that holds still asks for nothing ahead', () => {
-  const view = orbitingViewer({ zoom: 16 });
+  const view = movingViewer({ zoom: 16 });
   const { camera } = view.viewer;
   let nowMs = 0;
   for (let i = 0; i < 300; i += 1) {

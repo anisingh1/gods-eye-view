@@ -21,8 +21,7 @@ const DETAIL =
 /**
  * What a vehicle with a known course wears: every outline has a front that
  * cannot be mistaken for its back at fleet size (a nose, a bow or a chamfered
- * cab), part of the OUTLINE so it survives the tint, the halo and the sensor
- * profiles.
+ * cab), part of the OUTLINE so it survives the tint and halo.
  */
 export const TRANSIT_HEADING_BODIES = Object.freeze({
   // Bus: short, broad, square-shouldered behind an arrow-like nose. The shape

@@ -1076,7 +1076,7 @@ export function createLocalGeoJsonLayer(
     const camera = cameraOf(viewer);
     // Hold camera input so the user's input doesn't cancel the flight.
     // A hold, not a flag: the flight ending must not hand input back under
-    // a drag or the cockpit.
+    // an active drag.
     const releaseCamera = input.suspendCamera('local-geojson-flight');
     camera.flyTo(
       { lon: target.lon, lat: target.lat, height: 5000 },

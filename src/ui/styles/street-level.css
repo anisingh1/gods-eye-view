@@ -63,6 +63,12 @@
     color var(--transition-fast);
 }
 
+.sl-summary-label {
+  color: var(--text-secondary);
+  font: 0.6rem var(--font-mono);
+  letter-spacing: 0.1em;
+}
+
 .sl-status:hover,
 .sl-status:focus-visible {
   color: var(--text-primary);

@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ShareLinkManager } from '../sharelink.js';
-import { createDefaultLayerState } from '../data/layerState.js';
-import { HUD_LAYOUTS } from '../hudLayouts.js';
-import { VIEW_MAPS, VIEW_STYLES } from '../view/index.js';
+
+import { VIEW_MAPS } from '../view/index.js';
 import {
   HAL_EXAMPLE_HASH,
   pick,
@@ -12,11 +11,9 @@ import {
 } from '../testSupport/shareViewFixtures.mjs';
 import {
   SHARE_VIEW_PANELS,
-  SHARE_VIEW_STYLE_PARAMS,
   decodeShareView,
   encodeShareView,
 } from './viewCodec.js';
-import { SHARE_VIEW_STYLE_DEFAULTS } from './viewCodec.js';
 import {
   LEGACY_SHARE_STATE_KEYS,
   fromLegacyShareState,
@@ -62,10 +59,6 @@ function parseLegacy(hash) {
 function comparable(parsed) {
   const out = {};
   for (const key of LEGACY_SHARE_STATE_KEYS) out[key] = parsed[key];
-  // A long link without `sp` leaves the style's parameters as they are; the
-  // compact form says what they are, the style's own unless changed.
-  const ownParams = SHARE_VIEW_STYLE_DEFAULTS[out.style].styleParams;
-  out.styleParams = ownParams ? { ...ownParams, ...out.styleParams } : null;
   for (const key of ['heading', 'roll'])
     out[key] = ((out[key] % 360) + 360) % 360;
   return out;
@@ -88,139 +81,69 @@ function assertLegacyRoundTrip(hash) {
   return { parsed, state, encoded };
 }
 
-test('the HAL example survives the round trip and shrinks to 42 characters', () => {
+test('a retained real-session example survives the round trip compactly', () => {
   const { parsed, state, encoded } = assertLegacyRoundTrip(HAL_EXAMPLE_HASH);
-  assert.equal(HAL_EXAMPLE_HASH.length, 302);
-  // Its long form predates the Space Missions panel: that entry says nothing.
+  assert.equal(encoded, 'ARCg-SQYrah3ILAJKB4wO1IFAAAIAAFaAyAeZGIAKg');
   assert.equal(encoded.length, 42);
-  assert.equal(encoded, 'ARCg-SQYrah3ILAJKB4wO1IEAIQAEGIDNLAByAELpA');
+  assert.ok(encoded.length * 2 < HAL_EXAMPLE_HASH.length);
   assert.equal(parsed.roll, 360);
   assert.equal(state.roll, 0);
   assert.deepEqual(state.layerState.enabledLayerIds, [
-    'ais-live-vessels',
-    'flights',
-    'satellites',
+    'local-firms',
+    'transit',
   ]);
-  assert.equal(state.layerState.options.flights.models3d, true);
+  assert.equal(state.layerState.options['local-firms'].minFrp, 50);
   assert.equal(state.layerState.options.wind.overlay, 'none');
   assert.deepEqual(
-    state.panelState.specs.find((spec) => spec.id === 'cctv-panel'),
-    { id: 'cctv-panel', collapsed: false, pinned: null },
+    state.panelState.specs.find((s) => s.id === 'recent-imagery-panel'),
+    { id: 'recent-imagery-panel', collapsed: false, pinned: null },
   );
 });
 
-test('a long-form link to the retired Snow style opens as Normal', () => {
-  const snow = parseLegacy('v=2&lat=1&lon=2&style=snow&sp=d.90_w.20');
-  const normal = parseLegacy('v=2&lat=1&lon=2');
-  assert.equal(snow.style, 'normal');
-  assert.deepEqual(snow.styleParams, normal.styleParams);
+test('legacy unsupported visuals are ignored, never restored', () => {
+  const normal = parseLegacy('v=2&lat=1&lon=2&dm=DENSE&dd=75');
+  const retired = parseLegacy(
+    'v=2&lat=1&lon=2&dm=DENSE&dd=75&style=thermal&sp=s.90&bloom=1&bi=80&bv=1&sharpen=0&si=1&hud=cyber&hv=0&hs=1&cr=1&sc=1&scf=80&sco=90&sce=99',
+  );
+  assert.deepEqual(fromLegacyShareState(retired), fromLegacyShareState(normal));
+  const expected = toLegacyShareState(fromLegacyShareState(normal));
+  assert.deepEqual(toLegacyShareState(fromLegacyShareState(retired)), expected);
+  for (const key of [
+    'styleParams',
+    'bloom',
+    'bloomIntensity',
+    'bloomVersion',
+    'sharpen',
+    'sharpenIntensity',
+    'hudVariant',
+    'hudVisible',
+    'hudSonar',
+    'celestialRing',
+    'scopeEnabled',
+    'scopeFeatherPct',
+    'scopeOpacityPct',
+    'scopeTerminusPct',
+  ])
+    assert.equal(Object.hasOwn(retired, key), false, key);
+  assert.equal(retired.style, 'normal');
 });
 
-test('links from earlier long-form versions keep their historical meaning', () => {
+test('links from earlier long-form versions keep retained settings', () => {
   for (const hash of [
     'lat=10&lon=20',
-    'lat=37.7749&lon=-122.4194&alt=800&heading=0&pitch=-35&style=nvg&bloom=1&bi=84&sharpen=0&si=65&hud=tactical&hv=1&dm=BALANCED&dd=50&da=elastic&kf=16&ko=0&cr=0&map=photoreal',
-    'v=2&lat=1&lon=2&l=f&lo=f.m.a',
+    'lat=37.7749&lon=-122.4194&alt=800&heading=0&pitch=-35&dm=BALANCED&dd=50&da=elastic&kf=16&ko=0&map=photoreal',
+    'v=2&lat=1&lon=2&l=j.w&lo=w.f.50',
     'v=2&lat=1&lon=2&l=',
     'v=2&lat=1&lon=2&l=k.r&lo=r.f.g-jazz_r.v.35',
-    'v=2&lat=1&lon=2&ui=v.c.0',
-    'v=2&lat=1&lon=2&style=crt&sp=p.500_d.25_i.100',
-    'v=2&lat=1&lon=2&sce=0&scf=999&dm=GOD&dd=10&at=1767225600',
-  ]) {
+    'v=2&lat=1&lon=2&ui=i.c.0',
+    'v=2&lat=1&lon=2&dm=GOD&dd=10&at=1767225600',
+  ])
     assertLegacyRoundTrip(hash);
-  }
-  // A pre-v2 link's omitted settings are written explicitly, so the compact
-  // form keeps the fallbacks the long form gives them (ko=5, kf=16, scf=35).
   const old = fromLegacyShareState(parseLegacy('lat=10&lon=20'));
   assert.deepEqual(
-    [old.detectionOutsideOpacityPct, old.detectionFadePct, old.scopeFeatherPct],
-    [5, 16, 35],
+    [old.detectionOutsideOpacityPct, old.detectionFadePct],
+    [5, 16],
   );
-  assert.deepEqual(
-    [old.bloomIntensity, old.bloomVersion],
-    [50, 1],
-    'legacy bloom scale',
-  );
-  // `l=f` without `e` is a v2 link with 3D models OFF; the codec writes that.
-  const off = fromLegacyShareState(parseLegacy('v=2&lat=1&lon=2&l=f'));
-  assert.equal(off.layerState.options.flights.models3d, false);
-});
-
-test('Sonar beside the Minimal layout survives the compact form; older links do not name it', () => {
-  const { parsed, state } = assertLegacyRoundTrip(
-    'v=2&lat=10&lon=20&hud=minimal&hs=1',
-  );
-  assert.equal(parsed.hudSonar, true);
-  assert.equal(state.hudVariant, 'minimal');
-  assert.equal(state.hudSonar, true);
-  // Links made before `hs`: Minimal carries no Sonar, Cyber carries it in
-  // its own code.
-  for (const hud of ['minimal', 'cyber']) {
-    const old = assertLegacyRoundTrip(`v=2&lat=10&lon=20&hud=${hud}`);
-    assert.equal(old.parsed.hudSonar, false);
-    assert.equal(old.state.hudVariant, hud);
-    assert.equal(old.state.hudSonar, false);
-  }
-});
-
-test('a tracking selection becomes a thing view and back', () => {
-  const flights = assertLegacyRoundTrip('v=2&lat=1&lon=2&l=f&lo=f.t.a1b2c3');
-  assert.deepEqual(flights.state.view.entity, {
-    kind: 'aircraft',
-    id: 'a1b2c3',
-  });
-  assert.equal(
-    flights.state.layerState.options.flights.selectedFlightsTrackingId,
-    null,
-  );
-  const military = assertLegacyRoundTrip('v=2&lat=1&lon=2&l=m&lo=f.u.~ae1234');
-  assert.deepEqual(military.state.view.entity, {
-    kind: 'military_aircraft',
-    id: '~ae1234',
-  });
-  const satellite = assertLegacyRoundTrip('v=2&lat=1&lon=2&l=s&lo=s.t.25544');
-  assert.deepEqual(satellite.state.view.entity, {
-    kind: 'satellite',
-    id: '25544',
-  });
-  assert.equal(
-    toLegacyShareState(satellite.state).layerState.options.satellites
-      .selectedSatTrackingId,
-    25544,
-  );
-});
-
-test('thing views the long form cannot express convert without one', () => {
-  const layerState = createDefaultLayerState();
-  layerState.enabledLayerIds = ['ais-live-vessels'];
-  const vessel = toLegacyShareState({
-    lat: 1,
-    lon: 2,
-    layerState,
-    view: { kind: 'thing', entity: { kind: 'vessel', id: '366999712' } },
-  });
-  assert.deepEqual(vessel.layerState, layerState);
-});
-
-test('a thing view turns its layer on, with or without a layer set', () => {
-  for (const layerState of [createDefaultLayerState(), null]) {
-    const legacy = toLegacyShareState({
-      layerState,
-      view: { kind: 'thing', entity: { kind: 'aircraft', id: 'a1b2c3' } },
-    });
-    assert.deepEqual(legacy.layerState.enabledLayerIds, ['flights']);
-    assert.equal(
-      legacy.layerState.options.flights.selectedFlightsTrackingId,
-      'a1b2c3',
-    );
-    assert.equal(legacy.layerStateInvalid, false);
-  }
-  const vessel = toLegacyShareState({
-    view: { kind: 'thing', entity: { kind: 'vessel', id: '366999712' } },
-  });
-  assert.deepEqual(vessel.layerState.enabledLayerIds, ['ais-live-vessels']);
-  // A place view without a layer set leaves the recipient's layers alone.
-  assert.equal(toLegacyShareState({ lat: 1, lon: 2 }).layerState, null);
 });
 
 /** A long-form link written by the real generator from random live state. */
@@ -241,25 +164,12 @@ function generatedLegacyHash(random) {
       }),
     ),
   );
-  const style = pick(random, VIEW_STYLES);
-  manager.onStyleChange(style);
-  const density = pick(random, [0, 25, 50, 75, 100]);
-  manager.onToggleChange(random() < 0.5, random() < 0.5, {
-    bloomIntensity: int(0, 100),
-    bloomVersion: pick(random, [1, 2]),
-    sharpenIntensity: int(0, 100),
-    hudVariant: pick(random, HUD_LAYOUTS),
-    hudSonar: random() < 0.5,
-    hudVisible: random() < 0.5,
+  manager.onDisplayChange({
     detectionMode: pick(random, ['OFF', 'SPARSE', 'BALANCED', 'DENSE']),
-    detectionDensity: density,
+    detectionDensity: pick(random, [0, 25, 50, 75, 100]),
     detectionAllocation: pick(random, ['ELASTIC', 'WEIGHTED']),
     detectionFadePct: int(0, 40),
     detectionOutsideOpacityPct: int(0, 100),
-    celestialRingEnabled: random() < 0.5,
-    scopeEnabled: random() < 0.5,
-    scopeFeatherPct: int(0, 200),
-    scopeTerminusPct: random() < 0.3 ? int(94, 100) : null,
     mapStack: pick(random, VIEW_MAPS),
   });
   if (random() < 0.8) {
@@ -275,16 +185,6 @@ function generatedLegacyHash(random) {
       })),
     };
     manager.setPanelStateProvider(() => panelState);
-  }
-  const specs = SHARE_VIEW_STYLE_PARAMS[style];
-  if (specs && random() < 0.7) {
-    const values = Object.fromEntries(
-      specs.map((spec) => [
-        spec.key,
-        spec.min + (spec.max - spec.min) * random(),
-      ]),
-    );
-    manager.setStyleParamStateProvider(() => values);
   }
   const params = manager._buildHashParams();
   if (random() < 0.7)
@@ -313,7 +213,7 @@ test('links written by the long-form generator survive the compact form', () => 
 test('the converter ignores non-objects and restore bookkeeping', () => {
   // A malformed v2 layer list is reported by the long-form parser; the view
   // itself simply has no layer set.
-  const invalid = parseLegacy('v=2&lat=1&lon=2&l=f.unknown');
+  const invalid = parseLegacy('v=2&lat=1&lon=2&l=j.unknown');
   assert.equal(invalid.layerStateInvalid, true);
   assert.equal(fromLegacyShareState(invalid).layerState, null);
   assert.equal(fromLegacyShareState(null), null);

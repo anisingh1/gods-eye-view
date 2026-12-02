@@ -1,5 +1,5 @@
 /**
- * nativePickId reduces every Cesium pick shape (string ids, numeric NORAD ids,
+ * nativePickId reduces every Cesium pick shape (string ids, numeric ids,
  * Cesium Entity objects, draw-set pick ids) to one String id; createNativeClick
  * picks a click once.
  */
@@ -17,7 +17,7 @@ import { rememberPick } from './pickMemo.js';
 // resolvePickId — canonical String coercion for every layer's pick shape
 // ---------------------------------------------------------------------------
 
-test('resolvePickId: string pick id (flights/military/bikeshare/cctv billboards)', () => {
+test('resolvePickId: string pick id from a billboard', () => {
   assert.equal(resolvePickId({ id: 'aaa001' }), 'aaa001');
   assert.equal(
     resolvePickId({ id: undefined, primitive: { id: 'station:austin:1' } }),
@@ -25,7 +25,7 @@ test('resolvePickId: string pick id (flights/military/bikeshare/cctv billboards)
   );
 });
 
-test('resolvePickId: numeric pick id (satellite NORAD numbers) → String', () => {
+test('resolvePickId: numeric pick id becomes a String', () => {
   assert.equal(resolvePickId({ id: 25544 }), '25544');
   assert.equal(
     resolvePickId({ id: undefined, primitive: { id: 43013 } }),
@@ -34,8 +34,8 @@ test('resolvePickId: numeric pick id (satellite NORAD numbers) → String', () =
 });
 
 test('resolvePickId: Cesium-Entity-like object → its string id', () => {
-  const entity = { id: 'cctv-atx-cam-3-center', properties: {} };
-  assert.equal(resolvePickId({ id: entity }), 'cctv-atx-cam-3-center');
+  const entity = { id: 'station:austin:1', properties: {} };
+  assert.equal(resolvePickId({ id: entity }), 'station:austin:1');
 });
 
 test('resolvePickId: a draw-set pick id → its item id', () => {

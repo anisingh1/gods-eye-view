@@ -462,7 +462,7 @@ test('safe placements near each viewport edge exclude actual HUD, toolbar and ra
 
 test('a selected dot flies to its true position and its card pans clear of chrome', async (context) => {
   const f = fixture(context, row, { x: 100, y: 100 });
-  const hud = f.obstacle('.hud-top-left', rect(0, 0, 260, 160));
+  const hud = f.obstacle('.hud-top-right', rect(0, 0, 260, 160));
   f.obstacle('#right-context-rail', rect(1040, 200, 160, 700));
   f.windowRef.matchMedia = () => ({ matches: true });
   await f.click();
@@ -760,7 +760,7 @@ test('newly mounted chrome repositions the open card without camera events or id
   const before = f.host().style.top;
   const hudWrapper = document.body.appendChild(document.createElement('div'));
   const hud = hudWrapper.appendChild(document.createElement('div'));
-  hud.className = 'hud-top-left';
+  hud.className = 'hud-top-right';
   hud.getBoundingClientRect = () => rect(500, 350, 200, 200);
   structural.callback([{ addedNodes: [hudWrapper], removedNodes: [] }]);
   await settle();

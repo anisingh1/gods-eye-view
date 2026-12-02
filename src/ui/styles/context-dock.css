@@ -19,14 +19,14 @@ body.context-docked #right-context-rail {
 /* The map credits stay readable beside the column: their row ends short of
    it. creditAttribution.test.mjs pins this. `.hud-minimal-active` is a
    page-root class (src/ui/rail/rootClass.js). */
-body.context-docked:not(.ui-clean-view):not(.recording-mode) #cesium-credits,
-body.context-docked:not(.ui-clean-view):not(.recording-mode) #gev-credits,
-body.context-docked:not(.ui-clean-view):not(.recording-mode):is(
+body.context-docked:not(.recording-mode) #cesium-credits,
+body.context-docked:not(.recording-mode) #gev-credits,
+body.context-docked:not(.recording-mode):is(
     .hud-minimal-active *,
     #intel-hud[data-variant='minimal'].active
   )
   #cesium-credits,
-body.context-docked:not(.ui-clean-view):not(.recording-mode):is(
+body.context-docked:not(.recording-mode):is(
     .hud-minimal-active *,
     #intel-hud[data-variant='minimal'].active
   )
@@ -203,7 +203,7 @@ body.mobile-shell .context-dock-btn {
 
 /* With the minimal HUD the credits sit at the bottom right, where the
    column is: they move out to its left. */
-body.context-docked:not(.ui-clean-view):not(.recording-mode):is(
+body.context-docked:not(.recording-mode):is(
     .hud-minimal-active *,
     #intel-hud[data-variant='minimal'].active
   )
@@ -214,13 +214,13 @@ body.context-docked:not(.ui-clean-view):not(.recording-mode):is(
 /* Right to left, the rail sits on the left edge (rtl.css), and so does the
    expanded column; the credits start past it. */
 html[dir='rtl']
-  body.context-docked:not(.ui-clean-view):not(.recording-mode)
+  body.context-docked:not(.recording-mode)
   :is(#cesium-credits, #gev-credits) {
   left: calc(36px + var(--context-dock-width));
 }
 
 html[dir='rtl']
-  body.context-docked:not(.ui-clean-view):not(.recording-mode):is(
+  body.context-docked:not(.recording-mode):is(
     .hud-minimal-active *,
     #intel-hud[data-variant='minimal'].active
   )

@@ -19,7 +19,7 @@ const browser = await puppeteer.launch({
   ],
 });
 try {
-  for (const cctv of [false, true]) {
+  for (const installations of [false, true]) {
     const page = await browser.newPage();
     const errors = [];
     let londonRequests = 0;
@@ -46,19 +46,18 @@ try {
     });
     await sleep(5000);
     await page.keyboard.press('Escape');
-    await page.evaluate(async (withCctv) => {
+    await page.evaluate(async (withInstallations) => {
       const { viewer, dataManager } = window.__godsEyeView;
       const C = await import('/node_modules/.vite/deps/cesium.js');
-      for (const id of ['satellites', 'flights', 'military'])
-        await dataManager.setEnabled(id, false);
       viewer.camera.cancelFlight();
       viewer.camera.setView({
         destination: C.Cartesian3.fromDegrees(-97.744, 30.267, 3200),
         orientation: { heading: 0, pitch: -Math.PI / 2, roll: 0 },
       });
       await dataManager.setEnabled('traffic', true);
-      if (withCctv) await dataManager.setEnabled('cctv', true);
-    }, cctv);
+      if (withInstallations)
+        await dataManager.setEnabled('military-installations', true);
+    }, installations);
     const ready = () => {
       const stats = window.__godsEyeView.dataManager.layers
         .get('traffic')
@@ -104,7 +103,7 @@ try {
     assert.deepEqual(errors, []);
     console.log(
       'PASS: Austin → London, first destination request fails then recovers',
-      { cctv, londonRequests, count: stats.count },
+      { installations, londonRequests, count: stats.count },
     );
     await page.evaluate(() =>
       window.__godsEyeView.dataManager.setEnabled('traffic', false),

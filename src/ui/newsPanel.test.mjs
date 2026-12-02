@@ -174,7 +174,8 @@ test('a feed body that is not displayed is not repainted, and repaints once, cur
   try {
     const { news, panel } = fixture();
     const body = document.getElementById('news-panel-body');
-    const cards = () => panel.querySelectorAll('.news-readout__feed .news-card');
+    const cards = () =>
+      panel.querySelectorAll('.news-readout__feed .news-card');
     sizes.report(body, 0, 0);
     news.update(view());
     assert.equal(cards().length, 0, 'not painted while collapsed');
@@ -195,7 +196,8 @@ test('presenting the panel open paints the owed feed at once', () => {
   try {
     const { news, panel } = fixture();
     const body = document.getElementById('news-panel-body');
-    const cards = () => panel.querySelectorAll('.news-readout__feed .news-card');
+    const cards = () =>
+      panel.querySelectorAll('.news-readout__feed .news-card');
     sizes.report(body, 0, 0);
     news.update(view());
     assert.equal(cards().length, 0);
@@ -256,7 +258,10 @@ test('filters, the Local section and empty or failed reads', () => {
     panel.textContent,
     /No news matches these filters in the last 24 h/,
   );
-  assert.equal(panel.querySelector('.news-readout__footer button') === null, true);
+  assert.equal(
+    panel.querySelector('.news-readout__footer button') === null,
+    true,
+  );
 
   // Local: no hotspot chips or severity floor, and its own empty states.
   const localView = (inView) =>
@@ -267,9 +272,18 @@ test('filters, the Local section and empty or failed reads', () => {
   news.update(localView({ active: false }));
   const section = panel.querySelector('[aria-label="Local"]');
   assert.match(section.textContent, /Zoom in to see local news/);
-  assert.equal(panel.querySelector('[data-chip-id="ua-ru-war"]') === null, true);
-  assert.equal(panel.querySelector('select[aria-label="Severity"]') === null, true);
-  assert.equal(panel.querySelector('[aria-label="Latest news"]') === null, true);
+  assert.equal(
+    panel.querySelector('[data-chip-id="ua-ru-war"]') === null,
+    true,
+  );
+  assert.equal(
+    panel.querySelector('select[aria-label="Severity"]') === null,
+    true,
+  );
+  assert.equal(
+    panel.querySelector('[aria-label="Latest news"]') === null,
+    true,
+  );
   assert.equal(document.getElementById('news-panel-count').textContent, '0');
   news.update(
     localView({ active: true, items: [feedCardView(report('near'), NOW)] }),
@@ -437,7 +451,13 @@ test('the time window agrees with its number of hours', (t) => {
   );
   assert.deepEqual(
     [...choice.options].map((option) => option.textContent),
-    ['Últimas 24 h', 'Últimas 12 h', 'Últimas 6 h', 'Últimas 3 h', 'Última 1 h'],
+    [
+      'Últimas 24 h',
+      'Últimas 12 h',
+      'Últimas 6 h',
+      'Últimas 3 h',
+      'Última 1 h',
+    ],
   );
   news.update(view({ windowHours: 1, items: [], hasMore: false }));
   assert.equal(
@@ -471,7 +491,10 @@ test('the Latest news heading agrees with the news it heads (fr)', (t) => {
   setLocale('fr');
   const { news, panel } = fixture();
   news.update(view());
-  assert.equal(panel.querySelector('.news-readout__head').textContent, 'Dernières');
+  assert.equal(
+    panel.querySelector('.news-readout__head').textContent,
+    'Dernières',
+  );
   news.destroy();
 });
 

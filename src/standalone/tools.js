@@ -2,7 +2,6 @@ import { createAssetDirectorySource } from '../director/packs/source.js';
 import { createApplicationTools } from '../app/tools.js';
 import { startStandaloneChrome } from './startupChrome.js';
 import { loadToolCatalog } from './toolCatalog.js';
-import { disabledActionReason, isSceneEnabledInApp } from '../featurePolicy.js';
 export function createStandaloneTools(options) {
   return createApplicationTools({
     startChrome: startStandaloneChrome,
@@ -18,14 +17,11 @@ export function createStandaloneTools(options) {
       },
     },
     ...options,
-    storiesEnabled: false,
-    sceneAvailable: isSceneEnabledInApp,
     voice: {
       supportedProviders: ['openai', 'gemini'],
       panel: true,
       toolCatalog: loadToolCatalog,
       ...options?.voice,
-      actionBlockReason: disabledActionReason,
     },
   });
 }

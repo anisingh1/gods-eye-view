@@ -5,11 +5,6 @@ import { readFileSync } from 'node:fs';
 import { createPinia } from 'pinia';
 import { createVoiceControl } from '../control.js';
 import { useVoiceStore } from '../../ui/stores/voice.js';
-import {
-  createContextCardOpener,
-  useEntityCardStore,
-} from '../../ui/stores/entityCard.js';
-import { applicationPinia } from '../../ui/vueRuntime.js';
 import { createGevActionRunner } from '../gevActions.js';
 import { createVoiceCommands as bind } from '../sessionCommands.js';
 import { createVoiceCommands as compose } from '../commands.js';
@@ -144,7 +139,6 @@ function mounted(t, options = {}) {
     createControl: (control) => createTestVoiceUi({ ...control, pinia }),
     panelHost: host,
     styleManager: options.styleManager ?? null,
-    contextCard: createContextCardOpener(applicationPinia()),
     nativePanelProvider: options.native
       ? (options.nativeProvider ?? 'gemini')
       : null,
@@ -519,29 +513,11 @@ test('the voice inactivity timeout never ends a typed chat session', async (t) =
 
 async function directActions(
   t,
-  {
-    storage = null,
-    delayExit = false,
-    exposePanel = true,
-    typed = false,
-    view = false,
-  } = {},
+  { storage = null, exposePanel = true, typed = false, view = false } = {},
 ) {
-  let f, releaseExit;
-  const state = { active: true, exits: 0, visual: [] };
+  let f;
+  const state = { visual: [] };
   const styleManager = {
-    getCockpitState: () => ({ active: state.active }),
-    controlCockpit(action) {
-      assert.equal(action, 'exit');
-      state.exits++;
-      state.active = false;
-      const result = { ok: true, state: { active: false } };
-      return delayExit
-        ? new Promise((resolve) => {
-            releaseExit = () => resolve(result);
-          })
-        : result;
-    },
     setPanelCollapsed(...args) {
       state.visual.push(args);
     },
@@ -570,7 +546,6 @@ async function directActions(
     runner,
     state,
     run: f.instances[0].hooks.runAction,
-    releaseExit: () => releaseExit(),
   };
 }
 
@@ -597,45 +572,6 @@ test('actual runner applies exact timeout directly and reports live-unsaved trut
   const operation = f.commands.captureVoicePanelOperation();
   f.commands.session.stop();
   assert.equal(operation.setMinutes(2).cancelled, true);
-});
-
-test('named voice settings exits Cockpit directly; Preview stays disabled and visual presets stay separate from Scenes', async (t) => {
-  const f = await directActions(t);
-  const result = await f.run('set_panel_open', {
-    panelId: 'voice-settings',
-    open: true,
-  });
-  assert.equal(f.state.exits, 1);
-  assert.equal(result.settingsOpen, true);
-  f.ui.emit('preview-change', false);
-  const preview = await f.run('set_panel_open', {
-    panelId: 'voice control',
-    open: true,
-  });
-  assert.equal(preview.view, 'preview');
-  assert.equal(preview.previewEnabled, false);
-  assert.equal(f.commands.getVoicePreferences().previewEnabled, false);
-  for (const panelId of [
-    'visual styles',
-    'visual preset',
-    'visual presets',
-    'scenes',
-  ])
-    await f.run('set_panel_open', { panelId, open: true });
-  assert.equal(f.state.exits, 1);
-  assert.deepEqual(
-    f.state.visual.map(([id]) => id),
-    ['pp-toggles', 'pp-toggles', 'pp-toggles', 'scene-panel'],
-  );
-  await assert.rejects(
-    () => f.run('set_panel_open', { panelId: 'settings', open: true }),
-    /Unknown panel: settings/,
-  );
-  assert.equal(
-    f.state.visual.length,
-    4,
-    'an unnamed settings target never guesses a panel',
-  );
 });
 
 for (const minimized of [false, true])
@@ -723,69 +659,6 @@ test('a voice panel asked for from chat leaves unrelated focus alone', async (t)
   assert.equal(active(), 'elsewhere');
 });
 
-test('canonical exit reveals requested voice UI; newer manual choice or Stop defeats pending reveal', async (t) => {
-  const f = await directActions(t, { delayExit: true });
-  const pending = f.run('control_cockpit', {
-    action: 'exit',
-    voicePanel: 'settings',
-  });
-  f.commands.voicePanel.select('preview');
-  f.releaseExit();
-  const result = await pending;
-  assert.equal(result.cancelled, true);
-  assert.equal(f.state.active, false);
-  assert.equal(result.exit.ok, true);
-  assert.equal(result.cockpitExited, true);
-  assert.match(result.say, /Cockpit exited/);
-  assert.equal(f.commands.voicePanel.snapshot().view, 'preview');
-  f.state.active = true;
-  const alias = f.run('control_cockpit', {
-    action: 'leave cockpit',
-    voicePanel: 'settings',
-  });
-  f.releaseExit();
-  assert.equal((await alias).settingsOpen, true);
-  f.commands.voicePanel.select('preview');
-  f.state.active = true;
-  const stopped = f.run('control_cockpit', {
-    action: 'quit cockpit',
-    voicePanel: 'settings',
-  });
-  f.commands.session.stop();
-  f.releaseExit();
-  await assert.rejects(stopped, { name: 'AbortError' });
-  assert.equal(f.commands.voicePanel.snapshot().view, 'preview');
-});
-
-test('unavailable host refuses direct voice operations before Cockpit or preference effects', async (t) => {
-  const f = await directActions(t, { exposePanel: false });
-  const timeout = await f.run('set_voice_inactivity_timeout', { minutes: 1 });
-  assert.equal(timeout.unavailable, true);
-  assert.equal(timeout.applied, false);
-  const panel = await f.run('set_panel_open', {
-    panelId: 'voice-settings',
-    open: true,
-  });
-  assert.equal(panel.unavailable, true);
-  assert.equal(f.state.exits, 0);
-  assert.equal(f.commands.getVoicePreferences().minutes, 5);
-});
-
-test('voice timeout change preserves a pending voice reveal', async (t) => {
-  const f = await directActions(t, { delayExit: true });
-  const pending = f.run('control_cockpit', {
-    action: 'exit',
-    voicePanel: 'settings',
-  });
-  const timeout = await f.run('set_voice_inactivity_timeout', { minutes: 0 });
-  assert.equal(timeout.minutes, 0);
-  assert.equal(timeout.applied, true);
-  f.releaseExit();
-  const result = await pending;
-  assert.equal(result.settingsOpen, true);
-  assert.equal(f.commands.getVoicePreferences().minutes, 0);
-});
-
 test('active provider output reveals Preview after done; manual choice wins until genuine input, replays change nothing', async (t) => {
   const f = mounted(t, { native: true, nativeProvider: 'openai', view: true });
   await f.commands.session.start();
@@ -848,52 +721,6 @@ test('active provider output reveals Preview after done; manual choice wins unti
   assert.equal(f.commands.voicePanel.snapshot().panelOpen, false);
 });
 
-test('Preview off and actual Cockpit state suppress automatic presentation without enabling preference', async (t) => {
-  let cockpit = false;
-  const f = mounted(t, {
-    native: true,
-    view: true,
-    readCockpitState: () => ({ active: cockpit }),
-  });
-  await f.commands.session.start();
-  const emit = f.instances[0].hooks.emit;
-  const reply = (text) =>
-    emit({ type: 'transcript', role: 'assistant', text, final: true });
-  reply('Visible');
-  await f.settle();
-  $('#gev-voice-preview-tab').focus();
-  cockpit = true;
-  window.dispatchEvent(new Event('gev:cockpit-mode-changed'));
-  assert.equal(f.ui.state.voicePanel.hidden, true);
-  await f.settle();
-  assert.equal(active(), 'gev-chat-button');
-  f.commands.voicePanel.select('settings', { focus: true });
-  await f.settle();
-  assert.equal(active(), 'gev-voice-settings-tab');
-  f.commands.voicePanel.select('preview', { focus: true });
-  await f.settle();
-  assert.equal(active(), 'gev-chat-button');
-  const outside = document.createElement('button');
-  outside.id = 'unrelated';
-  document.body.appendChild(outside);
-  outside.focus();
-  window.dispatchEvent(new Event('gev:cockpit-mode-changed'));
-  await f.settle();
-  assert.equal(active(), 'unrelated');
-  assert.equal(f.commands.voicePanel.snapshot().previewVisible, false);
-  reply('Suppressed in Cockpit');
-  assert.equal(f.ui.state.voicePanel.hidden, true);
-  f.commands.voicePanel.close();
-  cockpit = false;
-  window.dispatchEvent(new Event('gev:cockpit-mode-changed'));
-  assert.equal(f.ui.state.voicePanel.hidden, true);
-  f.ui.emit('preview-change', false);
-  emit({ type: 'interruption', reason: 'user-speech' });
-  reply('Preference stays off');
-  assert.equal(f.ui.state.voicePanel.hidden, true);
-  assert.equal(f.commands.getVoicePreferences().previewEnabled, false);
-});
-
 test('Provider Settings uses its ready dialog handlers and refuses unavailable or cancelled requests', async (t) => {
   const f = await directActions(t);
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -941,14 +768,6 @@ test('Provider Settings uses its ready dialog handlers and refuses unavailable o
   });
   const setup = await pending;
   t.after(() => setup.destroy());
-  doc.body.classList.add('cockpit-mode');
-  assert.equal((await request(true)).unavailable, true);
-  assert.equal(
-    dialog().hidden,
-    true,
-    'a concealed view cannot schedule a later surprise reveal',
-  );
-  doc.body.classList.remove('cockpit-mode');
   const abort = new AbortController();
   abort.abort();
   await assert.rejects(() => request(true, { signal: abort.signal }), {
@@ -1307,143 +1126,6 @@ test('teardown inside sendText prevents appending the submitted message', async 
   );
 });
 
-// What the selection actions report, as the real runner does.
-const selectionRunner = async (name) =>
-  name === 'select_nearest_aircraft'
-    ? {
-        ok: true,
-        action: name,
-        layerId: 'flights',
-        label: 'UAL12',
-        aircraft: { id: 'a1b2c3', callsign: 'UAL12' },
-      }
-    : name === 'track_entity'
-      ? {
-          ok: true,
-          action: name,
-          layerId: 'military',
-          kind: 'aircraft',
-          id: 'ae01ce',
-          label: 'RCH401',
-          latitude: 42.3,
-          longitude: -71,
-        }
-      : { ok: true };
-// The Context panel's entity card, cleared for each test.
-function contextCard(t) {
-  const store = useEntityCardStore(applicationPinia());
-  store.clear();
-  t.after(() => store.clear());
-  return store;
-}
-
-// Docks the assistant panels into the right rail's lane for one test.
-async function dockIntoRail(t, f) {
-  t.after(() => globalThis.localStorage.removeItem('gev.panel.docked'));
-  f.ui.emit('layout-dock');
-  await f.settle();
-  await f.settle();
-}
-
-test('a voice selection opens its Context card, steps the docked voice panel down and keeps the reply', async (t) => {
-  const context = contextCard(t);
-  const f = mounted(t, { view: true, runner: selectionRunner });
-  await f.settle();
-  await f.commands.session.start();
-  f.commands.voicePanel.select('preview');
-  await f.settle();
-  await dockIntoRail(t, f);
-  const panel = $('#gev-voice-panel');
-  assert.equal(panel.dataset.placement, 'docked');
-  assert.equal(globalThis.document.body.dataset.assistantDocked, 'true');
-  const { emit, runAction } = f.instances[0].hooks;
-  // A failed selection selects nothing, so the panel stays.
-  emit({
-    type: 'action-result',
-    name: 'track_entity',
-    result: { ok: false, error: 'Nothing matched' },
-  });
-  await f.settle();
-  assert.equal(panel.dataset.minimized, undefined);
-  assert.equal(context.card, null);
-  await runAction('select_nearest_aircraft', { location: 'Boston' });
-  // Context shows the aircraft, as after a click on it.
-  assert.equal(context.card.layerId, 'flights');
-  assert.equal(context.card.key, 'flights:a1b2c3');
-  emit({
-    type: 'transcript',
-    role: 'assistant',
-    text: 'The nearest aircraft is UAL12.',
-    final: true,
-    responseId: 'r1',
-  });
-  await f.settle();
-  assert.equal(panel.dataset.minimized, 'true');
-  // The rail, and its Context panel, show again.
-  assert.equal(globalThis.document.body.dataset.assistantDocked, undefined);
-  assert.equal(
-    $('#gev-voice-mini-assistant').textContent,
-    'The nearest aircraft is UAL12.',
-  );
-  // The reply is not retired on a timer: expanding the bar shows it.
-  assert.equal(f.commands.voiceCard.hideTimer, null);
-  f.commands.voicePanel.select('preview');
-  await f.settle();
-  assert.equal(panel.dataset.minimized, undefined);
-  assert.equal(f.commands.voicePanel.snapshot().previewVisible, true);
-  assert.equal($('#gev-voice-preview-empty').hidden, true);
-  assert.equal(
-    f.commands.voiceCard.snapshot().assistant.text,
-    'The nearest aircraft is UAL12.',
-  );
-  // The next turn replaces it.
-  emit({ type: 'interruption', reason: 'user-speech' });
-  assert.equal(f.commands.voiceCard.state.assistant, null);
-});
-
-test('a voice selection leaves a voice panel above the dock as it is', async (t) => {
-  const context = contextCard(t);
-  const f = mounted(t, { view: true, runner: selectionRunner });
-  await f.settle();
-  await f.commands.session.start();
-  f.commands.voicePanel.select('preview');
-  await f.settle();
-  assert.equal($('#gev-voice-panel').dataset.placement, 'compact');
-  await f.instances[0].hooks.runAction('track_entity', { query: 'RCH401' });
-  await f.settle();
-  assert.equal(context.card.key, 'military:ae01ce');
-  assert.equal($('#gev-voice-panel').dataset.minimized, undefined);
-});
-
-test('a voice selection in Cockpit leaves the hidden Context card alone', async (t) => {
-  const context = contextCard(t);
-  const f = mounted(t, { view: true, runner: selectionRunner });
-  await f.settle();
-  await f.commands.session.start();
-  globalThis.document.body.classList.add('cockpit-mode');
-  t.after(() => globalThis.document.body.classList.remove('cockpit-mode'));
-  await f.instances[0].hooks.runAction('track_entity', { query: 'RCH401' });
-  assert.equal(context.card, null);
-});
-
-test('a typed chat selection opens its Context card and steps the docked chat panel down', async (t) => {
-  const context = contextCard(t);
-  const f = mounted(t, { view: true, runner: selectionRunner });
-  typedChat(f);
-  await f.settle();
-  $('#gev-chat-button').click();
-  await f.settle();
-  await dockIntoRail(t, f);
-  assert.equal($('#gev-chat-panel').dataset.placement, 'docked');
-  await f.commands.session.start({ textOnly: true });
-  await f.instances[0].hooks.runAction('track_entity', { query: 'RCH401' });
-  await f.settle();
-  assert.equal(context.card.key, 'military:ae01ce');
-  assert.equal($('#gev-chat-panel').dataset.minimized, 'true');
-  assert.equal(f.ui.state.chat.open, true);
-  assert.equal(globalThis.document.body.dataset.assistantDocked, undefined);
-});
-
 test('the voice panel keeps the last reply until the next turn starts', async (t) => {
   const f = mounted(t, { view: true });
   await f.settle();
@@ -1453,7 +1135,7 @@ test('the voice panel keeps the last reply until the next turn starts', async (t
   emit({
     type: 'transcript',
     role: 'assistant',
-    text: 'Tracking UAL12.',
+    text: 'Reading Route 12.',
     final: true,
     responseId: 'r1',
   });
@@ -1466,62 +1148,9 @@ test('the voice panel keeps the last reply until the next turn starts', async (t
   emit({
     type: 'transcript',
     role: 'assistant',
-    text: 'Now following DAL4.',
+    text: 'Now reading Route 4.',
     final: true,
     responseId: 'r2',
   });
-  assert.equal(f.commands.voiceCard.state.assistant, 'Now following DAL4.');
-});
-
-test('a voice selection in Cockpit, as Cockpit reports it, leaves the Context card alone', async (t) => {
-  const context = contextCard(t);
-  let cockpit = true;
-  const f = mounted(t, {
-    view: true,
-    runner: selectionRunner,
-    styleManager: { getCockpitState: () => ({ active: cockpit }) },
-  });
-  await f.settle();
-  await f.commands.session.start();
-  // Cockpit's own state decides, not the page's classes.
-  assert.equal(
-    globalThis.document.body.classList.contains('cockpit-mode'),
-    false,
-  );
-  await f.instances[0].hooks.runAction('track_entity', { query: 'RCH401' });
-  assert.equal(context.card, null);
-  cockpit = false;
-  await f.instances[0].hooks.runAction('track_entity', { query: 'RCH401' });
-  assert.equal(context.card.key, 'military:ae01ce');
-});
-
-test('a slow voice selection never replaces a card clicked since it was asked', async (t) => {
-  const context = contextCard(t);
-  let finish;
-  const f = mounted(t, {
-    view: true,
-    runner: (name) =>
-      name === 'track_entity'
-        ? new Promise((resolve) => {
-            finish = () => resolve(selectionRunner(name));
-          })
-        : selectionRunner(name),
-  });
-  await f.settle();
-  await f.commands.session.start();
-  const pending = f.instances[0].hooks.runAction('track_entity', {
-    query: 'RCH401',
-  });
-  await Promise.resolve();
-  // The person clicks another aircraft while the lookup runs.
-  context.select({ layerId: 'flights', id: 'click1', label: 'CLICKED' });
-  const clicked = context.card.key;
-  finish();
-  await pending;
-  assert.equal(context.card.key, clicked);
-  // A selection with no newer pick still opens its card.
-  await f.instances[0].hooks.runAction('select_nearest_aircraft', {
-    location: 'Boston',
-  });
-  assert.equal(context.card.key, 'flights:a1b2c3');
+  assert.equal(f.commands.voiceCard.state.assistant, 'Now reading Route 4.');
 });

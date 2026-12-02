@@ -1,14 +1,5 @@
 const POI_KEYS = ['Q', 'W', 'E', 'R', 'T'];
 
-/**
- * The preset places' controls over supplied actions: the Omnibar's city and
- * landmark chips call `chooseCity()` and `choosePoi()`, Q-W-E-R-T flies to a
- * landmark of the city last chosen, and the Omnibar runs a place lookup
- * through `search()`. Whose landmarks are shown, the lookup's error and
- * whether it runs, and the ORBIT indicator are presented as a plain view and
- * handed to `publish`; the Omnibar and the scene chrome render them. The
- * globe actions and the cockpit call `reset()`.
- */
 export class LocationControls {
   constructor({
     cities,

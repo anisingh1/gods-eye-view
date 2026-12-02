@@ -12,9 +12,8 @@ import { presented } from './presented.js';
  * @property {(sceneId: string, shotId: string, index: number) => void} move
  *   Move a shot to `index` in its scene's playback order.
  * @property {(file: File) => Promise<void>|void} importFile A chosen file.
- * @property {() => void} create, deleteScene, stories, thumb, capture, update,
+ * @property {() => void} create, deleteScene, capture, update,
  *   start, stop, next, export, download The panel's buttons.
- * @property {(tag: string) => void} tag A Stories tag chip.
  */
 
 /**
@@ -39,7 +38,7 @@ export const useSceneStore = defineStore('gev-scenes', () => {
   );
   /**
    * The panel's buttons, status line, progress and runtime chip:
-   * `{running, hasShots, inStories, disabled: {[button]: boolean}, status,
+   * `{running, hasShots, disabled: {[button]: boolean}, status,
    * progress, runtime, playLabel}`, or null until an owner presents them.
    */
   const [panel, publishPanel] = presented();

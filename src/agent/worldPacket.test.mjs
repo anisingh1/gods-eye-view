@@ -61,9 +61,8 @@ function harness() {
   };
   const styleManager = {
     activeStyle: 'normal',
-    getContextModeState: () => ({ mode: 'flights' }),
-    getCockpitState: () => null,
-    getControlState: () => ({ hud: { visible: 'auto' } }),
+    getContextModeState: () => ({ mode: 'overview' }),
+    getControlState: () => ({ detection: { enabled: true } }),
   };
   // The packet reads the eye from the camera port of the renderer bound to
   // the scene object.
@@ -83,8 +82,7 @@ test('World Packet preserves get_current_view_state parity', async () => {
   const voice = await runner('get_current_view_state');
 
   assert.deepEqual(withoutVoicePresentation(voice), packet);
-  assert.equal(packet.context.mode, 'contacts');
-  assert.equal(packet.context.modeInternal, 'flights');
+  assert.equal(packet.context.mode, 'overview');
   assert.equal(packet.layers[0].feedState, 'nominal');
   assert.equal(packet.feedProvenance.overall, 'nominal');
 });
@@ -143,19 +141,17 @@ test('World Packet and voice preserve enabled-only payload and count disabled la
 
 const PINNED_NOW = Date.UTC(2026, 9, 17, 12, 0, 0);
 
-// Exercises every packet field: context vocabulary and Contacts window,
-// cockpit, controls, scene playback, tracked families (one not ready),
-// enabled and disabled layers, and an aged and an unavailable feed.
+// Exercise controls, scene playback, enabled/disabled layers and aged/unavailable feeds.
 function pinnedHarness() {
   const { viewer } = harness();
   const rows = [
     {
-      id: 'flights',
-      name: 'Flights',
+      id: 'local-firms',
+      name: 'Fires',
       enabled: true,
       stats: {
         count: 12,
-        source: 'fixture-adsb',
+        source: 'fixture-firms',
         lastUpdate: PINNED_NOW - 90_000,
       },
     },
@@ -177,53 +173,18 @@ function pinnedHarness() {
       stats: { count: 99, source: 'fixture', error: 'stale' },
     },
   ];
-  const module = (methods) => ({ module: methods });
   const dataManager = {
-    layers: new Map([
-      [
-        'flights',
-        module({
-          getTrackedInfo: () => ({ icao24: 'abc123', callsign: 'TEST1' }),
-        }),
-      ],
-      [
-        'ais-live-vessels',
-        module({ getSelectedInfo: () => ({ mmsi: '366000001' }) }),
-      ],
-      [
-        'satellites',
-        module({
-          getTrackedInfo: () => {
-            throw new Error('not ready');
-          },
-        }),
-      ],
-      [
-        'military-awareness',
-        module({
-          getContextSnapshot: () => ({
-            subject: { label: 'Fixture subject' },
-            radiusM: 30_000,
-            cohorts: [
-              { id: 'flights', count: 3, complete: true },
-              { id: 'military', count: 1, complete: true },
-              { id: 'ais-live-vessels', count: 2 },
-            ],
-          }),
-        }),
-      ],
-    ]),
+    layers: new Map(),
     getAll: () => rows,
   };
   const styleManager = {
-    activeStyle: 'night-vision',
+    activeStyle: 'normal',
     getContextModeState: () => ({
-      mode: 'flights',
+      mode: 'overview',
       entering: null,
       priorMode: null,
     }),
-    getCockpitState: () => ({ active: false }),
-    getControlState: () => ({ hud: { visible: 'auto' } }),
+    getControlState: () => ({ detection: { enabled: true } }),
   };
   const sceneDirector = {
     getPlaybackStatus: () => ({ playing: false, sceneId: 'fixture' }),
@@ -240,46 +201,24 @@ const VIEW_STATE_PAYLOAD = {
     longitude: -97.74,
     heightM: 499.99999999901877,
   },
-  style: 'night-vision',
+  style: 'normal',
   context: {
-    mode: 'contacts',
+    mode: 'overview',
     entering: null,
     priorMode: null,
-    modeInternal: 'flights',
-    enteringInternal: null,
-    priorModeInternal: null,
-    contactsWindow: {
-      centeredOn: 'Fixture subject',
-      radiusKm: 30,
-      aircraft: 4,
-      flights: 3,
-      military: 1,
-      vessels: 2,
-      complete: true,
-    },
   },
-  cockpit: { active: false },
-  controls: { hud: { visible: 'auto' } },
+  controls: { detection: { enabled: true } },
   scenePlayback: { playing: false, sceneId: 'fixture' },
-  tracked: [
-    {
-      kind: 'aircraft',
-      layerId: 'flights',
-      icao24: 'abc123',
-      callsign: 'TEST1',
-    },
-    { kind: 'vessel', layerId: 'ais-live-vessels', mmsi: '366000001' },
-  ],
   disabledLayerCount: 1,
   layers: [
     {
-      id: 'flights',
-      name: 'Flights',
+      id: 'local-firms',
+      name: 'Fires',
       enabled: true,
       count: 12,
       error: null,
       feedState: 'nominal',
-      source: 'fixture-adsb',
+      source: 'fixture-firms',
       lastUpdate: 1792238310000,
     },
     {
@@ -297,11 +236,11 @@ const VIEW_STATE_PAYLOAD = {
     overall: 'unavailable',
     layers: [
       {
-        id: 'flights',
-        name: 'Flights',
+        id: 'local-firms',
+        name: 'Fires',
         enabled: true,
         feedState: 'nominal',
-        source: 'fixture-adsb',
+        source: 'fixture-firms',
         count: 12,
         lastUpdate: 1792238310000,
         ageSec: 90,
@@ -340,11 +279,11 @@ test('World Packet ages feeds against the clock when now is not a finite number'
   t.mock.method(Date, 'now', () => PINNED_NOW);
   for (const now of [null, Number.NaN, '2026-10-17']) {
     const packet = getWorldPacket({ ...pinnedHarness(), now });
-    const flights = packet.feedProvenance.layers.find(
-      (layer) => layer.id === 'flights',
+    const fires = packet.feedProvenance.layers.find(
+      (layer) => layer.id === 'local-firms',
     );
-    assert.equal(flights.ageSec, 90, `now: ${String(now)}`);
-    assert.equal(flights.ageLabel, '1m ago', `now: ${String(now)}`);
+    assert.equal(fires.ageSec, 90, `now: ${String(now)}`);
+    assert.equal(fires.ageLabel, '1m ago', `now: ${String(now)}`);
   }
 });
 

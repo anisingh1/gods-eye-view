@@ -9,7 +9,6 @@ import {
 import { terrainHeightsProxy } from 'gods-eye-view/server/providers/terrain';
 import { tomtomProxy } from 'gods-eye-view/server/providers/traffic';
 import { firmsProxy } from 'gods-eye-view/server/providers/firms';
-import { gbfsProxy } from 'gods-eye-view/server/providers/gbfs';
 import { localProviderPlugins } from '../../server/providers/local.js';
 import { makeFixtureRoot } from './fixtureRoot.mjs';
 
@@ -100,12 +99,7 @@ test('standalone composition mounts every extracted provider exactly once withou
     throw Error('construction must not fetch');
   });
   const plugins = localProviderPlugins({ nominatimStorageDir });
-  for (const factory of [
-    terrainHeightsProxy,
-    tomtomProxy,
-    firmsProxy,
-    gbfsProxy,
-  ])
+  for (const factory of [terrainHeightsProxy, tomtomProxy, firmsProxy])
     assert.equal(plugins.filter((p) => p.name === factory().name).length, 1);
 });
 
@@ -557,51 +551,6 @@ test('FIRMS rebuilds the kept body when the request would get a different payloa
   const stale = await request();
   assert.equal(json(stale).stale, true);
   assert.equal((await request()).body, stale.body);
-});
-
-test('GBFS keeps host/path/method guards, response caps and distinct information/status cache headers', async (t) => {
-  let calls = 0;
-  t.mock.method(globalThis, 'fetch', async (raw) => {
-    calls++;
-    assert.equal(new URL(raw).hostname, 'gbfs.lyft.com');
-    return Response.json({ data: { stations: [] } });
-  });
-  const request = install(gbfsProxy());
-  const target = (p) => '/' + encodeURIComponent('https://gbfs.lyft.com/' + p);
-  assert.equal(
-    (await request(target('station_status.json'), 'POST')).status,
-    405,
-  );
-  assert.equal(
-    (
-      await request(
-        '/' + encodeURIComponent('https://example.com/station_status.json'),
-      )
-    ).status,
-    403,
-  );
-  assert.equal((await request(target('gbfs.json'))).status, 400);
-  assert.equal((await request('/%zz')).status, 400);
-  assert.equal(calls, 0);
-  assert.equal(
-    (await request(target('station_information.json'))).headers[
-      'Cache-Control'
-    ],
-    'public, max-age=300',
-  );
-  assert.equal(
-    (await request(target('station_status.json'))).headers['Cache-Control'],
-    'no-store',
-  );
-  t.mock.method(
-    globalThis,
-    'fetch',
-    async () =>
-      new Response('x', {
-        headers: { 'content-length': String(6 * 1024 * 1024) },
-      }),
-  );
-  assert.equal((await request(target('station_status.json'))).status, 502);
 });
 
 test('terrain middleware retains successful chunks around a failure and retries only missing points', async (t) => {

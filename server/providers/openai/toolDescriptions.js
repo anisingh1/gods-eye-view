@@ -42,29 +42,6 @@ export const ACTION_DESCRIPTIONS = {
       },
     },
   },
-  select_nearest_aircraft: {
-    description:
-      'Atomically fly to a place, wait for arrival, enable and load Flights or Military Flights in that viewport, exclude on-ground records, and select/follow the nearest airborne aircraft. Healthy fallback feeds remain usable and are reported in the result.',
-    $position: 1,
-    parameters: {
-      properties: {
-        layerId: {
-          description:
-            'Aircraft layer to enable and search. Use flights unless the user explicitly asks for military aircraft.',
-          $position: 2,
-        },
-        locationId: {
-          description:
-            'Known city preset ID when the place matches one of these cities.',
-          $position: 2,
-        },
-        locationQuery: {
-          description: 'Free-form destination when no locationId matches.',
-          $position: 2,
-        },
-      },
-    },
-  },
   show_street_level: {
     description:
       'Fly to a place and open its nearest street-level photo; Street View switches to Google 3D (billed). No query: view centre.',
@@ -134,53 +111,12 @@ export const ACTION_DESCRIPTIONS = {
   },
   set_panel_open: {
     description:
-      'Visual/Visual Presets/styles/filters/map sources=pp-toggles; Scenes/saved scenes=scene-panel; Voice Settings=voice-settings; voice control/Preview=voice-preview; Provider Settings/API keys=provider-settings. Voice panels exit Cockpit directly.',
+      'Map sources=pp-toggles; Scenes/saved scenes=scene-panel; Voice Settings=voice-settings; voice control/Preview=voice-preview; Provider Settings/API keys=provider-settings.',
     $position: 1,
   },
   set_voice_inactivity_timeout: {
     description:
       'Set the requested exact inactivity duration directly: integer minutes 1–60, 0=None. Report applied/persisted truthfully; an unsaved live change is not saved.',
-    $position: 1,
-  },
-  set_context_mode: {
-    description:
-      'Enter/exit Contacts or Space Missions only when explicitly requested; opening Context alone uses set_panel_open.',
-    $position: 1,
-    parameters: {
-      properties: {
-        mode: {
-          description: 'Use off to exit context mode.',
-          $position: 2,
-        },
-      },
-    },
-  },
-  control_cockpit: {
-    description:
-      'Explicit Cockpit requests only: enter from a selected/tracked aircraft (needs only its own Flights/Military layer on, not Contacts; opens Contacts itself, no set_context_mode), exit, status, or next/previous. Explicit exit-and-show voice: voicePanel preview/settings (Voice Settings), no confirmation.',
-    $position: 1,
-    parameters: {
-      properties: {
-        action: {
-          description:
-            'previous/next (or prev) cycles nearby Cockpit contacts.',
-          $position: 2,
-        },
-        targetLayer: {
-          description:
-            'Optional next/previous layer filter (e.g. military-only).',
-          $position: 2,
-        },
-        aircraftClass: {
-          description:
-            'Optional next/previous aircraft class filter (e.g. helicopter).',
-          $position: 1,
-        },
-      },
-    },
-  },
-  set_visual_style: {
-    description: "Set the active God's Eye View visual filter/style.",
     $position: 1,
   },
   get_entity_context: {
@@ -207,44 +143,8 @@ export const ACTION_DESCRIPTIONS = {
   },
   get_current_view_state: {
     description:
-      'Read the current camera, style, Context, Cockpit, HUD, detection, map stack, post-processing, scene-playback, tracked-entity, and layer state before choosing another action. Tracked aircraft emergency status is a crowd-sourced transponder broadcast, not a confirmed incident: quote emergencyBroadcast and never infer a hijack or an incident ending from a code change.',
+      'Read the current camera, detection, map stack, scene-playback and layer state before choosing another action.',
     $position: 1,
-  },
-  set_hud: {
-    description:
-      'Control the intelligence HUD overlay: visibility and/or layout variant.',
-    $position: 1,
-    parameters: {
-      properties: {
-        visible: {
-          description: 'auto restores style-driven show/hide.',
-          $position: 2,
-        },
-      },
-    },
-  },
-  set_cyber_sonar: {
-    description:
-      'Adjust the Sonar visual style, which works over any HUD layout. Never switches layout or HUD visibility. Omitted fields stay unchanged. Returns actual settings and separate map/contact sweep activity. A saved setting does not mean the effect is active.',
-    $position: 1,
-    parameters: {
-      properties: {
-        enabled: { description: 'Explicitly turn sonar on or off.' },
-        rings: { description: 'Number of decorative sonar rings, 3–12.' },
-        rangePct: {
-          description:
-            'Visual ring range, 60–120 percent; not geographic distance.',
-        },
-        intensityPct: {
-          description: 'Sonar Power slider, 0–100 percent. Zero is valid.',
-        },
-        opacityPct: {
-          description:
-            'Contact opacity floor between passes, 35–100 percent; labels have a derived floor. Not whole-scene dimming.',
-        },
-        sectorDeg: { description: 'Sonar sweep sector width, 8–60 degrees.' },
-      },
-    },
   },
   set_detection: {
     description:
@@ -271,48 +171,17 @@ export const ACTION_DESCRIPTIONS = {
     },
   },
   set_map_stack: {
-    description:
-      'Switch the basemap/imagery stack (NOT the satellites data layer and NOT a visual style filter).',
+    description: 'Switch the basemap/imagery stack.',
     $position: 1,
     parameters: {
       properties: {
         stack: {
           description:
-            'photoreal = Google 3D. Use bing-aerial only when the user explicitly says "Bing aerial" — "satellite(s)" never means a basemap; only the explicit phrase "Esri" / "Esri imagery" means esri-imagery.',
+            'photoreal = Google 3D; bing-aerial = Bing aerial; bing-labels = aerial with labels; esri-imagery = Satellite or Esri imagery; osm = road map.',
           $position: 2,
         },
       },
     },
-  },
-  set_post_processing: {
-    description:
-      'Control bloom and sharpen post-processing toggles and intensities.',
-    $position: 1,
-    parameters: {
-      properties: {
-        bloom: {
-          properties: {
-            intensityPct: {
-              description: '0-200 (UI percent).',
-              $position: 1,
-            },
-          },
-        },
-        sharpen: {
-          properties: {
-            intensityPct: {
-              description: '0-100 (UI percent).',
-              $position: 1,
-            },
-          },
-        },
-      },
-    },
-  },
-  open_stories: {
-    description:
-      'Open the Stories Explore list on request ("open Stories", "show the story list"). Turns off voice.',
-    $position: 1,
   },
   control_scene: {
     description:
@@ -322,24 +191,6 @@ export const ACTION_DESCRIPTIONS = {
       properties: {
         sceneId: {
           description: 'Scene id or (partial) title for play.',
-          $position: 1,
-        },
-      },
-    },
-  },
-  control_cctv: {
-    description:
-      'CCTV camera operations: enable/disable the layer, select a camera by name, next/prev/nearest/focus, toggle coverage wedges / projection overlay / auto-hop, "viewshed" for color-coded per-camera coverage volumes, and "adjust" for the on-camera calibration gizmo.',
-    $position: 1,
-    parameters: {
-      properties: {
-        cameraQuery: {
-          description: 'Camera name or id for select.',
-          $position: 1,
-        },
-        enabled: {
-          description:
-            'Explicit on/off for coverage/viewshed/adjust/projection/autohop; omit to toggle.',
           $position: 1,
         },
       },
@@ -383,49 +234,6 @@ export const ACTION_DESCRIPTIONS = {
         stationQuery: {
           description: 'Optional station name/tag substring.',
           $position: 2,
-        },
-      },
-    },
-  },
-  track_entity: {
-    description:
-      'Find and follow a specific aircraft (callsign/ICAO hex), ship (name/MMSI), or satellite (name/NORAD id) on enabled layers. Camera follows the entity.',
-    $position: 1,
-    parameters: {
-      properties: {
-        query: {
-          description:
-            'Callsign, ship name, satellite name, ICAO hex, MMSI, or NORAD id. "pointer" = the contact under the cursor.',
-          $position: 1,
-        },
-        referent: {
-          description:
-            'Numbered item n from the last result list (-1 = last); query may then be its label.',
-          $position: 1,
-        },
-        layerId: {
-          description:
-            'Optional: flights, military, ais-live-vessels or satellites. Other layers are not trackable; for fires use query "biggest fire".',
-          $position: 1,
-        },
-      },
-    },
-  },
-  stop_tracking: {
-    description:
-      'Stop following the tracked aircraft/satellite and clear any selected vessel.',
-    $position: 1,
-  },
-  frame_overhead: {
-    description:
-      'Cinematically frame entities near the current view: pulls the camera back and angles it so nearby aircraft, ships, or satellites are visible together.',
-    $position: 1,
-    parameters: {
-      properties: {
-        radiusKm: {
-          description:
-            'Search radius around the view target. Defaults: 150 aircraft, 120 ships, 3000 satellites.',
-          $position: 1,
         },
       },
     },
@@ -619,13 +427,13 @@ export const ACTION_DESCRIPTIONS = {
   },
   analyst_query: {
     description:
-      'Counts, lists, superlatives and attribute filters over records loaded by ENABLED layers — "how many flights over Texas", "biggest fire near LA", "ships headed to Oakland", "next rocket launch". A requested list or ranking requires this tool even after set_context_mode returned a Contacts count; that count alone has no requested items. complete:false means the count is a floor ("at least") and rankings cover the records examined; partial names unanswered layers. Items carry lat/lon for a follow-up fly_to_location. ok:false codes: LAYER_OFF (offer to enable), NOT_READY (loading), NEEDS_CLARIFICATION (ask which), FOLLOW_UP_MISMATCH (ask again without followUp), UNKNOWN_FIELD/UNKNOWN_SCOPE/BAD_VALUE (retry with the allowed values). Aircraft emergency fields describe broadcasts, not confirmed incidents: narrate emergencyBroadcast with emergencySource. emergencyKind values are general, unlawful, nordo, downed, minfuel and lifeguard; GEV treats the last two as priorities (emergency:false). lastContactAtMs says when the transponder was last heard, not when the status arrived.',
+      'Counts, lists, superlatives and attribute filters over records loaded by enabled layers: biggest fire near LA, nearby transit, earthquakes or infrastructure. complete:false means the count is a floor and rankings cover examined records; partial names unanswered layers. Items carry lat/lon for fly_to_location. LAYER_OFF: offer to enable; NOT_READY: loading; NEEDS_CLARIFICATION: ask which; FOLLOW_UP_MISMATCH: ask again without followUp; UNKNOWN_FIELD/UNKNOWN_SCOPE/BAD_VALUE: retry with allowed values.',
     $position: 1,
     parameters: {
       properties: {
         layers: {
           description:
-            'Layers to query. fires → local-firms; ships → ais-live-vessels; buses/trains → transit; hurricanes → weather-cyclones; bases → military-installations; my receiver → local-adsb. Units differ per layer, so rank speed within one layer.',
+            'Layers to query: fires=local-firms; buses/trains=transit; hurricanes=weather-cyclones; bases=military-installations. Units differ per layer, so rank within one layer.',
           $position: 2,
         },
         scope: {
@@ -666,34 +474,5 @@ export const ACTION_DESCRIPTIONS = {
         },
       },
     },
-  },
-  next_iss_pass: {
-    description:
-      'Next ISS pass over the camera location (or lat/lon): rise time, direction, peak elevation, duration and estimated visibility. Needs the satellites layer to have loaded once; if not, ask the user to enable it.',
-    $position: 1,
-    parameters: {
-      properties: {
-        latitude: {
-          description:
-            'Optional observer latitude. Omit to use the current camera position.',
-          $position: 3,
-        },
-        longitude: {
-          description:
-            'Optional observer longitude. Omit to use the current camera position.',
-          $position: 3,
-        },
-        minElevationDeg: {
-          description:
-            'Minimum peak elevation (deg) to count as a pass. Default 10.',
-          $position: 3,
-        },
-      },
-    },
-  },
-  next_satellite_pass: {
-    description:
-      'Predict the next pass in 24 hours for one satellite in the loaded catalog, identified by exact NORAD ID or name. Ambiguous names return candidates: ask for a choice rather than selecting one. Defaults to geometric passes; visibleOnly requires estimated illumination and a dark observer sky, which does not guarantee naked-eye visibility. Uses camera location unless coordinates are supplied.',
-    $position: 1,
   },
 };

@@ -22,7 +22,8 @@ registerHooks({
       return {
         format: 'module',
         shortCircuit: true,
-        source: 'export function forward() { return "10SEG55776339"; }\nexport default { forward };\n',
+        source:
+          'export function forward() { return "10SEG55776339"; }\nexport default { forward };\n',
       };
     }
     return next(url, context);
@@ -42,8 +43,7 @@ function installHiddenPage() {
     addEventListener() {},
     removeEventListener() {},
   };
-  const viewer = {
-  };
+  const viewer = {};
   return {
     alt: () => elements.get('hud-alt').textContent,
     viewer,
@@ -62,7 +62,9 @@ test('the HUD readout pauses in a hidden page but keeps updating in an inline pa
   try {
     hud = new IntelHUD(page.viewer, {
       publish: page.publish,
-      camera: fakeCameraPort({ pose: { lat: deg(0.7), lon: deg(-1.2), height: 500 } }).port,
+      camera: fakeCameraPort({
+        pose: { lat: deg(0.7), lon: deg(-1.2), height: 500 },
+      }).port,
     });
 
     hud._visible = true;
@@ -88,11 +90,10 @@ test('the HUD readout pauses in a hidden page but keeps updating in an inline pa
   }
 });
 
-test('a fixed Minimal HUD ignores restored layouts and visibility changes', (t) => {
+test('the Minimal HUD is visible without user-controlled layouts or modes', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const page = installHiddenPage();
   const hud = new IntelHUD(page.viewer, {
-    fixedLayout: 'minimal',
     camera: fakeCameraPort().port,
     publish: page.publish,
   });
@@ -100,19 +101,8 @@ test('a fixed Minimal HUD ignores restored layouts and visibility changes', (t) 
     hud._refreshShown = () => {};
     assert.equal(hud.visible, true);
     assert.equal(hud._view.active, true);
-    for (const variant of ['tactical', 'cyber', 'unknown']) {
-      hud.setVariant(variant);
-      assert.equal(hud.getVariant(), 'minimal');
-      assert.equal(hud._view.variant, 'minimal');
-    }
-    for (const mode of ['off', 'auto', 'on']) {
-      hud.setMode(mode);
-      hud.onStyleChange('normal');
-      hud.toggle();
-      hud.hide();
-      assert.equal(hud.visible, true);
-      assert.equal(hud._view.active, true);
-    }
+    assert.equal(hud._view.variant, 'minimal');
+    assert.equal(hud._view.style, 'dual-reg');
   } finally {
     hud.destroy();
     page.restore();

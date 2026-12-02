@@ -10,20 +10,14 @@ import { msg } from '../i18n/index.js';
 // Layers that draw labels and cards through the world overlay, which the
 // Dense settings (density, allocation, fade, outside) govern.
 export const LABEL_LAYERS = new Set([
-  'satellites',
-  'ais-live-vessels',
-  'rocket-launches',
-  'cctv',
   'transit',
-  'bikeshare',
+  'rail',
   'radio',
-  'local-adsb',
   'earthquakes',
   'local-firms',
   'fire-perimeters',
   'weather-cyclones',
   'air-quality',
-  'alpr-cameras',
   'drone-airspace',
   'military-installations',
   'telegeography-submarine-cables',

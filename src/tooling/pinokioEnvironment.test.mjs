@@ -22,13 +22,9 @@ const PROVIDER_FIELDS = [
   'GOOGLE_MAPS_SERVER_API_KEY',
   'CESIUM_ION_TOKEN',
   'OPENAI_API_KEY',
-  'AISSTREAM_API_KEY',
   'FIRMS_MAP_KEY',
   'TOMTOM_API_KEY',
-  'OPENSKY_CLIENT_ID',
-  'OPENSKY_CLIENT_SECRET',
-  'LL2_API_TOKEN',
-];
+  ];
 
 test('the fresh template keeps provider credentials out of native Configure', () => {
   const source = readFileSync(new URL('../../pinokio/_ENVIRONMENT', import.meta.url), 'utf8');

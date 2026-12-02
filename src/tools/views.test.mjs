@@ -6,36 +6,16 @@ import { cameraForArea, cameraLookingAt, suggestView } from './views.js';
 import { resolveArea } from './area.js';
 
 const app = { baseUrl: 'https://maps.example/' };
-const snapshot = (records, extra = {}) => ({
-  records,
-  complete: true,
-  source: 'Test feed',
-  observedAtMs: Date.UTC(2026, 0, 1),
-  freshness: 'current',
-  ...extra,
-});
-const aircraft = (id, latitude, longitude, extra = {}) => ({
-  id,
-  latitude,
-  longitude,
-  callsign: 'UAL1',
-  baroAltitudeM: 10000,
-  onGround: false,
-  positionTimeMs: Date.UTC(2026, 0, 1),
-  ...extra,
-});
-const feed = (records) => ({ getSnapshot: async () => snapshot(records) });
-
 test('suggested views frame an area or point and link to the app', async () => {
   const area = await resolveArea({ lat: 30, lon: -97, radius_km: 10 });
-  const view = suggestView({ app }, { area, layers: ['flights'] });
+  const view = suggestView({ app }, { area, layers: ['earthquakes'] });
   assert.deepEqual(view.camera, {
     ...cameraForArea(area),
     altitude_m: Math.round(cameraForArea(area).altitude_m),
     heading_deg: 0,
     pitch_deg: -90,
   });
-  assert.deepEqual(view.layers, ['flights']);
+  assert.deepEqual(view.layers, ['earthquakes']);
   const params = new URLSearchParams(new URL(view.url).hash.slice(1));
   const { url, ...rest } = view;
   assert.deepEqual(viewFromParams(params), rest);
@@ -53,18 +33,19 @@ test('answers carry the view that shows them', async () => {
     tools: coreTools,
     services: {
       app,
-      aircraft: feed([aircraft('abc123', 37.62, -122.38)]),
-      military: feed([]),
+      earthquakes: {
+        getSnapshot: async () => [
+          { usgsId: 'quake1', lat: 37.62, lon: -122.38, mag: 4.2 },
+        ],
+      },
     },
   });
-  const area = await catalog.call('aircraft_in_area', {
+  const area = await catalog.call('get_earthquakes', {
     area: { lat: 37.62, lon: -122.38, radius_km: 20 },
   });
-  assert.deepEqual(area.data.view.layers, ['flights']);
+  assert.deepEqual(area.data.view.layers, ['earthquakes']);
   assert.match(area.data.view.url, /^https:\/\/maps\.example\/#v=2&/);
-  const found = await catalog.call('find_aircraft', { callsign: 'UAL1' });
-  assert.deepEqual(found.data.view.follow, { kind: 'aircraft', id: 'abc123' });
-  assert.deepEqual(found.data.view.layers, ['flights']);
+  assert.equal(area.data.rows[0].id, 'quake1');
 });
 
 test('the flood and the brief frame what they describe', async () => {
@@ -92,13 +73,12 @@ test('the flood and the brief frame what they describe', async () => {
       weather: {
         getConditions: async () => ({ status: 'ready', weather: {} }),
       },
-      aircraft: feed([]),
       earthquakes: { getSnapshot: async () => [] },
     },
   }).call('situation_brief', {
     area: { lat: 30, lon: -97, radius_km: 50 },
   });
-  assert.deepEqual(brief.data.view.layers, ['earthquakes', 'flights']);
+  assert.deepEqual(brief.data.view.layers, ['earthquakes']);
 });
 
 test('a tilted camera sits behind the point it looks at', () => {

@@ -10,7 +10,7 @@
  * app itself. It drives the real panel and dialog: Browse opens a modal,
  * Add registers a layer under the Library heading and switches it on, the
  * share link carries `lib=`, a reload restores the selection, Escape and
- * clean view close the dialog, and Remove destroys the layer.
+ * Escape closes the dialog, and Remove destroys the layer.
  */
 import assert from 'node:assert/strict';
 
@@ -245,23 +245,6 @@ try {
       assert.equal(dialog.modal, true);
       assert.equal(dialog.title, 'DATA LIBRARY');
       assert.equal(dialog.focus, 'search');
-      assert.ok(dialog.order.at(-1).startsWith('cctv-'), dialog.order.join());
-      assert.ok(!dialog.order[0].startsWith('cctv-'));
-    },
-  );
-
-  await step(
-    'a pack explains the operator switch instead of offering Add',
-    async () => {
-      const pack = await page.$eval(
-        '#data-library .data-library-item[data-library-id="cctv-nyc-dot"]',
-        (item) => ({
-          action: Boolean(item.querySelector('.data-library-action')),
-          reason: item.querySelector('.data-library-reason')?.textContent,
-        }),
-      );
-      assert.equal(pack.action, false);
-      assert.match(pack.reason, /CCTV_NYC_ENABLED=1/);
     },
   );
 
@@ -386,18 +369,6 @@ try {
       assert.deepEqual(state, { open: false, focus: 'data-library-browse' });
     },
   );
-
-  await step('clean view closes an open dialog', async () => {
-    const open = await page.evaluate(async () => {
-      window.__gevDataLibrary.browser.open();
-      document.body.classList.add('ui-clean-view');
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      const result = document.getElementById('data-library').open;
-      document.body.classList.remove('ui-clean-view');
-      return result;
-    });
-    assert.equal(open, false);
-  });
 
   await step(
     'a reload restores the added entries and what was on',

@@ -23,30 +23,11 @@ const VIEW_ARGUMENTS = Object.freeze({
   ...VIEW_PROPERTIES,
 });
 
-// Altitude a view framed on a followed aircraft starts from.
-const FOLLOW_ALTITUDE_M = 20_000;
-
-/** Where a followed aircraft is now, or null when no feed reports it. */
-async function followedAircraftPosition(follow, tools) {
-  if (!['aircraft', 'military_aircraft'].includes(follow?.kind)) return null;
-  if (!tools?.has('find_aircraft')) return null;
-  try {
-    const { data } = await tools.call('find_aircraft', { icao24: follow.id });
-    const row = data?.rows?.find(
-      (item) => Number.isFinite(item.lat) && Number.isFinite(item.lon),
-    );
-    return row ? { lat: row.lat, lon: row.lon } : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * The view described by tool arguments. An area frames the camera straight
- * down over it; camera fields given alongside it override the framing. A
- * view that only follows an aircraft is framed where the aircraft is now.
+ * down over it; camera fields given alongside it override the framing.
  */
-export async function resolveViewArguments(args, { services, signal, tools }) {
+export async function resolveViewArguments(args, { services, signal }) {
   const base = args.view && typeof args.view === 'object' ? args.view : {};
   let camera = args.area
     ? { ...args.camera }
@@ -88,18 +69,11 @@ export async function resolveViewArguments(args, { services, signal, tools }) {
           })
         : { ...framed, ...camera };
   }
-  const follow = args.follow ?? base.follow ?? null;
   if (!Number.isFinite(camera.lat) || !Number.isFinite(camera.lon)) {
-    const position = await followedAircraftPosition(follow, tools);
-    if (!position)
-      throw new ToolError(
-        'invalid_arguments',
-        follow
-          ? `${follow.id} is not reported now; give an area or a camera with lat and lon too`
-          : 'Give a view, an area, or a camera with lat and lon',
-      );
-    camera = { altitude_m: FOLLOW_ALTITUDE_M, ...camera, ...position };
-    label = `${follow.kind === 'military_aircraft' ? 'military aircraft' : 'aircraft'} ${follow.id}`;
+    throw new ToolError(
+      'invalid_arguments',
+      'Give a view, an area, or a camera with lat and lon',
+    );
   }
   // Photos for a camera with no point open where it looks, from its ground.
   if (
@@ -115,9 +89,7 @@ export async function resolveViewArguments(args, { services, signal, tools }) {
     view = createView({
       camera,
       layers: args.layers ?? base.layers,
-      style: args.style ?? base.style ?? null,
       map: args.map ?? base.map ?? null,
-      follow,
       annotations: args.annotations ?? base.annotations ?? [],
       street_level: streetLevel,
     });
@@ -147,9 +119,8 @@ export const showInGodsEyeView = defineTool({
     "Shows a view in God's Eye View: in clients that display apps, the live " +
     "God's Eye View globe in the conversation; everywhere, a link that opens " +
     'it. Pass the view another answer returned, or describe one: an area ' +
-    'framed from above or a camera position, with chosen data layers, visual ' +
-    'style and map, optionally following an aircraft (or riding in its ' +
-    'cockpit view) or a satellite, with marks drawn on the map, or opening ' +
+    'framed from above or a camera position, with chosen data layers and ' +
+    'map, with marks drawn on the map, or opening ' +
     'street-level photos (Google Street View, Mapillary, KartaView or ' +
     'Panoramax) at a place.',
   inputSchema: {

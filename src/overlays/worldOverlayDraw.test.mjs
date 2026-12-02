@@ -24,10 +24,7 @@ import {
   placementVariants,
   roundedRectPath,
 } from './worldOverlayDraw.js';
-import {
-  createCctvThumbnailOverlayEntry,
-  createFrameSlot,
-} from '../data/cctvCards.js';
+
 import { normalizeOverlayEntry } from './worldOverlay.js';
 import {
   CARD_PLATE_ALPHA,
@@ -127,18 +124,10 @@ const DETECTION_PLATE_BAND = { min: 0.5, max: 0.62 };
 test('every detection theme carries a callout plate inside the ambient band', () => {
   for (const [name, theme] of Object.entries(DETECTION_THEME_MAP)) {
     const plate = alphaOf(theme.calloutPlate);
-    const space = alphaOf(theme.calloutPlateSpace);
     assert.ok(
       plate >= DETECTION_PLATE_BAND.min * CARD_PLATE_ALPHA &&
         plate <= DETECTION_PLATE_BAND.max * CARD_PLATE_ALPHA,
       `${name} callout plate ${plate} outside the ambient band`,
-    );
-    // The owner's spec: satellites read over the lit Earth disc, so the space
-    // tier pops slightly harder — but never as heavy as the tracked card.
-    assert.ok(space > plate, `${name} space plate must exceed the base plate`);
-    assert.ok(
-      space < CARD_PLATE_ALPHA,
-      `${name} space plate must stay under the card`,
     );
     // The scanline wash is a separate token and must not have been repurposed.
     assert.notEqual(theme.calloutPlate, theme.labelBg);
@@ -245,23 +234,6 @@ test('distance scale matches the legacy infrastructure NearFarScalar curve', () 
   assert.equal(distanceScale(1_000_000, null), 1);
 });
 
-test("altitude scale preserves CCTV's exact smoothstep and linear waypoints", () => {
-  const curve = {
-    fullEnd: 1800,
-    midEnd: 6000,
-    end: 9500,
-    midValue: 0.45,
-    endValue: 0.35,
-    smoothToMid: true,
-  };
-  assert.equal(altitudeScale(0, curve), 1);
-  assert.equal(altitudeScale(1800, curve), 1);
-  assert.ok(Math.abs(altitudeScale(6000, curve) - 0.45) < 1e-12);
-  assert.equal(altitudeScale(9500, curve), 0.35);
-  assert.ok(Math.abs(altitudeScale(3900, curve) - 0.725) < 1e-12);
-  assert.ok(Math.abs(altitudeScale(7750, curve) - 0.4) < 1e-12);
-});
-
 test('the five-channel alpha chain is multiplicative and clamps inputs', () => {
   assert.equal(
     combinedOverlayAlpha({
@@ -335,47 +307,6 @@ test('tactical cards retain vertical-only placement and sprite-edge leaders', ()
   assert.equal(
     placements[0].leadToY,
     placements[0].rect.y + placements[0].rect.h,
-  );
-});
-
-test('edge-clamped CCTV placements keep leaders vertical unless the anchor is outside the card', () => {
-  const edgeClamped = placementVariants({
-    anchorX: 20,
-    anchorY: 160,
-    width: 104,
-    height: 77,
-    viewportWidth: 240,
-    viewportHeight: 240,
-    gap: 22,
-    leaderOffset: 16,
-    verticalOnly: true,
-  })[0];
-  assert.equal(
-    edgeClamped.rect.x,
-    4,
-    'card is horizontally clamped at the viewport edge',
-  );
-  assert.equal(edgeClamped.leadFromX, 20);
-  assert.equal(edgeClamped.leadToX, 20, 'leader stays strictly vertical at sx');
-
-  const offRectAnchor = placementVariants({
-    anchorX: 2,
-    anchorY: 160,
-    width: 104,
-    height: 77,
-    viewportWidth: 240,
-    viewportHeight: 240,
-    gap: 22,
-    leaderOffset: 16,
-    verticalOnly: true,
-  })[0];
-  // The leader stays vertical even when the card is clamped sideways off its anchor. A
-  // slanted stub makes the card look detached from its camera.
-  assert.equal(offRectAnchor.leadFromX, 2);
-  assert.equal(
-    offRectAnchor.leadToX,
-    2,
-    'an off-rect anchor keeps the leader vertical rather than slanting it to the card',
   );
 });
 
@@ -508,117 +439,6 @@ test('variant measurement and all six painters remain renderer-local', () => {
     {},
   );
   assert.ok(trackLayout.w >= 'CAMERA 12 · LIVE'.length * 6);
-});
-
-test('thumbnail painter preserves the shipped CCTV 104x77 geometry and drawing coordinates', () => {
-  const ctx = mockContext();
-  const frameSlot = createFrameSlot();
-  frameSlot.frame = { width: 192, height: 144 };
-  frameSlot.stamp = 123;
-  const entry = createCctvThumbnailOverlayEntry({
-    id: 'cam-a',
-    position: { x: 1, y: 2, z: 3 },
-    title: 'Main & Fifth Avenue',
-    frameSlot,
-  });
-  entry._overlayLayout = measureOverlayEntry(ctx, entry, {});
-  assert.deepEqual(
-    { w: entry._overlayLayout.w, h: entry._overlayLayout.h },
-    { w: 104, h: 77 },
-  );
-  const placement = placementVariants({
-    anchorX: 200,
-    anchorY: 200,
-    width: 104,
-    height: 77,
-    viewportWidth: 500,
-    viewportHeight: 400,
-    gap: entry.gapPx,
-    leaderOffset: entry.leaderOffsetPx,
-    verticalOnly: true,
-  })[0];
-  assert.deepEqual(placement.rect, { x: 148, y: 101, w: 104, h: 77 });
-  paintThumbnail(ctx, entry, placement, 0.75);
-  assert.deepEqual(
-    ctx.calls.find(([name]) => name === 'strokeStyle'),
-    ['strokeStyle', 'rgba(107, 232, 255, 0.6)'],
-    'CCTV leader uses the source cyan token rather than the generic leader fallback',
-  );
-  assert.deepEqual(
-    ctx.calls.find(([name]) => name === 'moveTo'),
-    ['moveTo', 200, 184],
-  );
-  assert.deepEqual(
-    ctx.calls.find(([name]) => name === 'drawImage'),
-    ['drawImage', frameSlot.frame, 152, 105, 96, 54],
-  );
-  assert.deepEqual(
-    ctx.calls.find(([name]) => name === 'fillText'),
-    ['fillText', 'MAIN & FIFTH AV', 152, 169],
-  );
-});
-
-test('photo thumbnails letterbox square images and visibly paint attribution and disclaimers', () => {
-  const ctx = mockContext();
-  const entry = {
-    ...createCctvThumbnailOverlayEntry({
-      id: 'photo',
-      position: { x: 1, y: 2, z: 3 },
-      title: 'Synthetic bird',
-      frameSlot: { frame: { width: 75, height: 75 } },
-    }),
-    thumbnailHeight: 72,
-    thumbnailFit: 'contain',
-    details: ['Photo: Synthetic photographer · CC BY', 'Not a census'],
-  };
-  entry._overlayLayout = measureOverlayEntry(ctx, entry, {});
-  const { w, h, lineH } = entry._overlayLayout;
-  assert.equal(w, 104, 'canvas photos keep the compact image width');
-  assert.equal(h, 4 + 72 + 2 + 13 + 2 * lineH + 4);
-  const placement = { rect: { x: 10, y: 20, w, h } };
-  paintThumbnail(ctx, entry, placement);
-  assert.deepEqual(
-    ctx.calls.find(([name]) => name === 'drawImage'),
-    ['drawImage', entry.image.frame, 26, 24, 72, 72],
-  );
-  for (const detail of entry.details)
-    assert.ok(
-      ctx.calls.some(([name, text]) => name === 'fillText' && text === detail),
-      detail,
-    );
-});
-
-test('fixed-width photo thumbnails truncate the title and creator inside the 96px image width', () => {
-  const ctx = mockContext();
-  const entry = normalizeOverlayEntry('compact-photos', {
-    ...createCctvThumbnailOverlayEntry({
-      id: 'compact-photo',
-      position: { x: 1, y: 2, z: 3 },
-      title: 'A long synthetic organism name',
-      frameSlot: { frame: { width: 75, height: 75 } },
-    }),
-    thumbnailHeight: 72,
-    thumbnailFixedWidth: true,
-    details: ['© A very long synthetic photographer name'],
-  });
-  entry._overlayLayout = measureOverlayEntry(ctx, entry, {});
-  const { w, h, lineH } = entry._overlayLayout;
-  assert.equal(w, 104, '96px image plus the shared 4px padding on each side');
-  assert.equal(h, 4 + 72 + 2 + 13 + lineH + 4, 'exactly one creator line');
-  const placement = { rect: { x: 10, y: 20, w, h } };
-  paintThumbnail(ctx, entry, placement);
-  const text = ctx.calls.filter(([name]) => name === 'fillText');
-  assert.equal(text.length, 2);
-  assert.equal(
-    text[0][1],
-    'A LONG SYNTHETI',
-    'the shared title character limit remains active',
-  );
-  assert.equal(text[1][1], '© A very long s…');
-  for (const [, label, x] of text) {
-    assert.equal(x, 14);
-    assert.ok(ctx.measureText(label).width <= 96, label);
-  }
 });
 
 test('tracked painter preserves centered multi-line readout metrics', () => {

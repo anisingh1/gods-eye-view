@@ -1,8 +1,4 @@
-// Restore labels are marked with msg(); ui/shareRestoration.js translates them.
-// Local, not i18n/marker.js: the token-ledger tests run this file in isolation.
-const msg = (text) => text;
 import { normalizeIdSwitches, patchRequestedIdSwitches } from './idSwitches.js';
-import { normalizeSatelliteClassMask } from './satelliteClassMask.js';
 import reservationRows from './layerStateTokenReservations.json' with { type: 'json' };
 
 const VALID_DISPOSITIONS = new Set([
@@ -16,15 +12,6 @@ export const LAYER_STATE_TOKEN_ALPHABET =
   '0123456789abcdefghijklmnopqrstuvwxyz';
 const LAYER_STATE_TOKEN_PATTERN = /^[a-z0-9]{1,2}$/;
 const NEW_SINGLE_CHARACTER_TOKEN_PATTERN = /^[0-9]$/;
-/**
- * A tracking ID is a transponder address, not free text: 6 hex digits for an
- * ICAO24, with slack for TIS-B (`~abc123`) and similar prefixed forms. Bounding
- * it at the codec keeps an arbitrarily long string out of durable state, the
- * generated URL, and local storage. Identity is never TRUNCATED to fit — an
- * out-of-grammar ID is rejected outright, because half an address is a
- * DIFFERENT aircraft, not a shorter name for the same one.
- */
-export const TRACKING_ID_GRAMMAR = /^[0-9a-z~_-]{1,16}$/;
 /**
  * Ceilings for the untrusted v2 layer fields. The layer ceiling covers the
  * complete reserved one-character space plus every two-character base-36
@@ -135,29 +122,6 @@ function absentTokenValue(spec) {
     : spec.defaultValue;
 }
 
-function trackingIdOption(key, token, defaultValue = null) {
-  const bounded = (candidate) => {
-    if (candidate === null || candidate === undefined) return null;
-    const raw =
-      typeof candidate === 'number' && Number.isFinite(candidate)
-        ? String(candidate)
-        : typeof candidate === 'string'
-          ? candidate
-          : null;
-    if (raw === null) return null;
-    const normalized = raw.trim().toLowerCase();
-    return TRACKING_ID_GRAMMAR.test(normalized) ? normalized : null;
-  };
-  return Object.freeze({
-    key,
-    token,
-    defaultValue,
-    normalize: bounded,
-    encode: (value) => String(value),
-    decode: bounded,
-  });
-}
-
 function enumOption(
   key,
   token,
@@ -177,28 +141,6 @@ function enumOption(
     normalize: (value) => normalizeEnum(values, value),
     encode: (value) => codes[value],
     decode: (value) => reverse[value] || null,
-  });
-}
-
-function integerOption(key, token, defaultValue) {
-  return Object.freeze({
-    key,
-    token,
-    defaultValue,
-    normalize: (value) => {
-      if (typeof value === 'number' && Number.isInteger(value) && value > 0)
-        return value;
-      const candidate = typeof value === 'string' ? value.trim() : '';
-      const parsed = Number(candidate);
-      if (!candidate || !Number.isInteger(parsed) || parsed <= 0) return null;
-      return parsed;
-    },
-    encode: (value) => String(Math.trunc(value)),
-    decode: (value) => {
-      const candidate = Number(value);
-      if (!Number.isInteger(candidate) || candidate <= 0) return null;
-      return candidate;
-    },
   });
 }
 
@@ -318,18 +260,6 @@ const OPTION_GROUPS = Object.freeze({
       },
     ),
   ]),
-  // Vessel category toggles: every category shown. The keys mirror VESSEL_CATEGORIES in vesselTypes.js
-  // (pinned by the vessel category tests); spelled out here because this
-  // file runs in isolation in the token-ledger tests.
-  'ais-live-vessels': Object.freeze([
-    booleanOption('tankers', 't', true),
-    booleanOption('cargo', 'c', true),
-    booleanOption('passenger', 'p', true),
-    booleanOption('fishing', 'f', true),
-    booleanOption('service', 's', true),
-    booleanOption('leisure', 'l', true),
-    booleanOption('other', 'x', true),
-  ]),
   // Active Fires intensity filter. `minFrp` is whole megawatts on
   // the codec side; the panel's log slider rounds to it. Both default to
   // "show everything": many of the strongest fires are rated low confidence.
@@ -421,60 +351,6 @@ const OPTION_GROUPS = Object.freeze({
     }),
     booleanOption('paused', 'p', false),
   ]),
-  flights: Object.freeze([
-    // Fleet 3D models default to proximity mode. Only nearby contacts get models once the
-    // camera is close, so the default costs nothing at globe scale.
-    //
-    // Fresh boots skip restoration. This default must match both flight layers' state.js,
-    // src/ui/aircraftDisplay.js and the pressed state of #models3d-toggle in
-    // DisplayPanel.vue. layerState.test.mjs checks the layers and displayPanel.test.mjs
-    // checks the panel.
-    //
-    // In schema v2 an omitted models3d means off. absentValue: false preserves existing
-    // links, and on is written explicitly (f.e.1). See absentTokenValue.
-    booleanOption('models3d', 'e', true, { absentValue: false }),
-    enumOption('models3dMode', 'm', 'proximity', ['proximity', 'all'], {
-      proximity: 'p',
-      all: 'a',
-    }),
-    trackingIdOption('selectedFlightsTrackingId', 't', null),
-    trackingIdOption('selectedMilitaryTrackingId', 'u', null),
-    // Flights category toggles (layers/flights/categories.js), all shown by
-    // default.
-    booleanOption('airliners', 'a', true),
-    booleanOption('regional', 'r', true),
-    booleanOption('bizjets', 'b', true),
-    booleanOption('light', 'l', true),
-    booleanOption('helicopters', 'h', true),
-    booleanOption('ground', 'g', true),
-    booleanOption('other', 'o', true),
-  ]),
-  satellites: Object.freeze([
-    enumOption('catalog', 'c', 'core', ['core', 'dense'], {
-      core: 'c',
-      dense: 'd',
-    }),
-    integerOption('selectedSatTrackingId', 't', null),
-    // Every class but Starlink shows by default (satellites/classes.js).
-    Object.freeze({
-      key: 'classes',
-      token: 'k',
-      defaultValue: 'sitpd',
-      normalize: normalizeSatelliteClassMask,
-      encode: (value) => value,
-      decode: (value) =>
-        typeof value === 'string' ? normalizeSatelliteClassMask(value) : null,
-    }),
-  ]),
-  cctv: Object.freeze([
-    enumOption('coverageMode', 'c', 'on', ['off', 'on', 'viewshed'], {
-      off: '0',
-      on: '1',
-      viewshed: 'v',
-    }),
-    booleanOption('showProjection', 'p', true),
-    booleanOption('autoHop', 'a', false),
-  ]),
   'recent-imagery': Object.freeze([
     // Box edges in degrees × 100000; latitudes stop at the Web-Mercator limit.
     boundedIntegerOption('west', 'w', null, { min: -18000000, max: 18000000 }),
@@ -532,27 +408,6 @@ const OPTION_GROUPS = Object.freeze({
         /^\d{1,3}$/.test(value) ? normalizeVolume(Number(value) / 100) : null,
     }),
   ]),
-});
-
-export const SHARE_TRACKING_RESTORE_POLICIES = Object.freeze({
-  flights: Object.freeze({
-    optionOwner: 'flights',
-    optionKey: 'selectedFlightsTrackingId',
-    expiryWindowMs: 90_000,
-    label: msg('flight'),
-  }),
-  military: Object.freeze({
-    optionOwner: 'flights',
-    optionKey: 'selectedMilitaryTrackingId',
-    expiryWindowMs: 45_000,
-    label: msg('military flight'),
-  }),
-  satellites: Object.freeze({
-    optionOwner: 'satellites',
-    optionKey: 'selectedSatTrackingId',
-    expiryWindowMs: 300_000,
-    label: msg('satellite'),
-  }),
 });
 
 /**
@@ -655,17 +510,6 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     optionOwner: 'air-quality',
   }),
   Object.freeze({
-    id: 'ais-live-vessels',
-    token: 'a',
-    disposition: 'enabled+options',
-    optionOwner: 'ais-live-vessels',
-  }),
-  Object.freeze({
-    id: 'alpr-cameras',
-    token: 'p',
-    disposition: 'enabled-only',
-  }),
-  Object.freeze({
     id: 'bhote-koshi-2026',
     token: 'h',
     disposition: 'enabled-only',
@@ -674,13 +518,6 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     id: 'bhote-koshi-locator',
     token: 'z',
     disposition: 'enabled-only',
-  }),
-  Object.freeze({ id: 'bikeshare', token: 'b', disposition: 'enabled-only' }),
-  Object.freeze({
-    id: 'cctv',
-    token: 'c',
-    disposition: 'enabled+options',
-    optionOwner: 'cctv',
   }),
   Object.freeze({ id: 'directions', token: 'n', disposition: 'enabled-only' }),
   Object.freeze({
@@ -693,12 +530,6 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     id: 'fire-perimeters',
     token: '2',
     disposition: 'enabled-only',
-  }),
-  Object.freeze({
-    id: 'flights',
-    token: 'f',
-    disposition: 'enabled+options',
-    optionOwner: 'flights',
   }),
   Object.freeze({
     id: 'gnss-integrity',
@@ -716,17 +547,6 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     token: 'w',
     disposition: 'enabled+options',
     optionOwner: 'local-firms',
-  }),
-  Object.freeze({
-    id: 'military',
-    token: 'm',
-    disposition: 'enabled+mirrored-options',
-    optionOwner: 'flights',
-  }),
-  Object.freeze({
-    id: 'military-awareness',
-    token: 'g',
-    disposition: 'enabled-only',
   }),
   Object.freeze({
     id: 'military-installations',
@@ -753,20 +573,9 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     optionOwner: 'recent-imagery',
   }),
   Object.freeze({
-    id: 'rocket-launches',
-    token: 'x',
-    disposition: 'enabled-only',
-  }),
-  Object.freeze({
     id: 's2-ghostmaps',
     token: '5',
     disposition: 'enabled-only',
-  }),
-  Object.freeze({
-    id: 'satellites',
-    token: 's',
-    disposition: 'enabled+options',
-    optionOwner: 'satellites',
   }),
   Object.freeze({ id: 'sea-marks', token: '6', disposition: 'enabled-only' }),
   Object.freeze({ id: 'shipwrecks', token: '01', disposition: 'enabled-only' }),
@@ -1016,34 +825,12 @@ export function normalizeLayerState(candidate) {
   const enabledLayerIds = REGISTERED_LAYER_IDS.filter((id) =>
     requestedEnabled.has(id),
   );
-  const enabled = new Set(enabledLayerIds);
   const options = Object.fromEntries(
     OPTION_OWNER_IDS.map((ownerId) => [
       ownerId,
       normalizeOwnerOptions(ownerId, input.options?.[ownerId]),
     ]),
   );
-  // A selected entity cannot outlive an explicitly disabled owner layer.
-  // Keeping these IDs would resurrect tracking when that layer is enabled
-  // later, even though OFF was newer explicit intent.
-  if (!enabled.has('flights')) options.flights.selectedFlightsTrackingId = null;
-  if (!enabled.has('military'))
-    options.flights.selectedMilitaryTrackingId = null;
-  if (!enabled.has('satellites'))
-    options.satellites.selectedSatTrackingId = null;
-  // The codec has no cross-family recency field, so multiple tracking IDs are
-  // ambiguous rather than an ordered handoff. Fail closed instead of letting
-  // asynchronous feed arrival decide which tracker and camera owner wins.
-  const trackingSelectionCount = [
-    options.flights.selectedFlightsTrackingId,
-    options.flights.selectedMilitaryTrackingId,
-    options.satellites.selectedSatTrackingId,
-  ].filter((value) => value !== null).length;
-  if (trackingSelectionCount > 1) {
-    options.flights.selectedFlightsTrackingId = null;
-    options.flights.selectedMilitaryTrackingId = null;
-    options.satellites.selectedSatTrackingId = null;
-  }
   return {
     version: LAYER_STATE_VERSION,
     enabledLayerIds,

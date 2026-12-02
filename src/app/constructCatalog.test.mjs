@@ -14,21 +14,11 @@ const flush = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
 
-function fixtureSources(ids, calls) {
-  const sources = createStandaloneLayerSources();
-  sources.military = {
-    getSnapshot: async () => {
-      throw new Error('Use identity acquisition');
-    },
-    async getIdentities(_query, { signal }) {
-      calls.push(signal);
-      return ids;
-    },
-  };
-  return sources;
+function fixtureSources() {
+  return createStandaloneLayerSources();
 }
 
-test('catalogs construct distinct layers and classification from their supplied source', async (t) => {
+test('catalogs construct distinct retained layers and weather clocks', async (t) => {
   const a = new AbortController();
   const b = new AbortController();
   t.after(() => {
@@ -36,29 +26,34 @@ test('catalogs construct distinct layers and classification from their supplied 
     b.abort();
     worldClock.goLive();
   });
-  const callsA = [];
-  const callsB = [];
   const first = createApplicationCatalog({
-    sources: fixtureSources(['abc123'], callsA),
+    sources: fixtureSources(),
     signal: a.signal,
     surface: fixtureSurface(a.signal),
   });
   const second = createApplicationCatalog({
-    sources: fixtureSources(['def456'], callsB),
+    sources: fixtureSources(),
     signal: b.signal,
     surface: fixtureSurface(b.signal),
   });
-  assert.equal(first.layers.length, 41);
-  assert.ok(first.get('local-adsb'), 'Local ADS-B is registered');
+  assert.equal(first.layers.length, 31);
+  for (const id of [
+    'flights',
+    'military',
+    'local-adsb',
+    'ais-live-vessels',
+    'satellites',
+    'rocket-launches',
+    'cctv',
+    'alpr-cameras',
+    'bikeshare',
+    'military-awareness',
+  ])
+    assert.equal(first.get(id), undefined, id);
   assert.deepEqual(
     first.metadata.find(({ id }) => id === 'osm-places'),
     { id: 'osm-places', disposition: 'local-only' },
     'voice search results never enter share links or stored state',
-  );
-  assert.deepEqual(
-    first.metadata.find(({ id }) => id === 'local-adsb'),
-    { id: 'local-adsb', disposition: 'local-only' },
-    'the hardware-local layer is never serialized into links',
   );
   assert.notEqual(first.weatherClock, second.weatherClock);
   // Time moves on the world clock, which the catalog's weather clock follows.
@@ -84,7 +79,7 @@ test('catalogs construct distinct layers and classification from their supplied 
   const order = first.layers.map(({ id }) => id);
   assert.deepEqual(
     order.slice(order.indexOf('traffic'), order.indexOf('directions') + 1),
-    ['traffic', 'cctv', 'radio', 'transit', 'bikeshare', 'directions'],
+    ['traffic', 'radio', 'transit', 'directions'],
   );
   assert.ok(first.get('bhote-koshi-2026'));
   assert.ok(first.get('bhote-koshi-locator'));
@@ -101,7 +96,7 @@ test('catalogs construct distinct layers and classification from their supplied 
     assert.equal(typeof first.get(id).setParams, 'function');
   }
   assert.equal(
-    rows.find((row) => row.id === 'flights')?.showInTogglePanel,
+    rows.find((row) => row.id === 'transit')?.showInTogglePanel,
     true,
     'ordinary data layer entries remain visible',
   );
@@ -112,15 +107,9 @@ test('catalogs construct distinct layers and classification from their supplied 
   for (const layer of first.layers)
     assert.notEqual(layer, second.get(layer.id));
   assert.equal(
-    catalogControlServices(first).satellitesLayer,
-    first.get('satellites'),
+    catalogControlServices(first).transitLayer,
+    first.get('transit'),
   );
-  assert.equal(callsA.length, 0, 'construction must not acquire');
-  await first.militaryRegistry.refreshMilitaryRegistryIfStale();
-  await second.militaryRegistry.refreshMilitaryRegistryIfStale();
-  assert.equal(first.militaryRegistry.isMilitaryIcao('abc123'), true);
-  assert.equal(first.militaryRegistry.isMilitaryIcao('def456'), false);
-  assert.equal(second.militaryRegistry.isMilitaryIcao('def456'), true);
   a.abort();
   worldClock.seek(Date.parse('2026-09-21T13:00:00.000Z'));
   await flush();
@@ -133,18 +122,14 @@ test('catalogs construct distinct layers and classification from their supplied 
     second.weatherClock.getState().target,
     '2026-09-21T13:00:00.000Z',
   );
-  assert.equal(callsA[0].aborted, true);
-  assert.equal(first.militaryRegistry.isMilitaryIcao('abc123'), false);
-  assert.equal(callsB[0].aborted, false);
-  assert.equal(second.militaryRegistry.isMilitaryIcao('def456'), true);
 });
 
-test('invalid or already cancelled construction fails before classification can acquire', () => {
+test('invalid or already cancelled construction fails before acquisition', () => {
   const lifetime = new AbortController();
   assert.throws(
     () =>
       createApplicationCatalog({
-        sources: { flights: {} },
+        sources: { transit: {} },
         signal: lifetime.signal,
         surface: fixtureSurface(lifetime.signal),
       }),
@@ -180,7 +165,7 @@ test('Mapillary can be omitted or replaced without changing catalog membership',
     surface: fixtureSurface(lifetime.signal),
   };
   const catalog = createApplicationCatalog(options);
-  assert.equal(catalog.layers.length, 41);
+  assert.equal(catalog.layers.length, 31);
   assert.deepEqual(catalog.get('street-level').providerIds, []);
   assert.equal(
     catalogControlServices(catalog).streetLevelLayer,

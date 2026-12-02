@@ -5,7 +5,6 @@ import {
   publicRadioStation,
   publicRadioHttpsUrl,
 } from './radioBrowser.js';
-import { normalizeFeedType, isVideoFeedType } from './cctvTypes.js';
 import { isValidTileCoord } from '../data/tomtomTiles.js';
 
 const station = {
@@ -85,21 +84,6 @@ test('a supplied URL policy applies independently to stream and homepage', () =>
       url_resolved: 'https://radio.example:8443/',
     }),
   );
-});
-
-test('camera aliases remain separate from player support decisions', () => {
-  for (const [input, expected] of [
-    ['JPEG', 'image'],
-    ['mjpg', 'mjpeg'],
-    ['video', 'mp4'],
-    ['stream', 'hls'],
-    ['', 'image'],
-    ['other', 'other'],
-  ]) {
-    assert.equal(normalizeFeedType(input), expected);
-  }
-  assert.equal(isVideoFeedType('mjpeg'), false);
-  assert.equal(isVideoFeedType('hls'), true);
 });
 
 test('XYZ math preserves traffic bounds while allowing explicit source bounds', () => {

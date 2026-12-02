@@ -183,9 +183,6 @@ export function createQueries({ state, parts }) {
           now,
           feedForEntry(state, entry),
         ),
-        // The bracket carries the mode colour in every preset: the detection
-        // canvas sits above the post-FX chain, where the sprites' own colour
-        // is lost under NVG and FLIR. Keyless too — the feeds are keyless.
         tier: transitModeTier(entry.mode),
         skipLabel: entry.key === state._selectedKey,
         _entry: entry,

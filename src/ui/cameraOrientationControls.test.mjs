@@ -577,9 +577,9 @@ test('bindings route both controls and release every listener on destroy', () =>
 });
 
 for (const [label, altitude, range] of [
-  ['aircraft', 10000, 1500],
-  ['satellite', 400000, 1500000],
-  ['high satellite', 35786000, 3000000],
+  ['nearby target', 10000, 1500],
+  ['distant target', 400000, 1500000],
+  ['globe-scale target', 35786000, 3000000],
 ]) {
   test(`${label}: animated tilt and north retain a moving EntityView`, (t) => {
     // Use Cesium's built-in TEME fallback without fetching Earth-orientation data.
@@ -684,11 +684,9 @@ test('orientation navigation preserves follow and selection; new navigation canc
       on: () => () => {},
     },
   });
-  let cockpit = false;
   const navigation = new NavigationController({
     viewer,
     tracking: {},
-    isCockpitActive: () => cockpit,
     cancelOrientation: () => calls.push('cancel-orientation'),
     cancelShareSelection: () => calls.push('clear-selection'),
     interruptCameraMotion: () => calls.push('interrupt-motion'),
@@ -710,14 +708,14 @@ test('orientation navigation preserves follow and selection; new navigation canc
   navigation._stampNavigation({ cancelPendingSelection: false });
   assert.deepEqual(calls, ['cancel-orientation']);
   calls.length = 0;
-  cockpit = true;
+  navigation.stop();
   assert.equal(
     navigation.runOrientation('camera', () =>
-      assert.fail('cockpit should refuse'),
+      assert.fail('disposed owner should refuse'),
     ),
     false,
   );
-  assert.deepEqual(calls, ['toast']);
+  assert.deepEqual(calls, []);
 });
 
 test('rapid tilt presses reverse direction and north-up keeps the requested tilt', (t) => {

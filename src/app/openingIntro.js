@@ -209,19 +209,14 @@ function eyeShutter(eye) {
 /**
  * Whether the page opens with the opening: not where motion is reduced, not
  * in an embedded view (its host drives the camera, and an inline panel's host
- * may stop animation frames), not on a Stories link (Stories opens its own
- * view) and not with `?intro=0`.
+ * may stop animation frames), and not with `?intro=0`.
  */
 export function openingWanted(win = globalThis.window) {
   if (!win) return false;
   if (prefersReducedMotion(win)) return false;
   if (isEmbedded(win.location)) return false;
   const params = new URLSearchParams(win.location?.search ?? '');
-  return !(
-    params.get('intro') === '0' ||
-    params.has('story') ||
-    params.has('stories')
-  );
+  return params.get('intro') !== '0';
 }
 
 /**

@@ -26,10 +26,7 @@ export function trackCreditLineHeight(doc = globalThis.document) {
   const dock = doc.getElementById('command-dock');
   const update = () => {
     const rects = lines.map((line) => line.getBoundingClientRect());
-    const height = Math.max(
-      0,
-      ...rects.map((rect) => rect.height),
-    );
+    const height = Math.max(0, ...rects.map((rect) => rect.height));
     if (height > 0)
       root.style.setProperty('--credit-line-height', `${Math.ceil(height)}px`);
     else root.style.removeProperty('--credit-line-height');
@@ -45,7 +42,7 @@ export function trackCreditLineHeight(doc = globalThis.document) {
       : [];
     if (overlapping.length) {
       const bottom = Math.max(
-        ...overlapping.map((rect) => viewportHeight - rect.top + 6),
+        ...overlapping.map((rect) => viewportHeight - rect.top + 8),
       );
       root.style.setProperty(
         '--dock-attribution-bottom',

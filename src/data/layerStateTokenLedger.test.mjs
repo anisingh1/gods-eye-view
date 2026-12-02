@@ -87,7 +87,7 @@ const beforeLastDigitRows = reservationRows.filter(
 function writeCodecFixture(cwd, rows, entries) {
   mkdirSync(path.join(cwd, 'src/data'), { recursive: true });
   // The codec's own imports, beside it.
-  for (const name of ['idSwitches.js', 'satelliteClassMask.js'])
+  for (const name of ['idSwitches.js'])
     writeFileSync(
       path.join(cwd, 'src/data', name),
       readFileSync(new URL(`./${name}`, import.meta.url)),
@@ -363,9 +363,9 @@ test('an isolated valid two-character fixture round-trips an l field beyond the 
       `qa-prior-digit-${digit}`,
       digit,
     ]);
-    const fixtureLayers = ['00', '01', '02', '03'].map((token) => ({
-      id: `qa-layer-${token}`,
-      token,
+    const fixtureLayers = [...'0123456789abcdefghij'].map((digit) => ({
+      token: `0${digit}`,
+      id: `qa-layer-0${digit}`,
     }));
     const fixtureRows = [
       ...beforeLastDigitRows,
@@ -399,7 +399,7 @@ test('an isolated valid two-character fixture round-trips an l field beyond the 
     const params = new URLSearchParams([['v', '2']]);
     codec.encodeLayerStateParams(params, state);
     assert.ok(params.get('l').length > 64, 'fixture must cross the old cap');
-    assert.equal(params.get('l').length, 81);
+    assert.equal(params.get('l').length, 111);
     const restored = codec.decodeLayerStateParams(params);
     assert.deepEqual(restored?.enabledLayerIds, expectedLayerIds);
     assert.deepEqual(restored?.options, state.options);

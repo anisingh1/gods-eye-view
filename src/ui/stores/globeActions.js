@@ -2,12 +2,6 @@ import { defineStore } from 'pinia';
 import { computed, ref, shallowReactive } from 'vue';
 import { createOwners } from './owners.js';
 
-/**
- * The top-center globe actions as their view renders them, and the cockpit's
- * reset. The shell publishes whether a clear of the selected data layers or a
- * reset to the full globe view is under way and the camera's tilt and
- * heading, and answers the buttons through act().
- */
 export const useGlobeActionsStore = defineStore('gev-globe-actions', () => {
   const owners = createOwners();
   // Who answers which action, as the computed state below reads it.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { APPLICATION_LAYER_METADATA } from '../app/constructCatalog.js';
 import { setLocale, t } from '../i18n/index.js';
-import { FEED_SOURCE, COMBINED_SOURCE } from '../layers/localAdsb/status.js';
+
 import {
   LAYER_NAME_KEYS,
   PANEL_LABEL_KEYS,
@@ -39,24 +39,16 @@ test('the name tables list only catalog layers', () => {
   assert.deepEqual(unknown, []);
 });
 
-for (const locale of ['es', 'ru']) {
-  test(`${locale}: Local ADS-B source names translate without their own entry`, () => {
-    setLocale(locale);
-    try {
-      for (const source of [FEED_SOURCE, COMBINED_SOURCE]) {
-        assert.notEqual(t(source), source, 'the catalog has the entry');
-        assert.equal(sourceLabel(source), t(source));
-      }
-    } finally {
-      setLocale('en');
-    }
-  });
-}
-
 test('a provider name carries the fallback or stale state it answered in', () => {
   assert.equal(sourceStatusLabel('Plane Finder', null), 'Plane Finder');
-  assert.equal(sourceStatusLabel('adsb.lol', 'fallback'), 'adsb.lol · FALLBACK');
-  assert.equal(sourceStatusLabel('OpenSky Network', 'stale'), 'OpenSky Network · STALE');
+  assert.equal(
+    sourceStatusLabel('adsb.lol', 'fallback'),
+    'adsb.lol · FALLBACK',
+  );
+  assert.equal(
+    sourceStatusLabel('OpenSky Network', 'stale'),
+    'OpenSky Network · STALE',
+  );
   setLocale('ru');
   try {
     assert.equal(

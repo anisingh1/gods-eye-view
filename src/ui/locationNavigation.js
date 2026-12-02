@@ -12,13 +12,12 @@ export class LocationNavigation {
     placeSearch,
     services,
     navigation,
-    readCockpit,
     operations,
     homeView = null,
   }) {
     Object.assign(
       this,
-      { viewer, placeSearch, services, navigation, readCockpit, homeView },
+      { viewer, placeSearch, services, navigation, homeView },
       operations,
     );
     this._disposed = false;
@@ -39,9 +38,6 @@ export class LocationNavigation {
       ({ state, change }) => this._handleLocationSearchState(state, change),
       { emitCurrent: false },
     );
-  }
-  get cockpitView() {
-    return this.readCockpit();
   }
   get _navigationGeneration() {
     return this.navigation._navigationGeneration;
@@ -291,17 +287,7 @@ export class LocationNavigation {
    * view's shape: `{ lon, lat, height, heading?, pitch? }`, degrees).
    */
   resetToGlobeView({ view = null } = {}) {
-    const {
-      GLOBE_VIEW,
-      flyToGlobeView,
-      interruptCameraMotion,
-      flightsLayer,
-      militaryFlightsLayer,
-      satellitesLayer,
-      aisLiveVesselsLayer,
-      militaryAwarenessLayer,
-      rocketLaunchesLayer,
-    } = this.services;
+    const { GLOBE_VIEW, flyToGlobeView, interruptCameraMotion } = this.services;
     if (this._disposed)
       return Promise.resolve({
         ok: false,
@@ -312,37 +298,6 @@ export class LocationNavigation {
     this._stampNavigation();
     interruptCameraMotion('reset-globe');
     this._stopOrbit();
-    this.cockpitView?.exit({ restoreTracking: false });
-    try {
-      militaryAwarenessLayer.releaseCameraOwnership?.({ origin: 'tool' });
-    } catch {
-      // Keep reset available if Context has not initialized completely.
-      try {
-        flightsLayer.stopTracking?.({ origin: 'tool' });
-      } catch {
-        /* best-effort release */
-      }
-      try {
-        militaryFlightsLayer.stopTracking?.({ origin: 'tool' });
-      } catch {
-        /* best-effort release */
-      }
-      try {
-        aisLiveVesselsLayer.clearSelection?.();
-      } catch {
-        /* best-effort release */
-      }
-    }
-    try {
-      satellitesLayer.stopTracking?.({ origin: 'tool' });
-    } catch {
-      /* best-effort release */
-    }
-    try {
-      rocketLaunchesLayer.releaseCameraOwnership?.();
-    } catch {
-      /* best-effort release */
-    }
     stopFollowing(this.viewer);
     const camera = findCamera(this.viewer);
     camera?.cancelFlight();

@@ -17,8 +17,6 @@ test('Map and Satellite switch the actual source and keep the active view on a f
   let activeId = 'esri-imagery';
   let fail = false;
   const errors = [];
-  const styles = [];
-  display.connect({ setStyle: (style) => styles.push(style) });
   const state = () => ({
     activeId,
     activeStack: stacks.find((stack) => stack.id === activeId),
@@ -59,10 +57,7 @@ test('Map and Satellite switch the actual source and keep the active view on a f
     ),
     ['Map', 'Satellite'],
   );
-  assert.deepEqual(
-    [...host.querySelectorAll('[data-style]')].map((el) => el.dataset.style),
-    ['normal'],
-  );
+  assert.equal(host.querySelector('[data-style]'), null);
   button('map').click();
   await settle();
   assert.equal(activeId, 'osm');
@@ -77,5 +72,4 @@ test('Map and Satellite switch the actual source and keep the active view on a f
   assert.equal(activeId, 'esri-imagery');
   assert.equal(button('satellite').getAttribute('aria-pressed'), 'true');
   assert.deepEqual(errors, ['Map tiles unavailable']);
-  assert.ok(styles.every((style) => style === 'normal'));
 });

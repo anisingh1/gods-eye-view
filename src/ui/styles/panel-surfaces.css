@@ -199,12 +199,8 @@ button.panel-surface-control {
 dialog[data-panel-surface]:not([open]) {
   display: none !important;
 }
-
-/* Conforming additions follow the same concealment policy as existing chrome.
-   Cockpit continues to own rail/dock placement and exclusions in cockpit.css. */
-body:is(.ui-clean-view, .recording-mode)
-  :is([data-panel-surface], [data-panel-popup]),
-body:is(.ui-clean-view, .recording-mode)
+body:is(.recording-mode) :is([data-panel-surface], [data-panel-popup]),
+body:is(.recording-mode)
   :is(#left-panel-stack, #right-context-rail)
   > [data-panel-id]:has(> [data-panel-surface]) {
   opacity: 0 !important;

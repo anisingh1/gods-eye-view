@@ -69,14 +69,12 @@ html:is(:lang(ar), :lang(he))
   ) {
   font-family: var(--font-mono);
 }
-/* The intel and cockpit HUDs keep JetBrains Mono leading for their Latin
-   telemetry and column-aligned digits, with the language's face behind it. */
-html:lang(ar) :is(#intel-hud, #cockpit-hud) {
+html:lang(ar) :is(#intel-hud) {
   --font-mono:
     'JetBrains Mono', 'SF Mono', 'Fira Code', 'Noto Sans Arabic', 'Geeza Pro',
     Tahoma, monospace;
 }
-html:lang(he) :is(#intel-hud, #cockpit-hud) {
+html:lang(he) :is(#intel-hud) {
   --font-mono:
     'JetBrains Mono', 'SF Mono', 'Fira Code', 'Noto Sans Hebrew', Tahoma,
     monospace;
@@ -99,38 +97,10 @@ html[dir='rtl'] #right-context-rail .panel-collapse-btn {
   transform: scaleX(-1);
 }
 
-/* The cockpit is an aircraft panel, not page chrome: its windows keep their
-   physical sides, so the data-layer stack goes back to the left edge instead
-   of landing on the utility controls. Gauges, tapes and the roll counters stay
-   left to right (speed left, altitude right, -10 not 10-); the cards keep
-   reading right to left. */
-html[dir='rtl'] body.cockpit-mode #left-panel-stack {
-  left: var(--left-stack-x);
-  right: auto;
-}
-html[dir='rtl']
-  #cockpit-hud
-  :is(
-    .cockpit-instrument-row,
-    .cockpit-compass,
-    .cockpit-pitch-rail,
-    .cockpit-altitude-rim,
-    .cockpit-roll-arc,
-    .cockpit-vision-controls
-  ) {
-  direction: ltr;
-}
-
 /* Feed text (news headlines, station names) arrives in its own language:
    each line takes its direction from its first letter, so an English headline
    reads and aligns left to right instead of moving its punctuation. */
-html[dir='rtl']
-  :is(
-    .cockpit-news-list li *,
-    #radio-station-name,
-    #radio-station-tags,
-    .cockpit-radio-station
-  ) {
+html[dir='rtl'] :is(#radio-station-name, #radio-station-tags) {
   unicode-bidi: plaintext;
 }
 
@@ -170,11 +140,7 @@ html[dir='rtl'] .gev-anno-text {
    them and the current item looks like the total. Translated counters say
    «من» instead. */
 html[dir='rtl']
-  :is(
-    #bhote-koshi-event-panel [data-role='beat-index'],
-    #cockpit-brief-position,
-    [data-mission-index]
-  ) {
+  :is(#bhote-koshi-event-panel [data-role='beat-index'], [data-mission-index]) {
   direction: ltr;
   unicode-bidi: isolate;
 }
@@ -223,19 +189,19 @@ html[dir='rtl'] .gev-panel-rail--right .ui-rail--expanded .ui-rail__label {
 
 /* Panels moved to the screen edge slide over their rail toward that edge. */
 html[dir='rtl']
-  body.panels-edge-left:not(.mobile-shell):not(.cockpit-mode)
+  body.panels-edge-left:not(.mobile-shell)
   #left-panel-stack
   > :not(.gev-panel-rail) {
   transform: translateX(var(--panel-rail-clearance, 48px));
 }
 html[dir='rtl']
-  body.panels-edge-left:not(.mobile-shell):not(.cockpit-mode)
+  body.panels-edge-left:not(.mobile-shell)
   #left-panel-stack
   > :not(.gev-panel-rail):not(.collapsed) {
   transform: translate(var(--panel-rail-clearance, 48px), var(--edge-rail-row));
 }
 html[dir='rtl']
-  body.panels-edge-right:not(.mobile-shell):not(.cockpit-mode)
+  body.panels-edge-right:not(.mobile-shell)
   #right-context-rail
   > :not(.gev-panel-rail) {
   transform: translate(

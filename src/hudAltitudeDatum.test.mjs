@@ -197,7 +197,10 @@ test('a cold tick paints both readouts uncorrected, and resolving flips both in 
   const env = installHudEnvironment();
   let hud;
   try {
-    hud = new IntelHUD(env.viewer, { camera: env.camera.port, publish: env.publish });
+    hud = new IntelHUD(env.viewer, {
+      camera: env.camera.port,
+      publish: env.publish,
+    });
     const alt = () => env.elements.get('hud-alt').textContent;
     const summary = () => env.elements.get('hud-summary').textContent;
 
@@ -253,7 +256,10 @@ test('the corrected readouts are the MSL datum, not a coincidence of the SFO sig
   });
   let hud;
   try {
-    hud = new IntelHUD(env.viewer, { camera: env.camera.port, publish: env.publish });
+    hud = new IntelHUD(env.viewer, {
+      camera: env.camera.port,
+      publish: env.publish,
+    });
     hud._updateCameraData(); // cold: requests the grid, paints uncorrected
     assert.match(env.elements.get('hud-alt').textContent, /^ALT: 100m/);
     await ensureGeoidReady();
@@ -277,7 +283,10 @@ test('the summary ALT tag reads a 999.6 m MSL height as 1.0KM, not 1000M', async
   const geoidN = geoidHeight(SFO.latDeg, SFO.lonDeg);
   let hud;
   try {
-    hud = new IntelHUD(env.viewer, { camera: env.camera.port, publish: env.publish });
+    hud = new IntelHUD(env.viewer, {
+      camera: env.camera.port,
+      publish: env.publish,
+    });
     hud._updateCameraData(); // cold: requests the grid
     await ensureGeoidReady();
     await Promise.resolve();
@@ -298,7 +307,10 @@ function readoutsWithSun(sunEl) {
   const env = installHudEnvironment();
   let hud;
   try {
-    hud = new IntelHUD(env.viewer, { camera: env.camera?.port, publish: env.publish });
+    hud = new IntelHUD(env.viewer, {
+      camera: env.camera?.port,
+      publish: env.publish,
+    });
     hud._estimateSunElevation = () => sunEl;
     hud._updateCameraData();
     return {
@@ -328,12 +340,18 @@ test('a far world time keeps a SUN reading, and a missing one shows SUN --', () 
   const env = installHudEnvironment();
   let hud;
   try {
-    hud = new IntelHUD(env.viewer, { camera: env.camera.port, publish: env.publish });
+    hud = new IntelHUD(env.viewer, {
+      camera: env.camera.port,
+      publish: env.publish,
+    });
     // 48,000 years after J2000.
     worldClock.seek(Date.UTC(2000, 0, 1) + 48_000 * 365.25 * 86_400_000);
     assert.doesNotThrow(() => hud._updateCameraData());
     assert.match(env.elements.get('hud-latlon').textContent, /N/);
-    assert.match(env.elements.get('hud-alt').textContent, /SUN: -?\d+\.\d° EL$/);
+    assert.match(
+      env.elements.get('hud-alt').textContent,
+      /SUN: -?\d+\.\d° EL$/,
+    );
     hud._estimateSunElevation = () => null;
     assert.doesNotThrow(() => hud._updateCameraData());
     assert.match(env.elements.get('hud-alt').textContent, /SUN: --° EL$/);
@@ -362,7 +380,11 @@ test('a summary asked for one view is dropped once the camera moves', async () =
   };
   let hud;
   try {
-    hud = new IntelHUD(env.viewer, { camera: env.camera.port, summaryService, publish: env.publish });
+    hud = new IntelHUD(env.viewer, {
+      camera: env.camera.port,
+      summaryService,
+      publish: env.publish,
+    });
     let place = 'Yellowstone';
     hud._summaryContext = async () => ({ placeLabels: [place] });
     const summary = () => env.elements.get('hud-summary').textContent;
@@ -422,7 +444,11 @@ test('a request the camera leaves paints nothing: aborted, failed, or its contex
   };
   let hud;
   try {
-    hud = new IntelHUD(env.viewer, { camera: env.camera.port, summaryService, publish: env.publish });
+    hud = new IntelHUD(env.viewer, {
+      camera: env.camera.port,
+      summaryService,
+      publish: env.publish,
+    });
     hud._summaryContext = async () => ({ placeLabels: ['Yellowstone'] });
     const element = env.elements.get('hud-summary');
     const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -484,7 +510,11 @@ test('a cancelled summary retries the same context but completed answers stay re
   };
   let hud;
   try {
-    hud = new IntelHUD(env.viewer, { camera: env.camera.port, summaryService, publish: env.publish });
+    hud = new IntelHUD(env.viewer, {
+      camera: env.camera.port,
+      summaryService,
+      publish: env.publish,
+    });
     hud._summaryContext = async () => ({ placeLabels: ['San Francisco'] });
     hud._updateCameraData();
     const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -541,7 +571,11 @@ test('after a dropped or timed-out request the next tick asks again, and a move 
   };
   let hud;
   try {
-    hud = new IntelHUD(env.viewer, { camera: env.camera.port, summaryService, publish: env.publish });
+    hud = new IntelHUD(env.viewer, {
+      camera: env.camera.port,
+      summaryService,
+      publish: env.publish,
+    });
     // The same place before and after: a slow follow camera, a small pan.
     hud._summaryContext = async () => ({ placeLabels: ['Lisboa'] });
     const element = env.elements.get('hud-summary');
@@ -606,7 +640,11 @@ test('a summary interrupted while typing can retry unchanged context', async (t)
   };
   let hud;
   try {
-    hud = new IntelHUD(env.viewer, { camera: env.camera.port, summaryService, publish: env.publish });
+    hud = new IntelHUD(env.viewer, {
+      camera: env.camera.port,
+      summaryService,
+      publish: env.publish,
+    });
     hud._summaryContext = async () => ({ placeLabels: ['San Francisco'] });
     hud._updateCameraData();
     await hud._updateSummary(true);
@@ -643,16 +681,15 @@ test('a summary interrupted while typing can retry unchanged context', async (t)
 // Share links keep the retired Operator code, so old links still name it. The
 // real HUD, not a caller, is what turns it into the default Tactical layout.
 
-test('a retired Operator layout falls back to Tactical in the live HUD', () => {
+test('the live HUD uses the fixed Minimal layout', () => {
   const env = installHudEnvironment();
   let hud;
   try {
-    hud = new IntelHUD(env.viewer, { camera: env.camera.port, publish: env.publish });
-    hud.setVariant('minimal');
-    assert.equal(hud.getVariant(), 'minimal');
-    hud.setVariant('operator');
-    assert.equal(hud.getVariant(), 'tactical');
-    assert.equal(env.view().variant, 'tactical');
+    hud = new IntelHUD(env.viewer, {
+      camera: env.camera.port,
+      publish: env.publish,
+    });
+    assert.equal(env.view().variant, 'minimal');
   } finally {
     hud?.destroy();
     env.restore();
@@ -663,7 +700,10 @@ test('a camera with no position leaves the readouts as they were', () => {
   const env = installHudEnvironment();
   let hud;
   try {
-    hud = new IntelHUD(env.viewer, { camera: env.camera.port, publish: env.publish });
+    hud = new IntelHUD(env.viewer, {
+      camera: env.camera.port,
+      publish: env.publish,
+    });
     hud._updateCameraData();
     const alt = env.elements.get('hud-alt').textContent;
     const metrics = hud._latestMetrics;
@@ -682,7 +722,10 @@ test('the view window is measured from the camera’s rectangle in degrees', () 
   const env = installHudEnvironment();
   let hud;
   try {
-    hud = new IntelHUD(env.viewer, { camera: env.camera.port, publish: env.publish });
+    hud = new IntelHUD(env.viewer, {
+      camera: env.camera.port,
+      publish: env.publish,
+    });
     assert.equal(hud._viewWindowKm(0), null, 'no rectangle, no window');
     env.camera.setViewRectangle({ west: -1, south: -0.5, east: 1, north: 0.5 });
     assert.deepEqual(hud._viewWindowKm(0), { widthKm: 222, heightKm: 111 });

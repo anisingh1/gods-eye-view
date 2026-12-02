@@ -12,8 +12,8 @@ import {
 import { LayerStateCoordinator } from './data/layerStateCoordinator.js';
 import { bindFakeCesiumCamera } from './testSupport/fakeCameraPort.mjs';
 
-const SHARE_A = 'v=2&lat=10.0000&lon=20.0000&alt=800&style=nvg&l=e';
-const SHARE_B = 'v=2&lat=48.8584&lon=2.2945&alt=500&style=normal&l=f';
+const SHARE_A = 'v=2&lat=10.0000&lon=20.0000&alt=800&l=e';
+const SHARE_B = 'v=2&lat=48.8584&lon=2.2945&alt=500&l=j';
 
 /**
  * A window whose address behaves like a tab's: `navigate` is a hash-only
@@ -113,7 +113,7 @@ test('a hash navigation to a different share restores it and holds URL writes', 
   assert.equal(navigated.length, 1);
   assert.equal(navigated[0].lat, 48.8584);
   assert.equal(navigated[0].style, 'normal');
-  assert.deepEqual(navigated[0].layerState.enabledLayerIds, ['flights']);
+  assert.deepEqual(navigated[0].layerState.enabledLayerIds, ['transit']);
   assert.equal(manager._initialRestorePending, true);
   // Nothing from the previous view may overwrite the incoming link.
   manager._updateHash();
@@ -202,7 +202,7 @@ test('each owner releases only its own hold on writes', (t) => {
   manager.holdWrites(true);
   manager.holdWrites(false, 'opening');
   manager._scheduleUpdate();
-  assert.equal(timers.size, 0, 'Stories still holds them');
+  assert.equal(timers.size, 0, 'the scene owner still holds them');
   manager.holdWrites(false);
   assert.equal(timers.size, 1, 'written again once none holds');
   manager.destroy();
@@ -211,7 +211,7 @@ test('each owner releases only its own hold on writes', (t) => {
 test('a hash write keeps the state another owner stored on the entry', (t) => {
   installTab(t, SHARE_A);
   const written = [];
-  globalThis.history.state = { gevStories: { stories: 'explore', depth: 1 } };
+  globalThis.history.state = { hostPage: { route: 'map', depth: 1 } };
   const replace = globalThis.history.replaceState;
   globalThis.history.replaceState = (state, title, next) => {
     written.push(state);
@@ -220,7 +220,7 @@ test('a hash write keeps the state another owner stored on the entry', (t) => {
   const manager = new ShareLinkManager(bindFakeCesiumCamera(fakeViewer()));
   manager.completeInitialRestore(manager.parseInitialHash().restoreToken);
   manager._updateHash();
-  assert.deepEqual(written, [{ gevStories: { stories: 'explore', depth: 1 } }]);
+  assert.deepEqual(written, [{ hostPage: { route: 'map', depth: 1 } }]);
   manager.destroy();
 });
 
@@ -333,23 +333,16 @@ function restorationHarness(t, initialHash, navigationOverrides = {}) {
     isNavigationCurrent: () => false,
   });
   const layerCalls = [];
-  const handoffs = [];
   const owner = new ShareRestoration({
     viewer: { canvas: new EventTarget() },
     navigation: {
       _beginDeferredNavigation: () => ++navigationGeneration,
-      _reassertNavigationHandoff: (generation, options) => {
-        handoffs.push({ generation, options });
-        return true;
-      },
+      _reassertNavigationHandoff: () => true,
       _stampNavigation() {},
       ...navigationOverrides,
     },
     syncShareState() {},
-    syncModels3d() {},
     showStatus() {},
-    feedback: {},
-    updateFeedback() {},
   });
   owner.attachLinks(manager);
   owner._layerStateCoordinator = {
@@ -358,12 +351,11 @@ function restorationHarness(t, initialHash, navigationOverrides = {}) {
       return Promise.resolve([]);
     },
     getDurableState: () => null,
-    cancelPendingShareTracking: () => false,
     destroy() {},
   };
   owner.start();
   t.after(() => owner.destroy());
-  return { tab, timers, manager, owner, restores, layerCalls, handoffs };
+  return { tab, timers, manager, owner, restores, layerCalls };
 }
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -379,24 +371,17 @@ test('a navigated share runs the start-up restore pipeline and supersedes the de
   assert.equal(restores.length, 1);
   assert.equal(restores[0].state.style, 'normal');
   assert.equal(restores[0].state.mapStack, 'photoreal');
-  assert.deepEqual(layerCalls[0].shareLayerState.enabledLayerIds, ['flights']);
+  assert.deepEqual(layerCalls[0].shareLayerState.enabledLayerIds, ['transit']);
 
   restores[0].gate.resolve();
   await flush();
   assert.equal(manager._initialRestorePending, false);
 });
 
-test('a navigated share releases the old Follow passively, never as a saved preference', (t) => {
-  const { tab, handoffs } = restorationHarness(t, SHARE_A);
-  tab.navigate(SHARE_B);
-  assert.equal(handoffs.length, 1);
-  assert.deepEqual(handoffs[0].options, { trackingOrigin: 'programmatic' });
-});
-
 test('a navigated share that fails to start never freezes the address bar', async (t) => {
   const settled = [];
   let calls = 0;
-  const { tab, manager } = restorationHarness(t, SHARE_A, {
+  const { manager } = restorationHarness(t, SHARE_A, {
     // Start-up reserves the camera; the navigated share then fails to.
     _beginDeferredNavigation: () => {
       calls += 1;
@@ -407,10 +392,69 @@ test('a navigated share that fails to start never freezes the address bar', asyn
   window.addEventListener('gev:share-navigation-restore-settled', (event) =>
     settled.push(event.detail),
   );
-  tab.navigate(SHARE_B);
+  assert.doesNotThrow(() => manager.restore(SHARE_B));
+  await flush();
   assert.equal(manager._initialRestorePending, false);
   assert.equal(settled[0]?.status, 'failed');
 });
+
+for (const stage of ['handoff', 'layers']) {
+  test(`a navigated share cleans up a throwing ${stage} preflight`, async (t) => {
+    const { manager, owner } = restorationHarness(t, SHARE_A);
+    const settled = [];
+    window.addEventListener('gev:share-navigation-restore-settled', (event) =>
+      settled.push(event.detail),
+    );
+    const fail = () => {
+      throw new Error(`${stage} unavailable`);
+    };
+    if (stage === 'handoff') owner.navigation._reassertNavigationHandoff = fail;
+    else owner._layerStateCoordinator.applyShareLayerState = fail;
+    const statuses = [];
+    owner.showStatus = (message) => statuses.push(message);
+    const warnings = t.mock.method(console, 'warn', () => {});
+    assert.doesNotThrow(() => manager.restore(SHARE_B));
+    await flush();
+    assert.equal(manager._initialRestorePending, false);
+    assert.equal(owner._navigatedShareRestoreActive, false);
+    assert.equal(settled.length, 1);
+    assert.equal(settled[0].status, 'failed');
+    assert.equal(settled[0].error, `${stage} unavailable`);
+    assert.equal(statuses.length, 1);
+    assert.equal(warnings.mock.callCount(), 1);
+  });
+}
+
+for (const asynchronous of [false, true]) {
+  test(`a superseded ${asynchronous ? 'rejected' : 'throwing'} preflight cannot release a newer restore`, async (t) => {
+    const { manager, owner, restores } = restorationHarness(t, SHARE_A);
+    const settled = [];
+    window.addEventListener('gev:share-navigation-restore-settled', (event) =>
+      settled.push(event.detail),
+    );
+    t.mock.method(console, 'warn', () => {});
+    let first = true;
+    owner._layerStateCoordinator.applyShareLayerState = () => {
+      if (!first) return Promise.resolve([]);
+      first = false;
+      manager.restore(SHARE_A);
+      const error = new Error('older preflight failed');
+      if (asynchronous) return Promise.reject(error);
+      throw error;
+    };
+    manager.restore(SHARE_B);
+    await flush();
+    assert.equal(manager._initialRestorePending, true);
+    assert.equal(owner._navigatedShareRestoreActive, true);
+    assert.deepEqual(settled, []);
+    assert.equal(restores.length, 1);
+    restores[0].gate.resolve();
+    await flush();
+    assert.equal(manager._initialRestorePending, false);
+    assert.equal(settled.length, 1);
+    assert.equal(settled[0].status, 'settled');
+  });
+}
 
 test('a second navigation during a restore supersedes it end to end', async (t) => {
   const { tab, manager, restores, layerCalls } = restorationHarness(t, SHARE_A);
@@ -485,8 +529,8 @@ test('the layer coordinator replaces in-flight share layers with the navigated s
   await Promise.all([first, second]);
   const enabled = (id) => manager.getLayerLifecycleState(id)?.enabled === true;
   assert.equal(enabled('earthquakes'), false);
-  assert.equal(enabled('flights'), true);
-  assert.deepEqual(sink.provider().enabledLayerIds, ['flights']);
+  assert.equal(enabled('transit'), true);
+  assert.deepEqual(sink.provider().enabledLayerIds, ['transit']);
   assert.equal(coordinator.source, 'share');
   assert.deepEqual(
     writes,
@@ -502,8 +546,8 @@ test('the layer coordinator replaces in-flight share layers with the navigated s
     createDefaultLayerState().enabledLayerIds,
   );
   assert.equal(
-    enabled('flights'),
-    createDefaultLayerState().enabledLayerIds.includes('flights'),
+    enabled('transit'),
+    createDefaultLayerState().enabledLayerIds.includes('transit'),
   );
   coordinator.destroy();
 });
@@ -541,7 +585,9 @@ test('a copied link carries the Data Library selection to a clean recipient', (t
   sharer.setLibraryParamsEncoder((params) => params.set('lib', '03.0a'));
   const code = new URL(sharer.buildLink()).pathname.split('/').at(-1);
   sharer.destroy();
-  const opener = new ShareLinkManager(bindFakeCesiumCamera(fakeViewer()), { initialShareCode: code });
+  const opener = new ShareLinkManager(bindFakeCesiumCamera(fakeViewer()), {
+    initialShareCode: code,
+  });
   assert.deepEqual(opener.parseInitialHash().library, ['03', '0a']);
   assert.deepEqual(opener.initialLibraryTokens, ['03', '0a']);
   opener.destroy();

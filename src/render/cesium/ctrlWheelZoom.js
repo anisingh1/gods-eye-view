@@ -13,7 +13,8 @@ function boundedZoomDelta(delta, pinch) {
   return (
     Math.sign(delta) *
     Math.min(
-      Math.abs(delta) * (pinch ? PINCH_ZOOM_MULTIPLIER : SCROLL_ZOOM_MULTIPLIER),
+      Math.abs(delta) *
+        (pinch ? PINCH_ZOOM_MULTIPLIER : SCROLL_ZOOM_MULTIPLIER),
       MAX_ZOOM_PIXEL_DELTA,
     )
   );
@@ -64,7 +65,10 @@ export function installTrackpadPinchRelay(
         view: globalThis.window,
       });
     } catch (error) {
-      console.warn('Trackpad zoom relay could not create a wheel event:', error);
+      console.warn(
+        'Trackpad zoom relay could not create a wheel event:',
+        error,
+      );
       // The native wheel binding can still consume the original.
       return;
     }

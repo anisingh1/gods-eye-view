@@ -304,10 +304,13 @@ test('sheets borrow panels and put them back exactly as they were', () => {
   const kept = ['data-panel', 'pp-toggles'];
   const { calls, press, collapsed } = fixture({ expanded: kept });
   press('cameras');
-  assert.equal(collapsed('cctv-panel'), false);
   assert.equal(collapsed('street-level-panel'), false);
   press('context');
-  assert.equal(collapsed('cctv-panel'), true, 'Cameras put back on switch');
+  assert.equal(
+    collapsed('street-level-panel'),
+    true,
+    'Cameras put back on switch',
+  );
   assert.equal(collapsed('global-context-panel'), false);
   press('context');
   for (const id of PANEL_IDS)
@@ -364,10 +367,9 @@ test('a sheet repaints owed content of an already expanded panel before it is me
 test('a panel the user changes inside a sheet stays as they left it', () => {
   const { press, collapsed, document } = fixture();
   press('cameras');
-  // The user collapses CCTV inside the sheet (their own, persisted choice).
-  document.getElementById('cctv-panel').classList.add('collapsed');
+  document.getElementById('street-level-panel').classList.add('collapsed');
   press('cameras');
-  assert.equal(collapsed('cctv-panel'), true, 'their collapse is kept');
+  assert.equal(collapsed('street-level-panel'), true, 'their collapse is kept');
   assert.equal(
     collapsed('street-level-panel'),
     true,
@@ -376,10 +378,10 @@ test('a panel the user changes inside a sheet stays as they left it', () => {
 
   // Expanding one in a sheet is kept too, and later sheets respect it.
   press('layers');
-  document.getElementById('cctv-panel').classList.remove('collapsed');
+  document.getElementById('street-level-panel').classList.remove('collapsed');
   press('more');
   press('more');
-  assert.equal(collapsed('cctv-panel'), false);
+  assert.equal(collapsed('street-level-panel'), false);
 });
 
 test('focus moves into the sheet and returns to the tab on close', () => {
@@ -412,8 +414,8 @@ test('the share link keeps the state from before the sheets', () => {
   assert.equal(shell.sharedCollapsed('street-level-panel'), false);
   assert.equal(shell.sharedCollapsed('unrelated-panel'), undefined);
   // A user change inside the sheet is theirs to share.
-  document.getElementById('cctv-panel').classList.remove('collapsed');
-  assert.equal(shell.sharedCollapsed('cctv-panel'), false);
+  document.getElementById('global-context-panel').classList.remove('collapsed');
+  assert.equal(shell.sharedCollapsed('global-context-panel'), false);
   press('more');
   assert.equal(closedCount(), 0, 'switching sheets is not closing');
   press('more');
@@ -525,7 +527,7 @@ test('the backdrop closes the open sheet', () => {
 });
 
 test('surfaces that own the screen close sheets; scene playback does not', () => {
-  for (const mode of ['cockpit-mode', 'recording-mode', 'ui-clean-view']) {
+  for (const mode of ['recording-mode']) {
     const { shell, press, setBodyClass, collapsed } = fixture();
     press('layers');
     setBodyClass(mode);
@@ -557,7 +559,6 @@ test('desktop widths never see the shell; crossing to desktop restores it', () =
   phone.resize(false);
   assert.equal(phone.shell.getSheet(), null);
   assert.equal(phone.document.body.classList.contains('mobile-shell'), false);
-  assert.equal(phone.collapsed('cctv-panel'), true);
   assert.equal(phone.collapsed('street-level-panel'), false);
   assert.equal(
     phone.viewport.getAttribute('content'),
@@ -631,10 +632,10 @@ test('the phone shell keeps the required attribution visible', () => {
     );
   const z = (block) => Number(/z-index: (\d+);/.exec(block)?.[1]);
   const idleCredit = rule(
-    'body.mobile-shell:not(.recording-mode):not(.cockpit-mode):not(.ui-clean-view) #cesium-credits',
+    'body.mobile-shell:not(.recording-mode) #cesium-credits',
   );
   const idleUnifiedCredit = rule(
-    'body.mobile-shell:not(.recording-mode):not(.cockpit-mode):not(.ui-clean-view) #gev-credits',
+    'body.mobile-shell:not(.recording-mode) #gev-credits',
   );
   // The dock (omnibar-dock.css, 56px tall) floats over the tab bar and the
   // unified attribution footer band, rising over the World Timeline together.
@@ -677,7 +678,7 @@ test('the phone shell keeps the required attribution visible', () => {
   assert.match(idleCredit, /scale: 0\.8;/);
   // Keyboard open: unified attribution lifts above the raised Omnibar dock.
   const keyboardCredit = rule(
-    'body.mobile-shell.mobile-keyboard-open:not(.recording-mode):not(.cockpit-mode):not(.ui-clean-view) #gev-credits',
+    'body.mobile-shell.mobile-keyboard-open:not(.recording-mode) #gev-credits',
   );
   assert.match(
     keyboardCredit,
@@ -685,10 +686,10 @@ test('the phone shell keeps the required attribution visible', () => {
   );
   // Open sheet: above everything the sheet covers, drawn above the sheets.
   const sheetCredit = rule(
-    'body.mobile-shell[data-mobile-sheet]:not(.recording-mode):not(.cockpit-mode):not(.ui-clean-view) #cesium-credits',
+    'body.mobile-shell[data-mobile-sheet]:not(.recording-mode) #cesium-credits',
   );
   const sheetUnifiedCredit = rule(
-    'body.mobile-shell[data-mobile-sheet]:not(.recording-mode):not(.cockpit-mode):not(.ui-clean-view) #gev-credits',
+    'body.mobile-shell[data-mobile-sheet]:not(.recording-mode) #gev-credits',
   );
   assert.match(
     sheetCredit,

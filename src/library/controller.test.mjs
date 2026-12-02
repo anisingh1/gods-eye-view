@@ -32,16 +32,6 @@ const tiles = (id) => ({
 const { entries } = validateLibraryCatalog([
   tiles('night-lights'),
   tiles('sea-marks'),
-  {
-    ...base,
-    id: 'fixture-pack',
-    kind: 'pack',
-    family: 'cameras',
-    title: 'Pack',
-    source: { format: 'host', url: 'https://cams.example.org/' },
-    pack: { host: 'cctv', env: 'CCTV_FIXTURE_ENABLED' },
-    licence: { ...base.licence, operatorOptIn: true },
-  },
 ]);
 const ledger = [
   ['night-lights', '00'],
@@ -136,7 +126,7 @@ test('nothing registers until a viewer adds an entry; add turns it on and persis
   });
 });
 
-test('packs and unavailable entries cannot be added', async (t) => {
+test('unavailable entries cannot be added', async (t) => {
   const manager = sealedManager(t);
   const library = createDataLibrary({
     entries,
@@ -150,7 +140,6 @@ test('packs and unavailable entries cannot be added', async (t) => {
     }),
   });
   await library.start();
-  assert.equal(await library.add('fixture-pack'), false);
   assert.equal(await library.add('sea-marks'), false);
   assert.equal(manager.layers.size, 0);
   const row = library.list().find(({ entry }) => entry.id === 'sea-marks');
@@ -728,11 +717,10 @@ test('the summary counts entries by kind, availability and what is added and on'
   await library.start();
   await library.add('night-lights');
   assert.deepEqual(library.summary(), {
-    entries: 3,
-    kinds: { dataset: 0, tiles: 2, pack: 1 },
-    themes: ['cameras', 'imagery'],
-    // The pack is available because the fixture source says so.
-    available: 2,
+    entries: 2,
+    kinds: { dataset: 0, tiles: 2 },
+    themes: ['imagery'],
+    available: 1,
     unavailable: 1,
     added: 1,
     on: 1,
@@ -797,9 +785,9 @@ test('an entry the server does not list is neither shown nor added', async (t) =
   await library.start();
   assert.deepEqual(
     library.list().map(({ entry }) => entry.id),
-    ['night-lights', 'fixture-pack'],
+    ['night-lights'],
   );
-  assert.equal(library.summary().entries, 2);
+  assert.equal(library.summary().entries, 1);
   assert.equal(await library.add('sea-marks'), false);
 });
 

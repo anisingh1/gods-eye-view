@@ -267,67 +267,6 @@ export function distanceToSurface(p, verts, tris) {
   return best;
 }
 
-/** The segments where the mesh's triangles cross the z = 0 (centreline) plane. */
-export function centrelineSegments(verts, tris) {
-  const segments = [];
-  for (const [i, j, k] of tris) {
-    const t = [verts[i], verts[j], verts[k]];
-    const points = [];
-    for (let e = 0; e < 3; e++) {
-      const a = t[e];
-      const b = t[(e + 1) % 3];
-      if (a[2] === 0) points.push(a);
-      if ((a[2] < 0 && b[2] > 0) || (a[2] > 0 && b[2] < 0)) {
-        const s = a[2] / (a[2] - b[2]);
-        points.push([a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, 0]);
-      }
-    }
-    if (points.length >= 2) segments.push([points[0], points[1]]);
-  }
-  return segments;
-}
-
-/** Closest point of the centreline segments to `target`, or null. */
-export function closestCentrelinePoint(target, segments) {
-  let best = null;
-  let bestD = Infinity;
-  for (const [a, b] of segments) {
-    const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const den = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
-    let q = a;
-    if (den > 0) {
-      let s =
-        ((target[0] - a[0]) * ab[0] +
-          (target[1] - a[1]) * ab[1] +
-          (target[2] - a[2]) * ab[2]) /
-        den;
-      s = Math.max(0, Math.min(1, s));
-      q = [a[0] + ab[0] * s, a[1] + ab[1] * s, a[2] + ab[2] * s];
-    }
-    const d = dist3(target, q);
-    if (d < bestD) {
-      bestD = d;
-      best = q;
-    }
-  }
-  return best;
-}
-
-/**
- * The trail attachment point a model's construction gives: the point of its
- * centreline profile nearest its aft-belly bounding-box corner, in scene
- * space (raw glTF axes, metres). Null when the centreline crosses no triangle.
- * @param {{verts: number[][], tris: number[][]}} mesh
- * @returns {number[]|null}
- */
-export function measuredTrailAnchor({ verts, tris }) {
-  const { min, max } = vertexBounds(verts);
-  return closestCentrelinePoint(
-    [max[0], min[1], 0],
-    centrelineSegments(verts, tris),
-  );
-}
-
 /** The repository's `public/` directory, where the fleet set is served from. */
 const PUBLIC_DIR = new URL('../../public/', import.meta.url);
 

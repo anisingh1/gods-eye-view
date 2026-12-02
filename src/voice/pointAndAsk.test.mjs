@@ -17,7 +17,7 @@ import {
 import { realtimeInstructions } from '../../server/providers/openai/instructions.js';
 import { GEV_REALTIME_TOOLS } from '../../server/providers/openai/tools.js';
 
-const aircraftSnapshot = buildPointerSnapshot({
+const transitSnapshot = buildPointerSnapshot({
   at: 'speech_start',
   x: 600,
   y: 200,
@@ -25,10 +25,10 @@ const aircraftSnapshot = buildPointerSnapshot({
   height: 500,
   pick: {
     entity: {
-      layerId: 'flights',
+      layerId: 'transit',
       id: 'a1b2c3',
-      label: 'UPS793',
-      kind: 'aircraft',
+      label: 'Route 17',
+      kind: 'bus',
       lat: 30.2,
       lon: -97.7,
     },
@@ -91,7 +91,7 @@ function controllerFixture(pointer, { pushToTalk = false } = {}) {
 }
 
 test('push-to-talk: the held gesture sends the target once, with the chip after the card resets', async () => {
-  const pointer = fakePointer([aircraftSnapshot, aircraftSnapshot], {
+  const pointer = fakePointer([transitSnapshot, transitSnapshot], {
     held: true,
   });
   const { controller, sent, events, event, items } = controllerFixture(
@@ -111,9 +111,9 @@ test('push-to-talk: the held gesture sends the target once, with the chip after 
   );
   assert.equal(items().length, 1, 'keydown and speech start share one item');
   assert.deepEqual(items()[0].target, {
-    kind: 'aircraft',
-    layer: 'flights',
-    label: 'UPS793',
+    kind: 'bus',
+    layer: 'transit',
+    label: 'Route 17',
   });
   assert.equal(
     sent.some((m) => m.type === 'response.create'),
@@ -127,13 +127,13 @@ test('push-to-talk: the held gesture sends the target once, with the chip after 
   );
   assert.deepEqual(events.filter((e) => e.type === 'pointer').at(-1).pointer, {
     kind: 'this',
-    label: 'UPS793',
+    label: 'Route 17',
     screenPx: { x: 600, y: 200 },
   });
 });
 
 test('push-to-talk: a speech start after the release keeps the gesture referent', async () => {
-  const pointer = fakePointer([aircraftSnapshot], { held: true });
+  const pointer = fakePointer([transitSnapshot], { held: true });
   const { controller, items, event } = controllerFixture(pointer, {
     pushToTalk: true,
   });
@@ -145,12 +145,12 @@ test('push-to-talk: a speech start after the release keeps the gesture referent'
     1,
     'no new pointer read after the gesture ended',
   );
-  assert.equal(pointer.activeSnapshot(), aircraftSnapshot);
+  assert.equal(pointer.activeSnapshot(), transitSnapshot);
   assert.equal(items().length, 1);
 });
 
 test('open mic: only a recent pointer counts, and the model learns only that one exists', async () => {
-  const pointer = fakePointer([aircraftSnapshot]);
+  const pointer = fakePointer([transitSnapshot]);
   const { events, event, items } = controllerFixture(pointer);
   await event({ type: 'input_audio_buffer.speech_started' });
   assert.equal(
@@ -160,7 +160,7 @@ test('open mic: only a recent pointer counts, and the model learns only that one
   );
   assert.deepEqual(
     items(),
-    [{ type: 'pointer_context', at: 'speech_start', pointing: 'aircraft' }],
+    [{ type: 'pointer_context', at: 'speech_start', pointing: 'bus' }],
     'no label or coordinates',
   );
   assert.equal(
@@ -171,20 +171,20 @@ test('open mic: only a recent pointer counts, and the model learns only that one
 });
 
 test('open mic: the chip and reticle appear when a tool resolves the pointer, once', async () => {
-  const pointer = fakePointer([aircraftSnapshot]);
+  const pointer = fakePointer([transitSnapshot]);
   const { controller, events, event } = controllerFixture(pointer);
   await event({ type: 'input_audio_buffer.speech_started' });
   assert.equal(controller.announcePointer(), true);
   assert.equal(controller.announcePointer(), false);
   assert.equal(
     events.filter((e) => e.type === 'pointer').at(-1).pointer.label,
-    'UPS793',
+    'Route 17',
   );
 });
 
 test('losing the pointer tells the model once, then a new pointer is sent again', async () => {
   const pointer = fakePointer(
-    [aircraftSnapshot, { fresh: false }, { fresh: false }, aircraftSnapshot],
+    [transitSnapshot, { fresh: false }, { fresh: false }, transitSnapshot],
     { held: true },
   );
   const { controller, events, items } = controllerFixture(pointer, {
@@ -196,16 +196,16 @@ test('losing the pointer tells the model once, then a new pointer is sent again'
   controller.beginPointerTurn('keydown');
   assert.deepEqual(
     items().map((item) => item.target?.label || item.target),
-    ['UPS793', 'none', 'UPS793'],
+    ['Route 17', 'none', 'Route 17'],
     'one clearing item, and the dedupe resets after it',
   );
   assert.equal(events.filter((e) => e.type === 'pointer')[1].pointer, null);
 });
 
 test('an unchanged pointer is not re-sent on the next utterance', async () => {
-  const again = { ...aircraftSnapshot };
-  const moved = { ...aircraftSnapshot, lat: 30.3, lon: -97.6 };
-  const pointer = fakePointer([aircraftSnapshot, again, moved], { held: true });
+  const again = { ...transitSnapshot };
+  const moved = { ...transitSnapshot, lat: 30.3, lon: -97.6 };
+  const pointer = fakePointer([transitSnapshot, again, moved], { held: true });
   const { controller, events, items } = controllerFixture(pointer, {
     pushToTalk: true,
   });
@@ -222,7 +222,7 @@ test('an unchanged pointer is not re-sent on the next utterance', async () => {
 });
 
 test('typed turns read the pointer themselves, before the text; stop clears it but keeps a starting hold', () => {
-  const pointer = fakePointer([aircraftSnapshot], { held: true });
+  const pointer = fakePointer([transitSnapshot], { held: true });
   const { controller, sent } = controllerFixture(pointer, { pushToTalk: true });
   controller.sendTextCommand('tell me about this');
   assert.deepEqual(pointer.calls[0], ['text', POINTER_OPEN_MIC_RECENT_MS]);
@@ -254,7 +254,7 @@ test('card: the chip says what "this" or "here" resolved to and resets per turn'
     { type: 'interruption' },
     {
       type: 'pointer',
-      pointer: { kind: 'this', label: 'UPS793', screenPx: { x: 1, y: 1 } },
+      pointer: { kind: 'this', label: 'Route 17', screenPx: { x: 1, y: 1 } },
     },
   ].reduce(reduceVoiceCard, initialVoiceCardState());
   let view = voiceCardView(state);
@@ -262,11 +262,11 @@ test('card: the chip says what "this" or "here" resolved to and resets per turn'
   assert.deepEqual(view.pointer, {
     visible: true,
     kind: 'THIS',
-    text: 'UPS793',
+    text: 'Route 17',
   });
   assert.equal(
     view.announce,
-    'This: UPS793',
+    'This: Route 17',
     'the live region says what "this" meant',
   );
   state = reduceVoiceCard(state, {
@@ -331,13 +331,12 @@ test('deixis prompt lint: one short rule, and every sentinel it names exists in 
   assert.ok(
     tool('analyst_query').scope.properties.kind.enum.includes('pointer'),
   );
-  for (const name of ['track_entity', 'fly_to_location', 'get_entity_context'])
+  for (const name of ['fly_to_location', 'get_entity_context'])
     assert.equal(
       tool(name).referent.type,
       'integer',
       `${name} accepts referent:n`,
     );
-  assert.match(tool('track_entity').query.description, /"pointer"/);
   assert.match(tool('fly_to_location').query.description, /"pointer"/);
   assert.match(
     tool('annotate_map').annotations.items.properties.target.description,

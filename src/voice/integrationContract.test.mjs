@@ -50,21 +50,21 @@ async function throughCard(runner, name, args, card = initialVoiceCardState()) {
 test('an analyst count reaches the model and the card with its scope and caveats', async () => {
   const { runner } = harness();
   const { result, view } = await throughCard(runner, 'analyst_query', {
-    layers: ['flights'],
+    layers: ['transit'],
     scope: { kind: 'anywhere' },
   });
   assert.equal(result.ok, true);
   assert.equal(result.complete, true, 'complete survives the projection');
-  assert.equal(result.say, '3 aircraft anywhere in the loaded data.');
+  assert.equal(result.say, '3 buses anywhere in the loaded data.');
   assert.equal(view.visible, true, 'the card shows an analyst result');
-  assert.equal(view.title, '3 aircraft anywhere in the loaded data');
+  assert.equal(view.title, '3 buses anywhere in the loaded data');
   assert.ok(
     !view.lines.includes('anywhere in the loaded data'),
     'the scope is in the title, not repeated as a line',
   );
   assert.deepEqual(
     view.referents.map((r) => r.label),
-    ['UAL1', 'DAL2', 'SWA3'],
+    ['BUS1', 'BUS2', 'BUS3'],
   );
 });
 
@@ -76,7 +76,7 @@ test('long analyst scope text is bounded identically for speech and card', () =>
     complete: true,
     scopeLabel:
       'over the extraordinarily long alpine administrative research corridor with a deliberately verbose official name',
-    coverage: { layersQueried: [{ layerKey: 'flights' }] },
+    coverage: { layersQueried: [{ layerKey: 'transit' }] },
   });
   const started = reduceVoiceCard(initialVoiceCardState(), {
     type: 'action-call',
@@ -102,19 +102,19 @@ test('a capped count is a floor everywhere: model, card and caveat', async () =>
     lat: 10,
     lon: 20,
   }));
-  const flights = {
+  const transit = {
     getStats: () => ({ count: 400_000, lastUpdate: Date.now() }),
     getAnalystRecords: (max) => rows.slice(0, max),
   };
-  const { runner } = harness({ flights });
+  const { runner } = harness({ transit });
   const { result, view } = await throughCard(runner, 'analyst_query', {
-    layers: ['flights'],
+    layers: ['transit'],
     scope: { kind: 'anywhere' },
     limit: 1,
   });
   assert.equal(result.complete, false);
-  assert.match(result.say, /^At least 250,000 aircraft/);
-  assert.match(view.title, /^At least 250,000 aircraft/);
+  assert.match(result.say, /^At least 250,000 buses/);
+  assert.match(view.title, /^At least 250,000 buses/);
   assert.ok(
     view.notes.some((note) => /counted 250,000 of 400,000/.test(note)),
     'the cap is on screen',
@@ -124,7 +124,7 @@ test('a capped count is a floor everywhere: model, card and caveat', async () =>
 test('a partial answer names the layers it could not read', async () => {
   const { runner } = harness();
   const { result, view } = await throughCard(runner, 'analyst_query', {
-    layers: ['flights', 'earthquakes'],
+    layers: ['transit', 'earthquakes'],
     scope: { kind: 'anywhere' },
   });
   assert.equal(result.partial, true);
@@ -133,20 +133,6 @@ test('a partial answer names the layers it could not read', async () => {
   assert.ok(view.chips.includes('partial'));
   // The card names the layer; the result keeps its key for the model.
   assert.ok(view.notes.includes('Not answered: Earthquakes (24h)'));
-});
-
-test('combined Contacts aircraft use one semantic noun on the model and card surfaces', async () => {
-  const { runner } = harness();
-  const { result, view } = await throughCard(runner, 'analyst_query', {
-    layers: ['flights', 'military'],
-    scope: { kind: 'anywhere' },
-  });
-  assert.match(result.say, / aircraft /);
-  assert.doesNotMatch(result.say, / results /);
-  assert.ok(
-    result.say.startsWith(`${view.title}.`),
-    'speech starts with the exact card headline before its partial-status sentence',
-  );
 });
 
 test('an ambiguous region keeps its candidates through the runner and asks on the card', async () => {
@@ -168,7 +154,7 @@ test('an ambiguous region keeps its candidates through the runner and asks on th
     '2 · Punjab — state or province, Pakistan',
   ]);
   const count = await throughCard(runner, 'analyst_query', {
-    layers: ['flights'],
+    layers: ['transit'],
     scope: { kind: 'region', name: 'Punjab' },
   });
   assert.equal(count.result.ok, false);
@@ -189,7 +175,7 @@ test('an area count carries its areaId; an approximate outline says so on the ca
   assert.equal(kathmandu.view.title, 'Kathmandu');
   assert.ok(kathmandu.view.notes.includes('Source: OpenStreetMap'));
   const inside = await runner('analyst_query', {
-    layers: ['flights'],
+    layers: ['transit'],
     scope: { kind: 'area', areaId: kathmandu.result.areaId },
   });
   assert.equal(inside.areaId, kathmandu.result.areaId);
@@ -245,28 +231,28 @@ test('OSM places render as a card with numbered referents', async () => {
 test('"the second one" is the second row the card lists', async () => {
   const { runner, referents } = harness();
   await runner('analyst_query', {
-    layers: ['flights'],
+    layers: ['transit'],
     scope: { kind: 'anywhere' },
   });
-  assert.equal(referents.get(2).label, 'DAL2');
-  assert.equal(referents.get(-1).label, 'SWA3');
+  assert.equal(referents.get(2).label, 'BUS2');
+  assert.equal(referents.get(-1).label, 'BUS3');
 });
 
 test('numbered and last referents are exactly the five rows the card displays', async () => {
-  const flights = {
+  const transit = {
     getStats: () => ({ count: 6, lastUpdate: Date.now() }),
     getAnalystRecords: () =>
       Array.from({ length: 6 }, (_, index) => ({
         id: `F${index + 1}`,
-        icao24: `f${index + 1}`,
-        callsign: `CALL${index + 1}`,
+        key: `f${index + 1}`,
+        label: `CALL${index + 1}`,
         lat: 30,
         lon: -97,
       })),
   };
-  const { runner, referents } = harness({ flights });
+  const { runner, referents } = harness({ transit });
   const { view } = await throughCard(runner, 'analyst_query', {
-    layers: ['flights'],
+    layers: ['transit'],
     scope: { kind: 'anywhere' },
     limit: 6,
   });
@@ -281,7 +267,7 @@ test('numbered and last referents are exactly the five rows the card displays', 
 test('a follow-up naming other layers than the last answer is refused, not answered from it', async () => {
   const { runner } = harness();
   await runner('analyst_query', {
-    layers: ['flights'],
+    layers: ['transit'],
     scope: { kind: 'anywhere' },
   });
   const mismatch = await runner('analyst_query', {
@@ -290,7 +276,7 @@ test('a follow-up naming other layers than the last answer is refused, not answe
   });
   assert.equal(mismatch.ok, false);
   assert.equal(mismatch.code, 'FOLLOW_UP_MISMATCH');
-  assert.match(mismatch.error, /flights, not earthquakes/);
+  assert.match(mismatch.error, /transit, not earthquakes/);
 });
 
 // ── 2. Imagery pointing uses the turn snapshot ────────────────────────────
@@ -337,15 +323,15 @@ test('imagery with no fresh pointer asks, and never searches the view instead', 
 test('after a place search, "those" and "the second one" mean the places', async () => {
   const { runner, referents } = harness();
   await runner('analyst_query', {
-    layers: ['flights'],
+    layers: ['transit'],
     scope: { kind: 'anywhere' },
   });
-  assert.equal(referents.get(2).label, 'DAL2');
+  assert.equal(referents.get(2).label, 'BUS2');
   await runner('osm_query', { what: 'hospitals' });
   assert.equal(
     referents.get(2).label,
     'Military Hospital',
-    'the place list replaced the aircraft list',
+    'the place list replaced the buses list',
   );
   const followUp = await runner('analyst_query', {
     layers: ['osm-places'],
@@ -356,7 +342,7 @@ test('after a place search, "those" and "the second one" mean the places', async
   assert.deepEqual(
     followUp.items.map((item) => item.name),
     ['Bir Hospital'],
-    'the follow-up filtered the hospitals, not the old aircraft',
+    'the follow-up filtered the hospitals, not the old buses',
   );
   const fresh = await runner('analyst_query', {
     layers: ['osm-places'],
@@ -368,7 +354,7 @@ test('after a place search, "those" and "the second one" mean the places', async
 test('an empty place search clears the numbered list instead of keeping older rows', async () => {
   const h = harness({ osmHits: [] });
   await h.runner('analyst_query', {
-    layers: ['flights'],
+    layers: ['transit'],
     scope: { kind: 'anywhere' },
   });
   assert.ok(h.referents.get(1));
@@ -480,7 +466,7 @@ test('a mic restart keeps area handles', async () => {
   });
   assert.equal(followUp.code, 'NO_RESULT_CONTEXT');
   const inside = await h.runner('analyst_query', {
-    layers: ['flights'],
+    layers: ['transit'],
     scope: { kind: 'area', areaId: area.areaId },
   });
   assert.equal(inside.ok, true, 'the area handle outlives the mic session');
@@ -489,18 +475,18 @@ test('a mic restart keeps area handles', async () => {
 test('a mic restart forgets the last answer and in-flight writes', async () => {
   const h = harness();
   await h.runner('analyst_query', {
-    layers: ['flights'],
+    layers: ['transit'],
     scope: { kind: 'anywhere' },
   });
   // A query in flight when the session ends must not seed the new session.
   const late = h.runner('analyst_query', {
-    layers: ['flights'],
+    layers: ['transit'],
     scope: { kind: 'anywhere' },
   });
   h.runner.resetConversation();
   await late;
   const followUp = await h.runner('analyst_query', {
-    layers: ['flights'],
+    layers: ['transit'],
     followUp: true,
   });
   assert.equal(followUp.code, 'NO_RESULT_CONTEXT');
@@ -535,18 +521,18 @@ test('the voice controls reset the runner on stop and dispose it on removal', as
     });
     await controls.session.start();
     await h.runner('analyst_query', {
-      layers: ['flights'],
+      layers: ['transit'],
       scope: { kind: 'anywhere' },
     });
     controls.session.stop();
     const after = await h.runner('analyst_query', {
-      layers: ['flights'],
+      layers: ['transit'],
       followUp: true,
     });
     assert.equal(after.code, 'NO_RESULT_CONTEXT', 'stop cleared the memory');
     lifetime.abort();
     const removed = await h.runner('analyst_query', {
-      layers: ['flights'],
+      layers: ['transit'],
       scope: { kind: 'anywhere' },
     });
     assert.equal(removed.cancelled, true, 'a disposed runner does nothing');
@@ -631,7 +617,7 @@ test('slow area, place and imagery calls narrate their real phase', async () => 
     await narrated('resolve_area', { query: 'Kathmandu', draw: true }),
     ['Outlining Kathmandu.'],
   );
-  const places = ['flights', 'osm-places'];
+  const places = ['transit', 'osm-places'];
   assert.deepEqual(
     await narrated('osm_query', { what: 'hospitals' }, undefined, places),
     ['Searching OpenStreetMap for hospitals.'],
@@ -655,13 +641,13 @@ test('the cloud prompt states precedence and caveat speech once', () => {
   const order = [
     'a place the user names',
     'explicit pointing',
-    'Contacts subject',
+    'the selection when the user refers to it',
     'the current view',
   ];
   const at = order.map((phrase) => where.indexOf(phrase));
   assert.ok(
     at.every((i, n) => i >= 0 && (n === 0 || i > at[n - 1])),
-    'named → pointing → Contacts/selection → view',
+    'named → pointing → explicit selection → view',
   );
   const tools = JSON.stringify(GEV_REALTIME_TOOLS);
   // Caveat speech is one policy: lower bounds and partial answers are spoken.

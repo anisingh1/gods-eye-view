@@ -22,7 +22,6 @@ import { cameraOf } from '../render/rendererOf.js';
 import {
   annotationsFromParams,
   createView,
-  followFromParams,
   groundedLookAt,
   streetLevelFromParams,
 } from '../view/index.js';
@@ -32,13 +31,6 @@ const EMBED_APPLIED_MESSAGE = 'gev:view-applied';
 const EMBED_READY_MESSAGE = 'gev:ready';
 
 const STREET_LEVEL_LAYER = 'street-level';
-const FOLLOW_LAYERS = {
-  aircraft: 'flights',
-  military_aircraft: 'military',
-  satellite: 'satellites',
-};
-const FOLLOW_ATTEMPTS = 20;
-const FOLLOW_RETRY_MS = 1000;
 const FLIGHT_SECONDS = 2;
 /** How long a posted view waits for the terrain under its camera. */
 const TERRAIN_WAIT_MS = 2000;
@@ -90,19 +82,6 @@ export function panelAwareVisibility(doc = globalThis.document) {
       doc.removeEventListener(type, listener),
   };
 }
-
-const delay = (ms, signal) =>
-  new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true },
-    );
-  });
 
 /** Fly the camera to a view's camera and resolve when the flight ends. */
 function flyTo(viewer, camera) {
@@ -159,21 +138,14 @@ function keyToast(result) {
 }
 
 /**
- * Make the app show a view: style and map, exactly the view's layers,
- * annotations, the camera, and the followed entity. Each step runs through the
+ * Make the app show a view: map, exactly the view's layers,
+ * annotations, and the camera. Each step runs through the
  * app's own actions (`run(name, args)`); a failed step is reported and the
  * rest still run. Resolves to the steps and whether each succeeded.
  */
 export async function applyView(
   view,
-  {
-    viewer,
-    dataManager,
-    run,
-    signal,
-    autoOpen = true,
-    retryMs = FOLLOW_RETRY_MS,
-  },
+  { viewer, dataManager, run, autoOpen = true },
 ) {
   const steps = [];
   const act = async (name, args, options) => {
@@ -190,7 +162,6 @@ export async function applyView(
     });
     return result;
   };
-  if (view.style) await act('set_visual_style', { style: view.style });
   if (view.map) await act('set_map_stack', { stack: view.map });
   const wanted = new Set(view.layers);
   for (const layer of dataManager.getAll()) {
@@ -203,7 +174,6 @@ export async function applyView(
     if (!dataManager.isEnabled(layerId))
       await act('set_layer_visibility', { layerId, enabled: true });
   }
-  if (!view.follow) await act('stop_tracking', {});
   // Annotations go first: drawing them may frame the marks, and the view's
   // own camera should have the last word.
   await act('clear_annotations', {});
@@ -232,36 +202,7 @@ export async function applyView(
     }
     return steps;
   }
-  if (!view.follow) {
-    steps.push({ step: 'camera', ok: await flyTo(viewer, view.camera) });
-    return steps;
-  }
-  // A followed entity owns the camera, and a camera flight would end the
-  // follow, so fly to the view only while the entity is not there yet. It
-  // appears once its layer has data; retry until then.
-  const layerId = FOLLOW_LAYERS[view.follow.kind];
-  const follow = async () => {
-    try {
-      return (
-        (await run('track_entity', { query: view.follow.id, layerId }))?.ok ===
-        true
-      );
-    } catch {
-      return false;
-    }
-  };
-  let followed = await follow();
-  if (!followed) {
-    steps.push({ step: 'camera', ok: await flyTo(viewer, view.camera) });
-    for (let attempt = 1; attempt < FOLLOW_ATTEMPTS && !followed; attempt++) {
-      if (signal?.aborted) break;
-      await delay(retryMs, signal);
-      followed = await follow();
-    }
-  }
-  steps.push({ step: 'follow', ok: followed });
-  if (followed && view.follow.cockpit)
-    await act('control_cockpit', { action: 'enter', targetLayer: layerId });
+  steps.push({ step: 'camera', ok: await flyTo(viewer, view.camera) });
   return steps;
 }
 
@@ -322,9 +263,8 @@ export function installViews({
     queue = linkStep(() => run('annotate_map', { annotations: linked }));
   // A link's street-level photos open once it has restored. A billed source
   // only arms, except for the panel page's own link to a result issued just
-  // now. A link that follows an entity keeps the camera on it.
-  const linkedStreetLevel = (params) =>
-    followFromParams(params) ? null : streetLevelFromParams(params);
+  // now.
+  const linkedStreetLevel = streetLevelFromParams;
   const openLinkedStreetLevel = async (
     streetLevel,
     { generation, autoOpen = false },
@@ -390,7 +330,6 @@ export function installViews({
   if (!isEmbedded(location)) return stopNavigatedRestores;
 
   windowRef.document.body.classList.add('ui-embed');
-  shell.setCleanView?.(true);
   const stopRendering =
     isEmbeddedInline() && keepRendering
       ? keepRendering({ windowRef })

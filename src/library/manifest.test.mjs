@@ -96,25 +96,6 @@ test('tiles need a {z}/{x}/{y} template and a sane zoom range', () => {
   assert.ok(errors.includes('source.minZoom must not exceed source.maxZoom'));
 });
 
-test('a pack names its host switch and is always operator opt-in', () => {
-  const pack = {
-    ...dataset(),
-    kind: 'pack',
-    family: 'cameras',
-    source: { format: 'host', url: 'https://cams.example.org/' },
-    pack: { host: 'cctv', env: 'CCTV_EXAMPLE_ENABLED' },
-  };
-  assert.ok(
-    validateLibraryManifest(pack).errors.includes(
-      'a pack is switched by its host: licence.operatorOptIn: true',
-    ),
-  );
-  pack.licence = { ...pack.licence, operatorOptIn: true };
-  assert.equal(validateLibraryManifest(pack).ok, true);
-  pack.pack = { host: 'radio', env: 'X' };
-  assert.equal(validateLibraryManifest(pack).ok, false);
-});
-
 test('provider entries are refused with a clear reason until the kind ships', () => {
   assert.ok(
     validateLibraryManifest(dataset({ kind: 'provider' })).errors.includes(

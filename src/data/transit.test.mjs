@@ -46,13 +46,10 @@ test('the layer is registered for share links and sprite stacking', () => {
   );
   const index = SPRITE_LAYER_ORDER.indexOf('transit');
   assert.ok(
-    index > SPRITE_LAYER_ORDER.indexOf('bikeshare'),
-    'vehicles draw above bikeshare stations',
+    index > SPRITE_LAYER_ORDER.indexOf('wildlife-sightings'),
+    'vehicles draw above wildlife sightings',
   );
-  assert.ok(
-    index < SPRITE_LAYER_ORDER.indexOf('flights'),
-    'aircraft stay on top',
-  );
+  assert.ok(index < SPRITE_LAYER_ORDER.indexOf('rail'), 'rail stays on top');
 });
 
 test('every transit mode has a colour and the selected card uses it as accent', () => {

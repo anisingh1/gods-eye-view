@@ -19,7 +19,6 @@ import { NavigationController } from './navigationController.js';
 import { MOBILE_TABS, initMobileShell } from './mobileShell.js';
 import CommandDockView from './views/CommandDockView.vue';
 import SceneChromeView from './views/SceneChromeView.vue';
-import { VisualSettings } from './visualSettings.js';
 
 function fixture(t) {
   document.body.replaceChildren();
@@ -32,21 +31,17 @@ function fixture(t) {
   t.after(() => app.unmount());
   const store = useDisplayStore(pinia);
   // VisualSettings publishes through its store; the method needs no more.
-  const settings = Object.assign(Object.create(VisualSettings.prototype), {
-    store,
-    activeStyle: 'normal',
-  });
   const $ = (selector) => document.querySelector(selector);
-  return { $, settings, pinia };
+  return { $, pinia };
 }
 
-test('scene chrome omits branding and the style indicator, including after style updates', async (t) => {
-  const { $, settings } = fixture(t);
-  const removed = ['#title-wordmark', '.title-logo', '.subtitle', '#style-indicator', '#active-style-name'];
-  for (const selector of removed) assert.equal($(selector), null, selector);
-  settings._publishActiveStyle('thermal');
-  await nextTick();
-  for (const selector of removed) assert.equal($(selector), null, selector);
+test('scene chrome retains its home control but omits the removed style indicator', async (t) => {
+  const { $ } = fixture(t);
+  assert.ok($('.title-logo'));
+  assert.ok($('.subtitle'));
+  const removed = ['#title-wordmark', '#style-indicator', '#active-style-name'];
+  for (const selector of removed)
+    assert.equal($(selector) === null, true, selector);
 });
 
 test('the dock holds the voice control only', (t) => {
@@ -174,8 +169,8 @@ test('closing a sheet returns focus to its tab once the tab bar shows it closed'
   const store = useDisplayStore(pinia);
   // The Cameras sheet's first panel, with its first control.
   const cctv = document.body.appendChild(document.createElement('section'));
-  cctv.id = 'cctv-panel';
-  cctv.appendChild(document.createElement('button')).id = 'cctv-first';
+  cctv.id = 'street-level-panel';
+  cctv.appendChild(document.createElement('button')).id = 'street-level-first';
   const init = () =>
     initMobileShell({
       documentRef: document,
@@ -196,7 +191,7 @@ test('closing a sheet returns focus to its tab once the tab bar shows it closed'
   tab.click();
   await nextTick();
   assert.equal(tab.getAttribute('aria-expanded'), 'true');
-  assert.equal(document.activeElement?.id, 'cctv-first');
+  assert.equal(document.activeElement?.id, 'street-level-first');
   let expandedAtFocus = null;
   tab.addEventListener('focus', () => {
     expandedAtFocus = tab.getAttribute('aria-expanded');
@@ -453,7 +448,7 @@ test('omnibar executes explicit commands and click selections, while guides and 
   assert.deepEqual(globeEvents, []);
   assert.equal(mutations.length, 3);
   await type('> north up');
-  for (const mode of ['scene-playback-mode', 'cockpit-mode']) {
+  for (const mode of ['scene-playback-mode', 'recording-mode']) {
     document.body.classList.add(mode);
     try {
       const escape = new KeyboardEvent('keydown', {
@@ -488,10 +483,18 @@ test('omnibar executes explicit commands and click selections, while guides and 
 
 test('omnibar offers no HUD controls or customization guide', async (t) => {
   const { $, type } = omnibarFixture(t);
-  for (const query of ['hud', 'show hud', 'hide hud', 'how do i turn on the hud']) {
+  for (const query of [
+    'hud',
+    'show hud',
+    'hide hud',
+    'how do i turn on the hud',
+  ]) {
     await type(query);
     for (const option of $('#gev-omnibar').querySelectorAll('[role="option"]'))
-      assert.doesNotMatch(option.textContent, /HUD on|HUD off|Show me how.*HUD/i);
+      assert.doesNotMatch(
+        option.textContent,
+        /HUD on|HUD off|Show me how.*HUD/i,
+      );
   }
 });
 
@@ -1054,7 +1057,7 @@ test('"how to measure distance" walks to Draw in Utilities', async (t) => {
 test('the field keeps focus after a command, a plan or a layer runs', async (t) => {
   const { type, key, input } = recordingOmnibar(t, ['cctv']);
   input.focus();
-  for (const text of ['> North up', 'North up', 'show flights', 'Style: Satellite']) {
+  for (const text of ['> North up', 'North up', 'show flights']) {
     await type(text);
     await key('Enter');
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1400,8 +1403,7 @@ test('a modal dialog kept in a hidden container does not hold the search shortcu
 const ENTER_TABLE = [
   // A switch after its subject, a closing full stop, "please",
   // names that look like questions, words about a layer.
-  ['noir off', 'style(normal)'],
-  ['turn off noir', 'style(normal)'],
+
   ['Show flights.', 'layer(flights,on)'],
   ['please show flights', 'layer(flights,on)'],
   ['North up.', 'globe(northUp)'],
@@ -1527,7 +1529,7 @@ const ENTER_TABLE = [
   ['Close left panel', 'close(left)'],
   ['cockpit', 'search(cockpit)'],
   ['Cockpit Country', 'search(Cockpit Country)'],
-  ['enter cockpit', 'nothing'],
+
   ['mic', 'search(mic)'],
   ['Talk to GEV', 'mic'],
   ['display', 'nothing'],
@@ -1540,10 +1542,9 @@ const ENTER_TABLE = [
   ['Tilt Cove', 'search(Tilt Cove)'],
   ['Satellite Beach', 'search(Satellite Beach)'],
   ['tokyo traffic', 'search(tokyo traffic)'],
-  ['go to tokyo in noir', 'search(tokyo)'],
-  ['go to tokyo, noir', 'search(tokyo)'],
+
   ['go to Tokyo, north up', 'search(tokyo)'],
-  ['take me to Austin in thermal', 'search(austin)'],
+
   ['go to London with flights', 'search(london)'],
   ['go to tokyo show flights', 'search(tokyo)'],
   ['go to Thermal, California', 'search(Thermal, California)'],
@@ -1552,29 +1553,19 @@ const ENTER_TABLE = [
   ['go to cockpit country', 'search(cockpit country)'],
   ['go to Whole Earth Provision', 'search(Whole Earth Provision)'],
   ['go to Austin and show flights', 'fly(austin) + layer(flights,on)'],
-  [
-    'go to Austin and show flights in noir',
-    'nothing',
-  ],
+
   ['show flights near Tokyo', 'fly(tokyo) + layer(flights,on)'],
   ['flights near tokyo', 'fly(tokyo) + layer(flights,on)'],
   ['earthquakes above m5 in japan', 'fly(japan) + layer(earthquakes,on)'],
-  ['go to Paris, Texas and noir', 'nothing'],
-  ['go to tokyo and follow UAL123', 'nothing'],
+
   // Keywords without a verb ask for nothing, however many clauses: the
   // place after "near" is searched and the plan offered.
-  ['noir and cctv near austin, north up', 'search(austin)'],
-  [
-    'show noir and show cctv near austin, face north',
-    'nothing',
-  ],
-  ['noir', 'nothing'],
+
   ['North up', 'globe(northUp)'],
   ['> North up', 'globe(northUp)'],
   ['zoom in', 'adjust_camera_zoom'],
   ['orbit', 'move_camera'],
-  ['follow UAL123', 'nothing'],
-  ['nearest plane to heathrow', 'nothing'],
+
   ['東京', 'search(東京)'],
   ['Show Low, AZ', 'search(Show Low, AZ)'],
   ['Paris, Texas', 'search(Paris, Texas)'],

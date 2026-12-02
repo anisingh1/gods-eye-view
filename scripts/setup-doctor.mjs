@@ -8,33 +8,15 @@ import { projectRoot } from './project-root.mjs';
 import { selectMapStartupRoute } from '../src/mapStartup.js';
 
 const ROOT = projectRoot(import.meta.url);
-const OPENSKY_AUTH_MODE_DEFAULT = 'oauth';
-const OPENSKY_AUTH_MODES = new Set(['basic', 'oauth', 'auto', 'anon']);
 
 export const CREDENTIALS = Object.freeze([
-  { name: 'GOOGLE_MAPS_API_KEY', label: 'Google Maps', keychain: [['google-maps-api', 'api-key'], ['google-maps-api', 'default'], ['google-maps-api', 'key']] },
-  { name: 'GOOGLE_MAPS_SERVER_API_KEY', label: 'Google Places / Street View server', keychain: [] },
-  { name: 'CESIUM_ION_TOKEN', label: 'Cesium ion', keychain: [['cesium-ion', 'token']] },
-  { name: 'OPENAI_API_KEY', label: 'OpenAI voice', keychain: [['openai-api', 'api-key']] },
-  { name: 'AISSTREAM_API_KEY', label: 'AISStream vessels', keychain: [['aisstream-api', 'api-key']] },
-  { name: 'FIRMS_MAP_KEY', label: 'NASA FIRMS fires', keychain: [['firms-map', 'map-key']] },
-  { name: 'TOMTOM_API_KEY', label: 'TomTom traffic', keychain: [['tomtom-api', 'api-key']] },
-  {
-    name: 'OPENSKY_CLIENT_ID',
-    label: 'OpenSky client ID',
-    keychain: ['opensky-network', 'opensky'].flatMap((service) => (
-      ['client_id', 'client-id', 'client', 'api-key'].map((account) => [service, account])
-    )),
-  },
-  {
-    name: 'OPENSKY_CLIENT_SECRET',
-    label: 'OpenSky client secret',
-    keychain: ['opensky-network', 'opensky'].flatMap((service) => (
-      ['client_secret', 'client-secret', 'secret'].map((account) => [service, account])
-    )),
-  },
-  { name: 'LL2_API_TOKEN', label: 'Launch Library 2', keychain: [] },
-  { name: 'MAPILLARY_CLIENT_TOKEN', label: 'Mapillary street level', keychain: [['mapillary', 'client-token'], ['mapillary', 'token']] },
+{ name: 'GOOGLE_MAPS_API_KEY', label: 'Google Maps', keychain: [['google-maps-api', 'api-key'], ['google-maps-api', 'default'], ['google-maps-api', 'key']] },
+{ name: 'GOOGLE_MAPS_SERVER_API_KEY', label: 'Google Places server', keychain: [] },
+{ name: 'CESIUM_ION_TOKEN', label: 'Cesium ion', keychain: [['cesium-ion', 'token']] },
+{ name: 'OPENAI_API_KEY', label: 'OpenAI voice', keychain: [['openai-api', 'api-key']] },
+{ name: 'FIRMS_MAP_KEY', label: 'NASA FIRMS fires', keychain: [['firms-map', 'map-key']] },
+{ name: 'TOMTOM_API_KEY', label: 'TomTom traffic', keychain: [['tomtom-api', 'api-key']] },
+{ name: 'MAPILLARY_CLIENT_TOKEN', label: 'Mapillary street level', keychain: [['mapillary', 'client-token'], ['mapillary', 'token']] }
 ]);
 
 export function isConfiguredValue(value) {
@@ -109,34 +91,6 @@ export function readDoctorDotenvValue(
   return String(values[key] ?? '');
 }
 
-/** Resolve the OpenSky auth mode using the same environment and dotenv precedence as the launcher. */
-export function resolveOpenSkyAuthMode({
-  authoritativeEnvironment = false,
-  environment = process.env,
-  rootDir = ROOT,
-} = {}) {
-  const environmentDefinesMode = Object.prototype.hasOwnProperty.call(environment, 'OPENSKY_AUTH_MODE');
-  const environmentMode = String(environment.OPENSKY_AUTH_MODE || '').trim();
-  const dotenvMode = authoritativeEnvironment && environmentDefinesMode
-    ? ''
-    : readDoctorDotenvValue('OPENSKY_AUTH_MODE', rootDir);
-  const mode = (environmentMode || dotenvMode).trim().toLowerCase();
-  return OPENSKY_AUTH_MODES.has(mode) ? mode : OPENSKY_AUTH_MODE_DEFAULT;
-}
-
-/** Whether OPENSKY_CREDENTIALS_FILE is set, with the same precedence as the auth mode. The server reads that file when the client id and secret are empty. */
-export function resolveOpenSkyCredentialsFile({
-  authoritativeEnvironment = false,
-  environment = process.env,
-  rootDir = ROOT,
-} = {}) {
-  const environmentDefines = Object.prototype.hasOwnProperty.call(environment, 'OPENSKY_CREDENTIALS_FILE');
-  const value = authoritativeEnvironment && environmentDefines
-    ? String(environment.OPENSKY_CREDENTIALS_FILE || '')
-    : String(environment.OPENSKY_CREDENTIALS_FILE || '') || readDoctorDotenvValue('OPENSKY_CREDENTIALS_FILE', rootDir);
-  return isConfiguredValue(value.trim());
-}
-
 function hasKeychainItem(service, account) {
   if (process.platform !== 'darwin') return false;
   const result = spawnSync('security', [
@@ -164,28 +118,8 @@ export function resolveCredential(spec, {
   return { configured: false, source: null };
 }
 
-export function buildCapabilitySummary(
-  credentials,
-  { openSkyAuthMode = OPENSKY_AUTH_MODE_DEFAULT, openSkyCredentialsFile = false } = {},
-) {
+export function buildCapabilitySummary(credentials) {
   const configured = (name) => credentials[name]?.configured === true;
-  const hasClientPair = configured('OPENSKY_CLIENT_ID') && configured('OPENSKY_CLIENT_SECRET');
-  const hasOAuthCredentials = hasClientPair || openSkyCredentialsFile === true;
-  const requestedOpenSkyMode = String(openSkyAuthMode || '').trim().toLowerCase();
-  const openSkyMode = OPENSKY_AUTH_MODES.has(requestedOpenSkyMode)
-    ? requestedOpenSkyMode
-    : OPENSKY_AUTH_MODE_DEFAULT;
-  const flights = openSkyMode === 'anon'
-    ? 'OpenSky keyless anonymous access (rate-limited)'
-    : openSkyMode === 'basic'
-      ? 'OpenSky Basic mode selected: OpenSky retired username/password sign-in, so flights load anonymously (rate-limited)'
-      : openSkyMode === 'auto'
-        ? 'OpenSky auto mode selected (runtime credential choice and validity not verified)'
-        : hasClientPair
-          ? 'OpenSky OAuth credentials present (runtime mode and validity not verified)'
-          : hasOAuthCredentials
-            ? 'OpenSky OAuth credentials file set (OPENSKY_CREDENTIALS_FILE; file contents and validity not verified)'
-          : 'OpenSky keyless anonymous access (rate-limited)';
   const route = selectMapStartupRoute({
     googleApiKey: configured('GOOGLE_MAPS_API_KEY') ? 'configured' : '',
     cesiumToken: configured('CESIUM_ION_TOKEN') ? 'configured' : '',
@@ -196,16 +130,11 @@ export function buildCapabilitySummary(
       : route === 'google-ion'
         ? 'Google Photorealistic 3D Tiles through Cesium ion; Bing and world-terrain stacks available'
         : 'Esri World Imagery (keyless satellite basemap) with keyless terrain',
-    flights,
     voice: configured('OPENAI_API_KEY')
       ? 'available'
       : 'off until an OpenAI key is added, or a Codex ChatGPT sign-in is selected in Provider Settings (experimental)',
-    vessels: configured('AISSTREAM_API_KEY') ? 'live AISStream feed' : 'off until an AISStream key is added',
     fires: configured('FIRMS_MAP_KEY') ? 'live NASA FIRMS feed' : 'off until a FIRMS key is added',
     traffic: configured('TOMTOM_API_KEY') ? 'live TomTom flow' : 'built-in traffic simulation',
-    missions: configured('LL2_API_TOKEN')
-      ? 'Launch Library 2 token allowance'
-      : 'Launch Library 2 public access',
   };
 }
 
@@ -229,10 +158,7 @@ export function inspectSetup({ includeKeychain = true, authoritativeEnvironment 
       : { available: false, version: null },
     dependenciesInstalled,
     credentials,
-    capabilities: buildCapabilitySummary(credentials, {
-      openSkyAuthMode: resolveOpenSkyAuthMode({ authoritativeEnvironment, rootDir }),
-      openSkyCredentialsFile: resolveOpenSkyCredentialsFile({ authoritativeEnvironment, rootDir }),
-    }),
+    capabilities: buildCapabilitySummary(credentials),
   };
 }
 

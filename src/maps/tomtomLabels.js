@@ -87,7 +87,9 @@ export function createTomTomLabels({
       value: choice,
       options: [
         { value: 'off', label: t('Off') },
+        // i18n-ignore: TomTom is a provider name.
         { value: 'labels', label: 'TomTom · ' + t('Labels') },
+        // i18n-ignore: TomTom is a provider name.
         { value: 'hybrid', label: 'TomTom · ' + t('Roads and labels') },
       ],
       note:

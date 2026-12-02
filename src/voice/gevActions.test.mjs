@@ -3,30 +3,18 @@ import { createStandalonePlaceSearch } from '../standalone/placeSearch.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as Cesium from 'cesium';
-import { fromDegrees } from '../geo/index.js';
-import { CCTV_FOCUS_RESULT } from '../data/cctv.js';
-import {
-  getContextStore,
-  registerEntityContext,
-} from '../data/contextStore.js';
+
 import { DataLayerManager } from '../testSupport/dataLayerManager.mjs';
 import {
   getActiveCameraMotion,
   interruptCameraMotion,
-  moveCamera,
 } from '../cameraVerbs.js';
-import {
-  reassertNavigationHandoff,
-  runExplicitNavigation,
-} from '../navigationPolicy.js';
+import { runExplicitNavigation } from '../navigationPolicy.js';
 import { normalizeRadioCountryInput } from '../data/radioCountry.js';
-import { TR3B_CLASS } from '../data/tr3bRegistry.js';
+
 import {
-  controlCctv,
   controlRadio as runControlRadio,
   createGevActionRunner as createActionRunner,
-  cctvVoiceFocusOutcome,
-  formatTrackedEntityLabel,
   knownRadioLocation,
   normalizeStackId,
 } from './gevActions.js';
@@ -34,12 +22,11 @@ import { MAP_STACKS } from '../maps/catalog.js';
 import { KEY_REJECTED_MESSAGE } from '../layers/streetLevel/providers/google/policy.js';
 import { GEV_REALTIME_TOOLS } from '../../server/providers/openai/tools.js';
 import { presentResult } from './resultDisplay.js';
-import { withEntityRecord } from '../data/entityRecords.js';
+
 import { bindFakeCesiumCamera } from '../testSupport/fakeCameraPort.mjs';
 import { fakeSceneQuery } from '../testSupport/fakeCesiumScene.mjs';
-import { disabledActionReason } from '../featurePolicy.js';
-import { bindRenderer, cameraOf } from '../render/rendererOf.js';
-import { entityFollowTarget } from '../data/followed.js';
+import { cameraOf } from '../render/rendererOf.js';
+
 import {
   fakeVoiceManager,
   fakeVoiceViewer,
@@ -49,27 +36,22 @@ import {
 
 installVoiceWindow();
 
-test('the app policy refuses stale tracking and embedded layer calls before running them', async () => {
+test('unknown actions and retired layer requests cannot mutate the map', async () => {
   const runner = createGevActionRunner({
     viewer: fakeVoiceViewer(),
     dataManager: fakeVoiceManager([], {
-      setEnabled() { assert.fail('A blocked action must not change layers'); },
+      setEnabled() {
+        assert.fail('A blocked action must not change layers');
+      },
     }),
-    actionBlockReason: disabledActionReason,
   });
   for (const [name, args] of [
     ['open_stories', {}],
     ['set_visual_style', { style: 'thermal' }],
-    ['show_in_gods_eye_view', { view: { style: 'noir' } }],
     ['control_cockpit', { action: 'enter' }],
     ['set_layer_visibility', { layerId: 'cctv', enabled: true }],
-    ['show_in_gods_eye_view', { view: { layers: ['satellites'] } }],
   ]) {
-    const result = await runner(name, args);
-    assert.equal(result.ok, false);
-    assert.equal(result.applied, false);
-    assert.equal(result.unavailable, true);
-    assert.match(result.error, /disabled/);
+    await assert.rejects(() => runner(name, args), /Unknown/i);
   }
 });
 
@@ -99,86 +81,7 @@ test('every live basemap is reachable by its own id — no enum value without a 
   );
 });
 
-test('track_entity narration names aircraft callsign → registration → icao24', () => {
-  const found = {
-    callsign: 'SWA696',
-    registration: 'N123AB',
-    icao24: 'ae1fa4',
-  };
-  assert.equal(formatTrackedEntityLabel(found, 'q'), 'SWA696');
-  // A callsign-less contact must be spoken as its tail number, not the hex —
-  // otherwise the voice says "ae1fa4" at a plane the UI is labelling N123AB.
-  assert.equal(
-    formatTrackedEntityLabel({ ...found, callsign: null }, 'q'),
-    'N123AB',
-  );
-  assert.equal(
-    formatTrackedEntityLabel(
-      { ...found, callsign: '  ', registration: ' ' },
-      'q',
-    ),
-    'ae1fa4',
-  );
-  // Vessels and satellites carry no registration and keep their own links.
-  assert.equal(
-    formatTrackedEntityLabel({ name: 'EVER GIVEN', mmsi: 353136000 }, 'q'),
-    'EVER GIVEN',
-  );
-  assert.equal(formatTrackedEntityLabel({ noradId: 25544 }, 'q'), '25544');
-  assert.equal(formatTrackedEntityLabel(null, 'the ISS'), 'the ISS');
-});
-
-test('track_entity runner narrates a callsign-less aircraft by its registration', async () => {
-  // Only the layer lookup is stubbed — the runner reaches the real formatter
-  // through its real wiring, so a broken hand-off fails this test.
-  for (const layerId of ['flights', 'military']) {
-    const { viewer, styleManager } = createVoiceNavigationHarness();
-    let trackedId = null;
-    const runner = createGevActionRunner({
-      viewer,
-      styleManager,
-      dataManager: {
-        layers: new Map([
-          [
-            layerId,
-            {
-              module: {
-                findByQuery: () => ({
-                  icao24: 'ae1fa4',
-                  callsign: null,
-                  registration: 'N123AB',
-                  latitude: 30.19,
-                  longitude: -97.67,
-                  altitudeM: 10_668,
-                }),
-                trackById: (id) => {
-                  trackedId = id;
-                  return true;
-                },
-              },
-            },
-          ],
-        ]),
-        isEnabled: () => true,
-        getAll: () => [],
-      },
-    });
-
-    const result = await runner('track_entity', { query: 'N123AB', layerId });
-    assert.equal(result.ok, true, `${layerId} must track the match`);
-    assert.equal(
-      result.label,
-      'N123AB',
-      `${layerId} narration must speak the registration, not the ICAO hex`,
-    );
-    assert.equal(trackedId, 'ae1fa4', `${layerId} must still TRACK by icao24`);
-    // The result names what it tracked, so Context can show it.
-    assert.equal(result.id, 'ae1fa4');
-    assert.equal(result.layerId, layerId);
-  }
-});
-
-function createVoiceNavigationHarness({ cockpitActive = false } = {}) {
+function createVoiceNavigationHarness() {
   const order = [];
   let generation = 0;
   // Camera handoffs, published on every navigation stamp as the shell does.
@@ -191,7 +94,7 @@ function createVoiceNavigationHarness({ cockpitActive = false } = {}) {
   };
   const position = Cesium.Cartesian3.fromDegrees(-97.74, 30.26, 500);
   const viewer = {
-    trackedEntity: { id: 'prior-aircraft' },
+    trackedEntity: { id: 'prior-vehicle' },
     clock: { onTick: { addEventListener: () => () => {} } },
     scene: {
       canvas: {
@@ -224,7 +127,6 @@ function createVoiceNavigationHarness({ cockpitActive = false } = {}) {
   const styleManager = {
     runImmediateNavigation(noun, navigate, releaseOptions = undefined) {
       return runExplicitNavigation({
-        cockpitActive,
         noun,
         stamp: () => stamp(noun),
         release: () => {
@@ -278,93 +180,6 @@ test('zoom to globe adopts the shared visible reset route and returns its result
   });
   assert.deepEqual(await runner('zoom_to_globe'), expected);
   assert.equal(calls, 1);
-});
-
-test('voice changes nothing behind Stories while it is open', async () => {
-  const viewer = fakeVoiceViewer();
-  let calls = 0;
-  let storiesVisible = true;
-  const styleManager = {
-    async resetToGlobeView() {
-      calls += 1;
-      return { ok: true };
-    },
-  };
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager,
-    dataManager: fakeVoiceManager(),
-    openStories: () => (storiesVisible ? 'already-open' : true),
-  });
-  const classes = new Set(['stories-mode']);
-  const priorDocument = globalThis.document;
-  globalThis.document = {
-    ...(priorDocument ?? {}),
-    body: { classList: { contains: (c) => classes.has(c) } },
-  };
-  try {
-    const refused = await runner('zoom_to_globe');
-    assert.equal(refused.ok, false);
-    assert.equal(refused.refused, 'stories-open');
-    const alreadyOpen = await runner('open_stories');
-    assert.equal(alreadyOpen.ok, true);
-    assert.equal(alreadyOpen.applied, false);
-    assert.equal(calls, 0);
-    // The input guard still owns the globe while the director settles.
-    storiesVisible = false;
-    const reopened = await runner('open_stories');
-    assert.equal(reopened.ok, true);
-    assert.equal(reopened.applied, true);
-    assert.equal((await runner('zoom_to_globe')).refused, 'stories-open');
-    classes.clear();
-    await runner('zoom_to_globe');
-    assert.equal(calls, 1, 'works again once Stories has closed');
-  } finally {
-    globalThis.document = priorDocument;
-  }
-});
-
-test('opening Stories only admits current requests and can stop its own session', async () => {
-  const { viewer, styleManager } = createVoiceNavigationHarness();
-  const first = new AbortController();
-  let loaded = Promise.resolve();
-  let admitted = 0;
-  let opened = 0;
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager,
-    dataManager: fakeVoiceManager(),
-    async openStories({ isCurrent }) {
-      admitted += 1;
-      await loaded;
-      if (!isCurrent()) return false;
-      opened += 1;
-      first.abort();
-      return true;
-    },
-  });
-
-  const applied = await runner('open_stories', {}, { signal: first.signal });
-  assert.equal(applied.ok, true);
-  assert.equal(applied.applied, true);
-
-  const stale = await runner('open_stories', {}, { signal: first.signal });
-  assert.equal(stale.cancelled, true);
-  assert.equal(admitted, 1);
-
-  let finishLoading;
-  loaded = new Promise((resolve) => {
-    finishLoading = resolve;
-  });
-  const second = new AbortController();
-  const pending = runner('open_stories', {}, { signal: second.signal });
-  assert.equal(admitted, 2);
-  second.abort();
-  finishLoading();
-  const canceled = await pending;
-  assert.equal(canceled.cancelled, true);
-  assert.equal(canceled.applied, false);
-  assert.equal(opened, 1);
 });
 
 test('dependent voice navigation waits for the destination viewport to arrive', async () => {
@@ -1374,494 +1189,6 @@ test('stop does not wait for a voice flight', async () => {
   assert.equal(result.motion, 'stop');
 });
 
-test('nearest-aircraft voice action serializes layer enable, arrival, refresh, airborne query, and selection', async () => {
-  const { viewer, styleManager } = createVoiceNavigationHarness();
-  const order = [];
-  let completeFlight = null;
-  viewer.camera.flyTo = (options) => {
-    order.push('fly');
-    completeFlight = options.complete;
-  };
-  styleManager.runImmediateLocationNavigation = (navigate) =>
-    styleManager.runImmediateNavigation('location', navigate);
-  let enabled = false;
-  let trackedId = null;
-  const flights = {
-    source: 'adsb.lol fallback',
-    getStats: () => ({ count: 2, lastUpdate: Date.now() }),
-    getAnalystRecords: (maxCount = 2000) => {
-      assert.ok(
-        maxCount > 2000,
-        'the nearest search must inspect the complete loaded fleet',
-      );
-      return [
-        {
-          id: 'GROUND1',
-          icao24: 'landed-near',
-          callsign: 'GROUND1',
-          lat: 30.2673,
-          lon: -97.7432,
-          onGround: true,
-        },
-        {
-          id: 'AIR1',
-          icao24: 'airborne-far',
-          callsign: 'AIR1',
-          lat: 30.3,
-          lon: -97.76,
-          altitudeM: 2400,
-          onGround: false,
-        },
-      ];
-    },
-    findByQuery: (query) =>
-      query === 'airborne-far'
-        ? {
-            icao24: 'airborne-far',
-            callsign: 'AIR1',
-            latitude: 30.3,
-            longitude: -97.76,
-            altitudeM: 2400,
-          }
-        : null,
-    trackById: (id) => {
-      order.push(`track:${id}`);
-      trackedId = id;
-      return true;
-    },
-  };
-  const dataManager = {
-    layers: new Map([['flights', { module: flights }]]),
-    isEnabled: () => enabled,
-    async setEnabled() {
-      order.push('enable');
-      enabled = true;
-      return true;
-    },
-    async refreshLayer() {
-      order.push('refresh-austin');
-      return true;
-    },
-    getAll: () => [{ id: 'flights', name: 'Live Flights', enabled }],
-  };
-  const runner = createGevActionRunner({ viewer, styleManager, dataManager });
-  const resultPromise = runner('select_nearest_aircraft', {
-    layerId: 'flights',
-    locationId: 'austin',
-  });
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(
-    order,
-    ['enable', 'fly'],
-    'Flights must turn on before navigation begins',
-  );
-  completeFlight();
-  const result = await resultPromise;
-  assert.equal(result.ok, true);
-  assert.equal(result.label, 'AIR1');
-  assert.equal(result.aircraft.onGround, false);
-  assert.equal(result.feed.state, 'fallback');
-  assert.equal(result.feed.source, 'adsb.lol fallback');
-  assert.equal(
-    trackedId,
-    'airborne-far',
-    'the closer landed record must be excluded',
-  );
-  assert.deepEqual(order, [
-    'enable',
-    'fly',
-    'refresh-austin',
-    'track:airborne-far',
-  ]);
-});
-
-test('nearest-aircraft voice action refreshes an already-enabled viewport layer after arrival', async () => {
-  const { viewer, styleManager } = createVoiceNavigationHarness();
-  const order = [];
-  let completeFlight = null;
-  viewer.camera.flyTo = (options) => {
-    order.push('fly');
-    completeFlight = options.complete;
-  };
-  styleManager.runImmediateLocationNavigation = (navigate) =>
-    styleManager.runImmediateNavigation('location', navigate);
-  const flights = {
-    source: 'OpenSky Network',
-    getStats: () => ({
-      source: 'OpenSky Network',
-      count: 1,
-      lastUpdate: Date.now(),
-    }),
-    getAnalystRecords: () => [
-      {
-        id: 'DUPLICATE',
-        icao24: 'fresh-austin',
-        callsign: 'DUPLICATE',
-        lat: 30.28,
-        lon: -97.74,
-        altitudeM: 1800,
-        onGround: false,
-      },
-    ],
-    findByQuery: (query) =>
-      query === 'fresh-austin'
-        ? {
-            icao24: 'fresh-austin',
-            callsign: 'DUPLICATE',
-            latitude: 30.28,
-            longitude: -97.74,
-            altitudeM: 1800,
-          }
-        : null,
-    trackById: (id) => {
-      order.push(`track:${id}`);
-      return id === 'fresh-austin';
-    },
-  };
-  const dataManager = {
-    layers: new Map([['flights', { module: flights }]]),
-    isEnabled: () => true,
-    async setEnabled() {
-      order.push('enable-same-state');
-      return true;
-    },
-    async refreshLayer() {
-      order.push('refresh-austin');
-      return true;
-    },
-    getAll: () => [{ id: 'flights', name: 'Live Flights', enabled: true }],
-  };
-  const runner = createGevActionRunner({ viewer, styleManager, dataManager });
-  const resultPromise = runner('select_nearest_aircraft', {
-    layerId: 'flights',
-    locationId: 'austin',
-  });
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(order, ['enable-same-state', 'fly']);
-  completeFlight();
-  const result = await resultPromise;
-  assert.equal(result.ok, true);
-  assert.equal(result.aircraft.id, 'fresh-austin');
-  assert.deepEqual(order, [
-    'enable-same-state',
-    'fly',
-    'refresh-austin',
-    'track:fresh-austin',
-  ]);
-});
-
-test('fallback with zero airborne records reports enabled fallback without selecting a landed aircraft', async () => {
-  const { viewer, styleManager } = createVoiceNavigationHarness();
-  let completeFlight = null;
-  viewer.camera.flyTo = (options) => {
-    completeFlight = options.complete;
-  };
-  styleManager.runImmediateLocationNavigation = (navigate) =>
-    styleManager.runImmediateNavigation('location', navigate);
-  let enabled = false;
-  const flights = {
-    source: 'adsb.lol fallback',
-    getStats: () => ({ count: 1, lastUpdate: Date.now() }),
-    getAnalystRecords: () => [
-      {
-        id: 'GROUND2',
-        icao24: 'ground-only',
-        callsign: 'GROUND2',
-        lat: 30.2673,
-        lon: -97.7432,
-        onGround: true,
-      },
-    ],
-    trackById: () => {
-      assert.fail('a landed-only fallback result must not be tracked');
-    },
-  };
-  const dataManager = {
-    layers: new Map([['flights', { module: flights }]]),
-    isEnabled: () => enabled,
-    async setEnabled() {
-      enabled = true;
-      return true;
-    },
-    async refreshLayer() {
-      return true;
-    },
-    getAll: () => [{ id: 'flights', name: 'Live Flights', enabled }],
-  };
-  const runner = createGevActionRunner({ viewer, styleManager, dataManager });
-  const resultPromise = runner('select_nearest_aircraft', {
-    layerId: 'flights',
-    locationId: 'austin',
-  });
-  await new Promise((resolve) => setImmediate(resolve));
-  completeFlight();
-  const result = await resultPromise;
-  assert.equal(result.ok, false);
-  assert.equal(result.stage, 'nearest');
-  assert.equal(result.feed.state, 'fallback');
-  assert.equal(result.feed.source, 'adsb.lol fallback');
-  assert.match(
-    result.error,
-    /enabled on the adsb\.lol fallback feed.*no airborne aircraft/i,
-  );
-});
-
-test('nearest-aircraft voice action rejects a missing destination without changing the map or layer', async () => {
-  const { viewer, styleManager } = createVoiceNavigationHarness();
-  let enabled = false;
-  const dataManager = {
-    layers: new Map([['flights', { module: {} }]]),
-    isEnabled: () => enabled,
-    async setEnabled() {
-      enabled = true;
-      return true;
-    },
-    getAll: () => [{ id: 'flights', name: 'Live Flights', enabled }],
-  };
-  const runner = createGevActionRunner({ viewer, styleManager, dataManager });
-  const result = await runner('select_nearest_aircraft', {
-    layerId: 'flights',
-  });
-  assert.equal(result.ok, false);
-  assert.equal(result.stage, 'location');
-  assert.equal(enabled, false);
-});
-
-test('successful voice tracking stamps and releases the old owner before layer takeover', async () => {
-  const { order, viewer, styleManager } = createVoiceNavigationHarness();
-  const satellites = {
-    findByQuery: () => ({ noradId: '25544', name: 'ISS' }),
-    trackById(id) {
-      order.push(`track:${id}`);
-      return true;
-    },
-  };
-  const dataManager = fakeVoiceManager(
-    [['satellites', { module: satellites }]],
-    { isEnabled: (id) => id === 'satellites' },
-  );
-  const runner = createGevActionRunner({ viewer, styleManager, dataManager });
-  const result = await runner('track_entity', {
-    query: 'ISS',
-    layerId: 'satellites',
-  });
-  assert.equal(result.ok, true);
-  assert.deepEqual(order, [
-    'stamp:satellite',
-    'release',
-    'cancel',
-    'track:25544',
-  ]);
-});
-
-test('voice Stop Tracking clears all durable tracker IDs even without active trackers', async () => {
-  const cleared = [];
-  const dormant = {
-    getTrackedInfo: () => null,
-    stopTracking() {
-      throw new Error('must not need active tracking');
-    },
-  };
-  const dataManager = {
-    layers: new Map([
-      ['flights', { module: dormant }],
-      ['military', { module: dormant }],
-      ['satellites', { module: dormant }],
-    ]),
-    setLayerParams(layerId, params, options) {
-      cleared.push({ layerId, params, options });
-      return true;
-    },
-    getAll: () => [],
-  };
-  const runner = createGevActionRunner({
-    viewer: {
-      scene: {
-        canvas: { addEventListener() {}, removeEventListener() {} },
-        preRender: { addEventListener() {} },
-      },
-      camera: { moveEnd: { addEventListener() {} } },
-      clock: { onTick: { addEventListener() {} } },
-    },
-    styleManager: {},
-    dataManager,
-  });
-  assert.deepEqual(await runner('stop_tracking'), {
-    ok: true,
-    action: 'stop_tracking',
-    released: [],
-  });
-  assert.deepEqual(cleared, [
-    {
-      layerId: 'flights',
-      params: { selectedFlightsTrackingId: null },
-      options: { origin: 'voice' },
-    },
-    {
-      layerId: 'military',
-      params: { selectedMilitaryTrackingId: null },
-      options: { origin: 'voice' },
-    },
-    {
-      layerId: 'satellites',
-      params: { selectedSatTrackingId: null },
-      options: { origin: 'voice' },
-    },
-  ]);
-});
-
-test('voice Stop Tracking reports exact layers whose active or durable clear failed', async () => {
-  const active = {
-    getTrackedInfo: () => ({ icao24: 'active' }),
-    stopTracking: () => false,
-  };
-  const dormant = { getTrackedInfo: () => null };
-  const dataManager = {
-    layers: new Map([
-      ['flights', { module: active }],
-      ['military', { module: dormant }],
-      ['satellites', { module: dormant }],
-    ]),
-    setLayerParams(layerId) {
-      return layerId !== 'military';
-    },
-    getAll: () => [],
-  };
-  const viewer = {
-    scene: {
-      canvas: { addEventListener() {}, removeEventListener() {} },
-      preRender: { addEventListener() {} },
-    },
-    camera: { moveEnd: { addEventListener() {} } },
-    clock: { onTick: { addEventListener() {} } },
-  };
-  // The camera follows the active aircraft through its port.
-  const camera = {
-    followed: entityFollowTarget(
-      withEntityRecord({}, { trackedId: 'flights:active' }),
-      {},
-    ),
-    follow(target) {
-      camera.followed = target;
-    },
-    on: () => () => {},
-  };
-  bindRenderer(viewer, { camera, canvas: viewer.scene.canvas });
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager: {},
-    dataManager,
-  });
-
-  assert.deepEqual(await runner('stop_tracking'), {
-    ok: false,
-    action: 'stop_tracking',
-    released: [],
-    failedLayerIds: ['flights', 'military'],
-    error: 'Tracking could not be cleared for: flights, military',
-  });
-  assert.equal(
-    camera.followed,
-    null,
-    'camera ownership still releases after partial failure',
-  );
-});
-
-test('successful voice overhead framing stamps and releases the old owner before flight', async () => {
-  const { order, viewer, styleManager } = createVoiceNavigationHarness();
-  const position = viewer.camera.positionWC;
-  viewer.camera.pickEllipsoid = () => position;
-  const flights = { getNearby: () => [{ id: 'abc123', position }] };
-  const dataManager = fakeVoiceManager(
-    [['flights', { module: flights }]],
-    { isEnabled: (id) => id === 'flights' },
-  );
-  const runner = createGevActionRunner({ viewer, styleManager, dataManager });
-  const result = await runner('frame_overhead', { target: 'flights' });
-  assert.equal(result.ok, true);
-  assert.deepEqual(order, ['stamp:frame', 'release', 'cancel', 'fly:released']);
-});
-
-test('tracked aircraft yields to strongest-fire and vessel voice flights before either flight begins', async () => {
-  for (const kind of ['fire', 'vessel']) {
-    const { order, viewer, styleManager } = createVoiceNavigationHarness();
-    const module =
-      kind === 'fire'
-        ? {
-            getStrongestFire: () => ({
-              id: 'fire-1',
-              label: 'Strongest fire',
-              latitude: 37.77,
-              longitude: -122.42,
-              frp: 900,
-            }),
-          }
-        : {
-            findByQuery: () => ({
-              mmsi: '123456789',
-              name: 'Test vessel',
-              latitude: 29.75,
-              longitude: -95.35,
-            }),
-            selectById(id) {
-              order.push(`select:${id}`);
-              return true;
-            },
-          };
-    const layerId = kind === 'fire' ? 'local-firms' : 'ais-live-vessels';
-    const dataManager = fakeVoiceManager(
-      [[layerId, { module }]],
-      { isEnabled: (id) => id === layerId },
-    );
-    const runner = createGevActionRunner({ viewer, styleManager, dataManager });
-    const result = await runner('track_entity', {
-      query: kind === 'fire' ? 'strongest fire' : 'Test vessel',
-      layerId,
-    });
-    assert.equal(result.ok, true, kind);
-    assert.equal(order[0], `stamp:${kind}`);
-    assert.equal(order[1], 'release');
-    assert.equal(order[2], 'cancel');
-    if (kind === 'vessel') assert.equal(order[3], 'select:123456789');
-    assert.equal(order.at(-1), 'fly:released');
-  }
-});
-
-test('track_entity on a vessel follows it through its layer instead of flying to it', async () => {
-  const { order, viewer, styleManager } = createVoiceNavigationHarness();
-  const tracked = [];
-  const module = {
-    findByQuery: () => ({
-      id: 'v1',
-      mmsi: '123456789',
-      name: 'Test vessel',
-      latitude: 29.75,
-      longitude: -95.35,
-    }),
-    selectById(id) {
-      order.push(`select:${id}`);
-      return true;
-    },
-    trackById(id, options) {
-      tracked.push([id, options?.origin]);
-      return true;
-    },
-  };
-  const dataManager = fakeVoiceManager(
-    [['ais-live-vessels', { module }]],
-    { isEnabled: (id) => id === 'ais-live-vessels' },
-  );
-  const runner = createGevActionRunner({ viewer, styleManager, dataManager });
-  const result = await runner('track_entity', {
-    query: 'Test vessel',
-    layerId: 'ais-live-vessels',
-  });
-  assert.equal(result.ok, true);
-  assert.deepEqual(tracked, [['v1', 'voice']]);
-  assert.ok(!order.some((step) => step.startsWith('fly:')), 'no fly-to');
-  assert.ok(!order.includes('select:v1'));
-});
-
 test('move_camera and fly_route validate first, then use the shared camera authority seam', async () => {
   const { order, viewer, styleManager } = createVoiceNavigationHarness();
   const annotations = {
@@ -1933,12 +1260,8 @@ test('invalid named voice navigation never releases the current camera owner', a
   });
   assert.equal((await runner('move_camera', { motion: 'warp' })).ok, false);
   assert.equal((await runner('fly_route')).ok, false);
-  assert.equal(
-    (await runner('frame_overhead', { target: 'flights' })).ok,
-    false,
-  );
   assert.deepEqual(order, []);
-  assert.equal(viewer.trackedEntity?.id, 'prior-aircraft');
+  assert.equal(viewer.trackedEntity?.id, 'prior-vehicle');
 
   const invalidRouteRunner = createGevActionRunner({
     viewer,
@@ -1985,201 +1308,7 @@ test('invalid named voice navigation never releases the current camera owner', a
   });
   assert.equal((await outOfRangeRouteRunner('fly_route')).ok, false);
   assert.deepEqual(order, []);
-  assert.equal(viewer.trackedEntity?.id, 'prior-aircraft');
-});
-
-test('Cockpit refuses every named voice camera route before camera or selection mutation', async () => {
-  const cases = [
-    ['move_camera', { motion: 'pan', direction: 'right' }],
-    ['move_camera', { motion: 'stop' }],
-    ['fly_route', { label: 'harbor' }],
-    ['frame_overhead', { target: 'flights' }],
-    ['track_entity', { query: 'strongest fire', layerId: 'local-firms' }],
-    ['track_entity', { query: 'Test vessel', layerId: 'ais-live-vessels' }],
-  ];
-  for (const [name, args] of cases) {
-    const { order, viewer, styleManager } = createVoiceNavigationHarness({
-      cockpitActive: true,
-    });
-    let selected = 0;
-    const position = viewer.camera.positionWC;
-    const modules = new Map([
-      [
-        'flights',
-        { module: { getNearby: () => [{ id: 'flight-1', position }] } },
-      ],
-      [
-        'local-firms',
-        {
-          module: {
-            getStrongestFire: () => ({
-              latitude: 37.77,
-              longitude: -122.42,
-              frp: 900,
-            }),
-          },
-        },
-      ],
-      [
-        'ais-live-vessels',
-        {
-          module: {
-            findByQuery: () => ({
-              mmsi: '123456789',
-              latitude: 29.75,
-              longitude: -95.35,
-            }),
-            selectById: () => {
-              selected += 1;
-              return true;
-            },
-          },
-        },
-      ],
-    ]);
-    const runner = createGevActionRunner({
-      viewer,
-      styleManager,
-      dataManager: { layers: modules, isEnabled: () => true, getAll: () => [] },
-      annotations: {
-        list: () => [
-          {
-            type: 'route',
-            label: 'harbor route',
-            path: [
-              { lat: 29.75, lon: -95.36 },
-              { lat: 29.76, lon: -95.34 },
-            ],
-          },
-        ],
-      },
-    });
-    if (args.motion === 'stop') {
-      assert.equal(
-        moveCamera({ motion: 'pan', direction: 'right', mode: 'continuous' })
-          .ok,
-        true,
-      );
-      assert.equal(getActiveCameraMotion()?.kind, 'pan');
-    }
-    const result = await runner(name, args);
-    assert.equal(
-      result.ok,
-      false,
-      `${name}:${args.query || args.target || args.motion}`,
-    );
-    assert.deepEqual(order, []);
-    assert.equal(selected, 0);
-    assert.equal(viewer.trackedEntity?.id, 'prior-aircraft');
-    if (args.motion === 'stop') {
-      assert.equal(getActiveCameraMotion()?.kind, 'pan');
-      interruptCameraMotion('test-cleanup');
-    }
-  }
-});
-
-test('a newer voice action makes an older deferred navigation authority inert', async () => {
-  const { viewer, styleManager, currentGeneration } =
-    createVoiceNavigationHarness();
-  const oldGeneration = currentGeneration();
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager,
-    dataManager: {
-      layers: new Map([
-        [
-          'local-firms',
-          {
-            module: {
-              getStrongestFire: () => ({
-                latitude: 37.77,
-                longitude: -122.42,
-                frp: 900,
-              }),
-            },
-          },
-        ],
-      ]),
-      isEnabled: () => true,
-      getAll: () => [],
-    },
-  });
-  assert.equal(
-    (await runner('track_entity', { query: 'strongest fire' })).ok,
-    true,
-  );
-  let staleReleased = false;
-  assert.equal(
-    reassertNavigationHandoff({
-      generation: oldGeneration,
-      currentGeneration: currentGeneration(),
-      release: () => {
-        staleReleased = true;
-      },
-    }),
-    false,
-  );
-  assert.equal(staleReleased, false);
-});
-
-test('Data Layers voice inventory hides the Context coordinator while current-view truth retains it', async () => {
-  const layers = [
-    {
-      id: 'flights',
-      name: 'Live Flights',
-      enabled: false,
-      showInTogglePanel: true,
-      stats: { count: 0 },
-    },
-    {
-      id: 'military-awareness',
-      name: 'Global Context',
-      enabled: true,
-      showInTogglePanel: false,
-      stats: { count: 1 },
-    },
-  ];
-  const dataManager = {
-    layers: new Map(),
-    getAll: () => layers,
-  };
-  const styleManager = {
-    activeStyle: 'normal',
-    setPanelCollapsed() {},
-    getControlState: () => null,
-    getContextModeState: () => ({ mode: 'flights', active: true }),
-    getCockpitState: () => ({ active: false, entryAllowed: true }),
-  };
-  const viewer = {
-    clock: { onTick: { addEventListener: () => () => {} } },
-    scene: { canvas: { addEventListener() {}, removeEventListener() {} } },
-    camera: {
-      moveEnd: { addEventListener() {} },
-      positionWC: Cesium.Cartesian3.fromDegrees(-97.7, 30.2, 1000),
-    },
-  };
-  const runner = createGevActionRunner({ viewer, styleManager, dataManager });
-  const menu = await runner('show_data_layers_menu');
-  assert.deepEqual(
-    menu.layers.map(({ id }) => id),
-    ['flights'],
-  );
-  const current = await runner('get_current_view_state');
-  // Enabled layers only; the disabled ones are counted, not listed.
-  assert.deepEqual(
-    current.layers.map(({ id }) => id),
-    ['military-awareness'],
-  );
-  assert.equal(current.disabledLayerCount, 1);
-  // The Contacts mode's internal id is 'flights'; the tools accept 'contacts'.
-  // State output reports the accepted word so the model cannot read its own
-  // active context as "off", with the internal id kept for layer reasoning.
-  assert.deepEqual(current.context, {
-    mode: 'contacts',
-    modeInternal: 'flights',
-    active: true,
-  });
-  assert.deepEqual(current.cockpit, { active: false, entryAllowed: true });
+  assert.equal(viewer.trackedEntity?.id, 'prior-vehicle');
 });
 
 test('showing a layer opens the panel that holds its row: Directions lives in Utilities', async () => {
@@ -2187,7 +1316,7 @@ test('showing a layer opens the panel that holds its row: Directions lives in Ut
   const focused = [];
   const rowIn = (panelId) => ({
     dataset: {
-      layerName: panelId === 'utilities-panel' ? 'Directions' : 'Live Flights',
+      layerName: panelId === 'utilities-panel' ? 'Directions' : 'Transit',
     },
     classList: {
       add: (name) => focused.push(name),
@@ -2200,10 +1329,10 @@ test('showing a layer opens the panel that holds its row: Directions lives in Ut
   });
   const rows = {
     directions: rowIn('utilities-panel'),
-    flights: rowIn('data-panel'),
+    transit: rowIn('data-panel'),
   };
   // Each row is found only inside the list that really holds it.
-  const lists = { directions: '#utilities-toggles', flights: '#data-toggles' };
+  const lists = { directions: '#utilities-toggles', transit: '#data-toggles' };
   globalThis.CSS = { escape: (value) => value };
   globalThis.document = {
     querySelector: (selector) => {
@@ -2219,8 +1348,8 @@ test('showing a layer opens the panel that holds its row: Directions lives in Ut
     const opened = [];
     const layers = [
       {
-        id: 'flights',
-        name: 'Live Flights',
+        id: 'transit',
+        name: 'Transit',
         enabled: false,
         showInTogglePanel: true,
         stats: {},
@@ -2251,10 +1380,10 @@ test('showing a layer opens the panel that holds its row: Directions lives in Ut
       id: 'directions',
       name: 'Directions',
     });
-    const flights = await runner('show_data_layers_menu', {
-      layerId: 'flights',
+    const transit = await runner('show_data_layers_menu', {
+      layerId: 'transit',
     });
-    assert.equal(flights.panelId, 'data-panel');
+    assert.equal(transit.panelId, 'data-panel');
     assert.deepEqual(opened, [
       ['utilities-panel', false],
       ['data-panel', false],
@@ -2331,8 +1460,8 @@ test('generic layer visibility forwards cancellation and reports semantic failur
 test('generic voice visibility preserves a manager resource-cancellation envelope', async () => {
   const viewer = fakeVoiceViewer();
   const dataManager = {
-    layers: new Map([['rocket-launches', { module: {} }]]),
-    getAll: () => [{ id: 'rocket-launches', name: 'Space Missions' }],
+    layers: new Map([['transit', { module: {} }]]),
+    getAll: () => [{ id: 'transit', name: 'Transit' }],
     getLayerLifecycleState: () => ({
       enabled: false,
       lifecycleState: 'disabled',
@@ -2360,13 +1489,13 @@ test('generic voice visibility preserves a manager resource-cancellation envelop
     dataManager,
   });
   const result = await runner('set_layer_visibility', {
-    layerId: 'space missions',
+    layerId: 'transit',
     enabled: true,
   });
   assert.deepEqual(result, {
     ok: false,
     action: 'set_layer_visibility',
-    layerId: 'rocket-launches',
+    layerId: 'transit',
     cancelled: true,
     phase: 'update',
     cancellationReason: 'resource-abort',
@@ -2383,8 +1512,8 @@ test('generic voice visibility preserves caller-abort phase before the stale-tur
   const viewer = fakeVoiceViewer();
   const controller = new AbortController();
   const dataManager = {
-    layers: new Map([['rocket-launches', { module: {} }]]),
-    getAll: () => [{ id: 'rocket-launches', name: 'Space Missions' }],
+    layers: new Map([['transit', { module: {} }]]),
+    getAll: () => [{ id: 'transit', name: 'Transit' }],
     getLayerLifecycleState: () => ({
       enabled: false,
       lifecycleState: 'disabled',
@@ -2412,7 +1541,7 @@ test('generic voice visibility preserves caller-abort phase before the stale-tur
 
   const result = await runner(
     'set_layer_visibility',
-    { layerId: 'rocket-launches', enabled: true },
+    { layerId: 'transit', enabled: true },
     {
       signal: controller.signal,
       isCurrent: () => false,
@@ -2425,76 +1554,13 @@ test('generic voice visibility preserves caller-abort phase before the stale-tur
   assert.equal(result.error, undefined);
 });
 
-test('generic voice visibility preserves an exact commit when a newer turn arrives during Context settlement', async () => {
-  const viewer = fakeVoiceViewer();
-  const controller = new AbortController();
-  let releaseSettlement;
-  let settlementStarted;
-  const settlementEntered = new Promise((resolve) => {
-    settlementStarted = resolve;
-  });
-  const settlementPending = new Promise((resolve) => {
-    releaseSettlement = resolve;
-  });
-  const dataManager = {
-    layers: new Map([['rocket-launches', { module: {} }]]),
-    getAll: () => [{ id: 'rocket-launches', name: 'Space Missions' }],
-    getLayerLifecycleState: () => ({
-      enabled: true,
-      lifecycleState: 'enabled',
-      uncertain: false,
-    }),
-    _setEnabledWithIntent: () => ({
-      intentEpoch: 13,
-      promise: Promise.resolve(true),
-    }),
-    _waitForVisibilityIntent: async () => ({
-      intentEpoch: 13,
-      enabled: true,
-      origin: 'voice',
-      phase: 'update',
-      succeeded: true,
-      cancellationReason: null,
-    }),
-  };
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager: {
-      async _waitForContextLayerSettlement() {
-        settlementStarted();
-        await settlementPending;
-      },
-    },
-    dataManager,
-  });
-
-  const work = runner(
-    'set_layer_visibility',
-    { layerId: 'rocket-launches', enabled: true },
-    {
-      signal: controller.signal,
-      isCurrent: () => !controller.signal.aborted,
-    },
-  );
-  await settlementEntered;
-  controller.abort();
-  releaseSettlement();
-
-  const result = await work;
-  assert.equal(result.ok, true);
-  assert.equal(result.cancelled, undefined);
-  assert.equal(result.enabled, true);
-  assert.equal(result.lifecycleState, 'enabled');
-  assert.equal(result.lifecycleUncertain, false);
-});
-
 test('late voice abort cannot revoke a committed manager event and leaves the intent lane reusable', async () => {
   const viewer = fakeVoiceViewer();
   const dataManager = new DataLayerManager(viewer);
   const lifecycleCalls = [];
   dataManager.register({
-    id: 'rocket-launches',
-    name: 'Space Missions',
+    id: 'transit',
+    name: 'Transit',
     source: 'test',
     updateInterval: -1,
     async init() {
@@ -2536,7 +1602,7 @@ test('late voice abort cannot revoke a committed manager event and leaves the in
   const controller = new AbortController();
   const work = runner(
     'set_layer_visibility',
-    { layerId: 'rocket-launches', enabled: true },
+    { layerId: 'transit', enabled: true },
     {
       signal: controller.signal,
       isCurrent: () => !controller.signal.aborted,
@@ -2548,7 +1614,7 @@ test('late voice abort cannot revoke a committed manager event and leaves the in
   releaseSettlement();
   const result = await work;
   assert.equal(result.ok, true);
-  assert.equal(dataManager.isEnabled('rocket-launches'), true);
+  assert.equal(dataManager.isEnabled('transit'), true);
   assert.equal(
     events.filter(
       (event) => event.type === 'visibility' && event.enabled === true,
@@ -2561,12 +1627,12 @@ test('late voice abort cannot revoke a committed manager event and leaves the in
   );
 
   assert.equal(
-    await dataManager.setEnabled('rocket-launches', false, {
+    await dataManager.setEnabled('transit', false, {
       origin: 'programmatic',
     }),
     true,
   );
-  assert.equal(dataManager.isEnabled('rocket-launches'), false);
+  assert.equal(dataManager.isEnabled('transit'), false);
   assert.deepEqual(lifecycleCalls, ['init', 'enable', 'update', 'disable']);
 });
 
@@ -2635,29 +1701,29 @@ test('generic layer visibility exposes lifecycle truth for every manager phase a
   assert.equal(rejected.lifecycleState, 'enabled');
   assert.equal(rejected.lifecycleUncertain, true);
 
-  const flightsManager = {
-    layers: new Map([['flights', { module: {} }]]),
+  const transitManager = {
+    layers: new Map([['transit', { module: {} }]]),
     isEnabled: () => true,
     getLayerLifecycleState: () => ({
       enabled: true,
       lifecycleState: 'enabled',
       uncertain: false,
     }),
-    getAll: () => [{ id: 'flights', name: 'Flights' }],
+    getAll: () => [{ id: 'transit', name: 'Transit' }],
     setEnabled: async () => true,
   };
-  const flightsRunner = createGevActionRunner({
+  const transitRunner = createGevActionRunner({
     viewer,
     styleManager: {},
-    dataManager: flightsManager,
+    dataManager: transitManager,
   });
-  const flights = await flightsRunner('set_layer_visibility', {
-    layerId: 'flights',
+  const transit = await transitRunner('set_layer_visibility', {
+    layerId: 'transit',
     enabled: true,
   });
-  assert.equal(flights.ok, true);
-  assert.equal(flights.lifecycleState, 'enabled');
-  assert.equal(flights.lifecycleUncertain, false);
+  assert.equal(transit.ok, true);
+  assert.equal(transit.lifecycleState, 'enabled');
+  assert.equal(transit.lifecycleUncertain, false);
 
   const missingRadioManager = {
     layers: new Map(),
@@ -2692,645 +1758,6 @@ test('generic layer visibility exposes lifecycle truth for every manager phase a
   // The card names the layer, not its id; the result keeps the id.
   assert.equal(display.title, 'Radio');
   assert.deepEqual(display.lines, ['Radio layer unavailable']);
-});
-
-test('generic voice visibility maps Space Missions to the explicit mission layer', async () => {
-  const viewer = fakeVoiceViewer();
-  const calls = [];
-  let contextSettled = false;
-  const dataManager = {
-    layers: new Map([['rocket-launches', { module: {} }]]),
-    getAll: () => [{ id: 'rocket-launches', name: 'Space Missions' }],
-    getLayerLifecycleState: () => ({
-      enabled: true,
-      lifecycleState: 'enabled',
-      uncertain: false,
-    }),
-    async setEnabled(...args) {
-      calls.push(args);
-      return true;
-    },
-  };
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager: {
-      async _waitForContextLayerSettlement() {
-        contextSettled = true;
-        calls.push(['context-settled']);
-      },
-    },
-    dataManager,
-  });
-  const result = await runner('set_layer_visibility', {
-    layerId: 'space missions',
-    enabled: true,
-  });
-  assert.equal(result.ok, true);
-  assert.deepEqual(calls, [
-    ['rocket-launches', true, { origin: 'voice' }],
-    ['context-settled'],
-  ]);
-  assert.equal(contextSettled, true);
-});
-
-test('voice CCTV focus reports tracking ownership separately from no active camera', () => {
-  assert.deepEqual(
-    cctvVoiceFocusOutcome(CCTV_FOCUS_RESULT.TRACKING_HOLDS_VIEW),
-    {
-      ok: false,
-      error: 'Camera active; tracking holds the view — say untrack first',
-    },
-  );
-  assert.deepEqual(cctvVoiceFocusOutcome(CCTV_FOCUS_RESULT.NO_ACTIVE_CAMERA), {
-    ok: false,
-    error: 'No active camera to focus',
-  });
-  assert.deepEqual(cctvVoiceFocusOutcome(CCTV_FOCUS_RESULT.FOCUSED), {
-    ok: true,
-    error: null,
-  });
-});
-
-test('voice CCTV focus reports cockpit ownership', () => {
-  assert.deepEqual(cctvVoiceFocusOutcome(CCTV_FOCUS_RESULT.COCKPIT_ACTIVE), {
-    ok: false,
-    error: 'In cockpit — exit cockpit to fly to a camera',
-  });
-  assert.deepEqual(
-    cctvVoiceFocusOutcome(CCTV_FOCUS_RESULT.COCKPIT_ACTIVE, {
-      cameraSelected: true,
-    }),
-    {
-      ok: false,
-      error: 'Camera selected; in cockpit — exit cockpit to fly to it',
-    },
-  );
-});
-
-test('control_cockpit forwards schema-valid navigation filters', async () => {
-  const calls = [];
-  const styleManager = {
-    controlCockpit(action, options) {
-      calls.push({ action, options });
-      return {
-        ok: true,
-        state: {
-          active: true,
-          navigation: { canNext: true, canPrevious: true, canFocus: true },
-        },
-      };
-    },
-  };
-  const viewer = fakeVoiceViewer();
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager,
-    dataManager: fakeVoiceManager(),
-  });
-
-  await runner('control_cockpit', {
-    action: 'next',
-    aircraftClass: 'helicopter',
-  });
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].action, 'next');
-  assert.equal(calls[0].options.aircraftClass, 'helicopter');
-  assert.equal(calls[0].options.targetLayer, null);
-
-  await runner('control_cockpit', {
-    action: 'next',
-    aircraftClass: 'helicopter',
-    targetLayer: 'military',
-  });
-  assert.equal(calls.length, 2);
-  assert.equal(calls[1].action, 'next');
-  assert.equal(calls[1].options.aircraftClass, 'helicopter');
-  assert.equal(calls[1].options.targetLayer, 'military');
-});
-
-test('control_cockpit resolves spoken TR-3B spellings to the tr3b class id', async () => {
-  const calls = [];
-  const styleManager = {
-    controlCockpit(action, options) {
-      calls.push(options);
-      return {
-        ok: true,
-        state: {
-          active: true,
-          navigation: { canNext: true, canPrevious: true, canFocus: true },
-        },
-      };
-    },
-  };
-  const viewer = fakeVoiceViewer();
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager,
-    dataManager: fakeVoiceManager(),
-  });
-
-  // Analyst records carry the class as the unpunctuated id `tr3b`, but nobody
-  // says or writes it that way — every hyphenated/spaced spelling has to land on
-  // the same id or a voice query for TR-3Bs silently matches nothing. Driven
-  // through the real runner, so a broken hand-off fails here.
-  for (const spoken of ['TR-3B', 'tr-3b', 'tr 3b', 'TR 3 B', 'tr3b']) {
-    await runner('control_cockpit', { action: 'next', aircraftClass: spoken });
-    assert.equal(
-      calls.at(-1).aircraftClass,
-      TR3B_CLASS,
-      `"${spoken}" must resolve to ${TR3B_CLASS}`,
-    );
-  }
-
-  // Surgical: real class ids still pass through untouched, and an unrelated
-  // hyphenated value is NOT rewritten — only the TR-3B spellings are aliased.
-  for (const passthrough of [
-    'helicopter',
-    'fastjet',
-    'widebody',
-    'e-3b',
-    'tr-3c',
-  ]) {
-    await runner('control_cockpit', {
-      action: 'next',
-      aircraftClass: passthrough,
-    });
-    assert.equal(calls.at(-1).aircraftClass, passthrough);
-  }
-});
-
-test('control_cockpit delegates selected-flight adoption to the canonical cockpit owner and leaves Context alone', async () => {
-  const calls = [];
-  let contextActive = false;
-  const flights = {
-    trackById() {
-      assert.fail('voice adapter must not mutate tracking');
-    },
-  };
-  const styleManager = {
-    getContextModeState() {
-      return {
-        mode: contextActive ? 'flights' : null,
-        active: contextActive,
-        changing: false,
-      };
-    },
-    setContextMode: () => assert.fail('Cockpit entry must not open Contacts'),
-    controlCockpit(action, options) {
-      calls.push({ action, selectedTarget: options.selectedTarget });
-      return {
-        ok: true,
-        state: {
-          active: true,
-          navigation: { canNext: true, canPrevious: true, canFocus: true },
-        },
-      };
-    },
-  };
-  const viewer = fakeVoiceViewer();
-  const recordCarrier = {};
-  const record = registerEntityContext(recordCarrier, {
-    id: 'abc123',
-    layerId: 'flights',
-    label: 'AAL123',
-  });
-  const contextStore = getContextStore();
-  contextStore.selectedEntityId = record?.id || null;
-  contextStore.selectedAt = Date.now();
-  const dataManager = fakeVoiceManager(
-    [['flights', { module: flights }]],
-    { isEnabled: (layerId) => layerId === 'flights' },
-  );
-  const runner = createGevActionRunner({ viewer, styleManager, dataManager });
-
-  const result = await runner('control_cockpit', { action: 'enter' });
-  assert.equal(result.ok, true);
-  assert.deepEqual(calls, [
-    {
-      action: 'enter',
-      selectedTarget: { layerId: 'flights', id: 'abc123' },
-    },
-  ]);
-});
-
-test('control_cockpit cancellation is inert when Contacts is already active', async () => {
-  const controller = new AbortController();
-  controller.abort();
-  const styleManager = {
-    getContextModeState: () => ({
-      mode: 'flights',
-      active: true,
-      changing: false,
-    }),
-    setContextMode: () => assert.fail('ready Contacts must not be restarted'),
-    controlCockpit: () =>
-      assert.fail('cancelled Cockpit entry must not mutate state'),
-    getCockpitState: () => ({ active: false }),
-  };
-  const viewer = fakeVoiceViewer();
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager,
-    dataManager: {
-      layers: new Map(),
-      isEnabled: () => false,
-      getAll: () => [],
-    },
-  });
-
-  const result = await runner(
-    'control_cockpit',
-    { action: 'enter' },
-    {
-      signal: controller.signal,
-    },
-  );
-  assert.equal(result.ok, false);
-  assert.equal(result.cancelled, true);
-  assert.deepEqual(result.state, { active: false });
-});
-
-test('control_cockpit enters on the current selection and keeps the prior track for rollback', async () => {
-  const contextStore = getContextStore();
-  const first = registerEntityContext(
-    {},
-    {
-      id: 'first',
-      layerId: 'flights',
-      label: 'FIRST',
-    },
-  );
-  const second = registerEntityContext(
-    {},
-    {
-      id: 'second',
-      layerId: 'flights',
-      label: 'SECOND',
-    },
-  );
-  contextStore.selectedEntityId = first.id;
-  contextStore.selectedAt = Date.now();
-  // A newer selection before the turn runs is the one entered.
-  contextStore.selectedEntityId = second.id;
-  contextStore.selectedAt = Date.now();
-  let receivedTarget = null;
-  let receivedRollbackTarget = null;
-  const styleManager = {
-    getAircraftTrackingTarget: () => ({ layerId: 'military', id: 'prior' }),
-    getContextModeState: () => ({ mode: null, active: false, changing: false }),
-    setContextMode: () => assert.fail('Cockpit entry must not open Contacts'),
-    controlCockpit(_action, options) {
-      receivedTarget = options.selectedTarget;
-      receivedRollbackTarget = options.rollbackTarget;
-      return { ok: true, state: { active: true } };
-    },
-  };
-  const viewer = fakeVoiceViewer();
-  const dataManager = {
-    layers: new Map([
-      [
-        'flights',
-        {
-          module: {
-            trackById() {
-              return true;
-            },
-          },
-        },
-      ],
-    ]),
-    isEnabled: (layerId) => layerId === 'flights',
-    getAll: () => [],
-  };
-  const runner = createGevActionRunner({ viewer, styleManager, dataManager });
-
-  const result = await runner('control_cockpit', { action: 'enter' });
-  assert.equal(result.ok, true);
-  assert.deepEqual(receivedTarget, { layerId: 'flights', id: 'second' });
-  assert.deepEqual(receivedRollbackTarget, {
-    layerId: 'military',
-    id: 'prior',
-  });
-});
-
-test('a failed voice Cockpit entry leaves the Context mode as it was', async () => {
-  const calls = [];
-  const styleManager = {
-    getContextModeState: () => ({ mode: null, active: false, changing: false }),
-    setContextMode: () => assert.fail('Cockpit entry must not open Contacts'),
-    controlCockpit() {
-      calls.push('cockpit:enter');
-      return {
-        ok: false,
-        action: 'control_cockpit',
-        error: 'Cockpit entry was unavailable',
-      };
-    },
-  };
-  const viewer = fakeVoiceViewer();
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager,
-    dataManager: {
-      layers: new Map(),
-      isEnabled: () => false,
-      getAll: () => [],
-    },
-  });
-
-  const result = await runner('control_cockpit', { action: 'enter' });
-  assert.equal(result.ok, false);
-  assert.equal(result.error, 'Cockpit entry was unavailable');
-  assert.deepEqual(calls, ['cockpit:enter']);
-  assert.equal(result.contextRollback, undefined);
-});
-test('control_cockpit contains entry exceptions and passes the prior track for rollback', async () => {
-  const calls = [];
-  const styleManager = {
-    getAircraftTrackingTarget: () => ({ layerId: 'military', id: 'prior' }),
-    getContextModeState: () => ({ mode: null, active: false, changing: false }),
-    setContextMode: () => assert.fail('Cockpit entry must not open Contacts'),
-    controlCockpit(_action, options) {
-      calls.push(['cockpit:enter', options.rollbackTarget]);
-      throw new Error('entry exploded');
-    },
-    getCockpitState: () => ({ active: false }),
-  };
-  const viewer = fakeVoiceViewer();
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager,
-    dataManager: {
-      layers: new Map(),
-      isEnabled: () => false,
-      getAll: () => [],
-    },
-  });
-
-  const result = await runner('control_cockpit', { action: 'enter' });
-  assert.equal(result.ok, false);
-  assert.equal(result.error, 'entry exploded');
-  assert.deepEqual(result.state, { active: false });
-  assert.deepEqual(calls, [
-    ['cockpit:enter', { layerId: 'military', id: 'prior' }],
-  ]);
-});
-test('set_context_mode forwards cancellation authority and reports a stale turn', async () => {
-  const controller = new AbortController();
-  let receivedOptions = null;
-  const styleManager = {
-    getContextModeState: () => ({ mode: null, active: false, changing: false }),
-    setPanelCollapsed() {},
-    async setContextMode(_mode, options) {
-      receivedOptions = options;
-      controller.abort();
-      return { ok: false, mode: null };
-    },
-  };
-  const viewer = fakeVoiceViewer();
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager,
-    dataManager: fakeVoiceManager(),
-  });
-  const result = await runner(
-    'set_context_mode',
-    { mode: 'contacts' },
-    {
-      signal: controller.signal,
-      isCurrent: () => !controller.signal.aborted,
-    },
-  );
-  assert.equal(receivedOptions.signal, controller.signal);
-  assert.equal(result.ok, false);
-  assert.equal(result.cancelled, true);
-  // State output speaks the tools' own vocabulary: no context reads as 'off',
-  // the word set_context_mode accepts, with the internal id kept alongside.
-  assert.equal(result.mode, 'off');
-  assert.equal(result.modeInternal, null);
-  assert.equal(result.active, false);
-  assert.equal(result.changing, false);
-});
-
-test('opening Contacts expands Context before activation and returns its settled aircraft window', async () => {
-  const order = [];
-  const contactsWindow = {
-    centeredOn: 'SWA2120',
-    radiusKm: 250,
-    aircraft: 17,
-    flights: 14,
-    military: 3,
-    vessels: 2,
-  };
-  const styleManager = {
-    getContextModeState: () => ({
-      mode: 'flights',
-      active: true,
-      changing: false,
-    }),
-    setPanelCollapsed(panelId, collapsed) {
-      order.push(`panel:${panelId}:${collapsed ? 'closed' : 'open'}`);
-    },
-    async setContextMode(mode) {
-      order.push(`mode:${mode}`);
-      return {
-        ok: true,
-        action: 'set_context_mode',
-        mode: 'flights',
-        active: true,
-        contactsWindow,
-      };
-    },
-  };
-  const viewer = fakeVoiceViewer();
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager,
-    dataManager: fakeVoiceManager(),
-  });
-  const result = await runner('set_context_mode', { mode: 'contacts' });
-  assert.deepEqual(order, ['panel:global-context-panel:open', 'mode:flights']);
-  assert.equal(result.ok, true);
-  assert.deepEqual(result.contactsWindow, contactsWindow);
-  assert.equal(result.contactsWindow.aircraft, 17);
-});
-
-test('set_context_mode pre-dispatch cancellation includes authoritative Context state', async () => {
-  const controller = new AbortController();
-  controller.abort();
-  const styleManager = {
-    getContextModeState: () => ({
-      mode: 'flights',
-      active: true,
-      changing: false,
-    }),
-    setContextMode: () => assert.fail('cancelled request must not dispatch'),
-  };
-  const viewer = fakeVoiceViewer();
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager,
-    dataManager: fakeVoiceManager(),
-  });
-  const result = await runner(
-    'set_context_mode',
-    { mode: 'contacts' },
-    {
-      signal: controller.signal,
-    },
-  );
-  assert.deepEqual(result, {
-    ok: false,
-    action: 'set_context_mode',
-    cancelled: true,
-    error: 'Context request was cancelled before it could run',
-    // Authoritative state, reported in the vocabulary the tool accepts.
-    mode: 'contacts',
-    modeInternal: 'flights',
-    active: true,
-    changing: false,
-  });
-});
-
-test('control_cockpit enter skips selected non-flight context', async () => {
-  const calls = [];
-  let contextActive = false;
-  const styleManager = {
-    getContextModeState: () => ({
-      mode: contextActive ? 'flights' : null,
-      active: contextActive,
-      changing: false,
-    }),
-    setContextMode: () => assert.fail('Cockpit entry must not open Contacts'),
-    controlCockpit(action) {
-      calls.push(`cockpit:${action}`);
-      return {
-        ok: true,
-        state: {
-          active: true,
-          navigation: { canNext: true, canPrevious: true, canFocus: true },
-        },
-      };
-    },
-  };
-  const viewer = fakeVoiceViewer();
-  const recordCarrier = {};
-  const record = registerEntityContext(recordCarrier, {
-    id: 'poi-001',
-    layerId: 'local-datacenters',
-    label: 'Hub 1',
-  });
-  const contextStore = getContextStore();
-  contextStore.selectedEntityId = record?.id || null;
-  contextStore.selectedAt = Date.now();
-  const dataManager = {
-    layers: new Map(),
-    isEnabled: (layerId) => layerId === 'local-datacenters',
-    getAll: () => [],
-  };
-  const runner = createGevActionRunner({ viewer, styleManager, dataManager });
-
-  const result = await runner('control_cockpit', { action: 'enter' });
-  assert.equal(result.ok, true);
-  assert.deepEqual(calls, ['cockpit:enter']);
-});
-
-test('voice CCTV select, next, prev, and nearest report tracking-refused flights after selection', async () => {
-  const calls = [];
-  let activeCameraId = 'cam-a';
-  const cameras = [
-    { id: 'cam-a', name: 'Camera A' },
-    { id: 'cam-b', name: 'Camera B' },
-  ];
-  const cctv = {
-    getUIState() {
-      return {
-        activeCameraId,
-        activeCamera: cameras.find((camera) => camera.id === activeCameraId),
-        cameras,
-      };
-    },
-    selectCamera(id, options) {
-      calls.push(['select', id, options]);
-      activeCameraId = id;
-      return true;
-    },
-    cycleCamera(step, options) {
-      calls.push(['cycle', step, options]);
-      activeCameraId = step > 0 ? 'cam-b' : 'cam-a';
-      return activeCameraId;
-    },
-    focusNearest(options) {
-      calls.push(['nearest', options]);
-      activeCameraId = 'cam-a';
-      return activeCameraId;
-    },
-    focusCamera(id, durationSec) {
-      calls.push(['focus', id, durationSec]);
-      return CCTV_FOCUS_RESULT.TRACKING_HOLDS_VIEW;
-    },
-  };
-  const dataManager = {
-    layers: new Map([['cctv', { module: cctv }]]),
-    isEnabled: () => true,
-  };
-
-  for (const args of [
-    { action: 'select', cameraQuery: 'Camera B' },
-    { action: 'next' },
-    { action: 'prev' },
-    { action: 'nearest' },
-  ]) {
-    const result = await controlCctv(dataManager, args);
-    assert.equal(result.ok, false);
-    assert.equal(
-      result.error,
-      'Camera selected; tracking holds the view — say untrack to fly',
-    );
-  }
-
-  assert.deepEqual(calls, [
-    ['select', 'cam-b', undefined],
-    ['focus', 'cam-b', 1.8],
-    ['cycle', 1, undefined],
-    ['focus', 'cam-b', 1.8],
-    ['cycle', -1, undefined],
-    ['focus', 'cam-a', 1.8],
-    ['nearest', { focus: false }],
-    ['focus', 'cam-a', 1.8],
-  ]);
-});
-
-test('voice CCTV coverage writes the canonical durable coverage mode', async () => {
-  let coverageMode = 'viewshed';
-  const calls = [];
-  const cctv = {
-    getUIState: () => ({
-      coverageMode,
-      showCoverage: coverageMode !== 'off',
-    }),
-  };
-  const dataManager = {
-    layers: new Map([['cctv', { module: cctv }]]),
-    isEnabled: () => true,
-    setLayerParams(layerId, params, options) {
-      calls.push([layerId, params, options]);
-      coverageMode = params.coverageMode;
-    },
-  };
-
-  let result = await controlCctv(dataManager, { action: 'coverage' });
-  assert.equal(result.coverageMode, 'off');
-
-  result = await controlCctv(dataManager, {
-    action: 'coverage',
-    enabled: true,
-  });
-  assert.equal(result.coverageMode, 'on');
-  assert.deepEqual(calls, [
-    ['cctv', { coverageMode: 'off' }, { origin: 'voice' }],
-    ['cctv', { coverageMode: 'on' }, { origin: 'voice' }],
-  ]);
 });
 
 test('voice Radio resolves Austin and exposes semantic selection, volume, pause, and stop', async () => {
@@ -4186,127 +2613,6 @@ test('voice Radio Pause while disabled is a truthful playback-only no-op', async
   assert.equal(lifecycleCalls, 0);
 });
 
-// ---------------------------------------------------------------------------
-// Cockpit choreography must not take the Context visual lane.
-//
-// `control_cockpit` establishes Contacts as its own PRECONDITION by calling the
-// public setContextMode facade internally. That facade claims the visual
-// restore lane so a genuine operator Context request supersedes a delayed
-// shared style/detection restore — correct for the operator, wrong here: a
-// cockpit transition is inert by rule, and claiming would cancel a pending
-// shared restore the operator never overrode. These pins must be able to TELL
-// THE TWO APART, which a claim-count-only assertion cannot.
-// ---------------------------------------------------------------------------
-
-test('voice Cockpit entry, entered or failed, never changes the Context mode', async () => {
-  for (const entered of [true, false]) {
-    const calls = [];
-    const styleManager = {
-      getContextModeState: () => ({
-        mode: null,
-        active: false,
-        changing: false,
-      }),
-      setPanelCollapsed() {},
-      setContextMode: async (mode) => {
-        calls.push(mode);
-        return { ok: true, mode, active: true };
-      },
-      controlCockpit: async () =>
-        entered
-          ? { ok: true, action: 'control_cockpit', state: { active: true } }
-          : {
-              ok: false,
-              action: 'control_cockpit',
-              error: 'entry failed',
-              state: { active: false },
-            },
-      getCockpitState: () => ({ active: false }),
-      getAircraftTrackingTarget: () => null,
-    };
-    const layerCalls = [];
-    const viewer = fakeVoiceViewer();
-    const runner = createGevActionRunner({
-      viewer,
-      styleManager,
-      dataManager: {
-        layers: new Map([
-          ['flights', { module: {} }],
-          ['military', { module: {} }],
-        ]),
-        isEnabled: (layerId) => layerId === 'flights',
-        setEnabled: async (...args) => {
-          layerCalls.push(args);
-          return true;
-        },
-        getAll: () => [],
-      },
-    });
-    const result = await runner('control_cockpit', { action: 'enter' });
-    assert.equal(result.ok, entered);
-    assert.deepEqual(calls, [], 'no Context mode change');
-    assert.deepEqual(layerCalls, [], 'no layer change');
-  }
-});
-
-function contextClaimProbe({
-  entrySucceeds = true,
-  cockpitSucceeds = true,
-} = {}) {
-  const calls = [];
-  let contextMode = null;
-  const styleManager = {
-    getContextModeState: () => ({
-      mode: contextMode,
-      active: contextMode !== null,
-      changing: false,
-    }),
-    setPanelCollapsed() {},
-    setContextMode: async (mode, options = {}) => {
-      calls.push({ mode, claimVisualAuthority: options.claimVisualAuthority });
-      if (!entrySucceeds) return { ok: false, error: 'Contacts refused' };
-      contextMode = mode;
-      return { ok: true, mode, active: mode !== null };
-    },
-    controlCockpit: async () =>
-      cockpitSucceeds
-        ? { ok: true, action: 'control_cockpit', state: { active: true } }
-        : {
-            ok: false,
-            action: 'control_cockpit',
-            error: 'entry failed',
-            state: { active: false },
-          },
-    getCockpitState: () => ({ active: false }),
-    getAircraftTrackingTarget: () => null,
-  };
-  const viewer = fakeVoiceViewer();
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager,
-    dataManager: {
-      layers: new Map(),
-      isEnabled: () => false,
-      getAll: () => [],
-    },
-  });
-  return { runner, calls };
-}
-
-test('a genuine set_context_mode request DOES claim the visual lane', async () => {
-  const probe = contextClaimProbe();
-  await probe.runner('set_context_mode', { mode: 'contacts' });
-
-  assert.equal(probe.calls.length, 1);
-  // The operator's own request must take authority: undefined (the facade
-  // default) or an explicit true both mean "claim".
-  assert.notEqual(
-    probe.calls[0].claimVisualAuthority,
-    false,
-    'an operator Context request must not opt out of claiming',
-  );
-});
-
 /**
  * Viewer stub for the moveEnd prewarm: enough scene graph for
  * `createGevActionRunner` to install its listeners, with every pick under the
@@ -4497,600 +2803,6 @@ test('an unexpected prewarm failure is logged once at debug level, never thrown'
     );
     assert.match(debugLines[0], /view-target prewarm skipped/);
     assert.match(debugLines[0], /scene graph is mid-teardown/);
-  });
-});
-
-test('a lost cross-mode switch reports every mode field in the shared vocabulary', async () => {
-  // The primary `mode` was translated first; the failure path also carries
-  // `priorMode` and a diagnostic sentence naming the mode. One leaked internal
-  // id is enough to put the model back where it started — reading 'flights'
-  // and concluding Contacts is off.
-  const styleManager = {
-    getContextModeState: () => ({
-      mode: null,
-      active: false,
-      changing: false,
-      entering: 'flights',
-    }),
-    setPanelCollapsed() {},
-    async setContextMode() {
-      return {
-        ok: false,
-        action: 'set_context_mode',
-        mode: null,
-        active: false,
-        changing: false,
-        entering: 'flights',
-        contextOff: true,
-        priorMode: 'flights',
-        error: 'Switch to contacts did not complete — Context is now off',
-      };
-    },
-  };
-  const viewer = fakeVoiceViewer();
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager,
-    dataManager: fakeVoiceManager(),
-  });
-  const result = await runner('set_context_mode', { mode: 'contacts' });
-  assert.equal(result.mode, 'off');
-  assert.equal(result.modeInternal, null);
-  assert.equal(
-    result.priorMode,
-    'contacts',
-    'the mode that was lost is named the way the tools name it',
-  );
-  assert.equal(result.priorModeInternal, 'flights');
-  assert.equal(result.entering, 'contacts');
-  assert.equal(result.enteringInternal, 'flights');
-  assert.doesNotMatch(
-    JSON.stringify(result),
-    /"(mode|priorMode|entering)":"flights"/,
-    'no model-readable mode field may carry the internal id',
-  );
-});
-
-/** A runner over one Space Missions layer whose switch answers `enable`. */
-function spaceMissionsVoiceRig({
-  enable = true,
-  cockpit = false,
-  missionsOn = false,
-  contextMode = null,
-} = {}) {
-  const calls = { setEnabled: [], panels: [], contextModes: [], waits: 0 };
-  let satellitesOn = true;
-  const missions = {
-    id: 'rocket-launches',
-    name: 'Space Missions (30d)',
-    async waitForSatelliteIntents() {
-      calls.waits += 1;
-      missionsOn = false;
-      return true;
-    },
-  };
-  const dataManager = {
-    layers: new Map([
-      ['rocket-launches', { module: missions }],
-      ['satellites', { module: { id: 'satellites', name: 'Satellites' } }],
-    ]),
-    getAll: () => [
-      { id: 'rocket-launches', name: missions.name, enabled: missionsOn },
-      { id: 'satellites', name: 'Satellites', enabled: satellitesOn },
-    ],
-    isEnabled: (id) => (id === 'rocket-launches' ? missionsOn : satellitesOn),
-    async setEnabled(id, enabled, options) {
-      calls.setEnabled.push([id, enabled, options?.origin]);
-      if (id === 'rocket-launches') missionsOn = enable && enabled;
-      else satellitesOn = enabled;
-      return id === 'rocket-launches' ? enable || !enabled : true;
-    },
-  };
-  const styleManager = {
-    getContextModeState: () => ({
-      mode: contextMode,
-      active: Boolean(contextMode),
-    }),
-    getCockpitState: () => ({ active: cockpit }),
-    setPanelCollapsed: (...args) => calls.panels.push(args),
-    async setContextMode(mode) {
-      calls.contextModes.push(mode);
-      return { ok: true, mode };
-    },
-  };
-  const runner = createGevActionRunner({
-    viewer: {
-      clock: { onTick: { addEventListener: () => () => {} } },
-      scene: { canvas: { addEventListener() {}, removeEventListener() {} } },
-      camera: { moveEnd: { addEventListener() {} } },
-    },
-    styleManager,
-    dataManager,
-  });
-  return { calls, runner };
-}
-
-test('set_context_mode space-missions switches the layer on and opens its panel', async () => {
-  for (const mode of ['space-missions', 'missions', 'space mission']) {
-    const { calls, runner } = spaceMissionsVoiceRig();
-    const result = await runner('set_context_mode', { mode });
-    assert.equal(result.ok, true, mode);
-    assert.equal(result.action, 'set_context_mode');
-    assert.equal(result.mode, 'space-missions');
-    assert.equal(result.layerId, 'rocket-launches');
-    assert.deepEqual(
-      calls.contextModes,
-      [],
-      'Space Missions is not a Context mode',
-    );
-    assert.deepEqual(calls.setEnabled, [['rocket-launches', true, 'voice']]);
-    assert.deepEqual(calls.panels, [
-      ['space-missions-panel', false, { explicit: true }],
-    ]);
-  }
-});
-
-test('set_context_mode off leaves Space Missions when no Context mode is on', async () => {
-  const { calls, runner } = spaceMissionsVoiceRig({ missionsOn: true });
-  const result = await runner('set_context_mode', { mode: 'off' });
-  assert.equal(result.ok, true);
-  assert.equal(result.mode, 'off');
-  assert.deepEqual(calls.setEnabled, [['rocket-launches', false, 'voice']]);
-  assert.deepEqual(calls.contextModes, [], 'Context is not asked to change');
-});
-
-test('set_context_mode off still ends Contacts first and leaves Space Missions on', async () => {
-  const { calls, runner } = spaceMissionsVoiceRig({
-    missionsOn: true,
-    contextMode: 'flights',
-  });
-  await runner('set_context_mode', { mode: 'off' });
-  assert.deepEqual(calls.contextModes, [null]);
-  assert.deepEqual(calls.setEnabled, []);
-});
-
-test('set_context_mode space-missions leaves the panel shut under the Cockpit', async () => {
-  const { calls, runner } = spaceMissionsVoiceRig({ cockpit: true });
-  const result = await runner('set_context_mode', { mode: 'space-missions' });
-  assert.equal(result.ok, true, 'the layer still switches on');
-  assert.deepEqual(calls.setEnabled, [['rocket-launches', true, 'voice']]);
-  assert.deepEqual(
-    calls.panels,
-    [],
-    'no panel write while the Cockpit owns the screen',
-  );
-});
-
-test('a Space Missions start that fails opens no panel and says so', async () => {
-  const { calls, runner } = spaceMissionsVoiceRig({ enable: false });
-  const result = await runner('set_context_mode', { mode: 'space-missions' });
-  assert.equal(result.ok, false);
-  assert.equal(result.action, 'set_context_mode');
-  assert.match(result.error, /Could not enable/);
-  assert.deepEqual(calls.panels, []);
-  assert.deepEqual(calls.contextModes, []);
-});
-
-test('a voice Satellites OFF waits for Space Missions to finish reacting', async () => {
-  const { calls, runner } = spaceMissionsVoiceRig();
-  const result = await runner('set_layer_visibility', {
-    layerId: 'satellites',
-    enabled: false,
-  });
-  assert.equal(result.ok, true);
-  assert.equal(calls.waits, 1);
-});
-
-test('an absent secondary mode stays absent instead of claiming to be off', async () => {
-  const styleManager = {
-    getContextModeState: () => ({
-      mode: 'flights',
-      active: true,
-      changing: false,
-      entering: null,
-    }),
-    setPanelCollapsed() {},
-    async setContextMode() {
-      return {
-        ok: true,
-        action: 'set_context_mode',
-        mode: 'flights',
-        active: true,
-        entering: null,
-      };
-    },
-  };
-  const viewer = fakeVoiceViewer();
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager,
-    dataManager: fakeVoiceManager(),
-  });
-  const result = await runner('set_context_mode', { mode: 'contacts' });
-  assert.equal(result.mode, 'contacts');
-  assert.equal(
-    result.entering,
-    null,
-    'nothing is entering — calling that "off" would assert a transition that is not happening',
-  );
-});
-
-/**
- * Front 5 (owner's live trial, 2026-08-22 01:42-01:44). Contacts was active
- * with contact N546PC as its subject, a DATACENTER sat in the recency slot,
- * and "how many nearby" produced 15 from a radius centred on the datacenter
- * while the panel showed 111. Two causes: the wrong centre, and two different
- * computations for one question (the panel's live-position window vs the
- * analyst's 2 000-record last-fix slice). These pin the unified engine.
- */
-function awarenessSubjectHarness({ subject, flights = [], military = [] }) {
-  const position = subject ? fromDegrees(-97.9, 29.9, 9000) : null;
-  const snapshotFlights = flights.slice(0, 20_000);
-  const snapshotMilitary = military.slice(0, 20_000);
-  return {
-    snapshot: subject
-      ? { subject: { ...subject, position }, radiusM: 250_000, cohorts: [] }
-      : null,
-    aircraftSnapshot: subject
-      ? {
-          subject: { ...subject, position },
-          evaluatedAt: 1_790_782_400_000,
-          radiusM: 250_000,
-          cohorts: {
-            flights: {
-              count: snapshotFlights.length,
-              complete: flights.length <= 20_000,
-              truncated: flights.length > 20_000,
-              items: snapshotFlights.map((item) => ({ ...item })),
-            },
-            military: {
-              count: snapshotMilitary.length,
-              complete: military.length <= 20_000,
-              truncated: military.length > 20_000,
-              items: snapshotMilitary.map((item) => ({ ...item })),
-            },
-          },
-          contactsWindow: {
-            centeredOn: subject.label || subject.id,
-            radiusKm: 250,
-            aircraft: snapshotFlights.length + snapshotMilitary.length,
-            flights: snapshotFlights.length,
-            military: snapshotMilitary.length,
-            vessels: 'unknown',
-            complete: flights.length <= 20_000 && military.length <= 20_000,
-          },
-        }
-      : null,
-    flights,
-    military,
-  };
-}
-
-let awarenessInstance = null;
-/** One Contacts layer bound to the catalog singletons, built on first use. */
-async function awarenessLayer() {
-  if (awarenessInstance) return awarenessInstance;
-  const [{ createApplicationAwareness }, flights, military, vessels, installations] =
-    await Promise.all([
-      import('../app/layers/militaryAwareness.js'),
-      import('../data/flights.js'),
-      import('../data/militaryFlights.js'),
-      import('../data/aisLiveVessels.js'),
-      import('../data/militaryInstallations.js'),
-    ]);
-  awarenessInstance = createApplicationAwareness({
-    flights: flights.default,
-    military: military.default,
-    vessels: vessels.default,
-    installations: installations.default,
-  });
-  return awarenessInstance;
-}
-
-async function withAwareness(harness, run) {
-  const awareness = await awarenessLayer();
-  const flightsLayer = (await import('../data/flights.js')).default;
-  const militaryLayer = (await import('../data/militaryFlights.js')).default;
-  const originals = {
-    snapshot: awareness.getContextSnapshot,
-    aircraftSnapshot: awareness.getAircraftQuerySnapshot,
-    flightsNearby: flightsLayer.getNearby,
-    militaryNearby: militaryLayer.getNearby,
-  };
-  awareness.getContextSnapshot = () => harness.snapshot;
-  awareness.getAircraftQuerySnapshot = () => {
-    const snapshot = harness.aircraftSnapshot;
-    if (!snapshot) return null;
-    return {
-      ...snapshot,
-      subject: { ...snapshot.subject },
-      contactsWindow: snapshot.contactsWindow
-        ? { ...snapshot.contactsWindow }
-        : null,
-      cohorts: Object.fromEntries(
-        Object.entries(snapshot.cohorts).map(([key, cohort]) => [
-          key,
-          {
-            ...cohort,
-            provenance: cohort.provenance
-              ? {
-                  ...cohort.provenance,
-                  stats: cohort.provenance.stats
-                    ? { ...cohort.provenance.stats }
-                    : undefined,
-                }
-              : null,
-            items: cohort.items.map((item) => ({ ...item })),
-          },
-        ]),
-      ),
-    };
-  };
-  flightsLayer.getNearby = () => harness.flights.slice();
-  militaryLayer.getNearby = () => harness.military.slice();
-  try {
-    return await run(awareness);
-  } finally {
-    awareness.getContextSnapshot = originals.snapshot;
-    awareness.getAircraftQuerySnapshot = originals.aircraftSnapshot;
-    flightsLayer.getNearby = originals.flightsNearby;
-    militaryLayer.getNearby = originals.militaryNearby;
-  }
-}
-
-function analystRunner(awareness, { getAll } = {}) {
-  const flights = {
-    id: 'flights',
-    // Deliberately a DIFFERENT population from the proximity window: this is
-    // the record slice the old engine counted, and the unified answer must not
-    // come from it.
-    getAnalystRecords: () => [
-      { id: 'STALE1', icao24: 'aaa001', lat: 29.9, lon: -97.9 },
-    ],
-  };
-  const viewer = {
-    clock: { onTick: { addEventListener: () => () => {} } },
-    scene: { canvas: { addEventListener() {}, removeEventListener() {} } },
-    camera: {
-      moveEnd: { addEventListener() {} },
-      positionCartographic: {
-        height: 300_000,
-        latitude: 0.52,
-        longitude: -1.71,
-      },
-    },
-  };
-  return createGevActionRunner({
-    viewer,
-    styleManager: {},
-    dataManager: {
-      layers: new Map([
-        ['flights', { module: flights }],
-        ['military-awareness', { module: awareness }],
-      ]),
-      isEnabled: (id) => id === 'flights',
-      getAll:
-        getAll ||
-        (() => [
-          {
-            id: 'flights',
-            name: 'Live Flights',
-            enabled: true,
-            stats: { count: 1 },
-          },
-        ]),
-    },
-  });
-}
-test('front5: a nearby ask centres on the Contacts SUBJECT, not the selected datacenter', async () => {
-  const harness = awarenessSubjectHarness({
-    subject: { id: 'a1b2c3', label: 'N546PC' },
-    flights: Array.from({ length: 111 }, (_, i) => ({
-      id: `F${i}`,
-      icao24: `f${i}`,
-      distance: 1000 * i,
-    })),
-    military: Array.from({ length: 5 }, (_, i) => ({
-      id: `M${i}`,
-      icao24: `m${i}`,
-      distance: 500 * i,
-    })),
-  });
-  await withAwareness(harness, async (awareness) => {
-    const runner = analystRunner(awareness);
-    const result = await runner('analyst_query', {
-      layers: ['flights', 'military'],
-      // The centre the model reached for in the field: the selected datacenter.
-      scope: {
-        kind: 'radius',
-        km: 250,
-        center: { lat: 29.429371, lon: -98.486908 },
-      },
-    });
-    assert.equal(result.ok, true);
-    // A centre that is NOT the subject is answered where it was asked, and is
-    // NOT silently re-pointed at the subject.
-    assert.match(result.coverage.scope, /^radius:250km/);
-    const subjectCentred = await runner('analyst_query', {
-      layers: ['flights', 'military'],
-      scope: { kind: 'radius', km: 250 },
-    });
-    assert.equal(
-      subjectCentred.count,
-      116,
-      'the subject-centred count is the window cohort',
-    );
-    assert.equal(subjectCentred.scopeLabel, 'within 250 km of N546PC');
-    assert.equal(subjectCentred.window.engine, 'contacts-window');
-    assert.equal(subjectCentred.window.centeredOn, 'N546PC');
-  });
-});
-
-test('front5: the spoken count and the panel window are ONE number by construction', async () => {
-  const [{ createQueries }, flights, military] = await Promise.all([
-    import('../layers/awareness/queries.js'),
-    import('../data/flights.js'),
-    import('../data/militaryFlights.js'),
-  ]);
-  const { collectAircraftProximityWindow } = createQueries({
-    state: {},
-    services: { flights: flights.default, military: military.default },
-    parts: {},
-  });
-  const harness = awarenessSubjectHarness({
-    subject: { id: 'a1b2c3', label: 'N546PC' },
-    flights: Array.from({ length: 111 }, (_, i) => ({
-      id: `F${i}`,
-      icao24: `f${i}`,
-    })),
-    military: Array.from({ length: 5 }, (_, i) => ({
-      id: `M${i}`,
-      icao24: `m${i}`,
-    })),
-  });
-  await withAwareness(harness, async (awareness) => {
-    // What the PANEL computes for this subject...
-    const panel = collectAircraftProximityWindow(
-      harness.snapshot.subject.position,
-      {
-        subject: harness.snapshot.subject,
-      },
-    );
-    // ...and what VOICE answers for the same subject.
-    const spoken = await analystRunner(awareness)('analyst_query', {
-      layers: ['flights', 'military'],
-      scope: { kind: 'radius', km: 250 },
-    });
-    assert.equal(
-      spoken.count,
-      panel.aircraft,
-      'one engine, two consumers — these can never disagree again',
-    );
-    assert.equal(spoken.window.flights, panel.flights.length);
-    assert.equal(spoken.window.military, panel.military.length);
-  });
-});
-
-test('front5: Contacts active with NO subject falls back to the view, not an empty panel', async () => {
-  const harness = awarenessSubjectHarness({ subject: null });
-  await withAwareness(harness, async (awareness) => {
-    const result = await analystRunner(awareness)('analyst_query', {
-      layers: ['flights'],
-      scope: { kind: 'radius', km: 250 },
-    });
-    assert.equal(result.ok, true);
-    assert.notEqual(
-      result.window?.engine,
-      'contacts-window',
-      'there is no window to read',
-    );
-    assert.match(
-      result.coverage.scope,
-      /^radius:250km$/,
-      'and it is not named after a subject that does not exist',
-    );
-    assert.equal(result.contactsWindowCount, undefined);
-  });
-});
-
-test('front5: an explicit region still uses the region engine while Contacts is active', async () => {
-  const harness = awarenessSubjectHarness({
-    subject: { id: 'a1b2c3', label: 'N546PC' },
-    flights: Array.from({ length: 111 }, (_, i) => ({
-      id: `F${i}`,
-      icao24: `f${i}`,
-    })),
-  });
-  await withAwareness(harness, async (awareness) => {
-    const result = await analystRunner(awareness)('analyst_query', {
-      layers: ['flights'],
-      scope: { kind: 'region', name: 'Texas' },
-    });
-    assert.notEqual(
-      result.window?.engine,
-      'contacts-window',
-      'an explicit place wins over Contacts state',
-    );
-    assert.ok(
-      String(result.coverage?.scope || result.error || '').includes('region'),
-      'and is answered by the region engine',
-    );
-  });
-});
-
-/**
- * The centre test decides whether a nearby ask is answered from the Contacts
- * window or as a general query about somewhere else. A lat/lon delta BOX gets
- * that wrong in both directions, so these pins sit exactly where a box and a
- * true distance disagree — anywhere else, both agree and prove nothing.
- * Subject is at (29.9, -97.9); 1 deg lat ~= 111.19 km, 1 deg lon ~= 96.5 km there.
- */
-function subjectWindowHarness() {
-  return awarenessSubjectHarness({
-    subject: { id: 'a1b2c3', label: 'N546PC' },
-    flights: Array.from({ length: 111 }, (_, i) => ({
-      id: `F${i}`,
-      icao24: `f${i}`,
-    })),
-    military: Array.from({ length: 5 }, (_, i) => ({
-      id: `M${i}`,
-      icao24: `m${i}`,
-    })),
-  });
-}
-
-test('front5: the box DIAGONAL is not the subject — 1.32 km away is somewhere else', async () => {
-  // Both deltas are under 0.01, so a box calls this the subject. The real
-  // separation is 1.32 km. This is the case the coordinator flagged: a centre
-  // far enough to be a different place, slipping through on the diagonal.
-  await withAwareness(subjectWindowHarness(), async (awareness) => {
-    const result = await analystRunner(awareness)('analyst_query', {
-      layers: ['flights', 'military'],
-      scope: {
-        kind: 'radius',
-        km: 250,
-        center: { lat: 29.9 + 0.009, lon: -97.9 + 0.009 },
-      },
-    });
-    assert.notEqual(
-      result.window?.engine,
-      'contacts-window',
-      '1.32 km away must not be answered as the subject’s window',
-    );
-    // And it must not masquerade: the payload names the engine that ran.
-    assert.match(result.coverage.scope, /^radius:250km/);
-    assert.notEqual(
-      result.count,
-      116,
-      'a different place gets a different answer',
-    );
-  });
-});
-
-test('front5: 0.99 km due EAST is the subject, though a degree box rejects it', async () => {
-  // A degree of longitude is short at this latitude, so 0.0103 deg is only
-  // 0.99 km — inside 1 km — yet over the 0.01 box threshold. A box would send
-  // the operator a different, smaller number for a centre that IS the contact.
-  await withAwareness(subjectWindowHarness(), async (awareness) => {
-    const result = await analystRunner(awareness)('analyst_query', {
-      layers: ['flights', 'military'],
-      scope: {
-        kind: 'radius',
-        km: 250,
-        center: { lat: 29.9, lon: -97.9 + 0.0103 },
-      },
-    });
-    assert.equal(
-      result.window?.engine,
-      'contacts-window',
-      '0.99 km away IS the subject',
-    );
-    assert.equal(
-      result.count,
-      116,
-      'and gets the window number the panel shows',
-    );
-    assert.equal(result.window.centeredOn, 'N546PC');
   });
 });
 
@@ -5287,46 +2999,6 @@ function controlRadio(viewer, manager, args, options) {
   });
 }
 
-test('ALPR common names toggle only the registered camera layer through the normal voice action', async () => {
-  const viewer = fakeVoiceViewer();
-  const calls = [];
-  let enabled = false;
-  const dataManager = {
-    layers: new Map([['alpr-cameras', { module: {} }]]),
-    getAll: () => [{ id: 'alpr-cameras', name: 'ALPR Cameras' }],
-    isEnabled: () => enabled,
-    setEnabled: async (id, value) => {
-      calls.push([id, value]);
-      enabled = value;
-      return true;
-    },
-  };
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager: {},
-    dataManager,
-  });
-  for (const alias of [
-    'alpr-cameras',
-    'alpr',
-    'alpr cameras',
-    'flock cameras',
-    'license plate readers',
-    'license plate cameras',
-    'plate readers',
-  ]) {
-    for (const value of [true, false]) {
-      const result = await runner('set_layer_visibility', {
-        layerId: alias,
-        enabled: value,
-      });
-      assert.equal(result.ok, true);
-      assert.equal(result.layerId, 'alpr-cameras');
-      assert.deepEqual(calls.at(-1), ['alpr-cameras', value]);
-    }
-  }
-});
-
 test('GNSS integrity and interference common names toggle only the GNSS layer through the normal voice action', async () => {
   const viewer = fakeVoiceViewer();
   const calls = [];
@@ -5368,95 +3040,23 @@ test('GNSS integrity and interference common names toggle only the GNSS layer th
   }
 });
 
-test('Local ADS-B common names toggle only the receiver layer through the normal voice action', async () => {
-  const viewer = fakeVoiceViewer();
-  const calls = [];
-  let enabled = false;
-  const dataManager = {
-    layers: new Map([['local-adsb', { module: {} }]]),
-    getAll: () => [{ id: 'local-adsb', name: 'Local ADS-B' }],
-    isEnabled: () => enabled,
-    setEnabled: async (id, value) => {
-      calls.push([id, value]);
-      enabled = value;
-      return true;
-    },
-  };
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager: {},
-    dataManager,
-  });
-  for (const alias of [
-    'local-adsb',
-    'local ADS-B',
-    'Local ADSB',
-    'my receiver',
-    'my antenna',
-    'my SDR',
-  ]) {
-    for (const value of [true, false]) {
-      const result = await runner('set_layer_visibility', {
-        layerId: alias,
-        enabled: value,
-      });
-      assert.equal(result.ok, true);
-      assert.equal(result.layerId, 'local-adsb');
-      assert.deepEqual(calls.at(-1), ['local-adsb', value]);
-    }
-  }
-});
-
-test('ISS voice lookup uses the registered satellite instance', async () => {
-  const calls = [];
-  const viewer = fakeVoiceViewer();
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager: {},
-    dataManager: {
-      layers: new Map([
-        [
-          'satellites',
-          {
-            module: {
-              getNextIssPass(query) {
-                calls.push(query);
-                return { status: 'none' };
-              },
-            },
-          },
-        ],
-      ]),
-    },
-  });
-  const result = await runner('next_iss_pass', {
-    latitude: 30,
-    longitude: -97,
-    minElevationDeg: 15,
-  });
-  assert.deepEqual(calls, [{ latDeg: 30, lonDeg: -97, minElevDeg: 15 }]);
-  assert.match(result.error, /No ISS pass above 15/);
-});
-
 test('analyst_query and get_current_view_state carry stale feed provenance', async () => {
   const now = Date.now();
-  const flights = {
-    id: 'flights',
-    source: 'OpenSky Network',
+  const transit = {
+    id: 'transit',
+    source: 'GTFS-RT',
     getStats: () => ({
-      source: 'OpenSky Network',
+      source: 'GTFS-RT',
       stale: true,
       count: 12,
       lastUpdate: now - 240_000,
     }),
     getAnalystRecords: () => [
       {
-        id: 'SWA1',
-        icao24: 'aaa001',
+        id: 'bus-a',
         lat: 30.27,
         lon: -97.74,
-        altitudeM: 11000,
-        onGround: false,
+        speedMps: 11,
       },
     ],
   };
@@ -5474,15 +3074,15 @@ test('analyst_query and get_current_view_state carry stale feed provenance', asy
     },
   };
   const dataManager = {
-    layers: new Map([['flights', { module: flights }]]),
-    isEnabled: (id) => id === 'flights',
+    layers: new Map([['transit', { module: transit }]]),
+    isEnabled: (id) => id === 'transit',
     getAll: () => [
       {
-        id: 'flights',
-        name: 'Live Flights',
+        id: 'transit',
+        name: 'Transit',
         enabled: true,
-        source: 'OpenSky Network',
-        stats: flights.getStats(),
+        source: 'GTFS-RT',
+        stats: transit.getStats(),
       },
     ],
   };
@@ -5490,8 +3090,6 @@ test('analyst_query and get_current_view_state carry stale feed provenance', asy
     viewer,
     styleManager: {
       activeStyle: 'normal',
-      getContextModeState: () => ({ mode: null, active: false }),
-      getCockpitState: () => ({ active: false }),
       getControlState: () => null,
     },
     dataManager,
@@ -5502,7 +3100,7 @@ test('analyst_query and get_current_view_state carry stale feed provenance', asy
   assert.match(view.feedProvenance.note, /STALE/);
 
   const query = await runner('analyst_query', {
-    layers: ['flights'],
+    layers: ['transit'],
     scope: { kind: 'view' },
     limit: 5,
   });
@@ -5511,69 +3109,6 @@ test('analyst_query and get_current_view_state carry stale feed provenance', asy
   assert.equal(query.feedProvenance.overall, 'stale');
   assert.equal(query.coverage.layersQueried[0].feedState, 'stale');
   assert.match(query.feedProvenance.note, /do not describe this as live/i);
-});
-
-test('general satellite pass resolves once, refuses ambiguity, and preserves ISS call semantics', async () => {
-  const calls = [];
-  const pass = {
-    riseMs: Date.now() + 60000,
-    setMs: Date.now() + 360000,
-    maxElevMs: Date.now() + 180000,
-    maxElevDeg: 30,
-    riseAzDeg: 90,
-    visible: false,
-  };
-  const layer = {
-    resolveSatelliteForPass(target) {
-      return target === 'starlink'
-        ? { status: 'ambiguous', candidates: [{ noradId: 1 }, { noradId: 2 }] }
-        : { status: 'ok', noradId: 25544, name: 'ISS' };
-    },
-    getNextSatellitePass(id, options) {
-      calls.push({ id, ...options });
-      return { status: 'ok', pass };
-    },
-    getNextIssPass(options) {
-      calls.push(options);
-      return { status: 'ok', pass };
-    },
-  };
-  const viewer = fakeVoiceViewer();
-  const runner = createGevActionRunner({
-    viewer,
-    styleManager: {},
-    dataManager: { layers: new Map([['satellites', { module: layer }]]) },
-  });
-  const ambiguous = await runner('next_satellite_pass', { target: 'starlink' });
-  assert.equal(ambiguous.status, 'ambiguous');
-  assert.equal(calls.length, 0);
-  const args = { latitude: 30, longitude: -97, minElevationDeg: 15 };
-  const general = await runner('next_satellite_pass', {
-    target: '25544',
-    visibleOnly: true,
-    ...args,
-  });
-  assert.equal(general.action, 'next_satellite_pass');
-  assert.deepEqual(calls[0], {
-    id: 25544,
-    latDeg: 30,
-    lonDeg: -97,
-    minElevDeg: 15,
-    requireVisible: true,
-  });
-  const iss = await runner('next_iss_pass', args);
-  assert.deepEqual(calls[1], { latDeg: 30, lonDeg: -97, minElevDeg: 15 });
-  for (const key of [
-    'observer',
-    'riseIso',
-    'minutesFromNow',
-    'durationMin',
-    'peakElevationDeg',
-    'riseDirection',
-  ])
-    assert.deepEqual(iss[key], general[key]);
-  assert.equal(iss.visible, false);
-  assert.equal(iss.action, 'next_iss_pass');
 });
 
 function manifestRunner(
@@ -5621,21 +3156,19 @@ function manifestRunner(
 test('analyst_query counts the whole loaded set, not a 2,000-record slice', async () => {
   const rows = Array.from({ length: 8114 }, (_, i) => ({
     id: `F${i}`,
-    icao24: `f${i}`,
     lat: 10 + (i % 50),
     lon: 20,
-    altitudeM: 1000 + i,
-    onGround: false,
+    speedMps: 1000 + i,
   }));
-  const flights = {
+  const transit = {
     getStats: () => ({ count: rows.length, lastUpdate: Date.now() }),
     getAnalystRecords: (maxCount = 2000) => rows.slice(0, maxCount),
   };
-  const { runner } = manifestRunner({ flights });
+  const { runner } = manifestRunner({ transit });
   const result = await runner('analyst_query', {
-    layers: ['flights'],
+    layers: ['transit'],
     scope: { kind: 'anywhere' },
-    sortBy: 'altitudeM',
+    sortBy: 'speedMps',
     limit: 1,
   });
   assert.equal(result.ok, true);
@@ -5785,182 +3318,60 @@ test('spoken layer names from the manifest reach the newer layers', async () => 
   );
 });
 
-test('the Contacts window ranks, filters and formats like any analyst answer', async () => {
-  const harness = awarenessSubjectHarness({
-    subject: { id: 'a1b2c3', label: 'N546PC' },
-    flights: Array.from({ length: 20 }, (_, i) => ({
-      id: `F${i}`,
-      icao24: `f${i}`,
-      distance: 1000 * (i + 1),
-    })),
-    military: [],
-  });
-  await withAwareness(harness, async (awareness) => {
-    const flights = {
-      id: 'flights',
-      getAnalystRecords: () =>
-        Array.from({ length: 20 }, (_, i) => ({
-          id: `F${i}`,
-          icao24: `f${i}`,
-          lat: 30 + i / 100,
-          lon: -97.9,
-          altitudeM: 1000 * i,
-        })),
-    };
-    const viewer = {
-      clock: { onTick: { addEventListener: () => () => {} } },
-      scene: { canvas: { addEventListener() {}, removeEventListener() {} } },
-      camera: {
-        moveEnd: { addEventListener() {} },
-        positionCartographic: {
-          height: 300_000,
-          latitude: 0.52,
-          longitude: -1.71,
-        },
-      },
-    };
-    const runner = createGevActionRunner({
-      viewer,
-      styleManager: {},
-      dataManager: {
-        layers: new Map([
-          ['flights', { module: flights }],
-          ['military-awareness', { module: awareness }],
-        ]),
-        isEnabled: (id) => id === 'flights',
-        getAll: () => [
-          {
-            id: 'flights',
-            name: 'Live Flights',
-            enabled: true,
-            stats: { count: 20 },
-          },
-        ],
-      },
-    });
-    const farthest = await runner('analyst_query', {
-      layers: ['flights'],
-      scope: { kind: 'radius', km: 250 },
-      sortBy: 'distance',
-      sortDir: 'desc',
-      limit: 1,
-    });
-    assert.equal(farthest.window.engine, 'contacts-window');
-    assert.equal(
-      farthest.count,
-      20,
-      'the unfiltered count is still the panel cohort',
-    );
-    assert.equal(farthest.items[0].id, 'F19');
-    assert.equal(farthest.items[0].distanceKm, 20);
-    assert.equal(typeof farthest.items[0].lat, 'number');
-    assert.equal(farthest.listed, 1);
-    assert.match(farthest.display.scope, /Contacts window/);
-    const high = await runner('analyst_query', {
-      layers: ['flights'],
-      scope: { kind: 'radius', km: 250 },
-      filters: [{ field: 'altitudeM', op: 'gte', value: 15000 }],
-    });
-    assert.equal(high.count, 5);
-  });
-});
-
-test('a cancelled Contacts scan returns cancellation and cannot seed follow-up memory', async () => {
-  const harness = awarenessSubjectHarness({
-    subject: { id: 'a1b2c3', label: 'N546PC' },
-    flights: Array.from({ length: 20_000 }, (_, index) => ({
-      id: `F${index}`,
-      icao24: `f${index}`,
-      distance: index,
-    })),
-  });
-  await withAwareness(harness, async (awareness) => {
-    const runner = analystRunner(awareness);
-    let current = true;
-    const pending = runner(
-      'analyst_query',
-      {
-        layers: ['flights'],
-        scope: { kind: 'radius', km: 250 },
-      },
-      { isCurrent: () => current },
-    );
-    current = false;
-    const stale = await pending;
-    assert.equal(stale.ok, false);
-    assert.equal(stale.cancelled, true);
-    assert.equal(stale.code, 'CANCELLED');
-
-    const followUp = await runner('analyst_query', { followUp: true });
-    assert.equal(followUp.ok, false);
-    assert.equal(followUp.code, 'NO_RESULT_CONTEXT');
-  });
-});
-
-test('a newer analyst call wins over an overlapping Contacts scan', async () => {
-  const harness = awarenessSubjectHarness({
-    subject: { id: 'a1b2c3', label: 'N546PC' },
-    flights: Array.from({ length: 20_000 }, (_, index) => ({
-      id: `F${index}`,
-      icao24: `f${index}`,
-      distance: index,
-    })),
-  });
-  await withAwareness(harness, async (awareness) => {
-    const runner = analystRunner(awareness);
-    const older = runner('analyst_query', {
-      layers: ['flights'],
-      scope: { kind: 'radius', km: 250 },
-    });
-    const newer = await runner('analyst_query', {
-      layers: ['flights'],
-      scope: { kind: 'anywhere' },
-    });
-    assert.equal(newer.ok, true);
-    assert.deepEqual(
-      newer.items.map((item) => item.id),
-      ['STALE1'],
-    );
-    assert.equal((await older).code, 'CANCELLED');
-
-    const followUp = await runner('analyst_query', { followUp: true });
-    assert.deepEqual(
-      followUp.items.map((item) => item.id),
-      ['STALE1'],
-    );
-  });
-});
-
 test('analyst siblings from one Realtime response run in order without superseding', async () => {
-  const harness = awarenessSubjectHarness({
-    subject: { id: 'a1b2c3', label: 'N546PC' },
-    flights: Array.from({ length: 20_000 }, (_, index) => ({
-      id: `F${index}`,
-      icao24: `f${index}`,
-      distance: index,
-    })),
+  let reads = 0;
+  const records = [
+    { id: 'bus-a', lat: 29.9, lon: -97.9, speedMps: 20 },
+    { id: 'bus-b', lat: 29.9, lon: -97.9, speedMps: 40 },
+  ];
+  const { runner } = manifestRunner({
+    transit: {
+      getStats: () => ({ count: records.length, lastUpdate: Date.now() }),
+      getAnalystRecords: () => {
+        reads++;
+        return records;
+      },
+    },
   });
-  await withAwareness(harness, async (awareness) => {
-    const runner = analystRunner(awareness);
-    const options = { authorityGroup: 'response-1' };
-    const first = runner(
-      'analyst_query',
-      { layers: ['flights'], scope: { kind: 'radius', km: 250 } },
-      options,
-    );
-    const second = runner(
-      'analyst_query',
-      { layers: ['flights'], scope: { kind: 'anywhere' } },
-      options,
-    );
-    assert.equal((await first).ok, true);
-    assert.equal((await second).ok, true);
-    const followUp = await runner('analyst_query', { followUp: true });
-    assert.deepEqual(
-      followUp.items.map((item) => item.id),
-      ['STALE1'],
-    );
-  });
+  const options = { authorityGroup: 'response-1' };
+  const first = runner(
+    'analyst_query',
+    {
+      layers: ['transit'],
+      scope: { kind: 'anywhere' },
+      filters: [{ field: 'speedMps', op: 'lt', value: 30 }],
+    },
+    options,
+  );
+  const second = runner(
+    'analyst_query',
+    {
+      layers: ['transit'],
+      scope: { kind: 'anywhere' },
+      filters: [{ field: 'speedMps', op: 'gte', value: 30 }],
+    },
+    options,
+  );
+  assert.equal(reads, 0, 'siblings wait for the serialized queue');
+  const firstResult = await first;
+  const secondResult = await second;
+  assert.equal(firstResult.ok, true);
+  assert.equal(secondResult.ok, true);
+  assert.deepEqual(
+    firstResult.items.map((item) => item.id),
+    ['bus-a'],
+  );
+  assert.deepEqual(
+    secondResult.items.map((item) => item.id),
+    ['bus-b'],
+  );
+  const followUp = await runner('analyst_query', { followUp: true });
+  assert.equal(followUp.ok, true);
+  assert.deepEqual(
+    followUp.items.map((item) => item.id),
+    ['bus-b'],
+    'the later sibling owns follow-up memory',
+  );
 });
 
 test('imagery siblings from one response serialize panel ownership in call order', async () => {
@@ -6063,10 +3474,9 @@ test('different OSM siblings from one response do not race the server slot or me
   const runner = createGevActionRunner({
     viewer,
     styleManager: {},
-    dataManager: fakeVoiceManager(
-      [['osm-places', { module: osmLayer }]],
-      { isEnabled: (id) => id === 'osm-places' },
-    ),
+    dataManager: fakeVoiceManager([['osm-places', { module: osmLayer }]], {
+      isEnabled: (id) => id === 'osm-places',
+    }),
     areaOptions: {
       findRegion: async () => null,
       findAdminCandidates: async () => [
@@ -6140,10 +3550,9 @@ test('an analyst follow-up on OSM places keeps the area they were found in', asy
   const runner = createGevActionRunner({
     viewer,
     styleManager: {},
-    dataManager: fakeVoiceManager(
-      [['osm-places', { module: osmLayer }]],
-      { isEnabled: (id) => id === 'osm-places' },
-    ),
+    dataManager: fakeVoiceManager([['osm-places', { module: osmLayer }]], {
+      isEnabled: (id) => id === 'osm-places',
+    }),
     areaOptions: {
       findRegion: async () => null,
       findAdminCandidates: async () => [
@@ -6206,295 +3615,139 @@ test('an analyst follow-up on OSM places keeps the area they were found in', asy
   assert.equal(followUp.scopeLabel, 'inside Test Province');
 });
 
-test('a capped Contacts snapshot is a lower bound from one immutable cohort', async () => {
-  const harness = awarenessSubjectHarness({
-    subject: { id: 'a1b2c3', label: 'N546PC' },
-    flights: Array.from({ length: 20_001 }, (_, index) => ({
-      id: `F${index}`,
-      icao24: `f${index}`,
-      distance: index,
-    })),
-  });
-  await withAwareness(harness, async (awareness) => {
-    let source = 'snapshot-a';
-    const capture = awareness.getAircraftQuerySnapshot;
-    awareness.getAircraftQuerySnapshot = () => {
-      const frozen = capture();
-      frozen.cohorts.flights.provenance = {
-        id: 'flights',
-        name: 'Live Flights',
-        enabled: true,
-        feedState: 'nominal',
-        source,
-        count: 20_000,
-        lastUpdate: frozen.evaluatedAt,
-        ageSec: 0,
-        ageLabel: 'now',
-        error: null,
-      };
-      harness.aircraftSnapshot.cohorts.flights.items.length = 1;
-      harness.aircraftSnapshot.cohorts.flights.count = 1;
-      harness.aircraftSnapshot.contactsWindow.aircraft = 1;
-      harness.aircraftSnapshot.contactsWindow.flights = 1;
-      queueMicrotask(() => {
-        source = 'snapshot-b';
-      });
-      return frozen;
-    };
-    const pending = analystRunner(awareness, {
-      // The live registry has already advanced before query entry. The answer
-      // must still narrate the provenance retained with panel cohort A.
-      getAll: () => [
-        {
-          id: 'flights',
-          name: 'Live Flights',
-          enabled: true,
-          source: 'live-snapshot-b',
-          stats: { count: 1, source: 'live-snapshot-b' },
-        },
-      ],
-    })('analyst_query', {
-      layers: ['flights'],
-      scope: { kind: 'radius', km: 250 },
-    });
-    const result = await pending;
-    assert.equal(result.ok, true);
-    assert.equal(result.count, 20_000);
-    assert.equal(result.complete, false);
-    assert.deepEqual(result.coverage.records, {
-      returned: 20_000,
-      total: null,
-      truncated: true,
-    });
-    assert.match(result.say, /^At least 20,000 aircraft within 250 km/);
-    assert.equal(result.window.flights, 20_000);
-    assert.equal(result.window.complete, false);
-    assert.equal(result.contactsWindow.aircraft, 20_000);
-    assert.equal(result.contactsWindow.flights, 20_000);
-    assert.equal(result.feedProvenance.layers[0].source, 'snapshot-a');
-    assert.equal(result.coverage.layersQueried[0].source, 'snapshot-a');
-  });
-});
-
-test('Contacts follow-ups filter the cohort that was actually displayed', async () => {
-  const harness = awarenessSubjectHarness({
-    subject: { id: 'a1b2c3', label: 'N546PC' },
-    flights: Array.from({ length: 6 }, (_, index) => ({
-      id: `F${index + 1}`,
-      icao24: `f${index + 1}`,
-      distance: index * 1000,
-    })),
-  });
-  await withAwareness(harness, async (awareness) => {
-    const runner = analystRunner(awareness);
-    const first = await runner('analyst_query', {
-      layers: ['flights'],
-      scope: { kind: 'radius', km: 250 },
-      limit: 6,
-    });
-    assert.deepEqual(
-      first.items.map((item) => item.id),
-      ['F1', 'F2', 'F3', 'F4', 'F5', 'F6'],
-    );
-    assert.equal(first.scopeLabel, 'within 250 km of N546PC');
-    assert.match(first.display.scope, /Contacts window/);
-    assert.match(first.coverage.note, /same retained cohort/);
-    const followUp = await runner('analyst_query', {
-      followUp: true,
-      filters: [{ field: 'id', op: 'eq', value: 'F3' }],
-    });
-    assert.equal(followUp.count, 1);
-    assert.equal(followUp.items[0].id, 'F3');
-    assert.equal(followUp.scopeLabel, first.scopeLabel);
-    assert.deepEqual(followUp.display, first.display);
-    assert.equal(followUp.coverage.scope, first.coverage.scope);
-    assert.equal(followUp.coverage.note, first.coverage.note);
-    assert.deepEqual(followUp.window, first.window);
-    assert.equal(followUp.say, '1 aircraft within 250 km of N546PC.');
-    const card = presentResult('analyst_query', followUp);
-    assert.equal(card.display.title, '1 aircraft within 250 km of N546PC');
-    assert.match(card.display.lines[0], /Contacts window/);
-
-    const rescoped = await runner('analyst_query', {
-      followUp: true,
-      scope: { kind: 'anywhere' },
-    });
-    assert.equal(rescoped.scopeLabel, 'anywhere in the loaded data');
-    assert.equal(rescoped.coverage.note, undefined);
-  });
-});
-
 test('point-and-ask: the runner resolves pointer and referent targets', async () => {
-  const { viewer, styleManager } = createVoiceNavigationHarness();
-  const tracked = [];
-  const aircraft = {
-    a1b2c3: {
-      icao24: 'a1b2c3',
-      callsign: 'UPS793',
-      latitude: 30.2,
-      longitude: -97.7,
-      altitudeM: 9000,
-    },
-    bbb222: {
-      icao24: 'bbb222',
-      callsign: 'SWA12',
-      latitude: 30.3,
-      longitude: -97.6,
-      altitudeM: 5000,
-    },
-  };
+  const { viewer, styleManager, order } = createVoiceNavigationHarness();
+  const records = [
+    { id: 'bus-a', name: 'Route 17', lat: 30.2, lon: -97.7 },
+    { id: 'bus-b', name: 'Route 20', lat: 30.3, lon: -97.6 },
+  ];
   let active = null;
   const referents = createReferentRegistry();
   const runner = createActionRunner({
     viewer,
     styleManager,
-    dataManager: {
-      layers: new Map([
+    dataManager: fakeVoiceManager(
+      [
         [
-          'flights',
+          'transit',
           {
             module: {
-              findByQuery: (q) => aircraft[q] || null,
-              trackById: (id) => {
-                tracked.push(id);
-                return true;
-              },
+              getAnalystRecords: () => records,
             },
           },
         ],
-      ]),
-      isEnabled: () => true,
-      getAll: () => [],
-    },
+      ],
+      { isEnabled: () => true },
+    ),
     deixis: { pointer: { activeSnapshot: () => active }, referents },
   });
-
-  const missing = await runner('track_entity', { query: 'pointer' });
+  const missing = await runner('fly_to_location', { query: 'pointer' });
   assert.equal(missing.ok, false);
   assert.match(missing.error, /Nothing is under the pointer/);
-  assert.equal(tracked.length, 0, 'no pointer, no side effect');
-
+  assert.deepEqual(order, [], 'no pointer, no navigation side effect');
   active = {
     fresh: true,
     target: 'entity',
-    entity: {
-      layerId: 'flights',
-      id: 'a1b2c3',
-      label: 'UPS793',
-      kind: 'aircraft',
-    },
+    entity: { layerId: 'transit', id: 'bus-a', label: 'Route 17', kind: 'bus' },
     lat: 30.2,
     lon: -97.7,
   };
-  const followed = await runner('track_entity', { query: 'pointer' });
-  assert.equal(followed.ok, true);
-  assert.deepEqual(
-    tracked,
-    ['a1b2c3'],
-    'tracks the pointed contact by identity',
-  );
-  assert.deepEqual(followed.resolvedFrom, {
+  const pointed = await runner('fly_to_location', { query: 'pointer' });
+  assert.equal(pointed.ok, true);
+  assert.equal(pointed.latitude, 30.2);
+  assert.equal(pointed.longitude, -97.7);
+  assert.deepEqual(pointed.resolvedFrom, {
     source: 'pointer',
-    label: 'UPS793',
-    layerId: 'flights',
+    label: 'Route 17',
   });
-
-  referents.recordResult('frame_overhead', {
+  referents.recordResult('analyst_query', {
     ok: true,
-    display: { title: '2 aircraft in frame' },
-    referents: [
-      { n: 1, id: 'a1b2c3', label: 'UPS793', layerId: 'flights' },
-      { n: 2, id: 'bbb222', label: 'SWA12', layerId: 'flights' },
-    ],
+    items: records.map((record) => ({ ...record, layerKey: 'transit' })),
   });
-  const second = await runner('track_entity', {
+  const second = await runner('fly_to_location', {
     query: 'the second one',
     referent: 2,
   });
   assert.equal(second.ok, true);
-  assert.equal(tracked.at(-1), 'bbb222');
+  assert.equal(second.latitude, 30.3);
+  assert.equal(second.longitude, -97.6);
+  assert.deepEqual(second.resolvedFrom, {
+    source: 'referent',
+    label: 'Route 20',
+  });
+  assert.equal(order.filter((event) => event.startsWith('fly:')).length, 2);
 });
 
-test('point-and-ask: only accepted, current results become the referent list', async () => {
-  const { viewer, styleManager } = createVoiceNavigationHarness();
-  const referents = createReferentRegistry();
-  let used = 0;
-  let tracked = 0;
-  const runner = createActionRunner({
-    viewer,
-    styleManager,
-    dataManager: {
-      layers: new Map([
-        [
-          'flights',
-          {
-            module: {
-              findByQuery: () => ({
-                icao24: 'ccc333',
-                callsign: 'AAL9',
-                latitude: 1,
-                longitude: 2,
-              }),
-              trackById: () => {
-                tracked++;
-                return true;
-              },
+for (const state of ['cancelled', 'superseded', 'current']) {
+  test(`point-and-ask: ${state} navigation preserves result and referent authority`, async () => {
+    const { viewer, styleManager, order } = createVoiceNavigationHarness();
+    const referents = createReferentRegistry();
+    let used = 0;
+    const runner = createActionRunner({
+      viewer,
+      styleManager,
+      dataManager: fakeVoiceManager(),
+      speechBuilders: {
+        fly_to_location: () => ({
+          say: null,
+          display: { title: 'Location' },
+          referents: [
+            {
+              n: 1,
+              id: 'dc-3',
+              label: 'Example DC',
+              layerId: 'local-datacenters',
             },
-          },
-        ],
-      ]),
-      isEnabled: () => true,
-      getAll: () => [],
-    },
-    // A list-producing result, so the registry has something to record.
-    speechBuilders: {
-      track_entity: (result) => ({
-        say: null,
-        display: { title: 'Tracking' },
-        referents: [
-          { n: 1, id: 'ccc333', label: result.label, layerId: 'flights' },
-        ],
-      }),
-    },
-    deixis: {
-      pointer: {
-        activeSnapshot: () => ({
-          fresh: true,
-          entity: { layerId: 'flights', id: 'ccc333', label: 'AAL9' },
-          lat: 1,
-          lon: 2,
+          ],
         }),
       },
-      referents,
-      onPointerUsed: () => used++,
-    },
+      deixis: {
+        pointer: {
+          activeSnapshot: () => ({
+            fresh: true,
+            entity: {
+              layerId: 'local-datacenters',
+              id: 'dc-3',
+              label: 'Example DC',
+            },
+            lat: 1,
+            lon: 2,
+          }),
+        },
+        referents,
+        onPointerUsed: () => used++,
+      },
+    });
+    const aborted = new AbortController();
+    aborted.abort();
+    const options =
+      state === 'cancelled'
+        ? { signal: aborted.signal }
+        : state === 'superseded'
+          ? { isCurrent: () => false }
+          : {};
+    const result = await runner(
+      'fly_to_location',
+      { query: 'pointer' },
+      options,
+    );
+    if (state !== 'current') {
+      assert.equal(
+        referents.get(1),
+        null,
+        'a stale action leaves the registry alone',
+      );
+      assert.equal(used, 0, 'nor does it announce the pointer');
+      assert.deepEqual(order, [], 'nor does it navigate');
+      assert.equal(result.ok, false);
+    } else {
+      assert.equal(result.ok, true);
+      assert.equal(referents.get(1)?.id, 'dc-3');
+      assert.equal(used, 1, 'a current pointer resolution announces the chip');
+      assert.equal(order.filter((event) => event.startsWith('fly:')).length, 1);
+    }
   });
-  const aborted = new AbortController();
-  aborted.abort();
-  await runner(
-    'track_entity',
-    { query: 'pointer' },
-    { signal: aborted.signal },
-  );
-  assert.equal(
-    referents.get(1),
-    null,
-    'a cancelled action leaves the registry alone',
-  );
-  assert.equal(used, 0, 'nor does it announce the pointer');
-  assert.equal(tracked, 0, 'nor does it start tracking');
-  await runner(
-    'track_entity',
-    { query: 'pointer' },
-    { isCurrent: () => false },
-  );
-  assert.equal(referents.get(1), null, 'a superseded action leaves it alone');
-  assert.equal(tracked, 0, 'a superseded action does not start tracking');
-  await runner('track_entity', { query: 'pointer' });
-  assert.equal(referents.get(1)?.id, 'ccc333');
-  assert.equal(used, 1, 'a current pointer resolution announces the chip');
-  assert.equal(tracked, 1);
-});
+}
 
 test('numbered analyst records navigate using the current layer accessor', async () => {
   const { viewer, styleManager } = createVoiceNavigationHarness();
@@ -6508,7 +3761,7 @@ test('numbered analyst records navigate using the current layer accessor', async
     styleManager,
     dataManager: {
       layers: new Map([
-        ['bikeshare', { module: { getAnalystRecords: () => records } }],
+        ['transit', { module: { getAnalystRecords: () => records } }],
       ]),
       isEnabled: () => enabled,
       getAll: () => [],
@@ -6517,7 +3770,7 @@ test('numbered analyst records navigate using the current layer accessor', async
   });
   referents.recordResult('analyst_query', {
     ok: true,
-    items: [{ ...records[0], layerKey: 'bikeshare' }],
+    items: [{ ...records[0], layerKey: 'transit' }],
   });
   const result = await runner('fly_to_location', { referent: 1 });
   assert.equal(result.ok, true);
@@ -6535,55 +3788,6 @@ test('numbered analyst records navigate using the current layer accessor', async
     (await runner('fly_to_location', { referent: 1 })).ok,
     false,
     'removed records are not resurrected',
-  );
-});
-
-test('analyst-only lookup distinguishes duplicate names and uses canonical aircraft IDs', async () => {
-  const { viewer, styleManager } = createVoiceNavigationHarness();
-  const referents = createReferentRegistry();
-  const stations = [
-    { id: 'Central Station', name: 'Central Station', lat: 30, lon: -97 },
-    { id: 'Central Station', name: 'Central Station', lat: 40, lon: -74 },
-  ];
-  const aircraft = [{ id: 'UAL1', icao24: 'abc123', lat: 35, lon: -100 }];
-  const runner = createActionRunner({
-    viewer,
-    styleManager,
-    dataManager: {
-      layers: new Map([
-        ['bikeshare', { module: { getAnalystRecords: () => stations } }],
-        ['local-adsb', { module: { getAnalystRecords: () => aircraft } }],
-      ]),
-      isEnabled: () => true,
-      getAll: () => [],
-    },
-    deixis: { referents },
-  });
-  referents.recordResult('analyst_query', {
-    ok: true,
-    items: stations.map((row) => ({ ...row, layerKey: 'bikeshare' })),
-  });
-  const station = await runner('fly_to_location', { referent: 2 });
-  assert.equal(station.ok, true);
-  assert.equal(station.latitude, 40);
-  assert.equal(station.longitude, -74);
-  stations.pop();
-  assert.equal(
-    (await runner('fly_to_location', { referent: 2 })).ok,
-    false,
-    'a removed station must not resolve to its remaining namesake',
-  );
-  referents.recordResult('analyst_query', {
-    ok: true,
-    items: aircraft.map((row) => ({ ...row, layerKey: 'local-adsb' })),
-  });
-  aircraft[0].lat = 36;
-  const plane = await runner('fly_to_location', { referent: 1 });
-  assert.equal(plane.ok, true);
-  assert.equal(
-    plane.latitude,
-    36,
-    'canonical ID resolves the current position, not old coordinates',
   );
 });
 
@@ -6789,16 +3993,17 @@ function createStreetLevelHarness({
   };
 }
 
-/** A loaded CCTV camera the entity branch can locate. */
-function withCamera(harness) {
-  harness.dataManager.layers.set('cctv', {
+/** A loaded datacenter the entity branch can locate. */
+function withDatacenter(harness) {
+  harness.dataManager.layers.set('local-datacenters', {
     module: {
       findByQuery: (id) =>
-        id === 'cam-9' ? { latitude: 38.58, longitude: -121.5 } : null,
+        id === 'dc-9' ? { latitude: 38.58, longitude: -121.5 } : null,
     },
   });
   const wasEnabled = harness.dataManager.isEnabled;
-  harness.dataManager.isEnabled = (id) => id === 'cctv' || wasEnabled(id);
+  harness.dataManager.isEnabled = (id) =>
+    id === 'local-datacenters' || wasEnabled(id);
   return harness;
 }
 
@@ -6995,15 +4200,15 @@ test('show_street_level stops at the map when the source’s map is refused, bef
 });
 
 test('show_street_level opens photos of a numbered item or a pointed spot through its entity', async () => {
-  const { runner, order, finishFlight } = withCamera(
+  const { runner, order, finishFlight } = withDatacenter(
     createStreetLevelHarness({ enabled: true, activeStack: 'photoreal' }),
   );
   const pending = runner('show_street_level', {
     provider: 'google',
     entity: {
-      layerId: 'cctv',
-      id: 'cam-9',
-      label: 'Camera 9',
+      layerId: 'local-datacenters',
+      id: 'dc-9',
+      label: 'Datacenter 9',
       lat: 38.58,
       lon: -121.5,
     },
@@ -7013,7 +4218,7 @@ test('show_street_level opens photos of a numbered item or a pointed spot throug
   finishFlight();
   const result = await pending;
   assert.equal(result.ok, true, result.error);
-  assert.equal(result.label, 'Camera 9');
+  assert.equal(result.label, 'Datacenter 9');
   assert.deepEqual(order, [
     'fly',
     'params:google:voice',
@@ -7436,13 +4641,13 @@ test('analyst item display strings are single-line and bounded for voice', async
     },
   ];
   const { runner } = manifestRunner({
-    bikeshare: {
+    transit: {
       getStats: () => ({ count: 1, lastUpdate: Date.now() }),
       getAnalystRecords: () => rows,
     },
   });
   const result = await runner('analyst_query', {
-    layers: ['bikeshare'],
+    layers: ['transit'],
     scope: { kind: 'anywhere' },
     limit: 1,
   });
@@ -7463,7 +4668,7 @@ test('analyst_query keeps canonical IDs raw so numbered references still fly to 
     { id: spaced, name: spaced, lat: 30.2672, lon: -97.7431 },
     { id: longName, name: longName, lat: 30.2711, lon: -97.7437 },
   ];
-  const bikeshare = {
+  const transit = {
     getStats: () => ({ count: stations.length, lastUpdate: Date.now() }),
     getAnalystRecords: () => stations,
   };
@@ -7471,21 +4676,21 @@ test('analyst_query keeps canonical IDs raw so numbered references still fly to 
     viewer,
     styleManager,
     dataManager: {
-      layers: new Map([['bikeshare', { module: bikeshare }]]),
+      layers: new Map([['transit', { module: transit }]]),
       isEnabled: () => true,
       getAll: () => [
         {
-          id: 'bikeshare',
-          name: 'bikeshare',
+          id: 'transit',
+          name: 'transit',
           enabled: true,
-          stats: bikeshare.getStats(),
+          stats: transit.getStats(),
         },
       ],
     },
     deixis: { referents },
   });
   const listed = await runner('analyst_query', {
-    layers: ['bikeshare'],
+    layers: ['transit'],
     scope: { kind: 'anywhere' },
     limit: 2,
   });
@@ -7594,106 +4799,6 @@ test('set_panel_open accepts the Authoring name for the scene panel', async () =
   assert.deepEqual(calls.at(-1), ['scene-panel', false, { explicit: true }]);
 });
 
-test('set_panel_open reaches the Space Missions panel by its id or name', async () => {
-  const calls = [];
-  const runner = createGevActionRunner({
-    viewer: {
-      clock: { onTick: { addEventListener: () => () => {} } },
-      scene: { canvas: { addEventListener() {}, removeEventListener() {} } },
-      camera: {
-        moveEnd: { addEventListener() {} },
-        positionWC: Cesium.Cartesian3.fromDegrees(-97.7, 30.2, 1000),
-      },
-    },
-    styleManager: {
-      setPanelCollapsed: (...args) => calls.push(args),
-    },
-    dataManager: {
-      layers: new Map(),
-      isEnabled: () => false,
-      getAll: () => [],
-    },
-  });
-  for (const panel of ['space-missions-panel', 'space missions panel']) {
-    const result = await runner('set_panel_open', {
-      panelId: panel,
-      open: false,
-    });
-    assert.equal(result.panelId, 'space-missions-panel', panel);
-  }
-  assert.deepEqual(calls.at(-1), [
-    'space-missions-panel',
-    true,
-    { explicit: true },
-  ]);
-});
-
-test('set_panel_open opens the Space Missions panel only while its layer is on', async () => {
-  const calls = [];
-  let missionsOn = false;
-  let starting = false;
-  let cockpit = false;
-  const runner = createGevActionRunner({
-    viewer: {
-      clock: { onTick: { addEventListener: () => () => {} } },
-      scene: { canvas: { addEventListener() {}, removeEventListener() {} } },
-      camera: {
-        moveEnd: { addEventListener() {} },
-        positionWC: Cesium.Cartesian3.fromDegrees(-97.7, 30.2, 1000),
-      },
-    },
-    styleManager: {
-      setPanelCollapsed: (...args) => calls.push(args),
-      revealPanel: (id) => calls.push(['reveal', id]),
-      getCockpitState: () => ({ active: cockpit }),
-    },
-    dataManager: {
-      layers: new Map(),
-      isEnabled: (id) => id === 'rocket-launches' && missionsOn,
-      isEffectivelyEnabled: (id) =>
-        id === 'rocket-launches' && (missionsOn || starting),
-      getAll: () => [],
-    },
-  });
-  const refused = await runner('set_panel_open', {
-    panelId: 'space-missions-panel',
-    open: true,
-  });
-  assert.equal(refused.ok, false);
-  assert.equal(refused.applied, false);
-  assert.match(refused.say, /Turn on Space Missions first/);
-  assert.deepEqual(calls, [], 'no right-rail panel is folded for nothing');
-  starting = true;
-  const early = await runner('set_panel_open', {
-    panelId: 'space-missions-panel',
-    open: true,
-  });
-  assert.equal(early.ok, false);
-  assert.match(early.say, /still starting/);
-  assert.deepEqual(calls, []);
-  missionsOn = true;
-  const opened = await runner('set_panel_open', {
-    panelId: 'space-missions-panel',
-    open: true,
-  });
-  assert.equal(opened.ok, true);
-  // On a phone the Missions sheet shows too.
-  assert.deepEqual(calls, [
-    ['space-missions-panel', false, { explicit: true }],
-    ['reveal', 'space-missions-panel'],
-  ]);
-  // The Cockpit owns the screen: nothing opens and no preference is written.
-  calls.length = 0;
-  cockpit = true;
-  const underCockpit = await runner('set_panel_open', {
-    panelId: 'space-missions-panel',
-    open: true,
-  });
-  assert.equal(underCockpit.ok, false);
-  assert.match(underCockpit.say, /leave the cockpit/);
-  assert.deepEqual(calls, []);
-});
-
 test('set_panel_open reaches the Utilities panel by its name, Draw or Import', async () => {
   const calls = [];
   const runner = createGevActionRunner({
@@ -7735,7 +4840,7 @@ test('a partial analyst card shows one partial chip', () => {
     count: 3,
     feedState: 'partial',
     partial: true,
-    unanswered: ['vessels'],
+    unanswered: ['earthquakes'],
     summary: '3 contacts',
     scopeLabel: 'within 5 km of X',
     display: { scope: 'within 5 km of X' },
@@ -7812,8 +4917,6 @@ test('show_street_level goes ahead while a source’s key status is still unknow
 test('show_street_level in a view that hides its panel stops before anything loads unseen', async () => {
   const saved = globalThis.document;
   for (const mode of [
-    'cockpit-mode',
-    'ui-clean-view',
     'recording-mode',
     'scene-playback-mode',
   ]) {
@@ -7849,8 +4952,8 @@ test('show_street_level checks the panel again after every wait: a mode entered 
   };
   try {
     for (const [mode, when] of [
-      ['ui-clean-view', 'duringEnable'],
-      ['cockpit-mode', 'duringMapSwitch'],
+      ['scene-playback-mode', 'duringEnable'],
+      ['recording-mode', 'duringMapSwitch'],
     ]) {
       classes.clear();
       const h = createStreetLevelHarness({ [when]: () => classes.add(mode) });
@@ -7993,7 +5096,7 @@ test('show_street_level loads no photo it found once the camera or the panel mov
     const h = createStreetLevelHarness({
       enabled: true,
       activeStack: 'photoreal',
-      duringLookup: () => classes.add('ui-clean-view'),
+      duringLookup: () => classes.add('scene-playback-mode'),
     });
     const result = await h.runner('show_street_level', {
       latitude: 38.58,
@@ -8113,16 +5216,11 @@ test('show_street_level closes the previous photo, so one that finds nothing lea
   );
 });
 
-test('show_street_level opens over the clean embedded globe but respects its other exclusive modes', async () => {
+test('show_street_level opens over the embedded globe but respects its exclusive modes', async () => {
   const saved = globalThis.document;
   try {
-    for (const mode of [
-      null,
-      'cockpit-mode',
-      'recording-mode',
-      'scene-playback-mode',
-    ]) {
-      const classes = new Set(['ui-embed', 'ui-clean-view', mode]);
+    for (const mode of [null, 'recording-mode', 'scene-playback-mode']) {
+      const classes = new Set(['ui-embed', mode]);
       globalThis.document = {
         body: { classList: { contains: (name) => classes.has(name) } },
       };
@@ -8277,175 +5375,6 @@ test('show_street_level shows every photo it opens, also over a panel the user h
   assert.deepEqual(missing.revealed, [], 'nothing opened, nothing revealed');
 });
 
-test('a military voice Cockpit entry switches Military Flights on as a plain layer, never Contacts', async () => {
-  for (const militaryOn of [false, true]) {
-    const enabled = new Set(militaryOn ? ['flights', 'military'] : ['flights']);
-    const layerCalls = [];
-    const entries = [];
-    const styleManager = {
-      getContextModeState: () => ({
-        mode: null,
-        active: false,
-        changing: false,
-      }),
-      setContextMode: () => assert.fail('Cockpit entry must not open Contacts'),
-      setDetection: () => assert.fail('Cockpit entry must not touch detection'),
-      controlCockpit(action, options) {
-        entries.push([action, options.targetLayer, options.aircraftClass]);
-        return { ok: true, action: 'control_cockpit', state: { active: true } };
-      },
-      getCockpitState: () => ({ active: false }),
-      getAircraftTrackingTarget: () => ({ layerId: 'flights', id: 'civil' }),
-    };
-    const viewer = fakeVoiceViewer();
-    const runner = createGevActionRunner({
-      viewer,
-      styleManager,
-      dataManager: {
-        layers: new Map([
-          ['flights', { module: {} }],
-          ['military', { module: {} }],
-        ]),
-        isEnabled: (layerId) => enabled.has(layerId),
-        async setEnabled(layerId, on, options) {
-          layerCalls.push([layerId, on, options.origin]);
-          if (on) enabled.add(layerId);
-          return true;
-        },
-        getAll: () => [],
-      },
-    });
-    const result = await runner('control_cockpit', {
-      action: 'enter',
-      targetLayer: 'military',
-      aircraftClass: 'helicopter',
-    });
-    assert.equal(result.ok, true, result.error);
-    assert.deepEqual(
-      layerCalls,
-      militaryOn ? [] : [['military', true, 'voice']],
-      'only a Military Flights layer that is off is switched on',
-    );
-    assert.deepEqual(entries, [['enter', 'military', 'helicopter']]);
-  }
-});
-
-// A data manager whose Military Flights layer is off, switches on empty and
-// reports its first data only when the test lands it.
-function militaryOffManager({ militaryOn = false } = {}) {
-  const enabled = new Set(militaryOn ? ['flights', 'military'] : ['flights']);
-  const activity = new Set();
-  const layerCalls = [];
-  let lastUpdate = militaryOn ? 1 : null;
-  const manager = {
-    layers: new Map([
-      ['flights', { module: {} }],
-      ['military', { module: { getStats: () => ({ lastUpdate }) } }],
-    ]),
-    isEnabled: (layerId) => enabled.has(layerId),
-    async setEnabled(layerId, on, options) {
-      layerCalls.push([layerId, on, options.origin]);
-      if (on) enabled.add(layerId);
-      else enabled.delete(layerId);
-      return true;
-    },
-    subscribeActivity(callback) {
-      activity.add(callback);
-      return () => activity.delete(callback);
-    },
-    getAll: () => [],
-  };
-  return {
-    manager,
-    layerCalls,
-    enabled,
-    listening: () => activity.size,
-    landFirstData() {
-      lastUpdate = 2;
-      for (const callback of [...activity])
-        callback({ type: 'data-updated', layerId: 'military' });
-    },
-  };
-}
-
-function militaryEntryRunner(manager, controlCockpit) {
-  return createGevActionRunner({
-    viewer: {
-      clock: { onTick: { addEventListener: () => () => {} } },
-      scene: { canvas: { addEventListener() {}, removeEventListener() {} } },
-      camera: { moveEnd: { addEventListener() {} } },
-    },
-    styleManager: {
-      getContextModeState: () => ({
-        mode: null,
-        active: false,
-        changing: false,
-      }),
-      setContextMode: () => assert.fail('Cockpit entry must not open Contacts'),
-      controlCockpit,
-      getCockpitState: () => ({ active: false }),
-      getAircraftTrackingTarget: () => ({ layerId: 'flights', id: 'civil' }),
-    },
-    dataManager: manager,
-  });
-}
-
-test('a military voice entry waits for a just-switched-on layer to report its first data', async () => {
-  const fixture = militaryOffManager();
-  let searchedWithData = null;
-  const runner = militaryEntryRunner(fixture.manager, () => {
-    searchedWithData =
-      fixture.manager.layers.get('military').module.getStats().lastUpdate !==
-      null;
-    return { ok: true, action: 'control_cockpit', state: { active: true } };
-  });
-  const pending = runner('control_cockpit', {
-    action: 'enter',
-    targetLayer: 'military',
-    aircraftClass: 'helicopter',
-  });
-  for (let i = 0; i < 10; i++) await Promise.resolve();
-  assert.equal(searchedWithData, null, 'no search on an empty layer');
-  assert.equal(fixture.listening(), 1);
-  fixture.landFirstData();
-  const result = await pending;
-  assert.equal(result.ok, true, result.error);
-  assert.equal(searchedWithData, true);
-  assert.equal(fixture.listening(), 0, 'the wait lets go of the layer');
-});
-
-test('a failed military voice entry switches off only the layer it switched on', async () => {
-  for (const militaryOn of [false, true]) {
-    const fixture = militaryOffManager({ militaryOn });
-    const runner = militaryEntryRunner(fixture.manager, () => ({
-      ok: false,
-      action: 'control_cockpit',
-      error: 'No helicopter military contact is available to enter',
-      state: { active: false },
-    }));
-    const pending = runner('control_cockpit', {
-      action: 'enter',
-      targetLayer: 'military',
-      aircraftClass: 'helicopter',
-    });
-    for (let i = 0; i < 10; i++) await Promise.resolve();
-    if (!militaryOn) fixture.landFirstData();
-    const result = await pending;
-    assert.equal(result.ok, false);
-    assert.match(result.error, /No helicopter military contact/);
-    assert.deepEqual(
-      fixture.layerCalls,
-      militaryOn
-        ? []
-        : [
-            ['military', true, 'voice'],
-            ['military', false, 'voice'],
-          ],
-    );
-    assert.equal(fixture.enabled.has('military'), militaryOn);
-  }
-});
-
 test('a radius count over air quality describes its viewport coverage', async () => {
   const { runner } = manifestRunner({
     'air-quality': {
@@ -8530,7 +5459,11 @@ test('an air-quality count while OpenAQ is still finding stations is a floor nam
   }));
   const { runner } = manifestRunner({
     'air-quality': {
-      getStats: () => ({ count: rows.length, lastUpdate: Date.now(), discovery }),
+      getStats: () => ({
+        count: rows.length,
+        lastUpdate: Date.now(),
+        discovery,
+      }),
       getAnalystRecords: () => rows,
     },
   });

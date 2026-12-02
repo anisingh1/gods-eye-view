@@ -365,7 +365,6 @@ export function createRendering({ state, services, parts }) {
       clearTimer: services.clearTimer,
       requestIdle: services.requestIdleCallback,
       cancelIdle: services.cancelIdleCallback,
-      eventTarget: services.eventTarget,
     });
     const draw = drawOf(state.viewer);
     const prefix = `wildlife-sightings:${++instances}`;

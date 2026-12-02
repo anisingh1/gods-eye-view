@@ -192,15 +192,6 @@ export const CREEP_MOVE_MS = [1200, 3000];
 
 export const CREEP_STOP_MS = [1500, 5000];
 
-/**
- * @const {number} Minimum base pixel size for COLORED dots while a styled
- * preset is active — residential-road dots spawn at 4 px and vanish into
- * post-FX pixelation; presence is the dots' whole job there (owner round
- * 2). Sim dots and the normal profile keep SIZE_BY_TYPE untouched.
- */
-
-export const STYLED_MIN_BASE_PX = 5;
-
 /** @const {number} Maximum tile cache entries before LRU eviction */
 
 export const TILE_CACHE_MAX_ENTRIES = 64;

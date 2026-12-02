@@ -26,15 +26,12 @@ test('requested gains normalize to AUTO or the nearest listed step', () => {
   assert.equal(normalizeSdrGain(null), null);
 });
 
-test('per-mode gain persists in storage and survives unavailable storage', () => {
+test('FM gain persists in storage and survives unavailable storage', () => {
   const storage = memoryStorage();
   assert.deepEqual(readSdrGainSettings(storage), SDR_GAIN_DEFAULTS);
-  assert.equal(writeSdrGainSettings(storage, { fm: 28, adsb: 'auto' }), true);
-  assert.equal(
-    storage.values.get(SDR_GAIN_STORAGE_KEY),
-    '{"fm":28,"adsb":"auto"}',
-  );
-  assert.deepEqual(readSdrGainSettings(storage), { fm: 28, adsb: 'auto' });
+  assert.equal(writeSdrGainSettings(storage, { fm: 28 }), true);
+  assert.equal(storage.values.get(SDR_GAIN_STORAGE_KEY), '{"fm":28}');
+  assert.deepEqual(readSdrGainSettings(storage), { fm: 28 });
 
   const corrupt = memoryStorage({ [SDR_GAIN_STORAGE_KEY]: '{not json' });
   assert.deepEqual(readSdrGainSettings(corrupt), SDR_GAIN_DEFAULTS);
@@ -51,13 +48,14 @@ test('per-mode gain persists in storage and survives unavailable storage', () =>
   assert.deepEqual(readSdrGainSettings(null), SDR_GAIN_DEFAULTS);
 });
 
-test('a stored ADS-B gain wins over the 28.0 dB default', () => {
+test('stored FM gain survives migration and retired gain settings are discarded', () => {
   const storage = memoryStorage({
-    [SDR_GAIN_STORAGE_KEY]: JSON.stringify({ fm: 'auto', adsb: 20.7 }),
+    [SDR_GAIN_STORAGE_KEY]: JSON.stringify({ fm: 36.4, adsb: 20.7 }),
   });
-  assert.deepEqual(readSdrGainSettings(storage), { fm: 'auto', adsb: 20.7 });
-  const onlyFm = memoryStorage({
-    [SDR_GAIN_STORAGE_KEY]: JSON.stringify({ fm: 36.4 }),
+  const settings = readSdrGainSettings(storage);
+  assert.deepEqual(settings, { fm: 36.4 });
+  assert.equal(writeSdrGainSettings(storage, settings), true);
+  assert.deepEqual(JSON.parse(storage.values.get(SDR_GAIN_STORAGE_KEY)), {
+    fm: 36.4,
   });
-  assert.deepEqual(readSdrGainSettings(onlyFm), { fm: 36.4, adsb: 28.0 });
 });

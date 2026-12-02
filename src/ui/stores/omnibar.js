@@ -8,9 +8,6 @@ import { presented } from './presented.js';
  * enabled}`, and `setLayer(id, enabled)` turns one on or off as a user click
  * would. `creditPlaces()`, optional, credits the bundled Wikidata place
  * packs once a name from them is shown.
- * `lookupEntities({text, signal})`, or null, asks the host's entity lookup
- * (src/app/controls.js) for the typed line, and `findLookedUp(match,
- * {signal})` finds one of its answers in its layer (src/ui/entityLookup.js).
  * Place search runs through the
  * location controls and Ask GEV through the voice controls, so neither is
  * repeated here.

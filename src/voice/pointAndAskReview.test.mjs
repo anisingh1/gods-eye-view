@@ -116,7 +116,7 @@ test('P2-5: a missing entity position never becomes (0, 0) over a valid ground h
     width: 100,
     height: 100,
     pick: {
-      entity: { layerId: 'flights', id: 'a', label: 'X', lat: null, lon: null },
+      entity: { layerId: 'transit', id: 'a', label: 'X', lat: null, lon: null },
       ground: { lat: 30.1, lon: -97.2 },
       radiusKm: null,
     },
@@ -196,77 +196,45 @@ test('P1-3: pixel targets against the pointer crop map back to the canvas, or re
   );
 });
 
-test('P2-7: duplicate callsigns and names resolve by canonical identity', () => {
+test('P2-7: duplicate display names resolve by canonical identity', () => {
   const referents = createReferentRegistry();
   referents.recordResult('analyst_query', {
     ok: true,
     items: [
       {
-        layerKey: 'flights',
-        id: 'N123AB',
-        icao24: 'aaa111',
-        callsign: 'N123AB',
+        layerKey: 'transit',
+        id: 'bus-a',
+        name: 'Route 17',
       },
       {
-        layerKey: 'flights',
-        id: 'N123AB',
-        icao24: 'bbb222',
-        callsign: 'N123AB',
+        layerKey: 'transit',
+        id: 'bus-b',
+        name: 'Route 17',
       },
       {
-        layerKey: 'ais-live-vessels',
-        id: 'EVER GIVEN',
-        mmsi: '353136000',
-        name: 'EVER GIVEN',
+        layerKey: 'local-datacenters',
+        id: 'dc-a',
+        name: 'Example DC',
       },
       {
-        layerKey: 'ais-live-vessels',
-        id: 'EVER GIVEN',
-        mmsi: '353136001',
-        name: 'EVER GIVEN',
+        layerKey: 'local-datacenters',
+        id: 'dc-b',
+        name: 'Example DC',
       },
     ],
   });
   assert.deepEqual(
     [1, 2, 3, 4].map(
       (n) =>
-        resolveDeicticArgs(
-          'track_entity',
-          { query: 'x', referent: n },
-          { referents },
-        ).args.query,
+        resolveDeicticArgs('get_entity_context', { referent: n }, { referents })
+          .args.target.id,
     ),
-    ['aaa111', 'bbb222', '353136000', '353136001'],
+    ['bus-a', 'bus-b', 'dc-a', 'dc-b'],
   );
   assert.equal(
     referents.get(2).label,
-    'N123AB',
+    'Route 17',
     'the label stays the display text',
-  );
-});
-
-test('vessels sharing an MMSI resolve by their vessel id', () => {
-  const referents = createReferentRegistry();
-  referents.recordResult('analyst_query', {
-    ok: true,
-    items: ['hull-a', 'hull-b'].map((vesselId) => ({
-      layerKey: 'ais-live-vessels',
-      id: 'EVER GIVEN',
-      vesselId,
-      mmsi: '353136000',
-      name: 'EVER GIVEN',
-    })),
-  });
-  assert.deepEqual(
-    [1, 2].map(
-      (n) =>
-        resolveDeicticArgs(
-          'track_entity',
-          { query: 'x', referent: n },
-          { referents },
-        ).args.query,
-    ),
-    ['hull-a', 'hull-b'],
   );
 });
 
@@ -274,7 +242,7 @@ test('P1-1: a result from before the last clear cannot repopulate the registry',
   const referents = createReferentRegistry();
   const since = referents.generation();
   referents.clear(); // session ended while the query ran
-  const late = { ok: true, items: [{ layerKey: 'flights', icao24: 'aaa111' }] };
+  const late = { ok: true, items: [{ layerKey: 'transit', id: 'bus-a' }] };
   assert.equal(referents.recordResult('analyst_query', late, { since }), false);
   assert.equal(referents.get(1), null);
   assert.equal(
