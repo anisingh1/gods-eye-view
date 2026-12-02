@@ -30,7 +30,7 @@ body.cockpit-mode #world-timeline {
   direction: ltr;
   position: fixed;
   /* The dock's floor (command-dock.css); the dock rises above the bar. */
-  bottom: 74px;
+  bottom: var(--screen-vertical-gap);
   left: 50%;
   z-index: 146;
   display: flex;

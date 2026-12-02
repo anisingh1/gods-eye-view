@@ -61,7 +61,6 @@ test('remaining buttons and detection sliders call their actions', async (t) => 
   const { calls } = recorder(store);
   for (const id of [
     'detection-toggle',
-    'models3d-toggle',
   ])
     $(id).click();
   input($('detection-density-slider'), 75);
@@ -69,7 +68,6 @@ test('remaining buttons and detection sliders call their actions', async (t) => 
   input($('detection-opacity-slider'), 3);
   assert.deepEqual(calls, [
     ['cycleDetection'],
-    ['toggleModels'],
     // Density passes the slider's own value, as it always has.
     ['setDensity', 75],
     ['setFade', 12],
@@ -108,44 +106,34 @@ test('the Draw controls call the draw tool and show what it publishes', async (t
   assert.equal($('draw-toggle').getAttribute('aria-pressed'), 'true');
 });
 
-test('allocation and model choices keep their ids and data attributes', async (t) => {
+test('allocation keeps its ids and data attributes without model controls', async (t) => {
   const store = mount(t);
   const { calls } = recorder(store);
   $('detection-allocation-weighted').click();
-  $('models3d-mode-all').click();
-  $('models3d-mode-proximity').click();
   assert.deepEqual(calls, [
     ['setAllocation', 'WEIGHTED'],
-    ['setModelsMode', 'all'],
-    ['setModelsMode', 'proximity'],
   ]);
   assert.equal(
     $('detection-allocation-weighted').dataset.allocation,
     'WEIGHTED',
   );
-  assert.equal($('models3d-mode-all').dataset.mode, 'all');
-  // Their selection follows what the owners present.
-  assert.equal(
-    $('models3d-mode-proximity').getAttribute('aria-checked'),
-    'true',
-  );
   store.publishModels3d({ pressed: true, mode: 'all' });
   await nextTick();
-  assert.equal($('models3d-mode-all').getAttribute('aria-checked'), 'true');
-  assert.ok($('models3d-mode-all').classList.contains('active'));
+  assert.equal($('models3d-mode-all'), null);
+  assert.equal($('models3d-mode-proximity'), null);
 });
 
 test('a detached or replaced owner hears nothing', (t) => {
   const store = mount(t);
   const first = recorder(store);
-  $('models3d-toggle').click();
+  $('detection-toggle').click();
   store.detach(first.token);
-  $('models3d-toggle').click();
+  $('detection-toggle').click();
   const second = recorder(store);
   store.detach(first.token);
-  $('models3d-toggle').click();
-  assert.deepEqual(first.calls, [['toggleModels']]);
-  assert.deepEqual(second.calls, [['toggleModels']]);
+  $('detection-toggle').click();
+  assert.deepEqual(first.calls, [['cycleDetection']]);
+  assert.deepEqual(second.calls, [['cycleDetection']]);
 });
 
 test('DisplayBindings answers the controls from init until destroy', (t) => {

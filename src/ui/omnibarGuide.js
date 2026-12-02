@@ -13,7 +13,6 @@
 // features (styles, HUD, compass, tilt, globe view, share, clear) have their
 // own. The walk works the same for all of them.
 
-import { isAircraftLayer } from '../data/aircraftLayerIds.js';
 import { h, render as renderVue } from 'vue';
 import { t } from '../i18n/index.js';
 import { exclusiveSurfaceActive } from '../exclusiveSurfaces.js';
@@ -150,8 +149,7 @@ export function layerSettingsGuide(layer) {
             }),
       skip: () => !$(controls),
     },
-    // Labels and 3D models now sit in Context's Properties while their
-    // layers are on.
+    // Labels sit in Context's Properties while their layers are on.
     ...(LABEL_LAYERS.has(layer.id)
       ? propertiesSteps('labels', () =>
           t(
@@ -159,13 +157,6 @@ export function layerSettingsGuide(layer) {
             {
               layer: layer.shown,
             },
-          ),
-        )
-      : []),
-    ...(isAircraftLayer(layer.id)
-      ? propertiesSteps('aircraft', () =>
-          t(
-            '3D models: Proximity shows them up close only, All shows every aircraft as a model.',
           ),
         )
       : []),

@@ -10,7 +10,6 @@ import {
   installRenderGovernor,
   releaseContinuousRender,
   uninstallRenderGovernor,
-  setFrameRateCap,
 } from '../../renderGovernor.js';
 import {
   ReadonlySet,
@@ -186,7 +185,7 @@ test('the plugin wraps the viewer it is given, behind the accessor only', async 
   assert.deepEqual(log, ['resize', 'destroy'], 'destroying twice is safe');
 });
 
-test('with the governor installed, the loop ticks at the user’s frame rate, unlimited being the display’s, the renderer’s own holds included', async (t) => {
+test('with the governor installed, the loop is capped at 60 FPS, the renderer’s own holds included', async (t) => {
   withDocument(t, fakeDocument());
   let viewer;
   const plugin = createCesiumRendererPlugin({
@@ -210,16 +209,11 @@ test('with the governor installed, the loop ticks at the user’s frame rate, un
     DEFAULT_FRAME_RATE,
     'a layer moving, capped',
   );
-  setFrameRateCap(0);
-  assert.equal(viewer.targetFrameRate, undefined, 'unlimited');
-  setFrameRateCap(DEFAULT_FRAME_RATE);
   releaseContinuousRender('flights');
   assert.equal(viewer.targetFrameRate, DEFAULT_FRAME_RATE);
   // As animated visual styles hold it (effects.js).
-  setFrameRateCap(0);
   const release = renderer.frame.holdContinuous('effects:animated');
-  assert.equal(viewer.targetFrameRate, undefined, 'the renderer’s own hold');
-  setFrameRateCap(DEFAULT_FRAME_RATE);
+  assert.equal(viewer.targetFrameRate, 60, 'the renderer’s own hold');
   release();
   assert.equal(viewer.targetFrameRate, DEFAULT_FRAME_RATE);
   uninstallRenderGovernor(renderer.frame);

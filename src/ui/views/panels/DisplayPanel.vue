@@ -16,21 +16,17 @@ import UiIcon from '../../kit/UiIcon.vue';
 import { StyleParameterRows } from '../../styleParameters.js';
 import VisualPresets from './VisualPresets.vue';
 
-// The Display panel. VisualSettings presents detection and AircraftDisplay the 3D group,
-// and each publishes them; until they do, the panel shows its initial markup.
+// The Display panel renders the detection state VisualSettings publishes.
 // Draw and Import live in UTILITIES (LayerPanelsView).
 const display = useDisplayStore();
-const { view, models3d, parameters, cockpitPortal, groups, frameRate } = storeToRefs(display);
+const { view, parameters, cockpitPortal, groups } = storeToRefs(display);
 // Cockpit takes these controls first; otherwise, while a layer they act on is
 // on, they move into that layer's tab in Context.
 const inContext = (id) => availableTabs.value.some((tab) => tab.id === id);
 const detectionTarget = computed(() => cockpitPortal.value?.detection ?? (inContext('labels') ? tabTarget('labels') : null));
-const modelsTarget = computed(() => cockpitPortal.value?.models3d ?? (inContext('aircraft') ? tabTarget('aircraft') : null));
 // A control's change goes to its owner (DisplayBindings).
 const act = (name, ...args) => display.act(name, ...args);
 const pct = (value) => `${value}%`;
-// The Frame rate row's value: the rate, or Unlimited at its last stop.
-const fpsText = (row) => (row.fps === 0 ? t('Unlimited') : t('{fps} fps', { fps: row.fps }));
 // The words of the on/off pill each card header draws (visual-panel.css), as
 // CSS strings.
 const pillWords = computed(() => ({
@@ -40,12 +36,6 @@ const pillWords = computed(() => ({
 const detection = computed(() => view.value?.detection ?? null);
 const detectButton = computed(() => detection.value?.button ?? null);
 const allocation = computed(() => detection.value?.allocation ?? 'ELASTIC');
-const models3dOn = computed(() => models3d.value?.pressed ?? true);
-const modelsMode = computed(() => models3d.value?.mode ?? 'proximity');
-const modelsOptions = computed(() => [
-  { value: 'proximity', label: t('Proximity'), attrs: { id: 'models3d-mode-proximity', 'data-mode': 'proximity' } },
-  { value: 'all', label: t('All'), attrs: { id: 'models3d-mode-all', 'data-mode': 'all' } },
-]);
 const allocationOptions = computed(() => [
   { value: 'ELASTIC', label: t('Elastic'), attrs: { id: 'detection-allocation-elastic', 'data-allocation': 'ELASTIC' } },
   { value: 'WEIGHTED', label: t('Weighted'), attrs: { id: 'detection-allocation-weighted', 'data-allocation': 'WEIGHTED' } },
@@ -103,27 +93,7 @@ const allocationOptions = computed(() => [
     <div id="param-sliders"><StyleParameterRows v-if="parameters" :key="parameters.style" :rows="parameters.rows" :on-input="(name, value) => act('setStyleParameter', name, value)" /></div>
   </div>
   </Teleport>
-  <Teleport :to="modelsTarget ?? 'body'" :disabled="!modelsTarget">
-  <div class="pp-toggle-group">
-    <UiButton class="pp-toggle-btn" :pressed="models3dOn" pressed-class="active" id="models3d-toggle" @click="act('toggleModels')" :title="t('Models')">
-      <UiIcon class="pp-icon" name="view_in_ar" :size="null" />
-      <span class="pp-label">3D</span>
-    </UiButton>
-    <div class="pp-slider-row" :class="{ visible: models3dOn }" id="models3d-mode-row">
-      <span class="pp-slider-mini-label">{{ t('Models') }}</span>
-      <UiSegmented class="pp-mode-seg" item-class="pp-mode-btn" keyboard="none" :label="t('3D model coverage')" :options="modelsOptions" :model-value="modelsMode" @update:model-value="act('setModelsMode', $event)" />
-    </div>
-  </div>
-  </Teleport>
-  <p class="pp-section-heading">{{ t('Effects') }}</p>
-  <!-- Frame rate: the most frames a second the globe draws. -->
-  <div v-if="frameRate" class="pp-toggle-group" id="frame-rate-group">
-    <div class="pp-slider-row visible" id="frame-rate-row">
-      <span class="pp-slider-mini-label">{{ t('Frame rate') }}</span>
-      <UiSlider class="pp-slider" id="frame-rate-slider" @update:model-value="act('setFrameRate', $event)" :min="frameRate.min" :max="frameRate.max" :step="frameRate.step" :model-value="frameRate.stop" :aria-label="t('Frame rate')" :aria-valuetext="fpsText(frameRate)" :title="t('The most frames a second the globe draws; Unlimited draws at your display\'s rate')" />
-      <span class="pp-slider-value" id="frame-rate-value">{{ fpsText(frameRate) }}</span>
-    </div>
-  </div>
+  <p v-if="groups.length" class="pp-section-heading">{{ t('Effects') }}</p>
   <!-- Groups the application adds (store `publishGroup`). -->
   <div v-for="group in groups" :key="group.id" class="pp-toggle-group" :id="`${group.id}-group`">
     <template v-for="row in group.rows" :key="row.id">

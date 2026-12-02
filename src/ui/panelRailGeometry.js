@@ -1,3 +1,12 @@
+export function screenCornerGap(documentRef, getComputedStyle) {
+  const style = getComputedStyle(documentRef.documentElement);
+  // The shared corner gap is in rem; rail geometry works in pixels.
+  return (
+    parseFloat(style.getPropertyValue('--corner-screen-gap')) *
+    parseFloat(style.fontSize)
+  );
+}
+
 /**
  * Resolve a vertically centered panel slot inside a HUD rail while respecting
  * live rectangles that intersect that rail. A rectangle above the viewport

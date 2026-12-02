@@ -2,9 +2,8 @@
 #command-dock {
   position: fixed;
   right: auto;
-  /* 74px up from 1200px, leaving the bottom row to the map credits and
-     Power Up; above the world timeline while it shows (world-timeline.css). */
-  bottom: calc(74px + var(--world-timeline-lift, 0px));
+  /* Share the corner edge gap; rise while the timeline is shown. */
+  bottom: calc(var(--corner-screen-gap) + var(--world-timeline-lift, 0px));
   left: 50%;
   z-index: 145;
   display: grid;
@@ -151,7 +150,7 @@ body.recording-mode #gev-credits {
    bottom edge and the credits and coordinates sit above it. */
 @media (max-width: 1199px) {
   #command-dock {
-    bottom: calc(2vh + var(--world-timeline-lift, 0px));
+    bottom: calc(var(--screen-vertical-gap) + var(--world-timeline-lift, 0px));
   }
 }
 

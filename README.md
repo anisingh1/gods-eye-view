@@ -202,6 +202,11 @@ npm run dev
 Open **`http://localhost:4173`**. Choose **Space Missions**, **Environmental**,
 or **Explore Manually** from the first-run panel.
 
+**VS Code:** After installing dependencies, select **Build app** or **Run app**
+in **Run and Debug** using [.vscode/launch.json](.vscode/launch.json).
+These run `npm run build` and `npm run dev`, respectively. **Run app** starts
+the development server; open the local URL it prints in the terminal.
+
 <details>
 <summary>Startup performance</summary>
 

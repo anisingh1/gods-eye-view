@@ -35,9 +35,7 @@
  * their pace (renderPace.js) at 15 to 30; a followed target counts as
  * FOLLOW_FRAME_RATE unless a pointer or the wheel is steering the camera.
  * While nothing holds it, the loop ticks at the display's rate too, drawing
- * only what is asked for. Every rate is capped by the frame rate the user
- * sets in the Display panel (`setFrameRateCap`, DEFAULT_FRAME_RATE until
- * then; 0, unlimited, leaves the display's). The frame port says when its first hold is taken and its last
+ * only what is asked for. Every rate is capped at 60 FPS. The frame port says when its first hold is taken and its last
  * released (`onHeldChange`), the renderer's own holds included (animated
  * visual styles), so those draw at the full rate too. Camera movement takes
  * a 'camera' hold from `moveStart` to `moveEnd`, so drags and flights run at
@@ -51,11 +49,8 @@ import { PACE_MAX_HZ } from './renderPace.js';
 /** @typedef {import('./render/contract/frame').FramePort} FramePort */
 /** @typedef {import('./render/contract/camera').CameraPort} CameraPort */
 
-/** The most frames a second drawn until the user sets their own (the Display
- *  panel's Frame rate, ./viewFrameRate.js). */
+/** The fixed maximum number of rendered frames per second. */
 export const DEFAULT_FRAME_RATE = 60;
-/** The most frames a second drawn, whatever moves; 0: the display's rate. */
-let _frameRateCap = DEFAULT_FRAME_RATE;
 /**
  * Frames a second for a camera that only rides along with what it follows:
  * the most a moving layer draws (renderPace.js), leaving room in the frame
@@ -109,33 +104,20 @@ function heldRate() {
   return rate;
 }
 
-/** `rate` under the user's cap (0 for either: no limit from it). */
+/** A holder's rate under the fixed cap; 0 asks for the full rate. */
 function capped(rate) {
-  if (!_frameRateCap) return rate;
-  return rate > 0 ? Math.min(rate, _frameRateCap) : _frameRateCap;
+  return rate > 0 ? Math.min(rate, DEFAULT_FRAME_RATE) : DEFAULT_FRAME_RATE;
 }
 
 /** The loop's rate: the holders' while held, the display's while not, both
- *  under the user's cap. */
+ * under the fixed cap. */
 function applyRate(held = (_frame?.diagnostics().holds.length ?? 0) > 0) {
   _frame?.setTargetFps(capped(held ? heldRate() : 0));
 }
 
-/**
- * The most frames a second the loop draws, whatever moves: the Display
- * panel's Frame rate. 0 (or less, or not a number) is unlimited: the
- * display's own rate.
- * @param {number} fps
- */
-export function setFrameRateCap(fps) {
-  const value = Number(fps);
-  _frameRateCap = Number.isFinite(value) && value > 0 ? value : 0;
-  applyRate();
-}
-
-/** The cap `setFrameRateCap` set; 0 is unlimited. */
+/** The fixed rendering cap, also used before the governor is installed. */
 export function frameRateCap() {
-  return _frameRateCap;
+  return DEFAULT_FRAME_RATE;
 }
 
 /** Change the steering inputs, and the rate if steering changed. */
@@ -428,7 +410,6 @@ export function uninstallRenderGovernor(frame) {
 
 /** Test seam: reset module state between unit tests. */
 export function _resetRenderGovernorForTest() {
-  _frameRateCap = DEFAULT_FRAME_RATE;
   _removeCameraListeners?.();
   _removeCameraListeners = null;
   _removeSteeringListeners?.();

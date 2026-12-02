@@ -37,6 +37,14 @@
 }
 
 /* Right: open panels move right by the rail's width and sit over it. */
+body.panels-edge-right:not(.mobile-shell):not(.cockpit-mode) {
+  --right-rail-x: calc(var(--panel-screen-gap) + var(--panel-rail-clearance));
+}
+
+body.panels-edge-left:not(.mobile-shell):not(.cockpit-mode) {
+  --left-stack-x: calc(var(--panel-screen-gap) + var(--panel-rail-clearance));
+}
+
 body.panels-edge-right:not(.mobile-shell):not(.cockpit-mode)
   #right-context-rail
   > :not(.gev-panel-rail) {

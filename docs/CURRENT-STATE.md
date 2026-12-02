@@ -3,6 +3,28 @@
 This is the current runtime/source-of-truth snapshot for the project.
 Which module owns each part of the UI is in [UI ownership](UI-OWNERSHIP.md).
 
+## Intel HUD readouts
+
+The bottom-left latitude/longitude and MGRS readout, including its alternate
+bottom-bar presentation, is no longer rendered in either HUD layout.
+The top-left classification, mission/sensor identifiers, visual mode and
+scene-summary block is also no longer rendered. Current-view information
+remains in the Context panel. Other HUD readouts remain unchanged, and
+coordinate and summary telemetry remain available internally; these changes
+remove only their UI presentation.
+
+## Desktop screen-edge spacing
+
+Left and right icon rails use the language selector's 0.9rem screen-edge gap
+(14.4 px at the default root font size) for both their top and side margins.
+Open panels sit beside the rails with 48 px of rail clearance; panel edge
+mode retains its horizontal icon row above the panel.
+Layout collision avoidance can move them down. The top-center icon bar and
+bottom search/command bar also use the 0.9rem gap; the search bar rises to
+clear attribution that reaches its lane or
+the World Timeline when shown. Phone sheets, Cockpit and expanded full-height
+Context keep their dedicated layouts.
+
 ## Render pacing and the render governor
 
 Moving layers (flights, military flights, satellites, vessels) draw as often
@@ -24,8 +46,8 @@ The render governor (`src/renderGovernor.js`) sets the loop's rate: the
 holders' while anything holds it (the frame port tells it when the loop's
 first hold is taken and its last released, its own holds, animated visual
 styles, included), the display's while nothing does, both capped by the
-Display panel's Frame rate (`src/viewFrameRate.js`): 60 until the user sets
-it, 30 to 240 frames a second, or Unlimited, kept across visits. The viewer
+fixed 60 FPS limit. There is no Frame rate control, and saved frame rate
+preferences are ignored. The viewer
 starts at that cap until the governor is installed. Through the idle
 render governor, the camera port holds continuous render from `moveStart` to `moveEnd`, and samples its
 pose every 250 ms in between, so a camera drifting by rounding errors (no
@@ -1316,8 +1338,9 @@ action's ranges.
 
 ## Bottom-corner placement
 
-From 1200px the command dock and the World Timeline sit 74px above the
-bottom edge, and the map attribution row sits on the bottom edge on the Power
+The desktop command dock uses the shared 0.9rem bottom gap. The World Timeline
+uses that baseline with the Omnibar dock, or 2vh otherwise; both rise
+when attribution reaches their horizontal lane. The map attribution row sits on the Power
 Up baseline (bottom right when the page runs right to left, where the corner
 row moves to the bottom left). A credit line too long for the space before the
 corner row wraps upward instead of running under it. The Tactical bottom-right
@@ -3102,12 +3125,14 @@ Parameters follow the active Cockpit vision treatment.
 ### Display and Radio utilities
 
 A Cockpit-only control strip sits directly above Live Signals. Its minimal
-Display popover exposes Intel HUD, Detection, Parameters, and 3D aircraft:
-Cockpit portals HUD, Detection, the single shared Parameters surface, and 3D
+Display popover exposes Intel HUD, Detection, and Parameters:
+Cockpit portals HUD, Detection, and the single shared Parameters surface,
 controls, but not the visual-preset grid. During Cockpit, those standard
 Display controls move into the Cockpit popover and retain their normal nested
 interaction: HUD plus Tactical/Minimal layout and Sonar, Detection plus
-Density/Allocation/Fade/Outside tuning, and 3D plus Proximity/All mode.
+Density/Allocation/Fade/Outside tuning. The aircraft 3D toggle and
+Proximity/All selector are no longer shown; aircraft rendering remains enabled
+in Proximity by default, with existing layer preferences still respected.
 Parameters remain directly below Detection, with slider values contained by
 the panel at its supported widths. The same nodes and state return to the map
 Display on exit, so Cockpit does not maintain a second control state.
@@ -5379,10 +5404,11 @@ The Google/Cesium credit line must stay visible in every state. Below 900px
 two surfaces could paint over it — the command dock's popover tray (any width
 ≤900px) and the right context rail, which goes edge-to-edge below 720px — and
 both yield; the credit itself never moves, shrinks, or hides. **The clearance
-is not a single constant:** `#command-dock` is anchored at `2vh` down to 721px
-and re-anchors to a flat `8px` at 720px while `#cesium-credits` keeps its `2vh`
-base, so anything reasoning "the 2vh terms cancel" is only true in the
-721–900px band. `src/creditAttribution.test.mjs` is a **fail-closed** cascade
+is not a single constant:** the desktop `#command-dock` uses the shared
+`0.9rem` baseline and rises for overlapping attribution and the timeline.
+Phone layouts keep their dedicated anchors, while `#cesium-credits` keeps
+its `2vh` base; these offsets must not be assumed to cancel.
+`src/creditAttribution.test.mjs` is a **fail-closed** cascade
 model: it flattens `style.css`, resolves each anchor by importance →
 specificity → source order, evaluates a 14×11 viewport grid, and fails
 loudly on any construct it cannot resolve (`!important`, `inset`/`margin`
@@ -9098,7 +9124,7 @@ apply to `public/` assets or built-preview serving.
   landmarks on other continents.
 - The HUD's sun readouts never show a negative zero: `SUN 0°` in the summary, `SUN: 0.0° EL` in the corner readout.
 - Panoptic mode shows labels on ALL items (no stride skipping). Tracked/selected items keep bounding box but suppress label (skipLabel flag). Tracked items get enlarged bounding boxes (56×44 vs default 22×14).
-- The 3D aircraft toggle reveals `Proximity` and `All` modes and drives both commercial and military aircraft layers. It starts ON in `Proximity`, so the button paints lit and the mode row paints open from markup; the open mode row adds ~36 px to the panel, which Cockpit's Display/Radio strip absorbs through its primary-only corridor solver.
+- Aircraft 3D rendering starts ON in `Proximity` for commercial and military layers. The Visual panel no longer exposes the 3D toggle or Proximity/All selector; Google 3D map-source and camera tilt controls are independent and remain available.
 - The host-painted tracked-target readout sits above the post-FX layer and follows tracked aircraft/satellites or selected mapped installations using each layer's display-position contract.
 - Cockpit entry needs only the layer of the aircraft it rides and that aircraft
   tracked: Live Flights for a civilian, Military Flights for a military aircraft

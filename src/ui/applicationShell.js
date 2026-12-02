@@ -500,7 +500,6 @@ export class StyleManager extends ShellFacade {
         _hudBtn: this._hudBtn,
         _detectionBtn: this._detectionBtn,
         _sliderPanel: this._sliderPanel,
-        _models3dBtn: this._models3dBtn,
       },
       operations: {
         publishCockpit: {
@@ -609,9 +608,7 @@ export class StyleManager extends ShellFacade {
     this._shareRestoration.attachLinks(this.shareLinkManager);
 
     this._aircraftDisplay = new AircraftDisplay({
-      elements: {
-        _models3dBtn: this._models3dBtn,
-      },
+      elements: {},
       readDataManager: () => this._dataManager,
       layout: () => this._layoutRightPanels(),
     });

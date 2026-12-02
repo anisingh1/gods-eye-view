@@ -371,7 +371,7 @@ test('the Visual panel groups its controls and words its on/off pills', (t) => {
         '.pp-section-heading, .visual-presets__heading',
       ),
     ].map((el) => el.textContent.trim()),
-    ['Look', 'MAP SOURCE 3D', 'Overlay', 'Effects'],
+    ['Map view', 'MAP SOURCE 3D', 'Overlay'],
   );
   assert.equal(panel.querySelector('.pp-header-label').textContent, 'VISUAL');
   const body = panel.querySelector('.pp-panel-body');
@@ -382,52 +382,31 @@ test('the Visual panel groups its controls and words its on/off pills', (t) => {
   assert.equal(reset.textContent.trim(), 'restart_altReset to default');
 });
 
-test('the 3D aircraft group renders what AircraftDisplay shows', async (t) => {
+test('aircraft settings remain reusable without exposing the removed 3D controls', async (t) => {
   const { store, $ } = fixture(t);
   const params = [];
   const owner = new AircraftDisplay({
-    elements: { _models3dBtn: $('models3d-toggle') },
+    elements: {},
     readDataManager: () => ({
       setLayerParams: (id, next) => params.push([id, next]),
     }),
     layout() {},
     store,
   });
-  const button = $('models3d-toggle');
-  const row = $('models3d-mode-row');
-  const all = $('models3d-mode-all');
-  assert.equal(coreClasses(button), 'pp-toggle-btn active');
-  assert.equal(button.getAttribute('aria-pressed'), 'true');
-  assert.equal(row.classList.contains('visible'), true);
-  assert.equal(
-    $('models3d-mode-proximity').getAttribute('aria-checked'),
-    'true',
-  );
-
-  // The button and the mode row show the same switch.
   owner._setModels3dEnabled(false);
-  await nextTick();
-  assert.equal(coreClasses(button), 'pp-toggle-btn');
-  assert.equal(button.getAttribute('aria-pressed'), 'false');
-  assert.equal(row.classList.contains('visible'), false);
-
   owner._setModels3dMode('all');
   await nextTick();
-  assert.equal(all.classList.contains('active'), true);
-  assert.equal(all.getAttribute('aria-checked'), 'true');
+  assert.deepEqual(store.models3d, { pressed: false, mode: 'all' });
+  for (const id of ['models3d-toggle', 'models3d-mode-row',
+    'models3d-mode-proximity', 'models3d-mode-all', 'frame-rate-group',
+    'frame-rate-slider'])
+    assert.equal($(id), null, id);
   assert.equal(
-    $('models3d-mode-proximity').classList.contains('active'),
+    [...document.querySelectorAll('.pp-section-heading')]
+      .some((el) => el.textContent === 'Effects'),
     false,
+    'no empty Effects section',
   );
-  assert.deepEqual(params.at(-1), ['military', { models3dMode: 'all' }]);
-
-  owner._syncModels3dFromLayerState({
-    options: { flights: { models3d: true, models3dMode: 'proximity' } },
-  });
-  await nextTick();
-  assert.equal(button.getAttribute('aria-pressed'), 'true');
-  assert.equal(row.classList.contains('visible'), true);
-  assert.equal(all.getAttribute('aria-checked'), 'false');
 });
 
 test('DISPLAY no longer holds Draw or Import', (t) => {
@@ -691,7 +670,6 @@ test('the remaining Cockpit groups teleport to the published slots and back to t
   const ids = [
     'detection-toggle',
     'param-slider-panel',
-    'models3d-toggle',
   ];
   const body = $('pp-toggles').querySelector('.pp-panel-body');
   const order = () =>
@@ -709,7 +687,7 @@ test('the remaining Cockpit groups teleport to the published slots and back to t
   assert.equal(slots.hud.childElementCount, 0);
   assert.equal(slots.detection.contains($('detection-toggle')), true);
   assert.equal(slots.parameters.firstElementChild, $('param-slider-panel'));
-  assert.equal(slots.models3d.contains($('models3d-toggle')), true);
+  assert.equal(slots.models3d.childElementCount, 0);
   // The teleported controls still render from the store.
   store.publishParameters({ style: 'noir', rows: [] });
   await nextTick();
@@ -729,14 +707,12 @@ test('the remaining Cockpit groups teleport to the published slots and back to t
 
 test('a group without a published slot stays home; a replaced slot and an unmount leave nothing behind', async (t) => {
   const { store, $, unmount } = fixture(t);
-  const body = $('pp-toggles').querySelector('.pp-panel-body');
   const popover = document.body.appendChild(document.createElement('div'));
   const slot = () => popover.appendChild(document.createElement('div'));
   const first = { hud: slot(), detection: slot(), parameters: slot() };
   store.publishCockpitPortal(first);
   await nextTick();
-  // No models3d slot: 3D stays in the Display panel, not in body.
-  assert.equal(body.contains($('models3d-toggle')), true);
+  assert.equal($('models3d-toggle'), null);
   assert.equal(first.detection.contains($('detection-toggle')), true);
   // A new popover replaces the slots while the groups are out.
   const second = { ...first, detection: slot() };
@@ -770,7 +746,6 @@ test('the real portal lays out once the groups have moved and puts back the focu
     groups: [
       ['detection', $('detection-toggle').closest('.pp-toggle-group')],
       ['parameters', $('param-slider-panel')],
-      ['models3d', $('models3d-toggle').closest('.pp-toggle-group')],
     ],
     layout: () => layouts.push(popover.contains($('detection-toggle'))),
     publish: (slots) => store.publishCockpitPortal(slots),

@@ -579,7 +579,6 @@ export class CockpitCoordinator {
         ['hud', this._hudBtn?.closest('.pp-toggle-group')],
         ['detection', this._detectionBtn?.closest('.pp-toggle-group')],
         ['parameters', this._sliderPanel],
-        ['models3d', this._models3dBtn?.closest('.pp-toggle-group')],
       ],
       layout: () => {
         this._layoutRightPanels();

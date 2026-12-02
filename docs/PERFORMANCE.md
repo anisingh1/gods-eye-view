@@ -32,10 +32,9 @@ hardware-rendered overlay scenes.
 | 3 | 558.527 ms | 1,809.592 ms | 438.8 ms | 60 / 60 FPS | 105.1 MiB |
 | Median | 604.849 ms | 1,855.836 ms | 439.5 ms | 60 / 60 FPS | 105.1 MiB |
 
-These frame rates were measured when the globe was capped at 60 FPS. It now
-draws at most at the Display panel's Frame rate, 60 until it is set (30 to 240
-frames a second, or Unlimited, the display's own rate), moving or parked
-(`setFrameRateCap` in `src/renderGovernor.js`, `src/viewFrameRate.js`).
+The globe is capped at 60 FPS, moving or parked
+(`frameRateCap` in `src/renderGovernor.js`). There is no user-adjustable frame
+rate control, and previously saved frame rate preferences are ignored.
 
 The initial-settle measurement is the more useful launch reference because it
 includes the first visual and data settling window. All three samples reached

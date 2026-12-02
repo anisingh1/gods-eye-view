@@ -1,7 +1,7 @@
 /* ── Top-center Globe Actions ────────────────── */
 #top-center-actions {
   position: fixed;
-  top: 32px;
+  top: var(--corner-screen-gap);
   left: 50%;
   z-index: 100;
   display: flex;
@@ -82,7 +82,7 @@
 
 #global-loading-status {
   position: fixed;
-  top: 74px;
+  top: calc(var(--corner-screen-gap) + 42px);
   left: 50%;
   z-index: 102;
   display: inline-flex;

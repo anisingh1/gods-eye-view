@@ -57,31 +57,12 @@ onBeforeUnmount(() => {
 <template>
   <div id="intel-hud" ref="root" :class="{ active: hud?.active }" v-root-class="{ 'hud-minimal-active': Boolean(hud?.active) && hud?.variant === 'minimal' }" :data-variant="hud?.variant" :data-hud-style="hud?.style" :data-time-state="hud?.timeState" :data-caret="hud?.caret" :data-recording="hud?.recording ? 'on' : undefined" :data-identity-accent="hud?.identityAccent ? 'on' : undefined" :style="hud?.colors ?? undefined">
     <div class="hud-sonar" aria-hidden="true"></div>
-    <div class="hud-corner hud-top-left">
-      <div class="hud-bracket">┌</div>
-      <div class="hud-content">
-        <div class="hud-readout"><div class="hud-classification">{{ view.classification }}</div></div>
-        <div class="hud-readout"><div class="hud-system">{{ view.system }}</div></div>
-        <div class="hud-readout"><div class="hud-mode" id="hud-mode" v-text-data="view.mode"></div></div>
-        <div class="hud-summary-wrap">
-          <div class="hud-readout"><div class="hud-summary-label">{{ view.summaryLabel }}</div></div>
-          <div class="hud-readout"><div class="hud-summary" id="hud-summary" v-text-data="view.summary"></div></div>
-        </div>
-      </div>
-    </div>
     <div class="hud-corner hud-top-right">
       <div class="hud-content" style="text-align: right">
         <div class="hud-readout"><div class="hud-rec"><span id="hud-rec-dot" :style="view.recShown === null ? undefined : { visibility: view.recShown ? 'visible' : 'hidden' }">●</span><template v-if="view.rec">{{ ' ' }}<span class="hud-rec-label">{{ view.rec }}</span>{{ '  ' }}</template><span id="hud-timestamp" v-text-data="view.timestamp"></span></div></div>
         <div class="hud-readout"><div class="hud-orbital">{{ view.orbital }}</div></div>
       </div>
       <div class="hud-bracket">┐</div>
-    </div>
-    <div class="hud-corner hud-bottom-left">
-      <div class="hud-bracket">└</div>
-      <div class="hud-content">
-        <div class="hud-readout"><div id="hud-mgrs" v-text-data="view.mgrs"></div></div>
-        <div class="hud-readout"><div id="hud-latlon" v-text-data="view.latlon"></div></div>
-      </div>
     </div>
     <div class="hud-corner hud-bottom-right">
       <div class="hud-content" style="text-align: right">
@@ -101,9 +82,6 @@ onBeforeUnmount(() => {
     </div>
     <div class="hud-edge hud-right-edge">
       <div v-for="line in view.sensor" :key="line" class="hud-readout"><div>{{ line }}</div></div>
-    </div>
-    <div class="hud-bottom-bar">
-      <span class="hud-readout"><span id="hud-bottom-line" v-text-data="view.bottom"></span></span>
     </div>
   </div>
 </template>

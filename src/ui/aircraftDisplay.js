@@ -52,13 +52,8 @@ export class AircraftDisplay {
     });
   }
 
-  /**
-   * Proximity admits the nearest MODEL_MAX contacts in view below the altitude
-   * ceiling; All is opt-in; selecting a contact never changes its form.
-   * @returns {void}
-   */
+  /** Publish the aircraft preferences without requiring a UI toggle. */
   _initModels3dToggle() {
-    if (!this._models3dBtn) return;
     this._publishModels3d();
     this._syncModels3dModeRow();
   }

@@ -4,7 +4,8 @@
  * height of the attribution line at the bottom of the screen, so what sits
  * above it (the HUD's bottom corners) clears it when it wraps onto more
  * lines. The line is the application's own (`#gev-credits`) or the one a
- * renderer draws inside `#cesium-credits`.
+ * renderer draws inside `#cesium-credits`. The command dock also clears
+ * attribution when the line reaches its horizontal lane.
  */
 
 const LINES = ['#gev-credits', '#cesium-credits .cesium-widget-credits'];
@@ -22,20 +23,45 @@ export function trackCreditLineHeight(doc = globalThis.document) {
     Boolean,
   );
   if (!lines.length) return () => {};
+  const dock = doc.getElementById('command-dock');
   const update = () => {
+    const rects = lines.map((line) => line.getBoundingClientRect());
     const height = Math.max(
       0,
-      ...lines.map((line) => line.getBoundingClientRect().height),
+      ...rects.map((rect) => rect.height),
     );
     if (height > 0)
       root.style.setProperty('--credit-line-height', `${Math.ceil(height)}px`);
     else root.style.removeProperty('--credit-line-height');
+    const dockRect = dock?.getBoundingClientRect();
+    const viewportHeight = doc.defaultView.innerHeight;
+    const overlapping = dockRect
+      ? rects.filter(
+          (rect) =>
+            rect.height > 0 &&
+            rect.right > dockRect.left &&
+            rect.left < dockRect.right,
+        )
+      : [];
+    if (overlapping.length) {
+      const bottom = Math.max(
+        ...overlapping.map((rect) => viewportHeight - rect.top + 6),
+      );
+      root.style.setProperty(
+        '--dock-attribution-bottom',
+        `${Math.ceil(bottom)}px`,
+      );
+    } else root.style.removeProperty('--dock-attribution-bottom');
   };
   const observer = new Observer(update);
   for (const line of lines) observer.observe(line);
+  if (dock) observer.observe(dock);
+  doc.defaultView.addEventListener('resize', update);
   update();
   return () => {
     observer.disconnect();
+    doc.defaultView.removeEventListener('resize', update);
     root.style.removeProperty('--credit-line-height');
+    root.style.removeProperty('--dock-attribution-bottom');
   };
 }

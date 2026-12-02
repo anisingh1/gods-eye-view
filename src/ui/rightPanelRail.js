@@ -5,6 +5,7 @@ import {
 import {
   preferredFirst,
   resolveHudRailLayout,
+  screenCornerGap,
   visibleObstacles,
 } from './panelRailGeometry.js';
 
@@ -159,7 +160,7 @@ export function layoutRightPanelRail({
     : parseFloat(leftStack?.style.getPropertyValue('--panel-rail-offset')) || 0;
   const alignedTop = Number.isFinite(leftStackTop)
     ? leftStackTop + leftRailOffset
-    : viewportHeight * 0.26;
+    : screenCornerGap(documentRef, getComputedStyle);
   const obstacleRects = visibleObstacles(
     obstacles,
     stack,

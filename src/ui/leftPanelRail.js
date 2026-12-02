@@ -8,6 +8,7 @@ import { measurePanelNaturalHeight } from './panelMeasurement.js';
 import {
   bandBesideMidpointObstacles,
   preferredFirst,
+  screenCornerGap,
   visibleObstacles,
 } from './panelRailGeometry.js';
 import { settleSideAccordion } from './panelAccordion.js';
@@ -118,7 +119,9 @@ export function layoutLeftPanelRail({
   const baseTop = viewportHeight * 0.26;
   const baseBottomInset = viewportHeight * 0.04;
   const safeGap = viewportHeight * 0.012;
-  const topInset = viewportHeight * 0.04;
+  const topInset = exclusive
+    ? screenCornerGap(documentRef, getComputedStyle)
+    : viewportHeight * 0.04;
   let obstacleSafeTop = topInset;
   let safeTop = baseTop;
   let safeBottom = viewportHeight - baseBottomInset;

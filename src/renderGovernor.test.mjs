@@ -10,7 +10,6 @@ import {
   uninstallRenderGovernor,
   DEFAULT_FRAME_RATE,
   FOLLOW_FRAME_RATE,
-  setFrameRateCap,
   frameRateCap,
 } from './renderGovernor.js';
 import { framePortFor } from './testSupport/fakeFramePort.mjs';
@@ -163,46 +162,40 @@ function makeCamera({ position = null, direction = null } = {}) {
   return camera;
 }
 
-test('unlimited, the loop ticks at the display rate, idle or held', () => {
-  // Unlimited: the rates the holds ask for, uncapped by the user's.
-  setFrameRateCap(0);
+test('the loop is capped at 60 FPS, idle or held', () => {
   const { viewer, scene } = makeViewer();
   installRenderGovernor(framePortFor(viewer.scene));
-  assert.equal(scene.targetFps, 0, 'idle at install');
+  assert.equal(scene.targetFps, 60, 'idle at install');
   holdContinuousRender('flights');
-  assert.equal(scene.targetFps, 0, 'held: the display rate');
+  assert.equal(scene.targetFps, 60, 'held at the cap');
   releaseContinuousRender('flights');
-  assert.equal(scene.targetFps, 0);
+  assert.equal(scene.targetFps, 60);
 });
 
-test('a hold already out at install draws at the display rate', () => {
-  // Unlimited: the rates the holds ask for, uncapped by the user's.
-  setFrameRateCap(0);
+test('a hold already out at install draws at the fixed cap', () => {
   holdContinuousRender('boot');
   const { viewer, scene } = makeViewer();
   installRenderGovernor(framePortFor(viewer.scene));
-  assert.equal(scene.targetFps, 0);
+  assert.equal(scene.targetFps, 60);
   releaseContinuousRender('boot');
-  assert.equal(scene.targetFps, 0);
+  assert.equal(scene.targetFps, 60);
 });
 
-test('the renderer holding the loop itself (animated visual styles) also draws at the display rate', () => {
-  // Unlimited: the rates the holds ask for, uncapped by the user's.
-  setFrameRateCap(0);
+test('the renderer holding the loop itself (animated visual styles) also draws at the fixed cap', () => {
   const { viewer, scene } = makeViewer();
   const frame = framePortFor(viewer.scene);
   installRenderGovernor(frame);
   const release = frame.holdContinuous('effects:animated');
-  assert.equal(scene.targetFps, 0, 'held by the renderer');
+  assert.equal(scene.targetFps, 60, 'held by the renderer');
   holdContinuousRender('flights');
   release();
-  assert.equal(scene.targetFps, 0, 'still held by flights');
+  assert.equal(scene.targetFps, 60, 'still held by flights');
   releaseContinuousRender('flights');
-  assert.equal(scene.targetFps, 0);
+  assert.equal(scene.targetFps, 60);
   // Uninstalled, the governor no longer sets the rate.
   uninstallRenderGovernor(frame);
   frame.holdContinuous('effects:animated');
-  assert.equal(scene.targetFps, 0);
+  assert.equal(scene.targetFps, 60);
 });
 
 test('a camera move holds continuous render from moveStart to moveEnd', () => {
@@ -303,9 +296,7 @@ test('installing again drops a camera hold the old listeners can no longer relea
   assert.equal(timers.pending, 0);
 });
 
-test('a hold may cap the rate: the highest asked wins, an uncapped hold is the display rate', () => {
-  // Unlimited: the rates the holds ask for, uncapped by the user's.
-  setFrameRateCap(0);
+test('a hold may lower the rate: the highest asked wins, capped at 60 FPS', () => {
   const { viewer, scene } = makeViewer();
   const frame = framePortFor(viewer.scene);
   installRenderGovernor(frame);
@@ -316,36 +307,32 @@ test('a hold may cap the rate: the highest asked wins, an uncapped hold is the d
   holdContinuousRender('flights', { maxFps: 20 });
   assert.equal(scene.targetFps, 20, 'a holder lowering its rate');
   holdContinuousRender('traffic');
-  assert.equal(scene.targetFps, 0, 'a hold without a rate: the display rate');
+  assert.equal(scene.targetFps, 60, 'a hold without a rate uses the fixed cap');
   releaseContinuousRender('traffic');
   assert.equal(scene.targetFps, 20);
   releaseContinuousRender('flights');
   assert.equal(scene.targetFps, 15);
   releaseContinuousRender('satellites');
-  assert.equal(scene.targetFps, 0);
+  assert.equal(scene.targetFps, 60);
 });
 
-test('the renderer holding the loop itself asks for no rate: the display rate', () => {
-  // Unlimited: the rates the holds ask for, uncapped by the user's.
-  setFrameRateCap(0);
+test('the renderer holding the loop itself asks for no rate: the fixed cap', () => {
   const { viewer, scene } = makeViewer();
   const frame = framePortFor(viewer.scene);
   installRenderGovernor(frame);
   const release = frame.holdContinuous('effects:animated');
   holdContinuousRender('satellites', { maxFps: 15 });
-  assert.equal(scene.targetFps, 0);
+  assert.equal(scene.targetFps, 60);
   release();
   assert.equal(scene.targetFps, 15, 'heard as soon as the renderer lets go');
   const again = frame.holdContinuous('effects:animated');
-  assert.equal(scene.targetFps, 0, 'and as soon as it holds again');
+  assert.equal(scene.targetFps, 60, 'and as soon as it holds again');
   again();
   releaseContinuousRender('satellites');
-  assert.equal(scene.targetFps, 0);
+  assert.equal(scene.targetFps, 60);
 });
 
 test('a camera carried by a followed target draws at the follow rate unless a pointer steers it', () => {
-  // Unlimited: the rates the holds ask for, uncapped by the user's.
-  setFrameRateCap(0);
   const previousWindow = globalThis.window;
   const page = new EventTarget();
   globalThis.window = page;
@@ -354,17 +341,17 @@ test('a camera carried by a followed target draws at the follow rate unless a po
     const camera = makeCamera();
     installRenderGovernor(framePortFor(viewer.scene), { camera });
     camera.raise('moveStart');
-    assert.equal(scene.targetFps, 0, 'a camera move: the display rate');
+    assert.equal(scene.targetFps, 60, 'a camera move: the fixed cap');
     holdContinuousRender('tracked-entity', { maxFps: FOLLOW_FRAME_RATE });
     assert.equal(scene.targetFps, FOLLOW_FRAME_RATE, 'following');
     page.dispatchEvent(new Event('pointerdown'));
-    assert.equal(scene.targetFps, 0, 'steering: the display rate');
+    assert.equal(scene.targetFps, 60, 'steering: the fixed cap');
     page.dispatchEvent(new Event('pointerup'));
     assert.equal(scene.targetFps, FOLLOW_FRAME_RATE);
     releaseContinuousRender('tracked-entity');
-    assert.equal(scene.targetFps, 0, 'the camera moving on its own');
+    assert.equal(scene.targetFps, 60, 'the camera moving on its own');
     camera.raise('moveEnd');
-    assert.equal(scene.targetFps, 0);
+    assert.equal(scene.targetFps, 60);
   } finally {
     _resetRenderGovernorForTest();
     if (previousWindow === undefined) delete globalThis.window;
@@ -373,8 +360,6 @@ test('a camera carried by a followed target draws at the follow rate unless a po
 });
 
 test('steering ends when the page loses focus, and a wheel moment ending never ends a drag', () => {
-  // Unlimited: the rates the holds ask for, uncapped by the user's.
-  setFrameRateCap(0);
   const previousWindow = globalThis.window;
   const page = new EventTarget();
   globalThis.window = page;
@@ -385,7 +370,7 @@ test('steering ends when the page loses focus, and a wheel moment ending never e
     holdContinuousRender('tracked-entity', { maxFps: FOLLOW_FRAME_RATE });
     holdContinuousRender('camera');
     page.dispatchEvent(new Event('pointerdown'));
-    assert.equal(scene.targetFps, 0, 'dragging: the display rate');
+    assert.equal(scene.targetFps, 60, 'dragging: the fixed cap');
     // Let go over another window: the page never hears the release.
     page.dispatchEvent(new Event('blur'));
     assert.equal(
@@ -397,7 +382,7 @@ test('steering ends when the page loses focus, and a wheel moment ending never e
     page.dispatchEvent(new Event('wheel'));
     page.dispatchEvent(new Event('pointerdown'));
     timers.run();
-    assert.equal(scene.targetFps, 0, 'the drag goes on at the display rate');
+    assert.equal(scene.targetFps, 60, 'the drag goes on at the fixed cap');
     page.dispatchEvent(new Event('pointerup'));
     assert.equal(scene.targetFps, FOLLOW_FRAME_RATE);
   } finally {
@@ -408,8 +393,6 @@ test('steering ends when the page loses focus, and a wheel moment ending never e
 });
 
 test('a pinch steers until its last finger lifts; an element losing focus is not the page losing it', () => {
-  // Unlimited: the rates the holds ask for, uncapped by the user's.
-  setFrameRateCap(0);
   const previousWindow = globalThis.window;
   const page = new EventTarget();
   globalThis.window = page;
@@ -423,14 +406,14 @@ test('a pinch steers until its last finger lifts; an element losing focus is not
     page.dispatchEvent(pointer('pointerdown', 1));
     page.dispatchEvent(pointer('pointerdown', 2));
     page.dispatchEvent(pointer('pointerup', 1));
-    assert.equal(scene.targetFps, 0, 'one finger still down');
+    assert.equal(scene.targetFps, 60, 'one finger still down');
     // The search box's blur reaches the window's capturing listener.
     const field = new EventTarget();
     field.addEventListener('blur', () => {});
     const blur = new Event('blur');
     Object.defineProperty(blur, 'target', { value: field });
     page.dispatchEvent(blur);
-    assert.equal(scene.targetFps, 0, 'still steering');
+    assert.equal(scene.targetFps, 60, 'still steering');
     page.dispatchEvent(pointer('pointerup', 2));
     assert.equal(scene.targetFps, FOLLOW_FRAME_RATE);
   } finally {
@@ -440,7 +423,7 @@ test('a pinch steers until its last finger lifts; an element losing focus is not
   }
 });
 
-test("the user's frame rate caps every rate, idle or held, 60 until set", () => {
+test('the fixed frame rate caps high-rate holds and preserves lower-rate holds', () => {
   const { viewer, scene } = makeViewer();
   installRenderGovernor(framePortFor(viewer.scene));
   assert.equal(frameRateCap(), DEFAULT_FRAME_RATE);
@@ -451,14 +434,10 @@ test("the user's frame rate caps every rate, idle or held, 60 until set", () => 
   assert.equal(scene.targetFps, 60);
   releaseContinuousRender('camera');
   assert.equal(scene.targetFps, 15, 'a rate under the cap is kept');
-  setFrameRateCap(10);
-  assert.equal(scene.targetFps, 10, 'a rate over it is capped');
-  setFrameRateCap(144);
-  assert.equal(scene.targetFps, 15);
+  holdContinuousRender('fast', { maxFps: 144 });
+  assert.equal(scene.targetFps, 60, 'a rate over the fixed cap is capped');
+  releaseContinuousRender('fast');
+  assert.equal(scene.targetFps, 15, 'lower-rate holds still conserve resources');
   releaseContinuousRender('satellites');
-  assert.equal(scene.targetFps, 144, 'idle at the cap');
-  setFrameRateCap(0);
-  assert.equal(scene.targetFps, 0, 'unlimited: the display rate');
-  setFrameRateCap(Number.NaN);
-  assert.equal(frameRateCap(), 0, 'not a rate: unlimited');
+  assert.equal(scene.targetFps, 60, 'idle at the fixed cap');
 });

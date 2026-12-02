@@ -48,6 +48,5 @@ export function readShellElements(document = globalThis.document) {
     _cctvVideo: document.getElementById('cctv-video'),
     _cctvSummary: document.getElementById('cctv-summary'),
     _detectionBtn: document.getElementById('detection-toggle'),
-    _models3dBtn: document.getElementById('models3d-toggle'),
   };
 }

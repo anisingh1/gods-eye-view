@@ -129,7 +129,7 @@
   --right-context-collapsed-width: var(--left-collapsed-width);
   position: fixed;
   z-index: 110;
-  top: var(--right-stack-safe-top, 26vh);
+  top: var(--right-stack-safe-top, var(--panel-top-gap));
   right: var(--right-rail-x);
   width: 330px;
   max-height: var(--right-stack-max-height, 70vh);

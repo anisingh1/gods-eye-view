@@ -125,7 +125,7 @@ test('Cockpit owns a focused shared Display portal and compact Radio controls', 
   assert.match(html, /data-cockpit-display-slot="hud"/);
   assert.match(
     html,
-    /data-cockpit-display-slot="detection"[\s\S]*?data-cockpit-display-slot="parameters"[\s\S]*?data-cockpit-display-slot="models3d"/,
+    /data-cockpit-display-slot="detection"[\s\S]*?data-cockpit-display-slot="parameters"/,
   );
   assert.doesNotMatch(html, /data-cockpit-display-slot="presets"/);
   assert.match(
@@ -148,8 +148,8 @@ test('Cockpit owns a focused shared Display portal and compact Radio controls', 
   );
   assert.equal(
     (html.match(/id="models3d-toggle"/g) || []).length,
-    1,
-    '3D control must have one stateful DOM owner',
+    0,
+    'the removed 3D control must not be rendered',
   );
   assert.doesNotMatch(html, /id="cockpit-(?:hud|detection|models3d)-toggle"/);
   assert.match(
@@ -173,12 +173,12 @@ test('Cockpit owns a focused shared Display portal and compact Radio controls', 
   );
 });
 
-test('Visual orders Parameters below Detection, 3D below them, and Clean UI above the Effects', () => {
+test('Visual orders Parameters below Detection without the removed 3D controls', () => {
   const display = html.match(/id="pp-toggles"[\s\S]*?id="clean-view-exit"/);
   assert.ok(display, 'Display markup is missing');
   assert.match(
     display[0],
-    /id="detection-toggle"[\s\S]*?id="param-slider-panel"[\s\S]*?id="models3d-toggle"[\s\S]*?id="scope-toggle"[\s\S]*?id="clean-view-toggle"[\s\S]*?class="pp-section-heading">Effects<[\s\S]*?id="celestial-toggle"/,
+    /id="detection-toggle"[\s\S]*?id="param-slider-panel"/,
   );
   assert.equal(
     (html.match(/id="param-slider-panel"/g) || []).length,
@@ -188,17 +188,18 @@ test('Visual orders Parameters below Detection, 3D below them, and Clean UI abov
   // The markup places Parameters below Detection; nothing re-homes it.
   assert.match(
     html,
-    /id="detection-toggle"[\s\S]*?id="param-slider-panel"[\s\S]*?id="models3d-toggle"/,
+    /id="detection-toggle"[\s\S]*?id="param-slider-panel"/,
   );
 });
 
-test('Cockpit Display portals shared HUD, Detection, Parameters, and 3D controls', () => {
+test('Cockpit Display portals shared HUD, Detection, and Parameters controls', () => {
   assert.equal((html.match(/class="visual-presets"/g) || []).length, 1);
   assert.equal((html.match(/id="param-slider-panel"/g) || []).length, 1);
   assert.match(
     html,
-    /data-cockpit-display-slot="detection"[\s\S]*?data-cockpit-display-slot="parameters"[\s\S]*?data-cockpit-display-slot="models3d"/,
+    /data-cockpit-display-slot="detection"[\s\S]*?data-cockpit-display-slot="parameters"/,
   );
+  assert.doesNotMatch(html, /data-cockpit-display-slot="models3d"/);
 });
 
 test('cockpit route direction uses self-contained vector artwork, not a font ligature', () => {

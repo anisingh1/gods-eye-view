@@ -1,5 +1,4 @@
 import { computed, ref } from 'vue';
-import { isAircraftLayer } from '../data/aircraftLayerIds.js';
 import { msg } from '../i18n/index.js';
 
 // Context's layer tabs: when a layer that has its own settings is on, those
@@ -36,7 +35,6 @@ export const LABEL_LAYERS = new Set([
 // Which of the layers that are on each tab acts on.
 export const TAB_AFFECTS = {
   labels: (on) => [...on].filter((id) => LABEL_LAYERS.has(id)),
-  aircraft: (on) => [...on].filter(isAircraftLayer),
 };
 
 export const LAYER_TABS = [
@@ -46,12 +44,6 @@ export const LAYER_TABS = [
     label: msg('Labels'),
     icon: 'label',
     when: (on) => TAB_AFFECTS.labels(on).length > 0,
-  },
-  {
-    id: 'aircraft',
-    label: msg('3D aircraft'),
-    icon: 'flight',
-    when: (on) => TAB_AFFECTS.aircraft(on).length > 0,
   },
 ];
 

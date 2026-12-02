@@ -141,7 +141,15 @@ function fixture(
   });
   stack.children = [first, second];
   first.parentElement = second.parentElement = stack;
-  const documentRef = { activeElement: null };
+  const documentRef = {
+    activeElement: null,
+    documentElement: {
+      computed: {
+        fontSize: '16px',
+        getPropertyValue: () => '0.9rem',
+      },
+    },
+  };
   stack.ownerDocument = documentRef;
   const collapsed = [];
   let retries = 0,
@@ -196,6 +204,35 @@ function fixture(
 test('missing rails are inert without browser globals', () => {
   layoutLeftPanelRail({});
   layoutRightPanelRail({});
+});
+
+test('desktop rails match the corner gap at different viewport and root font sizes and still clear top controls', () => {
+  for (const height of [480, 900, 1080]) {
+    for (const fontSize of [16, 20]) {
+      const f = fixture('left');
+      f.options.documentRef.documentElement.computed.fontSize = `${fontSize}px`;
+      f.options.windowRef.innerHeight = height;
+      f.expand(f.first, 250);
+      f.run();
+      const settledTop = () =>
+        (parseFloat(f.stack.style.getPropertyValue('--left-stack-safe-top')) *
+          height) / 100 +
+        parseFloat(f.stack.style.getPropertyValue('--panel-rail-lift'));
+      assert.ok(Math.abs(settledTop() - fontSize * 0.9) < 0.1);
+      f.options.obstacles = [element('top-controls', { top: 0, height: 60 })];
+      f.run();
+      assert.ok(settledTop() >= 60 + height * 0.012 - 0.1);
+
+      const right = fixture('right');
+      right.options.documentRef.documentElement.computed.fontSize = `${fontSize}px`;
+      right.options.windowRef.innerHeight = height;
+      right.options.leftStack = null;
+      right.run();
+      assert.ok(
+        Math.abs(Number(right.stack.dataset.safeTop) - fontSize * 0.9) < 0.1,
+      );
+    }
+  }
 });
 
 test('left layout records collapsed heights and aligns the right rail without changing disclosure', () => {
