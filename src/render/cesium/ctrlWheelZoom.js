@@ -1,26 +1,29 @@
 /**
  * @module render/cesium/ctrlWheelZoom
- * @description Browser trackpad pinches (small pixel-mode Ctrl+wheel
- * events) relayed to a Cesium scene at a usable speed, while the camera
+ * @description Browser trackpad pinches and smooth scrolling (pixel-mode
+ * wheel events) relayed to a Cesium scene at a usable speed, while the camera
  * controls' zoom inputs hold `ctrlWheel` (`cameraControls.js`).
  */
 
-const PINCH_ZOOM_MULTIPLIER = 8;
-const MAX_PINCH_PIXEL_DELTA = 120;
+const PINCH_ZOOM_MULTIPLIER = 36;
+const SCROLL_ZOOM_MULTIPLIER = 4.5;
+const MAX_ZOOM_PIXEL_DELTA = 540;
 
-function boundedPinchDelta(delta) {
-  if (!Number.isFinite(delta) || delta === 0) return delta;
+function boundedZoomDelta(delta, pinch) {
   return (
     Math.sign(delta) *
-    Math.min(Math.abs(delta) * PINCH_ZOOM_MULTIPLIER, MAX_PINCH_PIXEL_DELTA)
+    Math.min(
+      Math.abs(delta) * (pinch ? PINCH_ZOOM_MULTIPLIER : SCROLL_ZOOM_MULTIPLIER),
+      MAX_ZOOM_PIXEL_DELTA,
+    )
   );
 }
 
 /**
- * Relay browser trackpad pinches to the canvas, amplified and bounded, so
- * the camera controller's Ctrl+wheel binding zooms at a usable speed;
- * returns its disposer. Browsers expose this gesture as a small pixel-mode
- * Ctrl+wheel event. The binding itself is the controls' (`zoomInputs`).
+ * Relay pixel-mode wheel gestures to the canvas, amplified and bounded;
+ * returns its disposer. Browsers expose trackpad pinches as Ctrl+wheel
+ * and two-finger scrolling as ordinary wheel events. Line/page-mode wheels
+ * and modified scrolling keep their native behavior.
  */
 export function installTrackpadPinchRelay(
   viewer,
@@ -34,7 +37,10 @@ export function installTrackpadPinchRelay(
   const relayedEvents = new WeakSet();
   const relayPinch = (event) => {
     if (
-      !event.ctrlKey ||
+      event.target !== canvas ||
+      event.altKey ||
+      event.metaKey ||
+      event.shiftKey ||
       relayedEvents.has(event) ||
       event.deltaMode !== 0 ||
       !Number.isFinite(event.deltaY) ||
@@ -45,20 +51,21 @@ export function installTrackpadPinchRelay(
     try {
       relayed = createWheelEvent('wheel', {
         deltaX: event.deltaX,
-        deltaY: boundedPinchDelta(event.deltaY),
+        deltaY: boundedZoomDelta(event.deltaY, event.ctrlKey),
         deltaZ: event.deltaZ,
         deltaMode: event.deltaMode,
         screenX: event.screenX,
         screenY: event.screenY,
         clientX: event.clientX,
         clientY: event.clientY,
-        ctrlKey: true,
+        ctrlKey: event.ctrlKey,
         bubbles: true,
         cancelable: true,
         view: globalThis.window,
       });
-    } catch {
-      // The Ctrl+wheel binding can still consume the original.
+    } catch (error) {
+      console.warn('Trackpad zoom relay could not create a wheel event:', error);
+      // The native wheel binding can still consume the original.
       return;
     }
     relayedEvents.add(relayed);

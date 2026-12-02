@@ -118,7 +118,8 @@ export function createApplicationViewer({
     );
     // A phone pinch spans fewer screen pixels than desktop zoom gestures.
     // Keep Cesium's distance-aware zoom and collision limits, with less travel
-    // required on touch-first screens. Mouse/trackpad sensitivity stays native.
+    // required on touch-first screens. Desktop pixel-mode gestures are
+    // amplified separately by ctrlWheelZoom.js.
     if (globalThis.matchMedia?.('(pointer: coarse)').matches)
       viewer.scene.screenSpaceCameraController.zoomFactor *= 3;
     limitZoomOut(viewer);

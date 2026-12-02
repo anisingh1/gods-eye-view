@@ -118,7 +118,14 @@ position fix and do not retain retired history.
 Touch-first devices use three times the default Cesium zoom sensitivity, so
 pinching traverses globe and street scales with fewer gestures. Cesium retains
 its distance-aware zoom, collision handling and minimum/maximum distance limits.
-Fine-pointer desktop mouse and trackpad keep the default sensitivity.
+Desktop trackpad pinch and two-finger scrolling use 4.5 times their original
+response: pixel-mode Ctrl+wheel deltas are amplified 36× (originally 8×),
+ordinary pixel-mode wheel deltas 4.5×, with a 540-pixel per-event ceiling.
+This is 50% faster than the previous 24×/3× tuning, including capped events.
+Line/page-mode mouse wheels, modifier scrolling and native touch pinches are
+unchanged. Smooth pixel-mode mouse wheels receive the same boost as trackpads,
+since browsers expose both through the same wheel events. This is a faster
+trackpad feel, not an exact calibration against Google Maps.
 
 User zoom is capped at 40,000 km (or a stricter host limit). Explicit camera
 flight, share-link and story destinations can go farther; from there, user zoom
@@ -9052,8 +9059,8 @@ apply to `public/` assets or built-preview serving.
 ## UI/UX Runtime Defaults
 
 - Trackpad pinch zoom is registered as Cesium's `Ctrl+wheel` camera input.
-  Pixel-mode pinch deltas receive bounded amplification before reaching the
-  canvas; ordinary wheel, line/page-mode and native touch-pinch paths are not
+  Pixel-mode pinch and ordinary scrolling deltas receive bounded amplification
+  before reaching the canvas; line/page-mode and native touch-pinch paths are not
   amplified. The application scene owns and removes the relay listener.
 - On macOS, Command+drag on the globe tilts and rotates the camera as
   Ctrl+drag does, since Ctrl+click is a right click there; Ctrl+drag still

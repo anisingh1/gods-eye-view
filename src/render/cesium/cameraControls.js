@@ -24,8 +24,8 @@
  *   end is kept and read back but not enforced.
  * - `zoomInputs` are the controller's `zoomEventTypes`; a binding the
  *   contract has no name for is kept as it is when they are set. While
- *   they hold `ctrlWheel`, trackpad pinches (small pixel-mode Ctrl+wheel
- *   events) are relayed at a usable speed (`ctrlWheelZoom.js`).
+ *   they hold `ctrlWheel`, trackpad pinches and smooth scrolling (pixel-mode
+ *   wheel events) are relayed at a usable speed (`ctrlWheelZoom.js`).
  * - `keepEarthFramed` installs the zoom-out guard (`zoomOutGuard.js`) on
  *   the widget, which reads the controller's own input; a camera command
  *   (`onCommand`) ends its easing. Without a widget whose scene has a
