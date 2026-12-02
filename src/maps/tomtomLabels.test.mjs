@@ -183,7 +183,7 @@ test('vector labels retain names and stable ids and share cached map tiles throu
   source.clear();
 });
 
-test('map text is compact screen-space type with dense collision-free placement', () => {
+test('map text uses three heavier size tiers with restrained collision-free density', () => {
   const painted = [];
   const ctx = {
     save() {},
@@ -218,18 +218,108 @@ test('map text is compact screen-space type with dense collision-free placement'
     title: 'Overlapping name',
     priority: 1000,
   });
+  labels.push(
+    {
+      id: 'major-city',
+      title: 'New Delhi',
+      kind: 'city',
+      displayClass: 1,
+      priority: -2,
+      position: { x: 1400, y: 100, z: 0 },
+    },
+    {
+      id: 'district',
+      title: 'Defence Colony',
+      kind: 'city',
+      displayClass: 5,
+      priority: -1,
+      position: { x: 1400, y: 200, z: 0 },
+    },
+    {
+      id: 'local',
+      title: 'Local village',
+      kind: 'village',
+      displayClass: 12,
+      priority: 0,
+      position: { x: 1400, y: 300, z: 0 },
+    },
+  );
   painter.setLabels(labels);
-  painter.paint({ ctx, width: 1440, height: 900 });
-  assert.equal(painter.getStats().visible, 375);
+  painter.paint({ ctx, width: 1510, height: 764 });
+  assert(painter.getStats().visible >= 90 && painter.getStats().visible <= 170);
   assert(!painted.some((label) => label.title === 'Overlapping name'));
   assert(
     painted.every(
       (label) =>
         label.font.includes('Arial') &&
-        parseFloat(label.font.split(' ')[1]) <= 13,
+        parseFloat(label.font.split(' ')[1]) <= 16 &&
+        parseInt(label.font, 10) === 700,
     ),
   );
   assert(painted.every((label) => label.color === '#f1f3f2'));
+  assert.deepEqual(
+    [
+      ...new Set(painted.map((label) => parseFloat(label.font.split(' ')[1]))),
+    ].sort((a, b) => a - b),
+    [12, 14, 16],
+  );
+  painter.destroy();
+});
+
+test('provider importance survives decoding and wins collisions between small settlements', () => {
+  const tile = encodeVectorTile({
+    places: [
+      {
+        type: 'Point',
+        geometry: [[[2048, 2048]]],
+        properties: {
+          id: 'a-less-important',
+          name: 'Small block',
+          category: 'settlement',
+          subcategory: 'village',
+          display_class: 12,
+          priority: 125,
+        },
+      },
+      {
+        type: 'Point',
+        geometry: [[[2048, 2048]]],
+        properties: {
+          id: 'z-more-important',
+          name: 'Neighbourhood',
+          category: 'settlement',
+          subcategory: 'village',
+          display_class: 12,
+          priority: 120,
+        },
+      },
+    ],
+  });
+  const { labels } = decodeTomTomMap(tile, 13, 5853, 3416);
+  assert.deepEqual(
+    labels.map((label) => label.providerPriority),
+    [125, 120],
+  );
+  assert(labels.every((label) => label.displayClass === 12));
+  const painted = [];
+  const painter = createTomTomLabelPainter({
+    projectMany(_positions, out) {
+      out.set([100, 100, 100, 100]);
+    },
+  });
+  painter.setLabels(labels);
+  painter.paint({
+    width: 500,
+    height: 500,
+    ctx: {
+      save() {},
+      restore() {},
+      strokeText() {},
+      measureText: () => ({ width: 80 }),
+      fillText: (title) => painted.push(title),
+    },
+  });
+  assert.deepEqual(painted, ['Neighbourhood']);
   painter.destroy();
 });
 

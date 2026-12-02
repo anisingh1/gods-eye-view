@@ -70,7 +70,7 @@ export function decodeTomTomMap(bytes, z, x, y) {
             id: `shield:${shieldId}:${z}/${x}/${y}`,
             title: text,
             kind: 'shield',
-            priority: 700,
+            priority: 7,
             position: anchor(line[Math.floor(line.length / 2)], layer.extent),
           });
         }
@@ -95,7 +95,9 @@ export function decodeTomTomMap(bytes, z, x, y) {
         title,
         native,
         kind,
-        priority: rank * 100 + Math.min(99, Number(p.priority) || 0),
+        displayClass: Number.isFinite(p.display_class) ? p.display_class : null,
+        priority: rank,
+        providerPriority: Number.isFinite(p.priority) ? p.priority : 0,
         position: anchor(point, layer.extent),
       });
     }

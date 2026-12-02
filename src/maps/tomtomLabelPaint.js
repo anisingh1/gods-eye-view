@@ -50,22 +50,24 @@ export function tomtomLabelViewport(camera, canvas) {
   };
 }
 
-export function mapLabelStyle(kind) {
+export function mapLabelStyle({ kind, displayClass }) {
   const size =
-    kind === 'country'
-      ? 15
-      : kind === 'state'
-        ? 13
-        : kind === 'city'
-          ? 13
-          : kind === 'town'
-            ? 10
-            : kind === 'shield'
-              ? 8
-              : 9;
+    kind === 'shield'
+      ? 8
+      : kind === 'country' ||
+          kind === 'state' ||
+          (kind === 'city' && (displayClass == null || displayClass <= 3))
+        ? 16
+        : kind === 'city' ||
+            kind === 'town' ||
+            (kind === 'neighbourhood' &&
+              displayClass != null &&
+              displayClass <= 8)
+          ? 14
+          : 12;
   return {
     size,
-    font: `${kind === 'city' || kind === 'country' ? 500 : 400} ${size}px Arial, "Noto Sans", sans-serif`,
+    font: `${kind === 'shield' ? 600 : 700} ${size}px Arial, "Noto Sans", sans-serif`,
     color: kind === 'shield' ? '#343628' : '#f1f3f2',
     halo: 'rgba(31, 40, 33, 0.92)',
   };
@@ -80,9 +82,15 @@ export function createTomTomLabelPainter(query) {
   let visible = 0;
   return {
     setLabels(values) {
+      if (!values.length) visible = 0;
       labels = [
         ...new Map(values.map((label) => [label.id, label])).values(),
-      ].sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id));
+      ].sort(
+        (a, b) =>
+          a.priority - b.priority ||
+          (a.providerPriority ?? 0) - (b.providerPriority ?? 0) ||
+          a.id.localeCompare(b.id),
+      );
       positions = new Float64Array(
         labels.flatMap((label) => [
           label.position.x,
@@ -97,7 +105,7 @@ export function createTomTomLabelPainter(query) {
       if (!labels.length) return;
       query.projectMany(positions, projected);
       spatial.reset();
-      const limit = Math.min(900, Math.ceil((width * height) / 2200));
+      const limit = Math.min(300, Math.ceil((width * height) / 6800));
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -120,7 +128,7 @@ export function createTomTomLabelPainter(query) {
           !occluder.isPointVisible(label.position)
         )
           continue;
-        const style = mapLabelStyle(label.kind);
+        const style = mapLabelStyle(label);
         ctx.font = style.font;
         const w =
           Math.max(
@@ -129,16 +137,22 @@ export function createTomTomLabelPainter(query) {
           ) + 6;
         const h = style.size * (label.native ? 2.5 : 1.4) + 4;
         const rect = { x: x - w / 2, y: y - h / 2, w, h };
+        const spacing = {
+          x: x - Math.max(w, label.kind === 'shield' ? 22 : 88) / 2,
+          y: y - Math.max(h, label.kind === 'shield' ? 18 : 52) / 2,
+          w: Math.max(w, label.kind === 'shield' ? 22 : 88),
+          h: Math.max(h, label.kind === 'shield' ? 18 : 52),
+        };
         if (
           rect.x < 0 ||
           rect.y < 0 ||
           rect.x + w > width ||
           rect.y + h > height ||
-          spatial.collides(rect) ||
+          spatial.collides(spacing) ||
           overlapsHardUi?.(rect)
         )
           continue;
-        spatial.add(rect);
+        spatial.add(spacing);
         if (label.kind === 'shield') {
           ctx.fillStyle = '#f6d655';
           ctx.fillRect(x - w / 2 + 1, y - h / 2 + 1, w - 2, h - 2);
@@ -166,6 +180,7 @@ export function createTomTomLabelPainter(query) {
     },
     getStats: () => ({ candidates: labels.length, visible }),
     destroy() {
+      visible = 0;
       labels = [];
       positions = new Float64Array();
       projected = new Float32Array();

@@ -29,8 +29,16 @@ Context keep their dedicated layouts.
 
 The standalone app offers **Visual → Roads and place names**: Off,
 TomTom Labels, or TomTom Roads and labels (the initial choice).
-This overlays transparent TomTom map tiles on satellite imagery without
-switching to Bing. Labels are drawn above traffic so names remain readable.
+This uses TomTom vector map data over satellite imagery without switching to
+Bing. Roads are rendered as thin, muted transparent lines without baked-in
+text. Labels are painted in screen space above traffic, with light Arial text
+and a subtle dark outline. Three place-name tiers are **16 px bold** for major
+cities/regions, **14 px bold** for towns and important districts, and
+**12 px bold** for smaller places. Provider display classes distinguish
+major cities from districts classified as cities. Road shields remain compact.
+Labels keep these CSS-pixel sizes while zooming. Collision-free spacing and
+a viewport-area budget allow about 170 labels at 1510×764, capped at 300 on
+larger screens, instead of filling every gap with small block names.
 The choice is saved in `gev:tomtom-labels:v1`. Google 3D and OSM hide this
 satellite-only overlay. A TomTom key with Map Display access is required;
 provider failures are displayed below the choice.
@@ -45,7 +53,10 @@ runs even when the camera is above 8 km. Existing Lines/Dots preferences
 and share links remain unchanged.
 
 All TomTom tile routes keep the key server-side and share the daily request
-budget and same-origin gate. Map/label tiles cache for 24 hours; traffic
+budget and same-origin gate. `/api/tomtom/map/{z}/{x}/{y}.pbf` serves vector
+map data at zooms 0–22. Label acquisition uses CSS-pixel map zoom, at most
+48 tiles per viewport and four concurrent requests; the client cache is
+bounded to 96 decoded tiles / 32 MiB. Map/label tiles cache for 24 hours; traffic
 tiles cache for 120 seconds and refresh every two minutes. Cached traffic
 served after an outage or budget exhaustion is reported as stale, not live.
 
