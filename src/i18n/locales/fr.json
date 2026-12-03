@@ -3180,7 +3180,7 @@
   "The saved label preference could not be restored.": "Impossible de restaurer la préférence de libellés enregistrée.",
   "Roads and place names": "Routes et noms de lieux",
   "Roads and labels": "Routes et libellés",
-  "TomTom labels are shown on satellite imagery, not Google 3D or OSM.": "Les libellés TomTom s’affichent sur les images satellite, pas sur Google 3D ni OSM.",
+  "TomTom labels are not shown on OSM.": "Les libellés TomTom ne s’affichent pas sur OSM.",
   "Checking TomTom map access": "Vérification de l’accès aux cartes TomTom",
   "STALE · TomTom map labels": "PÉRIMÉ · Libellés de carte TomTom",
   "The label preference could not be saved.": "Impossible d’enregistrer la préférence de libellés.",

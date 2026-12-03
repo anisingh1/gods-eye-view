@@ -3387,7 +3387,7 @@
   "The saved label preference could not be restored.": "تعذّرت استعادة تفضيل التسميات المحفوظ.",
   "Roads and place names": "الطرق وأسماء الأماكن",
   "Roads and labels": "الطرق والتسميات",
-  "TomTom labels are shown on satellite imagery, not Google 3D or OSM.": "تظهر تسميات TomTom على صور الأقمار الصناعية، وليس على Google 3D أو OSM.",
+  "TomTom labels are not shown on OSM.": "لا تظهر تسميات TomTom على OSM.",
   "Checking TomTom map access": "جارٍ التحقق من الوصول إلى خرائط TomTom",
   "STALE · TomTom map labels": "متقادم · تسميات خرائط TomTom",
   "The label preference could not be saved.": "تعذّر حفظ تفضيل التسميات.",

@@ -3111,7 +3111,7 @@
   "The saved label preference could not be restored.": "Den sparade etikettinställningen kunde inte återställas.",
   "Roads and place names": "Vägar och ortnamn",
   "Roads and labels": "Vägar och etiketter",
-  "TomTom labels are shown on satellite imagery, not Google 3D or OSM.": "TomTom-etiketter visas på satellitbilder, inte på Google 3D eller OSM.",
+  "TomTom labels are not shown on OSM.": "TomTom-etiketter visas inte på OSM.",
   "Checking TomTom map access": "Kontrollerar åtkomst till TomTom-kartor",
   "STALE · TomTom map labels": "INAKTUELLT · TomTom-kartetiketter",
   "The label preference could not be saved.": "Etikettinställningen kunde inte sparas.",

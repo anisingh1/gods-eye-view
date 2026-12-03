@@ -3249,7 +3249,7 @@
   "The saved label preference could not be restored.": "Не вдалося відновити збережене налаштування підписів.",
   "Roads and place names": "Дороги та назви місць",
   "Roads and labels": "Дороги й підписи",
-  "TomTom labels are shown on satellite imagery, not Google 3D or OSM.": "Підписи TomTom відображаються на супутникових знімках, але не на Google 3D чи OSM.",
+  "TomTom labels are not shown on OSM.": "Підписи TomTom не відображаються на OSM.",
   "Checking TomTom map access": "Перевірка доступу до карт TomTom",
   "STALE · TomTom map labels": "ЗАСТАРІЛО · Підписи карти TomTom",
   "The label preference could not be saved.": "Не вдалося зберегти налаштування підписів.",

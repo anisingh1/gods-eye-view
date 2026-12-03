@@ -3180,7 +3180,7 @@
   "The saved label preference could not be restored.": "לא ניתן לשחזר את העדפת התוויות השמורה.",
   "Roads and place names": "כבישים ושמות מקומות",
   "Roads and labels": "כבישים ותוויות",
-  "TomTom labels are shown on satellite imagery, not Google 3D or OSM.": "תוויות TomTom מוצגות על תצלומי לוויין, ולא על Google 3D או OSM.",
+  "TomTom labels are not shown on OSM.": "תוויות TomTom אינן מוצגות ב-OSM.",
   "Checking TomTom map access": "בודק גישה למפות TomTom",
   "STALE · TomTom map labels": "מיושן · תוויות מפה של TomTom",
   "The label preference could not be saved.": "לא ניתן לשמור את העדפת התוויות.",

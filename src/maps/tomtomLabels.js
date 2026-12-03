@@ -20,11 +20,12 @@ import { browserStorage } from '../browserStorage.js';
 const STORAGE_KEY = 'gev:tomtom-labels:v1';
 const CHOICES = ['off', 'labels', 'hybrid'];
 
-/** Standalone satellite map text, independent of Street Traffic and imagery LOD. */
+/** Standalone map text, independent of Street Traffic and imagery LOD. */
 export function createTomTomLabels({
   viewer,
   maps,
   store,
+  ground = null,
   fetchImpl = globalThis.fetch,
   storage = browserStorage(),
   registerPaintLane = registerWorldOverlayPaintLane,
@@ -58,7 +59,10 @@ export function createTomTomLabels({
     console.warn('[TomTom labels] Could not restore preference:', failure);
     preferenceError = t('The saved label preference could not be restored.');
   }
-  const painter = createTomTomLabelPainter(query);
+  const painter = createTomTomLabelPainter(query, {
+    surface: () => maps.getState().activeId === 'photoreal',
+    ground,
+  });
   const lane = registerPaintLane(
     'ambient-label',
     (frame) => painter.paint(frame),
@@ -76,10 +80,9 @@ export function createTomTomLabels({
     }
     return response;
   });
-  const satellite = () =>
-    !['photoreal', 'osm'].includes(maps.getState().activeId);
+  const supportedMap = () => maps.getState().activeId !== 'osm';
   const active = () =>
-    !destroyed && available && satellite() && choice !== 'off';
+    !destroyed && available && supportedMap() && choice !== 'off';
   function publish() {
     if (destroyed) return;
     store.publishMapLayer('tomtom-labels', {
@@ -97,10 +100,8 @@ export function createTomTomLabels({
         preferenceError ||
         [...tileErrors.values()][0] ||
         coverageNote ||
-        (!satellite()
-          ? t(
-              'TomTom labels are shown on satellite imagery, not Google 3D or OSM.',
-            )
+        (!supportedMap()
+          ? t('TomTom labels are not shown on OSM.')
           : !available
             ? t('Checking TomTom map access')
             : stale.size
@@ -217,7 +218,7 @@ export function createTomTomLabels({
               publish();
             }),
           );
-          roadLayer.drapeOn = 'surface';
+          roadLayer.drapeOn = 'all';
           roadLayer.lit = false;
           roadLayer.on('tileError', ({ tile, status }) => {
             if (!active() || current !== generation) return;

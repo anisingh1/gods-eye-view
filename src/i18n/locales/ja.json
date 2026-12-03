@@ -3042,7 +3042,7 @@
   "The saved label preference could not be restored.": "保存したラベル設定を復元できませんでした。",
   "Roads and place names": "道路と地名",
   "Roads and labels": "道路とラベル",
-  "TomTom labels are shown on satellite imagery, not Google 3D or OSM.": "TomTomラベルは衛星画像に表示されます。Google 3DやOSMには表示されません。",
+  "TomTom labels are not shown on OSM.": "TomTomラベルはOSMには表示されません。",
   "Checking TomTom map access": "TomTomマップへのアクセスを確認中",
   "STALE · TomTom map labels": "期限切れ · TomTomマップラベル",
   "The label preference could not be saved.": "ラベル設定を保存できませんでした。",

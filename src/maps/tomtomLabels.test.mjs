@@ -11,6 +11,7 @@ import {
   createTomTomLabelPainter,
   tomtomLabelViewport,
 } from './tomtomLabelPaint.js';
+import { fromDegrees, toLonLatH } from '../geo/ellipsoid.js';
 
 const mapTile = encodeVectorTile({
   places: [
@@ -65,8 +66,13 @@ test('satellite labels sit above traffic, follow map switches and release all la
   assert.equal(renderer.globe.imagery.list().length, 1);
   id = 'photoreal';
   changed();
+  assert.equal(renderer.globe.imagery.list().length, 1);
+  assert.equal(renderer.globe.imagery.list()[0].drapeOn, 'all');
+  assert.equal(row.note, '');
+  id = 'osm';
+  changed();
   assert.equal(renderer.globe.imagery.list().length, 0);
-  assert.match(row.note, /satellite/);
+  assert.match(row.note, /not shown on OSM/);
   id = 'esri-imagery';
   changed();
   assert.equal(renderer.globe.imagery.list().length, 1);
@@ -90,6 +96,172 @@ test('satellite labels sit above traffic, follow map switches and release all la
   assert.equal(row, null);
   assert.equal(changed, null);
   renderer.destroy();
+});
+
+test('Google 3D activates the label painter and fetches names without enabling Street Traffic', async () => {
+  const renderer = createStubRenderer();
+  const viewer = {};
+  bindRenderer(viewer, renderer);
+  let active = false;
+  let row;
+  let tileRequests = 0;
+  const owner = createTomTomLabels({
+    viewer,
+    maps: {
+      getState: () => ({ activeId: 'photoreal' }),
+      subscribe: () => () => {},
+    },
+    store: {
+      publishMapLayer: (_id, value) => {
+        row = value;
+      },
+    },
+    storage: memoryStorage({ 'gev:tomtom-labels:v1': 'labels' }),
+    registerPaintLane: () => ({
+      setActive: (value) => {
+        active = value;
+      },
+      requestPaint() {},
+      unregister() {},
+    }),
+    fetchImpl: async (url) => {
+      if (url === '/api/tomtom/status') return Response.json({ hasKey: true });
+      assert.match(url, /^\/api\/tomtom\/map\//);
+      tileRequests++;
+      return new Response(mapTile);
+    },
+  });
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(active, true);
+    assert.ok(tileRequests > 0);
+    assert.ok(owner.getStats().candidates > 0);
+    assert.equal(renderer.globe.imagery.list().length, 0);
+    assert.equal(row.note, '');
+    row.onChange('off');
+    assert.equal(active, false);
+    assert.equal(owner.getStats().candidates, 0);
+  } finally {
+    owner.destroy();
+    renderer.destroy();
+  }
+});
+
+test('3D labels follow shared ground heights without raw mesh probes or below-sea-level horizon loss', () => {
+  let surface = false;
+  const heights = new Map();
+  const warmed = [];
+  const ground = {
+    GROUND_FLOOR_LIFT_M: 1.5,
+    cachedGroundFloor: (_lat, lon) => heights.get(Math.round(lon)) ?? null,
+    warmGroundFloor(points) {
+      warmed.push(points);
+      for (const point of points) {
+        const key = Math.round(point.lon);
+        if (key === 67 && warmed.length === 1) continue;
+        heights.set(key, key === 67 ? -100 : 250);
+      }
+    },
+  };
+  const projectedHeights = [];
+  const project = (position) => {
+    const point = toLonLatH(position);
+    return { x: 100 + (point.lon - 67) * 100, y: 200 - point.height / 10 };
+  };
+  const painter = createTomTomLabelPainter(
+    {
+      projectMany(positions, out) {
+        for (let i = 0; i < positions.length / 3; i++) {
+          const screen = project({
+            x: positions[i * 3],
+            y: positions[i * 3 + 1],
+            z: positions[i * 3 + 2],
+          });
+          out[i * 2] = screen.x;
+          out[i * 2 + 1] = screen.y;
+        }
+      },
+      project(position) {
+        projectedHeights.push(toLonLatH(position).height);
+        return project(position);
+      },
+      sampleHeightNow() {
+        assert.fail('Raw mesh readings may place labels underground');
+      },
+    },
+    { surface: () => surface, ground },
+  );
+  const labels = Array.from({ length: 3 }, (_, i) => ({
+    id: String(i),
+    title: `Town ${i}`,
+    kind: 'town',
+    priority: i,
+    position: fromDegrees(67 + i, 24),
+  }));
+  const frame = {
+    ctx: {
+      save() {},
+      restore() {},
+      strokeText() {},
+      fillText() {},
+      measureText: () => ({ width: 30 }),
+    },
+    width: 800,
+    height: 500,
+    cameraHeight: 1000,
+    timestamp: 0,
+    occluder: {
+      isPointVisible: (position) => toLonLatH(position).height >= -1e-6,
+    },
+  };
+  try {
+    painter.setLabels(labels);
+    painter.paint(frame);
+    assert.equal(warmed.length, 0, 'satellite behavior is unchanged');
+    surface = true;
+    painter.paint({ ...frame, cameraHeight: 50_000 });
+    assert.equal(warmed.length, 0, 'distant views do not warm ground cells');
+    painter.paint(frame);
+    assert.equal(
+      warmed[0].length,
+      2,
+      'at most two missing coordinates per paint',
+    );
+    painter.setLabels(labels);
+    painter.paint({ ...frame, timestamp: 16 });
+    assert.ok(Math.abs(projectedHeights[0] - 251.5) < 1e-6);
+    assert.equal(warmed.length, 2);
+    assert.equal(warmed[1].length, 1);
+    heights.set(68, 400);
+    painter.paint({ ...frame, timestamp: 32 });
+    assert.ok(
+      projectedHeights.some((height) => Math.abs(height - 401.5) < 1e-6),
+    );
+    const projections = projectedHeights.length;
+    painter.setLabels(labels);
+    painter.paint({ ...frame, timestamp: 48 });
+    assert.equal(
+      projectedHeights.length,
+      projections,
+      'unchanged heights survive tile updates',
+    );
+    painter.paint({ ...frame, timestamp: 1500 });
+    assert.equal(warmed.length, 3, 'missing heights are retried');
+    painter.paint({ ...frame, timestamp: 1516 });
+    assert.ok(
+      projectedHeights.some((height) => Math.abs(height + 98.5) < 1e-6),
+    );
+    assert.equal(painter.getStats().visible, 3);
+    assert.ok(
+      labels.every(
+        (label) => Math.abs(toLonLatH(label.position).height) < 1e-6,
+      ),
+    );
+    painter.setLabels([]);
+    assert.equal(painter.getStats().candidates, 0);
+  } finally {
+    painter.destroy();
+  }
 });
 
 test('TomTom tile fetches retain stale evidence and report failures rather than returning blank success', async () => {

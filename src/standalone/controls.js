@@ -17,6 +17,7 @@ export function createStandaloneControls(options) {
     viewer: options.scene.viewer,
     maps: options.scene.mapStackController,
     store: useDisplayStore(applicationPinia()),
+    ground: options.scene.operations.surface.groundFloor,
   });
   options.defer(() => labels.destroy());
   return controls;

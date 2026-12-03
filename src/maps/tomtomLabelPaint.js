@@ -1,5 +1,6 @@
 import { SpatialHash } from '../data/labelArbiter.js';
 import { tilesForBounds } from '../data/tomtomTiles.js';
+import { fromDegrees, toLonLatH } from '../geo/ellipsoid.js';
 
 /** Map zoom uses CSS pixels, not Cesium's coarser terrain-imagery LOD. */
 export function tomtomLabelViewport(camera, canvas) {
@@ -74,9 +75,13 @@ export function mapLabelStyle({ kind, displayClass }) {
 }
 
 /** Screen-space map text stays the same readable size while the globe zooms. */
-export function createTomTomLabelPainter(query) {
+export function createTomTomLabelPainter(
+  query,
+  { surface = () => false, ground = null } = {},
+) {
   const spatial = new SpatialHash();
   let labels = [];
+  let anchors = new Map();
   let positions = new Float64Array();
   let projected = new Float32Array();
   let visible = 0;
@@ -91,28 +96,42 @@ export function createTomTomLabelPainter(query) {
           (a.providerPriority ?? 0) - (b.providerPriority ?? 0) ||
           a.id.localeCompare(b.id),
       );
+      const previous = anchors;
+      anchors = new Map();
       positions = new Float64Array(
-        labels.flatMap((label) => [
-          label.position.x,
-          label.position.y,
-          label.position.z,
-        ]),
+        labels.flatMap((label) => {
+          const anchor = previous.get(label.id);
+          const retained = anchor?.source === label.position;
+          if (retained) anchors.set(label.id, anchor);
+          const position = retained ? anchor.position : label.position;
+          return [position.x, position.y, position.z];
+        }),
       );
       projected = new Float32Array(labels.length * 2);
     },
-    paint({ ctx, width, height, occluder, overlapsHardUi }) {
+    paint({
+      ctx,
+      width,
+      height,
+      occluder,
+      overlapsHardUi,
+      cameraHeight,
+      timestamp = performance.now(),
+    }) {
       visible = 0;
       if (!labels.length) return;
       query.projectMany(positions, projected);
       spatial.reset();
       const limit = Math.min(300, Math.ceil((width * height) / 6800));
+      const useGround = ground && surface() && cameraHeight < 25_000;
+      const missing = [];
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
       for (let i = 0; i < labels.length && visible < limit; i++) {
         const label = labels[i];
-        const x = projected[i * 2],
+        let x = projected[i * 2],
           y = projected[i * 2 + 1];
         if (
           !Number.isFinite(x) ||
@@ -123,11 +142,49 @@ export function createTomTomLabelPainter(query) {
           y > height
         )
           continue;
+        let anchor = anchors.get(label.id);
+        // Below-sea-level anchors still need an ellipsoid-surface horizon test.
         if (
           occluder?.isPointVisible &&
           !occluder.isPointVisible(label.position)
         )
           continue;
+        if (useGround) {
+          if (!anchor) {
+            anchor = {
+              source: label.position,
+              point: toLonLatH(label.position),
+              position: label.position,
+              height: null,
+              nextSample: 0,
+            };
+            anchors.set(label.id, anchor);
+          }
+          const heightM = ground.cachedGroundFloor(
+            anchor.point.lat,
+            anchor.point.lon,
+          );
+          if (Number.isFinite(heightM) && heightM !== anchor.height) {
+            anchor.height = heightM;
+            const position = (anchor.position = fromDegrees(
+              anchor.point.lon,
+              anchor.point.lat,
+              heightM + ground.GROUND_FLOOR_LIFT_M,
+            ));
+            positions.set([position.x, position.y, position.z], i * 3);
+            const screen = query.project(position);
+            if (!screen) continue;
+            x = screen.x;
+            y = screen.y;
+          } else if (
+            !Number.isFinite(heightM) &&
+            missing.length < 2 &&
+            timestamp >= anchor.nextSample
+          ) {
+            anchor.nextSample = timestamp + 1000;
+            missing.push(anchor.point);
+          }
+        }
         const style = mapLabelStyle(label);
         ctx.font = style.font;
         const w =
@@ -177,11 +234,13 @@ export function createTomTomLabelPainter(query) {
         visible++;
       }
       ctx.restore();
+      if (missing.length) ground.warmGroundFloor(missing);
     },
     getStats: () => ({ candidates: labels.length, visible }),
     destroy() {
       visible = 0;
       labels = [];
+      anchors.clear();
       positions = new Float64Array();
       projected = new Float32Array();
       spatial.clear();

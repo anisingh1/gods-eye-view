@@ -3111,7 +3111,7 @@
   "The saved label preference could not be restored.": "Die gespeicherte Beschriftungseinstellung konnte nicht wiederhergestellt werden.",
   "Roads and place names": "Straßen und Ortsnamen",
   "Roads and labels": "Straßen und Beschriftungen",
-  "TomTom labels are shown on satellite imagery, not Google 3D or OSM.": "TomTom-Beschriftungen erscheinen auf Satellitenbildern, nicht auf Google 3D oder OSM.",
+  "TomTom labels are not shown on OSM.": "TomTom-Beschriftungen werden auf OSM nicht angezeigt.",
   "Checking TomTom map access": "TomTom-Kartenzugriff prüfen",
   "STALE · TomTom map labels": "VERALTET · TomTom-Kartenbeschriftungen",
   "The label preference could not be saved.": "Die Beschriftungseinstellung konnte nicht gespeichert werden.",

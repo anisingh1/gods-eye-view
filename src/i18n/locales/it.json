@@ -3180,7 +3180,7 @@
   "The saved label preference could not be restored.": "Impossibile ripristinare la preferenza delle etichette salvata.",
   "Roads and place names": "Strade e nomi dei luoghi",
   "Roads and labels": "Strade ed etichette",
-  "TomTom labels are shown on satellite imagery, not Google 3D or OSM.": "Le etichette TomTom appaiono sulle immagini satellitari, non su Google 3D o OSM.",
+  "TomTom labels are not shown on OSM.": "Le etichette TomTom non vengono mostrate su OSM.",
   "Checking TomTom map access": "Verifica dell’accesso alle mappe TomTom",
   "STALE · TomTom map labels": "NON AGGIORNATO · Etichette delle mappe TomTom",
   "The label preference could not be saved.": "Impossibile salvare la preferenza delle etichette.",

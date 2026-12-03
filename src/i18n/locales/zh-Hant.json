@@ -3042,7 +3042,7 @@
   "The saved label preference could not be restored.": "無法恢復已保存的標籤偏好。",
   "Roads and place names": "道路和地名",
   "Roads and labels": "道路和標籤",
-  "TomTom labels are shown on satellite imagery, not Google 3D or OSM.": "TomTom 標籤顯示在衛星影像上，不顯示在 Google 3D 或 OSM 上。",
+  "TomTom labels are not shown on OSM.": "TomTom 標籤不顯示在 OSM 上。",
   "Checking TomTom map access": "正在檢查 TomTom 地圖訪問權限",
   "STALE · TomTom map labels": "過期 · TomTom 地圖標籤",
   "The label preference could not be saved.": "無法保存標籤偏好。",

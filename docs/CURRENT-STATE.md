@@ -59,12 +59,13 @@ key release. Other modified arrows and composition are left alone.
 Scene playback, recording and suspended camera input still
 block panning. Blur and hiding the page stop held keys.
 
-## Satellite road labels and zoom-dependent traffic
+## Satellite and Google 3D labels, and zoom-dependent traffic
 
 The standalone app offers **Visual → Roads and place names**: Off,
 TomTom Labels, or TomTom Roads and labels (the initial choice).
-This uses TomTom vector map data over satellite imagery without switching to
-Bing. Roads are rendered as thin, muted transparent lines without baked-in
+This uses TomTom vector map data over satellite imagery and Google
+Photorealistic 3D Tiles without switching to Bing. Roads follow the visible
+globe or base tileset, rendered as thin, muted transparent lines without baked-in
 text. Labels are painted in screen space above traffic, with light Arial text
 and a subtle dark outline. Three place-name tiers are **16 px bold** for major
 cities/regions, **14 px bold** for towns and important districts, and
@@ -73,8 +74,13 @@ major cities from districts classified as cities. Road shields remain compact.
 Labels keep these CSS-pixel sizes while zooming. Collision-free spacing and
 a viewport-area budget allow about 170 labels at 1510×764, capped at 300 on
 larger screens, instead of filling every gap with small block names.
-The choice is saved in `gev:tomtom-labels:v1`. Google 3D and OSM hide this
-satellite-only overlay. A TomTom key with Map Display access is required;
+The choice is saved in `gev:tomtom-labels:v1`. OSM hides this overlay to avoid
+duplicate labels. In close Google 3D views, anchors use the application's shared
+ground-floor cache (validated mesh heights or bare-earth DEM), warming at most
+two missing coordinates per paint without requesting extra finest-detail tiles.
+Missing heights are retried; anchors follow later cache updates. Text remains
+a readable screen overlay rather than disappearing
+inside buildings. A TomTom key with Map Display access is required;
 provider failures are displayed below the choice.
 
 **Data Layers → Street Traffic → Lines** draws TomTom raster flow tiles at
