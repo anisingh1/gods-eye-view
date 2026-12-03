@@ -26,13 +26,13 @@ test('destroy invalidates a pending imagery provider before it can touch the vie
   controller._removeImageryErrorListener = () => {
     removed++;
   };
-  const switching = controller.setStack('osm');
+  const switching = controller.setStack('esri-imagery');
   controller.destroy();
   resolveProvider({ provider: {} });
   await switching;
   assert.equal(removed, 1);
   assert.deepEqual(changes, ['switching']);
-  await controller.setStack('osm');
+  await controller.setStack('esri-imagery');
   controller.destroy();
   assert.equal(removed, 1);
 });

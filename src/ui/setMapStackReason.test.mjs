@@ -13,7 +13,7 @@ test('an unavailable map stack reports the controller’s own reason, not always
       },
       { id: 'custom-ion', label: 'Custom imagery', available: false },
     ],
-    getActiveId: () => 'osm',
+    getActiveId: () => 'maptiler-streets',
   };
   const shell = { mapStackController: controller };
   const photoreal = await StyleManager.prototype.setMapStack.call(
@@ -23,7 +23,7 @@ test('an unavailable map stack reports the controller’s own reason, not always
   assert.deepEqual(photoreal, {
     ok: false,
     error: 'Google 3D needs GOOGLE_MAPS_API_KEY',
-    activeStack: 'osm',
+    activeStack: 'maptiler-streets',
   });
   const custom = await StyleManager.prototype.setMapStack.call(
     shell,

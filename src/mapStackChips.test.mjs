@@ -76,22 +76,20 @@ function publishedChips(stacks, activeId) {
   return views.at(-1).chips;
 }
 
-test('the row excludes retired Bing sources', () => {
+test('the row excludes retired Bing and OSM sources', () => {
   const chips = mapStackChipModels(CONTROLLER_STACKS, 'photoreal');
   assert.deepEqual(
     chips.map((chip) => chip.id),
-    ['photoreal', 'esri-imagery', 'osm'],
+    ['photoreal', 'esri-imagery'],
   );
   assert.deepEqual(
     chips.map((chip) => chip.label),
-    ['Google 3D', 'Esri Satellite', 'OSM'],
+    ['Google 3D', 'Esri Satellite'],
   );
   assert.deepEqual(PRESENTED_MAP_STACK_IDS, [
     'photoreal',
     'esri-imagery',
     'maptiler-streets',
-    'tomtom-map',
-    'osm',
   ]);
 });
 
@@ -104,7 +102,7 @@ test('internal and future stacks stay outside the approved presentation set', ()
   ];
   const chips = mapStackChipModels(withHybrid, 'photoreal');
 
-  assert.equal(chips.length, 3);
+  assert.equal(chips.length, 2);
   assert.ok(chips.every((chip) => chip.id !== 'hybrid'));
 });
 
@@ -147,7 +145,7 @@ test('keyless ion stacks are unavailable, badged, and say why', () => {
 });
 
 test('a non-ion stack that fails never claims an ion token is required', () => {
-  // The startup fallback-to-OSM case: Google 3D tiles failed to load, so
+  // The startup fallback-to-Esri case: Google 3D tiles failed to load, so
   // photoreal is unavailable for a reason that has nothing to do with ion.
   const tilesFailed = CONTROLLER_STACKS.map((stack) =>
     stack.id === 'photoreal'
@@ -159,7 +157,7 @@ test('a non-ion stack that fails never claims an ion token is required', () => {
         }
       : stack,
   );
-  const chips = publishedChips(tilesFailed, 'osm');
+  const chips = publishedChips(tilesFailed, 'esri-imagery');
   const google = chips[0];
 
   assert.equal(google.available, false);
@@ -180,18 +178,21 @@ test('a non-ion stack that fails never claims an ion token is required', () => {
 });
 
 test("models carry the stack's own reason and never invent an active chip", () => {
-  assert.deepEqual(mapStackChipModels([{ id: 'osm', label: 'OSM' }], null), [
-    {
-      id: 'osm',
-      label: 'OSM',
-      available: true,
-      active: false,
-      requiresIon: false,
-      requirement: '',
-      unavailableHint: '',
-      title: 'OSM',
-    },
-  ]);
+  assert.deepEqual(
+    mapStackChipModels([{ id: 'esri-imagery', label: 'Esri' }], null),
+    [
+      {
+        id: 'esri-imagery',
+        label: 'Esri',
+        available: true,
+        active: false,
+        requiresIon: false,
+        requirement: '',
+        unavailableHint: '',
+        title: 'Esri',
+      },
+    ],
+  );
 
   // A stack list without a controller-supplied reason still explains itself.
   assert.deepEqual(
@@ -309,7 +310,7 @@ test('a registered source marked presented shows after the approved ones', () =>
   );
   assert.deepEqual(
     chips.map((chip) => chip.id),
-    ['photoreal', 'esri-imagery', 'osm', 'plain'],
+    ['photoreal', 'esri-imagery', 'plain'],
   );
   assert.equal(chips.at(-1).active, true);
 });

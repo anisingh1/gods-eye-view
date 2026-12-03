@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createStubRenderer } from '../render/stub/index.js';
 import { bindRenderer } from '../render/rendererOf.js';
 import { createMapLabels } from './mapLabels.js';
-import { tomtomImagerySpec } from './tomtomImagery.js';
+import { tomtomTrafficImagerySpec } from './tomtomImagery.js';
 import { memoryStorage } from '../testSupport/memoryStorage.mjs';
 import { encodeVectorTile } from '../render/conformance/vectorTileFixture.js';
 import {
@@ -13,8 +13,21 @@ import {
 import { clearSharedOpenFreeMapTiles } from '../sources/openFreeMap.js';
 import { createMapLabelPainter, mapLabelViewport } from './mapLabelPaint.js';
 import { fromDegrees, toLonLatH } from '../geo/ellipsoid.js';
+import { tileToBBox } from '../data/tomtomTiles.js';
 
 const mapTile = encodeVectorTile({
+  transportation: [
+    {
+      type: 'LineString',
+      geometry: [
+        [
+          [1000, 2048],
+          [3000, 2048],
+        ],
+      ],
+      properties: { class: 'motorway' },
+    },
+  ],
   place: [
     {
       type: 'Point',
@@ -37,7 +50,7 @@ const metadata = {
 };
 test.beforeEach(() => clearSharedOpenFreeMapTiles());
 
-test('satellite labels sit above traffic, follow map switches and release all layers', async (t) => {
+test('basemap switches preserve road geometry and labels and hide duplicate street overlays', async (t) => {
   const renderer = createStubRenderer();
   const viewer = {};
   bindRenderer(viewer, renderer);
@@ -45,6 +58,18 @@ test('satellite labels sit above traffic, follow map switches and release all la
   let row;
   let changed;
   const requests = [];
+  const activeChanges = [];
+  let submissions = 0;
+  const lines = renderer.draw.lines.bind(renderer.draw);
+  const createLines = t.mock.method(renderer.draw, 'lines', (spec) => {
+    const set = lines(spec);
+    const write = set.set.bind(set);
+    t.mock.method(set, 'set', (items) => {
+      submissions++;
+      return write(items);
+    });
+    return set;
+  });
   const labels = createMapLabels({
     viewer,
     maps: {
@@ -61,6 +86,11 @@ test('satellite labels sit above traffic, follow map switches and release all la
         row = value;
       },
     },
+    registerPaintLane: () => ({
+      setActive: (active) => activeChanges.push(active),
+      requestPaint() {},
+      unregister() {},
+    }),
     fetchImpl: async (url) => {
       requests.push(url);
       if (url === metadataUrl) return Response.json(metadata);
@@ -70,52 +100,404 @@ test('satellite labels sit above traffic, follow map switches and release all la
   });
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(row.value, 'hybrid');
-  assert.equal(renderer.globe.imagery.list().length, 1);
-  id = 'photoreal';
-  changed();
-  assert.equal(renderer.globe.imagery.list().length, 1);
-  assert.equal(renderer.globe.imagery.list()[0].drapeOn, 'all');
-  assert.equal(row.note, '');
-  for (id of ['osm', 'tomtom-map']) {
+  const roadRecord = () =>
+    renderer.testing
+      .sets()
+      .map((key) => renderer.testing.setRecord(key))
+      .find((record) => record.kind === 'lines');
+  const esri = roadRecord();
+  assert(esri.items.size > 0);
+  assert.equal(esri.spec.clampTo, 'both');
+  assert.equal(esri.spec.pickable, false);
+  assert.equal(renderer.globe.imagery.list().length, 0);
+  const labelCount = labels.getStats().candidates;
+  const fetched = requests.length;
+  const submitted = submissions;
+  assert(submitted > 0);
+  const built = createLines.mock.callCount();
+  activeChanges.length = 0;
+  for (id of ['photoreal', 'esri-imagery', 'photoreal']) {
     changed();
-    assert.equal(renderer.globe.imagery.list().length, 0);
-    assert.match(row.note, /already included/);
+    assert.equal(roadRecord(), esri, 'the existing GPU draw set survives');
+    assert.equal(
+      labels.getStats().candidates,
+      labelCount,
+      'labels never clear',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
   }
+  assert.equal(createLines.mock.callCount(), built);
+  assert.equal(submissions, submitted, 'road geometry is not resubmitted');
+  assert.equal(requests.length, fetched, 'unchanged view needs no acquisition');
+  assert(!activeChanges.includes(false), 'the label paint lane never hides');
+  assert.equal(renderer.globe.imagery.list().length, 0);
+  assert.equal(row.note, '');
   id = 'maptiler-streets';
   changed();
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(row.note, '');
   assert.ok(labels.getStats().candidates > 0);
   assert.equal(
-    renderer.globe.imagery.list().length,
-    0,
+    roadRecord().show,
+    false,
     'MapTiler supplies road geometry; only our text overlay is needed',
   );
   id = 'esri-imagery';
   changed();
-  assert.equal(renderer.globe.imagery.list().length, 1);
+  assert.equal(roadRecord(), esri);
+  assert.equal(esri.show, true);
+  assert.equal(submissions, submitted);
+  assert.equal(requests.length, fetched);
   row.onChange('labels');
   assert.equal(
     renderer.globe.imagery.list().length,
     0,
     'labels are screen text, not raster imagery',
   );
+  assert.equal(roadRecord(), undefined);
   row.onChange('off');
   assert.equal(renderer.globe.imagery.list().length, 0);
   assert.equal(requests.filter((url) => url === metadataUrl).length, 1);
   assert(requests.every((url) => !url.includes('tomtom')));
-  t.mock.method(renderer.globe.imagery, 'add', () => {
-    throw new Error('Map images unavailable');
+  t.mock.method(renderer.draw, 'lines', () => {
+    throw new Error('Road lines unavailable');
   });
   t.mock.method(console, 'warn', () => {});
   row.onChange('hybrid');
+  await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(renderer.globe.imagery.list().length, 0);
-  assert.match(row.note, /Map images unavailable/);
+  assert.match(row.note, /Road lines unavailable/);
   labels.destroy();
   assert.equal(row, null);
   assert.equal(changed, null);
+  assert.equal(roadRecord(), undefined);
   renderer.destroy();
 });
+
+test('satellite to 3D switches keep in-flight overlay acquisition alive', async (t) => {
+  const renderer = createStubRenderer();
+  const viewer = {};
+  bindRenderer(viewer, renderer);
+  let id = 'esri-imagery';
+  let changed;
+  const pending = [];
+  let release;
+  const ready = new Promise((resolve) => {
+    release = resolve;
+  });
+  const owner = createMapLabels({
+    viewer,
+    maps: {
+      getState: () => ({ activeId: id }),
+      subscribe(fn) {
+        changed = fn;
+        return () => {};
+      },
+    },
+    store: { publishMapLayer() {} },
+    storage: memoryStorage(),
+    fetchImpl: async (url, { signal }) => {
+      if (url === metadataUrl) return Response.json(metadata);
+      pending.push({ url, signal });
+      await ready;
+      return new Response(mapTile);
+    },
+  });
+  t.after(() => {
+    release();
+    owner.destroy();
+    renderer.destroy();
+  });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert(pending.length > 0);
+  assert.equal(
+    renderer.testing.sets().length,
+    0,
+    'geometry waits for tile data',
+  );
+  const requests = pending.length;
+  id = 'photoreal';
+  changed();
+  assert.equal(renderer.testing.sets().length, 0);
+  assert(pending.every(({ signal }) => !signal.aborted));
+  assert.equal(pending.length, requests);
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(new Set(pending.map(({ url }) => url)).size, pending.length);
+  assert(renderer.testing.setRecord(renderer.testing.sets()[0]).items.size > 0);
+  assert(owner.getStats().candidates > 0);
+});
+
+for (const basemap of ['esri-imagery', 'photoreal']) {
+  test(`${basemap} preserves overlapping pan requests and retries only a failed tile`, async (t) => {
+    const renderer = createStubRenderer();
+    const viewer = {};
+    bindRenderer(viewer, renderer);
+    let changed;
+    let row;
+    let x = 100;
+    const requests = [];
+    t.mock.method(console, 'warn', () => {});
+    t.mock.method(renderer.camera, 'on', (event, listener) => {
+      if (event === 'changed') changed = listener;
+      return () => {};
+    });
+    t.mock.method(renderer.query, 'pickEllipsoid', () => null);
+    t.mock.method(renderer.camera, 'pose', () => ({
+      lat: 0,
+      fovy: Math.PI / 3,
+      height:
+        (40_075_017 *
+          (renderer.canvas.clientHeight || renderer.canvas.height)) /
+        (256 * 2 ** 7.5 * 2 * Math.tan(Math.PI / 6)),
+    }));
+    t.mock.method(renderer.camera, 'viewRectangle', () => {
+      const box = tileToBBox(8, x, 100);
+      const width = box.east - box.west;
+      const height = box.north - box.south;
+      return {
+        west: box.west + width * 0.1,
+        east: box.east + width * 1.9,
+        south: box.south + height * 0.1,
+        north: box.north - height * 0.1,
+      };
+    });
+    const owner = createMapLabels({
+      viewer,
+      maps: {
+        getState: () => ({ activeId: basemap }),
+        subscribe: () => () => {},
+      },
+      store: { publishMapLayer: (_id, value) => (row = value) },
+      storage: memoryStorage(),
+      fetchImpl: async (url, { signal }) => {
+        if (url === metadataUrl) return Response.json(metadata);
+        return new Promise((resolve, reject) => {
+          const abort = () => reject(signal.reason);
+          signal.addEventListener('abort', abort, { once: true });
+          requests.push({
+            url,
+            signal,
+            finish(status = 200) {
+              signal.removeEventListener('abort', abort);
+              resolve(new Response(status === 200 ? mapTile : '', { status }));
+            },
+          });
+        });
+      },
+    });
+    t.after(() => {
+      owner.destroy();
+      assert.equal(renderer.testing.sets().length, 0);
+      renderer.destroy();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(requests.length, 3);
+    const find = (column) =>
+      requests.find(({ url }) => url.endsWith(`/8/${column}/100.pbf`));
+    const retained = [find(101), find(102)];
+    x = 101;
+    changed();
+    await new Promise(setImmediate);
+    assert.equal(find(100).signal.aborted, true);
+    assert(retained.every(({ signal }) => !signal.aborted));
+    await new Promise((resolve) => setTimeout(resolve, 280));
+    assert.equal(
+      requests.length,
+      4,
+      'one new request, not three restarted requests',
+    );
+    assert.equal(requests.filter(({ signal }) => signal.aborted).length, 1);
+    retained[0].finish();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert(
+      renderer.testing.sets().some((key) => key.endsWith(':8/101/100')),
+      'a retained request renders in the new viewport before the others finish',
+    );
+    retained[1].finish();
+    find(103).finish(503);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.match(row.note, /503/);
+    assert.equal(renderer.testing.sets().length, 2);
+    changed();
+    await new Promise((resolve) => setTimeout(resolve, 280));
+    assert.equal(requests.length, 5, 'retry fetches only the failed tile');
+    assert.equal(
+      requests.filter(({ url }) => url.endsWith('/8/101/100.pbf')).length,
+      1,
+    );
+    assert.equal(
+      requests.filter(({ url }) => url.endsWith('/8/102/100.pbf')).length,
+      1,
+    );
+    requests.at(-1).finish();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(row.note, '');
+    assert.equal(renderer.testing.sets().length, 3);
+  });
+
+  test(`${basemap} reuses rendered tiles immediately on zoom-back and paints missing pan tiles progressively`, async (t) => {
+    const renderer = createStubRenderer();
+    const viewer = {};
+    bindRenderer(viewer, renderer);
+    let changed;
+    let zoom = 8;
+    let x = 100;
+    let y = 100;
+    let pan = false;
+    let hold = false;
+    let validView = true;
+    let zoomWait = null;
+    let releaseZoom;
+    let release;
+    const ready = new Promise((resolve) => {
+      release = resolve;
+    });
+    const requests = [];
+    let submissions = 0;
+    const lines = renderer.draw.lines.bind(renderer.draw);
+    t.mock.method(renderer.draw, 'lines', (spec) => {
+      const set = lines(spec);
+      const write = set.set.bind(set);
+      t.mock.method(set, 'set', (items) => {
+        submissions++;
+        return write(items);
+      });
+      return set;
+    });
+    t.mock.method(renderer.camera, 'on', (event, listener) => {
+      if (event === 'changed') changed = listener;
+      return () => {};
+    });
+    t.mock.method(renderer.query, 'pickEllipsoid', () => null);
+    t.mock.method(renderer.camera, 'pose', () => ({
+      lat: 0,
+      fovy: Math.PI / 3,
+      height:
+        (40_075_017 *
+          (renderer.canvas.clientHeight || renderer.canvas.height)) /
+        (256 * 2 ** (zoom - 0.5) * 2 * Math.tan(Math.PI / 6)),
+    }));
+    t.mock.method(renderer.camera, 'viewRectangle', () => {
+      if (!validView) return null;
+      const box = tileToBBox(zoom, x, y);
+      const width = box.east - box.west;
+      const height = box.north - box.south;
+      return {
+        west: box.west + width * 0.1,
+        east: box.east + width * (pan ? 1.1 : -0.1),
+        south: box.south + height * 0.1,
+        north: box.north - height * 0.1,
+      };
+    });
+    const owner = createMapLabels({
+      viewer,
+      maps: {
+        getState: () => ({ activeId: basemap }),
+        subscribe: () => () => {},
+      },
+      store: { publishMapLayer() {} },
+      storage: memoryStorage(),
+      fetchImpl: async (url) => {
+        if (url === metadataUrl) return Response.json(metadata);
+        requests.push(url);
+        if (zoomWait && !url.includes('/8/')) await zoomWait;
+        if (hold && url.endsWith('/8/102/100.pbf')) await ready;
+        return new Response(mapTile);
+      },
+    });
+    t.after(() => {
+      release();
+      releaseZoom?.();
+      owner.destroy();
+      assert.equal(renderer.testing.sets().length, 0);
+      renderer.destroy();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(requests.length, 1);
+    const firstId = renderer.testing.sets()[0];
+    const first = renderer.testing.setRecord(firstId);
+    assert(first.items.size > 0);
+    const candidates = owner.getStats().candidates;
+    assert(candidates > 0);
+    validView = false;
+    changed();
+    assert.equal(first.show, true, 'a transient missing footprint keeps roads');
+    assert.equal(owner.getStats().candidates, candidates);
+    validView = true;
+    changed();
+    for (const nextZoom of [10, 7]) {
+      zoomWait = new Promise((resolve) => (releaseZoom = resolve));
+      const previousRequests = requests.length;
+      const previousSubmissions = submissions;
+      zoom = nextZoom;
+      x = y = 100 * 2 ** (zoom - 8);
+      changed();
+      assert.equal(
+        first.show,
+        true,
+        'existing roads follow the zoom immediately',
+      );
+      assert.equal(owner.getStats().candidates, candidates);
+      await new Promise((resolve) => setTimeout(resolve, 280));
+      assert.equal(requests.length, previousRequests + 1);
+      assert.equal(submissions, previousSubmissions);
+      assert.equal(first.show, true, 'old roads survive a delayed replacement');
+      assert.equal(owner.getStats().candidates, candidates);
+      releaseZoom();
+      zoomWait = null;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(submissions, previousSubmissions + 1);
+      assert.equal(first.show, false);
+      zoom = 8;
+      x = y = 100;
+      changed();
+      assert.equal(renderer.testing.setRecord(firstId), first);
+      assert.equal(
+        first.show,
+        true,
+        'cached geometry shows before any debounce',
+      );
+      assert.equal(
+        submissions,
+        previousSubmissions + 1,
+        'zoom-back does not rebuild road geometry',
+      );
+      assert.equal(
+        requests.length,
+        previousRequests + 1,
+        'zoom-back does not reacquire cached tiles',
+      );
+    }
+    const beforePanRequests = requests.length;
+    const beforePanSubmissions = submissions;
+    pan = true;
+    hold = true;
+    changed();
+    assert.equal(
+      first.show,
+      true,
+      'cached coverage remains visible during pan',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 280));
+    assert.equal(
+      requests.length,
+      beforePanRequests + 2,
+      'only the two newly exposed tiles are fetched',
+    );
+    assert.equal(
+      submissions,
+      beforePanSubmissions + 1,
+      'the fast tile renders without waiting for the slow tile',
+    );
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(submissions, beforePanSubmissions + 2);
+    assert.equal(renderer.testing.setRecord(firstId), first);
+    assert.equal(first.show, true);
+    assert.equal(renderer.testing.sets().length, 5);
+  });
+}
 
 test('Google 3D activates the label painter and fetches names without enabling Street Traffic', async () => {
   const renderer = createStubRenderer();
@@ -183,6 +565,7 @@ test('3D labels follow shared ground heights without raw mesh probes or below-se
     },
   };
   const projectedHeights = [];
+  let batchHeights;
   const project = (position) => {
     const point = toLonLatH(position);
     return { x: 100 + (point.lon - 67) * 100, y: 200 - point.height / 10 };
@@ -190,12 +573,15 @@ test('3D labels follow shared ground heights without raw mesh probes or below-se
   const painter = createMapLabelPainter(
     {
       projectMany(positions, out) {
+        batchHeights = [];
         for (let i = 0; i < positions.length / 3; i++) {
-          const screen = project({
+          const position = {
             x: positions[i * 3],
             y: positions[i * 3 + 1],
             z: positions[i * 3 + 2],
-          });
+          };
+          batchHeights.push(toLonLatH(position).height);
+          const screen = project(position);
           out[i * 2] = screen.x;
           out[i * 2 + 1] = screen.y;
         }
@@ -271,6 +657,22 @@ test('3D labels follow shared ground heights without raw mesh probes or below-se
       projectedHeights.some((height) => Math.abs(height + 98.5) < 1e-6),
     );
     assert.equal(painter.getStats().visible, 3);
+    surface = false;
+    painter.paint(frame);
+    assert(
+      batchHeights.every((height) => Math.abs(height) < 1e-6),
+      'switching back to imagery restores original label anchors without clearing labels',
+    );
+    const samples = warmed.length;
+    surface = true;
+    painter.paint(frame);
+    assert(Math.abs(batchHeights[0] + 98.5) < 1e-6);
+    assert(Math.abs(batchHeights[1] - 401.5) < 1e-6);
+    assert.equal(
+      warmed.length,
+      samples,
+      'returning to 3D reuses ground anchors',
+    );
     assert.ok(
       labels.every(
         (label) => Math.abs(toLonLatH(label.position).height) < 1e-6,
@@ -286,7 +688,7 @@ test('3D labels follow shared ground heights without raw mesh probes or below-se
 test('TomTom tile fetches retain stale evidence and report failures rather than returning blank success', async () => {
   const tiles = [];
   const failures = [];
-  const spec = tomtomImagerySpec('traffic', {
+  const spec = tomtomTrafficImagerySpec({
     fetchImpl: async () =>
       new Response(new Uint8Array([1, 2]), {
         headers: {
@@ -303,7 +705,7 @@ test('TomTom tile fetches retain stale evidence and report failures rather than 
   };
   assert.equal((await spec.fetchTile(request)).contentType, 'image/png');
   assert.deepEqual(tiles, [{ key: '8/1/2', stale: true, at: 123 }]);
-  const failing = tomtomImagerySpec('traffic', {
+  const failing = tomtomTrafficImagerySpec({
     fetchImpl: async () => new Response('', { status: 429 }),
     onError: (error) => failures.push(error.status),
   });
@@ -352,7 +754,62 @@ test('labels restore the saved choice and ignore failures from removed tiles', a
   renderer.destroy();
 });
 
-test('vector labels retain names and stable ids and reuse native tiles beyond zoom 14', async () => {
+test('vector road rendering failures are visible and recover from cached tiles', async (t) => {
+  const renderer = createStubRenderer();
+  const viewer = {};
+  bindRenderer(viewer, renderer);
+  let row;
+  let requests = 0;
+  let fail = true;
+  const lines = renderer.draw.lines.bind(renderer.draw);
+  t.mock.method(renderer.draw, 'lines', (spec) => {
+    const set = lines(spec);
+    const write = set.set.bind(set);
+    t.mock.method(set, 'set', (items) => {
+      if (fail) throw new Error('Road geometry unavailable');
+      return write(items);
+    });
+    return set;
+  });
+  t.mock.method(console, 'warn', () => {});
+  const owner = createMapLabels({
+    viewer,
+    maps: {
+      getState: () => ({ activeId: 'esri-imagery' }),
+      subscribe: () => () => {},
+    },
+    storage: memoryStorage(),
+    store: {
+      publishMapLayer: (_id, value) => {
+        row = value;
+      },
+    },
+    fetchImpl: async (url) => {
+      if (url === metadataUrl) return Response.json(metadata);
+      requests++;
+      return new Response(mapTile);
+    },
+  });
+  t.after(() => {
+    owner.destroy();
+    renderer.destroy();
+  });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(row.note, 'Road geometry unavailable');
+  const fetched = requests;
+  fail = false;
+  row.onChange('hybrid');
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(
+    requests,
+    fetched,
+    'recovery reuses cached vector data without a fetch callback',
+  );
+  assert.equal(row.note, '', 'the recovered tile clears its warning');
+  assert(renderer.testing.setRecord(renderer.testing.sets()[0]).items.size > 0);
+});
+
+test('vector labels retain names and stable ids and reuse geometry beyond the native zoom', async () => {
   const decoded = decodeOpenFreeMapLabels(mapTile, 10, 731, 426);
   assert.equal(decoded.labels[0].title, 'Delhi');
   assert.equal(decoded.labels[0].id, 'place:city-1');
@@ -374,6 +831,73 @@ test('vector labels retain names and stable ids and reuse native tiles beyond zo
   );
   assert.equal(requests, 2, 'one metadata request and one shared native tile');
   source.clear();
+});
+
+test('label sources honor native zooms above 14 without an application cap', async () => {
+  const urls = [];
+  const source = createOpenFreeMapLabelSource(async (url) => {
+    urls.push(url);
+    if (url === metadataUrl)
+      return Response.json({ ...metadata, minzoom: 15, maxzoom: 18 });
+    return new Response(mapTile);
+  });
+  try {
+    assert.equal((await source.getMetadata()).maxzoom, 18);
+    assert.equal(source.maxZoom, 18);
+    const tile = await source.tile(
+      { level: 20, x: 2924, y: 1704 },
+      new AbortController().signal,
+    );
+    assert.match(urls.at(-1), /\/18\/731\/426\.pbf$/);
+    assert(tile.roads.length > 0);
+    assert.equal(tile.roads[0].widthPx, 1.25);
+    assert.equal(tile.roads[0].mode, 'draped');
+  } finally {
+    source.clear();
+  }
+});
+
+test('road geometry is clipped to tile cores, retains short segments and uses pixel widths', () => {
+  const bytes = encodeVectorTile({
+    transportation: [
+      {
+        type: 'LineString',
+        geometry: [
+          [
+            [-100, 2048],
+            [4200, 2048],
+          ],
+        ],
+        properties: { class: 'motorway' },
+      },
+      {
+        type: 'LineString',
+        geometry: [
+          [
+            [2000, 2000],
+            [2001, 2001],
+          ],
+        ],
+        properties: { class: 'minor' },
+      },
+    ],
+  });
+  const { roads } = decodeOpenFreeMapLabels(bytes, 18, 731, 426);
+  assert.equal(roads.length, 2);
+  const box = tileToBBox(18, 731, 426);
+  const ends = roads[0].positions.map(toLonLatH);
+  assert(Math.abs(ends[0].lon - box.west) < 1e-8);
+  assert(Math.abs(ends[1].lon - box.east) < 1e-8);
+  assert.deepEqual(
+    roads.map((road) => road.widthPx),
+    [1.25, 0.65],
+  );
+  assert(roads.every((road) => road.clampTo === 'both'));
+  assert.equal(
+    decodeOpenFreeMapLabels(bytes, 8, 1, 1).roads.length,
+    1,
+    'minor roads stay hidden below their display zoom',
+  );
 });
 
 test('map text uses three heavier size tiers with restrained collision-free density', () => {
@@ -659,14 +1183,154 @@ test('road names use a minority of the label budget and repeat only once per vie
   painter.destroy();
 });
 
+test('label acquisition excludes rotated off-screen corners and starts at the screen center', () => {
+  const corners = [
+    [0, 2],
+    [2, 0],
+    [0, -2],
+    [-2, 0],
+  ];
+  const view = mapLabelViewport(
+    {
+      viewRectangle: () => ({ west: -2, east: 2, south: -2, north: 2 }),
+      pose: () => ({ height: 100000, lat: 0, fovy: Math.PI / 3 }),
+    },
+    { clientWidth: 800, clientHeight: 800 },
+    14,
+    {
+      pickEllipsoid(x, y) {
+        if (x === 400 && y === 400) return fromDegrees(0.5, 0.5);
+        const index = y === 0 ? (x === 0 ? 0 : 1) : x === 800 ? 2 : 3;
+        return fromDegrees(...corners[index]);
+      },
+    },
+  );
+  assert(view.tiles.length > 0 && view.tiles.length <= 48);
+  for (const tile of view.tiles) {
+    const b = tileToBBox(tile.z, tile.x, tile.y);
+    const dx =
+      b.west <= 0 && b.east >= 0
+        ? 0
+        : Math.min(Math.abs(b.west), Math.abs(b.east));
+    const dy =
+      b.south <= 0 && b.north >= 0
+        ? 0
+        : Math.min(Math.abs(b.south), Math.abs(b.north));
+    assert(
+      dx + dy <= 2 + 1e-9,
+      'a label tile must intersect the visible diamond',
+    );
+  }
+  const first = view.tiles[0];
+  const b = tileToBBox(first.z, first.x, first.y);
+  assert(b.west <= 0.5 && b.east >= 0.5 && b.south <= 0.5 && b.north >= 0.5);
+});
+
+test('a camera change immediately cancels stale label requests before the debounce', async (t) => {
+  const renderer = createStubRenderer();
+  const viewer = {};
+  bindRenderer(viewer, renderer);
+  let changed;
+  const requests = [];
+  let west = -100;
+  t.mock.method(renderer.query, 'pickEllipsoid', () => null);
+  t.mock.method(renderer.camera, 'viewRectangle', () => ({
+    west,
+    east: west + 1,
+    south: 10,
+    north: 11,
+  }));
+  t.mock.method(renderer.camera, 'on', (event, listener) => {
+    if (event === 'changed') changed = listener;
+    return () => {};
+  });
+  const owner = createMapLabels({
+    viewer,
+    maps: {
+      getState: () => ({ activeId: 'esri-imagery' }),
+      subscribe: () => () => {},
+    },
+    store: { publishMapLayer() {} },
+    storage: memoryStorage({ 'gev:map-labels:v1': 'labels' }),
+    fetchImpl: async (url, { signal }) => {
+      if (url === metadataUrl) return Response.json(metadata);
+      requests.push(signal);
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), {
+          once: true,
+        });
+      });
+    },
+  });
+  t.after(() => {
+    owner.destroy();
+    renderer.destroy();
+  });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert(requests.length > 0);
+  changed();
+  assert(
+    requests.every((signal) => !signal.aborted),
+    'movement within the same tile selection must not cancel useful downloads',
+  );
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  west = 100;
+  changed();
+  await new Promise(setImmediate);
+  assert(
+    requests.every((signal) => signal.aborted),
+    'old viewport downloads must not continue during the debounce',
+  );
+  const cancelled = requests.length;
+  changed();
+  t.mock.timers.tick(200);
+  changed();
+  t.mock.timers.tick(100);
+  await new Promise(setImmediate);
+  assert.equal(
+    requests.length,
+    cancelled,
+    'movement within unchanged tile keys still postpones new downloads',
+  );
+  t.mock.timers.tick(150);
+  await new Promise(setImmediate);
+  assert(
+    requests.length > cancelled,
+    'the settled view must resume acquisition',
+  );
+  assert(requests.slice(cancelled).every((signal) => !signal.aborted));
+});
+
+test('a horizon view retains complete rectangular label coverage', () => {
+  const camera = {
+    viewRectangle: () => ({ west: -2, east: 2, south: -2, north: 2 }),
+    pose: () => ({ height: 100000, lat: 0, fovy: Math.PI / 3 }),
+  };
+  const canvas = { clientWidth: 800, clientHeight: 800 };
+  const expected = mapLabelViewport(camera, canvas, 14);
+  const view = mapLabelViewport(camera, canvas, 14, {
+    pickEllipsoid: (x, y) =>
+      y === 0 ? null : fromDegrees((x - 400) / 200, (400 - y) / 200),
+  });
+  const keys = (value) =>
+    value.tiles.map((tile) => `${tile.z}/${tile.x}/${tile.y}`).sort();
+  assert.deepEqual(keys(view), keys(expected));
+});
+
 test('label acquisition covers both sides of the dateline within its tile budget', () => {
   const view = mapLabelViewport(
     {
       viewRectangle: () => ({ west: 179, east: -179, south: -1, north: 1 }),
       pose: () => ({ height: 10000, lat: 0, fovy: Math.PI / 3 }),
     },
-    { clientHeight: 900 },
+    { clientWidth: 1200, clientHeight: 900 },
     14,
+    {
+      pickEllipsoid(x, y) {
+        const lon = 179 + (2 * x) / 1200;
+        return fromDegrees(lon > 180 ? lon - 360 : lon, 1 - (2 * y) / 900);
+      },
+    },
   );
   assert(view.tiles.length <= 48);
   assert(view.zoom <= 14);

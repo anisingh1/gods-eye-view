@@ -4,21 +4,23 @@ import {
   findFrame,
   findCamera,
   findQuery,
+  findDraw,
 } from '../render/rendererOf.js';
 import { registerWorldOverlayPaintLane } from '../overlays/worldOverlay.js';
 import {
   createOpenFreeMapLabelSource,
-  openFreeMapRoadImagerySpec,
   OPENFREEMAP_LABEL_CREDITS,
 } from './openFreeMapLabels.js';
 import { createMapLabelPainter, mapLabelViewport } from './mapLabelPaint.js';
 import { createMapCredits } from './credits.js';
 import { t } from '../i18n/index.js';
 import { browserStorage } from '../browserStorage.js';
-import { STREET_MAP_IDS } from './streetMaps.js';
+import { createMapRoadTiles } from './mapRoadTiles.js';
+import { phaseTiming } from '../sources/phaseTiming.js';
 
 const STORAGE_KEY = 'gev:map-labels:v1';
 const CHOICES = ['off', 'labels', 'hybrid'];
+let instances = 0;
 
 /** Standalone map text, independent of Street Traffic and imagery LOD. */
 export function createMapLabels({
@@ -33,7 +35,9 @@ export function createMapLabels({
   const globe = findGlobe(viewer);
   const camera = findCamera(viewer);
   const query = findQuery(viewer);
-  if (!globe?.imagery || !camera || !query) return { destroy() {} };
+  const draw = findDraw(viewer);
+  if (!globe || !camera || !query) return { destroy() {} };
+  const roadSetId = `map-labels:${++instances}:roads`;
   const statusAbort = new AbortController();
   const tileErrors = new Map();
   const credits = createMapCredits(viewer);
@@ -42,13 +46,15 @@ export function createMapLabels({
   let destroyed = false;
   let error = null;
   let preferenceError = null;
-  let coverageNote = null;
-  let roadLayer = null;
+  const roadTiles = createMapRoadTiles(draw, { id: roadSetId });
+  const requests = new Map();
+  let wantedTiles = new Map();
   let generation = 0;
   let timer = null;
-  let viewportAbort = null;
+  let labelTimer = null;
   let signature = null;
   let metadataJob = null;
+  let lastMapId = null;
   try {
     const saved =
       storage?.getItem(STORAGE_KEY) ?? storage?.getItem('gev:tomtom-labels:v1');
@@ -70,22 +76,8 @@ export function createMapLabels({
     (frame) => painter.paint(frame),
     { id: 'map-labels' },
   );
-  const source = createOpenFreeMapLabelSource(async (url, options) => {
-    const response = await fetchImpl(url, options);
-    if (active() && !options.signal.aborted && response.ok) {
-      const tile = url.match(/\/(\d+)\/(\d+)\/(\d+)\.pbf$/);
-      const key = tile ? tile.slice(1).join('/') : url;
-      tileErrors.delete(key);
-      publish();
-    }
-    return response;
-  });
-  const supportedMap = () => {
-    const id = maps.getState().activeId;
-    return id === 'maptiler-streets' || !STREET_MAP_IDS.includes(id);
-  };
-  const active = () =>
-    !destroyed && available && supportedMap() && choice !== 'off';
+  const source = createOpenFreeMapLabelSource(fetchImpl);
+  const active = () => !destroyed && available && choice !== 'off';
   function publish() {
     if (destroyed) return;
     store.publishMapLayer('map-labels', {
@@ -102,12 +94,7 @@ export function createMapLabels({
         error ||
         preferenceError ||
         [...tileErrors.values()][0] ||
-        coverageNote ||
-        (!supportedMap()
-          ? t('Labels are already included in this street map.')
-          : !available && choice !== 'off'
-            ? t('Loading OpenFreeMap labels')
-            : ''),
+        (!available && choice !== 'off' ? t('Loading OpenFreeMap labels') : ''),
       onChange(value) {
         if (!CHOICES.includes(value))
           throw new TypeError(`Unknown label mode: ${value}`);
@@ -119,94 +106,154 @@ export function createMapLabels({
           console.warn('[Map labels] Could not save preference:', failure);
           preferenceError = t('The label preference could not be saved.');
         }
+        clear();
         sync();
       },
     });
   }
   function clear() {
     generation++;
-    clearTimeout(timer);
-    timer = null;
-    viewportAbort?.abort();
-    viewportAbort = null;
+    stopAcquisition();
+    clearTimeout(labelTimer);
+    labelTimer = null;
     signature = null;
-    roadLayer?.remove();
-    roadLayer = null;
+    roadTiles.clear();
     painter.setLabels([]);
     lane.setActive(false);
     credits.show(null);
     tileErrors.clear();
-    coverageNote = null;
+    wantedTiles.clear();
   }
-  async function acquire() {
+  function stopAcquisition() {
+    clearTimeout(timer);
+    timer = null;
+    for (const request of requests.values()) request.controller.abort();
+    requests.clear();
+  }
+  function updateLabels() {
+    clearTimeout(labelTimer);
+    labelTimer = null;
+    painter.setLabels(roadTiles.labels());
+    lane.requestPaint();
+  }
+  function queueLabels() {
+    if (labelTimer === null) labelTimer = setTimeout(updateLabels, 0);
+  }
+  function acquire({ defer = false } = {}) {
     if (!active()) return;
-    let view;
     try {
-      view = mapLabelViewport(camera, canvasOf(viewer), source.maxZoom);
+      const view = mapLabelViewport(
+        camera,
+        canvasOf(viewer),
+        source.maxZoom,
+        query,
+      );
+      if (!view) {
+        stopAcquisition();
+        signature = null;
+        return;
+      }
+      if (view.signature === signature) {
+        if (defer) {
+          roadTiles.select(view.tiles, { defer });
+          deferMissing();
+        }
+        return;
+      }
+      clearTimeout(timer);
+      timer = null;
+      signature = view.signature;
+      wantedTiles = new Map(
+        view.tiles.map((tile) => [`${tile.z}/${tile.x}/${tile.y}`, tile]),
+      );
+      for (const [key, request] of requests) {
+        if (wantedTiles.has(key)) continue;
+        requests.delete(key);
+        request.controller.abort();
+      }
+      const missing = roadTiles.select(view.tiles, { defer });
+      updateLabels();
+      tileErrors.delete('viewport');
+      const missingKeys = new Set(
+        missing.map((tile) => `${tile.z}/${tile.x}/${tile.y}`),
+      );
+      for (const key of tileErrors.keys())
+        if (!missingKeys.has(key)) tileErrors.delete(key);
+      if (![...missingKeys].some((key) => !requests.has(key))) {
+        if (defer) deferMissing();
+        publish();
+        return;
+      }
+      if (defer) deferMissing();
+      else loadMissing();
     } catch (failure) {
+      signature = null;
       tileErrors.set('viewport', failure.message);
       console.warn('[Map labels]', failure);
       publish();
-      return;
     }
-    if (!view) {
-      viewportAbort?.abort();
-      signature = null;
-      painter.setLabels([]);
-      lane.requestPaint();
-      return;
-    }
-    if (view.signature === signature) return;
-    signature = view.signature;
-    viewportAbort?.abort();
-    const controller = new AbortController();
-    viewportAbort = controller;
-    const current = generation;
-    const tiles = new Map();
+  }
+  function deferMissing() {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      loadMissing();
+    }, 250);
+  }
+  function loadMissing() {
+    if (!active()) return;
     try {
-      const bounds =
-        view.bounds.east < view.bounds.west
-          ? { ...view.bounds, west: -180, east: 180 }
-          : view.bounds;
-      const result = await source.fetchBounds(bounds, {
-        zoom: view.zoom,
-        tiles: view.tiles,
-        signal: controller.signal,
-        onTile(data, tile) {
-          if (!active() || controller.signal.aborted || current !== generation)
-            return;
-          tiles.set(`${tile.z}/${tile.x}/${tile.y}`, data.labels);
-          painter.setLabels([...tiles.values()].flat());
-          lane.requestPaint();
-        },
-      });
+      const missing = roadTiles.select([...wantedTiles.values()]);
+      updateLabels();
+      for (const tile of missing) {
+        const key = `${tile.z}/${tile.x}/${tile.y}`;
+        if (requests.has(key)) continue;
+        const request = { controller: new AbortController() };
+        requests.set(key, request);
+        void loadTile(tile, key, request);
+      }
+    } catch (failure) {
+      signature = null;
+      tileErrors.set('viewport', failure.message);
+      console.warn('[Map labels]', failure);
+      publish();
+    }
+  }
+  async function loadTile(tile, key, request) {
+    const { controller } = request;
+    const current = generation;
+    const start = performance.now();
+    try {
+      const data = await source.tile(
+        { level: tile.z, x: tile.x, y: tile.y },
+        controller.signal,
+      );
       if (!active() || controller.signal.aborted || current !== generation)
         return;
-      tileErrors.delete('viewport');
-      coverageNote = result.partial
-        ? t('Some OpenFreeMap tiles could not load; labels may be incomplete.')
-        : null;
+      roadTiles.put(tile, data);
+      tileErrors.delete(key);
+      queueLabels();
+      phaseTiming('tile-submit', start, { key }, 'map-labels');
       publish();
     } catch (failure) {
       if (controller.signal.aborted || current !== generation) return;
       signature = null;
-      tileErrors.set('viewport', failure.message);
+      tileErrors.set(key, failure.message);
       console.warn('[Map labels]', failure);
       publish();
+    } finally {
+      if (requests.get(key) === request) requests.delete(key);
     }
   }
   function schedule() {
-    if (!active()) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = null;
-      void acquire();
-    }, 250);
+    acquire({ defer: true });
   }
   function sync() {
     if (destroyed) return;
-    clear();
-    if (!available && choice !== 'off' && supportedMap() && !metadataJob) {
+    const mapId = maps.getState().activeId;
+    const mapChanged = mapId !== lastMapId;
+    lastMapId = mapId;
+    if (!available && choice !== 'off' && !metadataJob) {
       error = null;
       metadataJob = source
         .getMetadata(statusAbort.signal)
@@ -231,40 +278,26 @@ export function createMapLabels({
     }
     if (active()) {
       error = null;
-      const current = generation;
-      if (
-        choice === 'hybrid' &&
-        maps.getState().activeId !== 'maptiler-streets'
-      ) {
-        try {
-          roadLayer = globe.imagery.add(
-            openFreeMapRoadImagerySpec(source, (failure, key) => {
-              if (!active() || current !== generation) return;
-              tileErrors.set(key, failure.message);
-              console.warn('[Map labels]', failure);
-              publish();
-            }),
-          );
-          roadLayer.drapeOn = 'all';
-          roadLayer.lit = false;
-          roadLayer.on('tileError', ({ tile, status }) => {
-            if (!active() || current !== generation) return;
-            const key = `${tile.level}/${tile.x}/${tile.y}`;
-            const message = `OpenFreeMap road tile could not be rendered${status ? ` (HTTP ${status})` : ''}.`;
-            tileErrors.set(key, message);
-            console.warn('[Map labels]', message, tile);
-            publish();
-          });
-        } catch (failure) {
-          roadLayer?.remove();
-          roadLayer = null;
-          error = failure.message;
-          console.warn('[Map labels]', failure);
-        }
+      const showRoads = choice === 'hybrid' && mapId !== 'maptiler-streets';
+      try {
+        roadTiles.showRoads(showRoads);
+      } catch (failure) {
+        error = failure.message;
+        console.warn('[Map labels]', failure);
       }
       lane.setActive(true);
+      if (mapChanged) lane.requestPaint();
       credits.show(OPENFREEMAP_LABEL_CREDITS);
-      void acquire();
+      acquire();
+    } else {
+      if (requests.size || timer !== null) {
+        generation++;
+        stopAcquisition();
+        signature = null;
+      }
+      roadTiles.showRoads(false);
+      lane.setActive(false);
+      credits.show(null);
     }
     publish();
     findFrame(viewer)?.requestRender('map-labels');

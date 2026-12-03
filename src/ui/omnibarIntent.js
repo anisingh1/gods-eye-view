@@ -12,9 +12,7 @@ import { parseCoordinateQuery } from '../search/coordinateParser.js';
 
 /** Map stacks. */
 const STACKS = [
-  [/\bmaptiler(?: streets?)?\b/, 'maptiler-streets'],
-  [/\btomtom maps?\b/, 'tomtom-map'],
-  [/\b(osm|openstreetmap|street map)\b/, 'osm'],
+  [/\b(maptiler(?: streets?)?|street map)\b/, 'maptiler-streets'],
   [/\b(photo ?real(istic)?|3d tiles)\b/, 'photoreal'],
   [/\b(esri|satellite imagery)\b/, 'esri-imagery'],
 ];
@@ -537,7 +535,7 @@ export function parseOmnibar(
     };
   };
   let previousLayerEnabled = null;
-  // Whether a clause was read whole as a switch that has no step ("osm
+  // Whether a clause was read whole as a switch that has no step ("maptiler
   // off"): the line is then no place either.
   let consumed = false;
   for (let i = 0; i < clauses.length; i += 2) {

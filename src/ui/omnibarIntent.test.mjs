@@ -5,11 +5,11 @@ import { isPanelText, magnitudeFloor, parseOmnibar } from './omnibarIntent.js';
 const matchLayers = (term) =>
   ['flights', 'ships'].includes(term) ? [{ id: term, score: 2 }] : [];
 
-test('named street maps select their provider rather than generic OSM', () => {
+test('street map commands select retained providers', () => {
   for (const [text, stack] of [
     ['MapTiler Streets', 'maptiler-streets'],
     ['MapTiler street map', 'maptiler-streets'],
-    ['TomTom Maps', 'tomtom-map'],
+    ['street map', 'maptiler-streets'],
   ])
     assert.ok(
       parseOmnibar(text, matchLayers).steps.some(

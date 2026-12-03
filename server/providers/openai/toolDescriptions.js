@@ -177,7 +177,7 @@ export const ACTION_DESCRIPTIONS = {
       properties: {
         stack: {
           description:
-            'photoreal = Google 3D; esri-imagery = Satellite or Esri imagery; maptiler-streets = MapTiler Streets; tomtom-map = TomTom Maps; osm = generic road map.',
+            'photoreal = Google 3D; esri-imagery = Satellite or Esri imagery; maptiler-streets = MapTiler Streets or road map.',
           $position: 2,
         },
       },

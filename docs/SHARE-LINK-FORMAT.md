@@ -118,7 +118,8 @@ reported as unknown; field 13 is rejected as an unsupported view kind.
 Absent field 1 means place. The only style is fixed `normal`.
 
 Map enum codes remain, in order: **0 photoreal, 1 bing-aerial, 2 bing-labels,
-3 esri-imagery, 4 osm, 5 maptiler-streets, 6 tomtom-map**.
+3 esri-imagery, 4 osm (retired/reserved), 5 maptiler-streets,
+6 tomtom-map (retired/reserved)**.
 The new street basemaps append codes; no retained enum or panel number is renumbered.
 Codes 1 and 2 are retired compatibility slots, not selectable map sources;
 opening a legacy Bing selection uses the controller's existing unknown-map fallback.

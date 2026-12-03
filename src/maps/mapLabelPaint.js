@@ -1,6 +1,7 @@
 import { SpatialHash } from '../data/labelArbiter.js';
-import { tilesForBounds } from '../data/tomtomTiles.js';
+import { lonLatToTile, tilesForBounds } from '../data/tomtomTiles.js';
 import { fromDegrees, toLonLatH } from '../geo/ellipsoid.js';
+import { convexFootprint, footprintTiles } from '../sources/tileFootprint.js';
 
 const AREA_KINDS = new Set([
   'city',
@@ -14,12 +15,46 @@ const AREA_KINDS = new Set([
 ]);
 
 /** Map zoom uses CSS pixels, not Cesium's coarser terrain-imagery LOD. */
-export function mapLabelViewport(camera, canvas, maxZoom = 22) {
+export function mapLabelViewport(camera, canvas, maxZoom = 22, query = null) {
   const bounds = camera.viewRectangle();
   if (!bounds) return null;
   const pose = camera.pose();
   const height = canvas.clientHeight || canvas.height;
+  const width = canvas.clientWidth || canvas.width;
   if (!(height > 0) || !(pose.height > 0)) return null;
+  const pick = (x, y) => {
+    const point = query?.pickEllipsoid(x, y);
+    return point ? toLonLatH(point) : null;
+  };
+  const span =
+    bounds.east - bounds.west + (bounds.east < bounds.west ? 360 : 0);
+  const center = width > 0 ? pick(width / 2, height / 2) : null;
+  const near = center ?? {
+    lon: ((bounds.west + span / 2 + 540) % 360) - 180,
+    lat: (bounds.south + bounds.north) / 2,
+  };
+  const edge =
+    width > 0 && query
+      ? [
+          [0, 0],
+          [0.5, 0],
+          [1, 0],
+          [1, 0.5],
+          [1, 1],
+          [0.5, 1],
+          [0, 1],
+          [0, 0.5],
+        ].map(([x, y]) => pick(x * width, y * height))
+      : [];
+  // Keep the conservative rectangle at the horizon and across the dateline.
+  const footprint =
+    edge.length === 8 &&
+    edge.every(Boolean) &&
+    Math.max(...edge.map((p) => p.lon)) - Math.min(...edge.map((p) => p.lon)) <
+      180
+      ? convexFootprint(edge.map((p) => [p.lon, p.lat]))
+      : null;
+  const polygon = footprint?.length >= 3 ? footprint : null;
   const metersPerPixel = (2 * pose.height * Math.tan(pose.fovy / 2)) / height;
   let zoom = Math.max(
     0,
@@ -43,11 +78,20 @@ export function mapLabelViewport(camera, canvas, maxZoom = 22) {
   let tiles;
   do {
     const unique = new Map(
-      boxes
-        .flatMap((box) => tilesForBounds(box, zoom, { maxTiles: 49 }))
-        .map((tile) => [`${tile.z}/${tile.x}/${tile.y}`, tile]),
+      (polygon
+        ? footprintTiles(polygon, zoom, near)
+        : boxes.flatMap((box) => tilesForBounds(box, zoom, { maxTiles: 49 }))
+      ).map((tile) => [`${tile.z}/${tile.x}/${tile.y}`, tile]),
     );
     tiles = [...unique.values()];
+    if (!polygon) {
+      const focus = lonLatToTile(near.lon, near.lat, zoom);
+      const distance = (tile) => {
+        const dx = Math.abs(tile.x - focus.x);
+        return Math.min(dx, 2 ** zoom - dx) ** 2 + (tile.y - focus.y) ** 2;
+      };
+      tiles.sort((a, b) => distance(a) - distance(b) || a.y - b.y || a.x - b.x);
+    }
     if (tiles.length <= 48) break;
     zoom--;
   } while (zoom >= 0);
@@ -96,6 +140,7 @@ export function createMapLabelPainter(
   let positions = new Float64Array();
   let projected = new Float32Array();
   let visible = 0;
+  let grounded = false;
   return {
     setLabels(values) {
       if (!values.length) visible = 0;
@@ -114,7 +159,8 @@ export function createMapLabelPainter(
           const anchor = previous.get(label.id);
           const retained = anchor?.source === label.position;
           if (retained) anchors.set(label.id, anchor);
-          const position = retained ? anchor.position : label.position;
+          const position =
+            grounded && retained ? anchor.position : label.position;
           return [position.x, position.y, position.z];
         }),
       );
@@ -131,13 +177,22 @@ export function createMapLabelPainter(
     }) {
       visible = 0;
       if (!labels.length) return;
+      const useGround = Boolean(ground && surface() && cameraHeight < 25_000);
+      if (useGround !== grounded) {
+        grounded = useGround;
+        for (let i = 0; i < labels.length; i++) {
+          const position =
+            (useGround && anchors.get(labels[i].id)?.position) ||
+            labels[i].position;
+          positions.set([position.x, position.y, position.z], i * 3);
+        }
+      }
       query.projectMany(positions, projected);
       spatial.reset();
       const limit = Math.min(300, Math.ceil((width * height) / 6800));
       const roadLimit = Math.floor(limit / 5);
       const roadNames = new Set();
       let roadsVisible = 0;
-      const useGround = ground && surface() && cameraHeight < 25_000;
       const missing = [];
       ctx.save();
       ctx.textAlign = 'center';

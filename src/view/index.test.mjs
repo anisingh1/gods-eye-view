@@ -12,11 +12,11 @@ test('a view round-trips through share-link parameters', () => {
       pitch_deg: -45,
     },
     layers: ['earthquakes', 'transit', 'rail'],
-    map: 'osm',
+    map: 'maptiler-streets',
   });
   const params = viewToParams(view);
   assert.equal(params.has('style'), false);
-  assert.equal(params.get('map'), 'osm');
+  assert.equal(params.get('map'), 'maptiler-streets');
   assert.deepEqual(viewFromParams(params), view);
   assert.deepEqual(
     new Set(view.layers),
@@ -47,6 +47,10 @@ test('views have defaults, bounds, and reject what links cannot carry', () => {
     /Unknown view map/,
   );
   assert.equal(viewFromParams(new URLSearchParams('style=crt')), null);
+  assert.throws(
+    () => createView({ camera: { lat: 10, lon: 20 }, map: 'tomtom-map' }),
+    /Unknown view map/,
+  );
   assert.equal(
     new URL(viewUrl('https://maps.example/app', view)).hash.slice(1),
     params.toString(),
@@ -137,10 +141,10 @@ test('street-level photos travel in the link, light their source and bring their
 
   const mapillary = createView({
     camera: { lat: 1, lon: 2 },
-    map: 'osm',
+    map: 'maptiler-streets',
     street_level: { provider: 'mapillary', lat: 1.00001, lon: 2.00001 },
   });
-  assert.equal(mapillary.map, 'osm', 'Mapillary shows on any map');
+  assert.equal(mapillary.map, 'maptiler-streets', 'Mapillary shows on any map');
   assert.deepEqual(viewFromParams(viewToParams(mapillary)), mapillary);
   const lit = decodeLayerStateParams(viewToParams(mapillary)).options[
     'street-level'
@@ -163,7 +167,7 @@ test('street-level photos travel in the link, light their source and bring their
     () =>
       createView({
         camera: { lat: 1, lon: 2 },
-        map: 'osm',
+        map: 'maptiler-streets',
         street_level: { provider: 'google' },
       }),
     /photoreal/,
@@ -220,7 +224,7 @@ test('street-level photos: a tilted camera opens them where it looks and a link 
   assert.deepEqual(down.street_level, { lat: 1, lon: 2 });
   // A hand-edited link: the photos win over the map.
   const link = viewFromParams(
-    new URLSearchParams('v=2&lat=1&lon=2&map=osm&sl=google,1,2'),
+    new URLSearchParams('v=2&lat=1&lon=2&map=maptiler-streets&sl=google,1,2'),
   );
   assert.equal(link.map, 'photoreal');
   assert.deepEqual(link.street_level, { provider: 'google', lat: 1, lon: 2 });
@@ -399,10 +403,14 @@ test('KartaView photos travel in a link and light KartaView alone, on any map', 
   const { decodeLayerStateParams } = await import('../data/layerState.js');
   const view = createView({
     camera: { lat: 52.52, lon: 13.405, altitude_m: 400 },
-    map: 'osm',
+    map: 'maptiler-streets',
     street_level: { provider: 'kartaview' },
   });
-  assert.equal(view.map, 'osm', 'KartaView needs no particular map');
+  assert.equal(
+    view.map,
+    'maptiler-streets',
+    'KartaView needs no particular map',
+  );
   assert.deepEqual(view.layers, ['street-level']);
   const params = viewToParams(view);
   assert.equal(params.get('sl'), 'kartaview,52.52000,13.40500');
@@ -429,10 +437,14 @@ test('Panoramax photos travel in a link and light Panoramax alone, on any map', 
   const { decodeLayerStateParams } = await import('../data/layerState.js');
   const view = createView({
     camera: { lat: 48.8874, lon: 2.3495, altitude_m: 400 },
-    map: 'osm',
+    map: 'maptiler-streets',
     street_level: { provider: 'panoramax' },
   });
-  assert.equal(view.map, 'osm', 'Panoramax needs no particular map');
+  assert.equal(
+    view.map,
+    'maptiler-streets',
+    'Panoramax needs no particular map',
+  );
   assert.deepEqual(view.layers, ['street-level']);
   const params = viewToParams(view);
   assert.equal(params.get('sl'), 'panoramax,48.88740,2.34950');
@@ -450,6 +462,16 @@ test('Panoramax photos travel in a link and light Panoramax alone, on any map', 
   );
 });
 
+test('legacy OSM map links cannot reactivate the retired basemap', () => {
+  const view = viewFromParams(new URLSearchParams('lat=10&lon=20&map=osm'));
+  assert.equal(view.map, null);
+  assert.equal(view.camera.lat, 10);
+  assert.throws(
+    () => createView({ camera: { lat: 10, lon: 20 }, map: 'osm' }),
+    /Unknown view map/,
+  );
+});
+
 test('old style parameters cannot reintroduce removed presentation fields', () => {
   for (const style of [
     'constructor',
@@ -459,10 +481,15 @@ test('old style parameters cannot reintroduce removed presentation fields', () =
     'unknown',
   ]) {
     const view = viewFromParams(
-      new URLSearchParams({ lat: '10', lon: '20', style, map: 'osm' }),
+      new URLSearchParams({
+        lat: '10',
+        lon: '20',
+        style,
+        map: 'maptiler-streets',
+      }),
     );
     assert.equal(Object.hasOwn(view, 'style'), false);
-    assert.equal(view.map, 'osm');
+    assert.equal(view.map, 'maptiler-streets');
     assert.equal(view.camera.lat, 10);
   }
 });

@@ -108,6 +108,7 @@ export interface ImagerySpec {
   drawTile?: (
     tile: TileRequest,
     canvas: HTMLCanvasElement,
+    signal?: AbortSignal,
   ) => void | Promise<void>;
   subdomains?: string[];
   tiling?: TilingScheme;
@@ -260,7 +261,11 @@ export interface ImageryLayer {
   on(event: 'frameReady', cb: (time: number) => void): Off;
   on(
     event: 'tileError',
-    cb: (error: { tile: TileRequest; status?: number }) => void,
+    cb: (error: {
+      tile: TileRequest;
+      status?: number;
+      message?: string;
+    }) => void,
   ): Off;
   raise(): void;
   lower(): void;

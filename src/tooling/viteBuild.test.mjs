@@ -75,7 +75,6 @@ test('explicit build inputs preserve browser-only defines, plugin order and loop
     'import.meta.env.GOOGLE_MAPS_API_KEY': '"browser-fixture"',
     'import.meta.env.CESIUM_ION_TOKEN': '"ion-fixture"',
     'import.meta.env.MAPTILER_API_KEY': '""',
-    'import.meta.env.HAS_TOMTOM_API_KEY': 'false',
     'import.meta.env.MAPILLARY_CLIENT_TOKEN': '""',
   });
   assert.equal(
@@ -106,13 +105,11 @@ test('explicit build inputs preserve browser-only defines, plugin order and loop
   );
   const streetMaps = createBrowserViteConfig({
     maptilerApiKey: 'public-maptiler-fixture',
-    hasTomtomKey: true,
   }).define;
   assert.equal(
     streetMaps['import.meta.env.MAPTILER_API_KEY'],
     '"public-maptiler-fixture"',
   );
-  assert.equal(streetMaps['import.meta.env.HAS_TOMTOM_API_KEY'], 'true');
   assert.ok(
     !Object.hasOwn(streetMaps, 'import.meta.env.TOMTOM_API_KEY'),
     'TomTom key stays server-side',

@@ -180,10 +180,15 @@ test('the Visual panel omits scope opacity while reset and presets call their ac
   const selected = [];
   store.connectMapSource({ select: async (id) => selected.push(id) });
   store.publishMapSource({
-    status: { text: 'OSM', warn: false },
+    status: { text: 'MapTiler', warn: false },
     chips: [
       { id: 'photoreal', label: 'Google 3D', available: false },
-      { id: 'osm', label: 'OSM', available: true, active: true },
+      {
+        id: 'maptiler-streets',
+        label: 'MapTiler',
+        available: true,
+        active: true,
+      },
     ],
   });
   await nextTick();
@@ -194,7 +199,11 @@ test('the Visual panel omits scope opacity while reset and presets call their ac
   chips[0].click();
   chips[1].click();
   assert.deepEqual(calls, [['resetVisual']]);
-  assert.deepEqual(selected, ['osm'], 'an unavailable source is not selected');
+  assert.deepEqual(
+    selected,
+    ['maptiler-streets'],
+    'an unavailable source is not selected',
+  );
   // The view choices follow the published map source.
   assert.equal(
     presets.querySelector('[data-map-view="map"]').getAttribute('aria-pressed'),
@@ -203,7 +212,7 @@ test('the Visual panel omits scope opacity while reset and presets call their ac
   store.publishMapSource({
     status: { text: 'Esri', warn: false },
     chips: [
-      { id: 'osm', available: true, active: false },
+      { id: 'maptiler-streets', available: true, active: false },
       { id: 'esri-imagery', available: true, active: true },
     ],
   });

@@ -72,9 +72,9 @@ export const SHARE_VIEW_ENUMS = Object.freeze({
     'bing-aerial', // Retired: preserve the frozen wire-code slots.
     'bing-labels',
     'esri-imagery',
-    'osm',
+    'osm', // Retired: preserve wire code 4 for existing links.
     'maptiler-streets',
-    'tomtom-map',
+    'tomtom-map', // Retired: preserve wire code 6 for existing links.
   ]),
   detectionMode: Object.freeze(['OFF', 'SPARSE', 'BALANCED', 'DENSE']),
   detectionAllocation: Object.freeze(['ELASTIC', 'WEIGHTED']),

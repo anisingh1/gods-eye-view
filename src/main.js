@@ -12,7 +12,6 @@ const application = startPageLocale(document).then(() =>
     cesiumToken: import.meta.env.CESIUM_ION_TOKEN,
     mapOptions: {
       maptilerApiKey: import.meta.env.MAPTILER_API_KEY,
-      hasTomtomKey: import.meta.env.HAS_TOMTOM_API_KEY,
     },
     geospatial:
       photonSetting === undefined

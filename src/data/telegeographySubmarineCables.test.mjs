@@ -202,12 +202,7 @@ test('cable ground lines drape on exactly the active surface on every stack', ()
   // Photorealistic tiles render with the globe hidden — the tiles only.
   assert.equal(cableClassificationTypeForStack('photoreal'), 'tiles');
   // Every globe stack renders imagery on the shown globe — terrain only.
-  for (const stackId of [
-    'esri-imagery',
-    'maptiler-streets',
-    'tomtom-map',
-    'osm',
-  ]) {
+  for (const stackId of ['esri-imagery', 'maptiler-streets']) {
     assert.equal(
       cableClassificationTypeForStack(stackId),
       'terrain',
@@ -817,7 +812,7 @@ test('a map-stack change re-drapes the cable lines once, and destroy detaches th
 
   listener({ detail: { activeId: 'photoreal', status: 'ready' } });
   assert.equal(env.set('lines').spec.clampTo, 'tiles');
-  listener({ detail: { activeId: 'osm', status: 'ready' } });
+  listener({ detail: { activeId: 'maptiler-streets', status: 'ready' } });
   assert.equal(env.set('lines').spec.clampTo, 'terrain');
   assert.equal(env.set('fills').spec.clampTo, 'both', 'fills never followed');
 

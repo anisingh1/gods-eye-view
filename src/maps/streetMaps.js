@@ -1,8 +1,4 @@
-export const STREET_MAP_IDS = Object.freeze([
-  'osm',
-  'maptiler-streets',
-  'tomtom-map',
-]);
+export const STREET_MAP_IDS = Object.freeze(['maptiler-streets']);
 
 export const MAPTILER_CREDITS = Object.freeze([
   {
@@ -14,14 +10,6 @@ export const MAPTILER_CREDITS = Object.freeze([
   {
     text: '© OpenStreetMap contributors',
     href: 'https://www.openstreetmap.org/copyright',
-    inline: true,
-  },
-]);
-
-export const TOMTOM_CREDITS = Object.freeze([
-  {
-    text: '© TomTom',
-    href: 'https://www.tomtom.com/copyright/',
     inline: true,
   },
 ]);
@@ -103,16 +91,5 @@ export function maptilerImagerySpec(apiKey) {
       renderer = null;
       overviewImage = null;
     },
-  };
-}
-
-export function tomtomImagerySpec() {
-  return {
-    kind: 'xyz',
-    url: '/api/tomtom/basic/{z}/{x}/{y}.png',
-    tiling: 'webMercator',
-    tileSize: 256,
-    minLevel: 0,
-    maxLevel: 22,
   };
 }

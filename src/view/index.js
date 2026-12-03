@@ -19,8 +19,6 @@ export const VIEW_MAPS = Object.freeze([
   'photoreal',
   'esri-imagery',
   'maptiler-streets',
-  'tomtom-map',
-  'osm',
 ]);
 
 /**

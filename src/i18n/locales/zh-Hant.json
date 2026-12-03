@@ -1,7 +1,7 @@
 {
   "Loading OpenFreeMap labels": "正在加載 OpenFreeMap 標籤",
   "Some OpenFreeMap tiles could not load; labels may be incomplete.": "部分 OpenFreeMap 瓦片無法加載；標籤可能不完整。",
-  "Street maps + real live traffic": "街道地圖及真實實時路況",
+  "Real live traffic": "真實實時路況",
   "Go to my location": "前往我的位置",
   "Finding your location": "正在獲取你的位置",
   "Location requires HTTPS or localhost and a browser that supports geolocation.": "定位需要 HTTPS 或 localhost，以及支持地理定位的瀏覽器。",
@@ -3057,8 +3057,6 @@
   "RTL-SDR": "RTL-SDR",
   "Map tile requests failed; using Esri Satellite. Check the provider key, access and quota in Provider Settings.": "地圖圖塊請求失敗，已切換到 Esri Satellite。請在提供商設置中檢查密鑰、訪問權限和配額。",
   "MapTiler Streets — free personal-use tier with monthly tile limits": "MapTiler Streets — 個人使用免費方案，設有每月圖塊限額",
-  "Labels are already included in this street map.": "此街道地圖已包含標籤。",
   "Map: MapTiler Streets": "地圖：MapTiler Streets",
-  "Map: TomTom Maps": "地圖：TomTom Maps",
-  "Under Map source, choose Google 3D, Esri, MapTiler Streets, TomTom Maps or OpenStreetMap": "在地圖來源中選擇 Google 3D、Esri、MapTiler Streets、TomTom Maps 或 OpenStreetMap"
+  "Under Map source, choose Google 3D, Esri or MapTiler Streets": "在地圖來源中選擇 Google 3D、Esri 或 MapTiler Streets"
 }

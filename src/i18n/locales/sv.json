@@ -1,7 +1,7 @@
 {
   "Loading OpenFreeMap labels": "Laddar OpenFreeMap-etiketter",
   "Some OpenFreeMap tiles could not load; labels may be incomplete.": "Vissa OpenFreeMap-kartor kunde inte läsas in; etiketter kan saknas.",
-  "Street maps + real live traffic": "Gatukartor + verklig trafik i realtid",
+  "Real live traffic": "Verklig trafik i realtid",
   "Go to my location": "Gå till min plats",
   "Finding your location": "Hittar din plats",
   "Location requires HTTPS or localhost and a browser that supports geolocation.": "Platsbestämning kräver HTTPS eller localhost och en webbläsare som stöder geolokalisering.",
@@ -3126,8 +3126,6 @@
   "RTL-SDR": "RTL-SDR",
   "Map tile requests failed; using Esri Satellite. Check the provider key, access and quota in Provider Settings.": "Kartpanelerna kunde inte hämtas; Esri Satellite används. Kontrollera nyckel, behörighet och kvot i leverantörsinställningarna.",
   "MapTiler Streets — free personal-use tier with monthly tile limits": "MapTiler Streets — gratisnivå för personligt bruk med månatliga kartpanelsgränser",
-  "Labels are already included in this street map.": "Den här gatukartan innehåller redan etiketter.",
   "Map: MapTiler Streets": "Karta: MapTiler Streets",
-  "Map: TomTom Maps": "Karta: TomTom Maps",
-  "Under Map source, choose Google 3D, Esri, MapTiler Streets, TomTom Maps or OpenStreetMap": "Välj Google 3D, Esri, MapTiler Streets, TomTom Maps eller OpenStreetMap under Kartkälla"
+  "Under Map source, choose Google 3D, Esri or MapTiler Streets": "Välj Google 3D, Esri eller MapTiler Streets under Kartkälla"
 }

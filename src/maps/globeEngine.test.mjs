@@ -58,12 +58,11 @@ test('imagery layers go through the port, lowest first, and come off again', () 
   assert.equal(errors, 0);
 });
 
-test('both street basemaps also switch through the renderer-neutral globe port', async () => {
+test('MapTiler Streets also switches through the renderer-neutral globe port', async () => {
   const { host, renderer } = scene();
   const registry = createDefaultMapSources({
     engine,
     maptilerApiKey: 'fixture',
-    hasTomtomKey: true,
   });
   for (const source of registry.sources)
     if (source.terrain)
@@ -73,16 +72,13 @@ test('both street basemaps also switch through the renderer-neutral globe port',
       };
   const controller = new MapSourceController(host, { registry, engine });
   try {
-    for (const id of ['maptiler-streets', 'tomtom-map']) {
+    for (const id of ['maptiler-streets']) {
       await controller.setStack(id);
       assert.equal(controller.getActiveId(), id);
       const spec = calls(renderer, 'imagery.add').at(-1).args[0];
       assert.equal(spec.tileSize, 256);
-      assert.equal(spec.kind, id === 'maptiler-streets' ? 'canvas' : 'xyz');
-      assert.equal(
-        renderer.globe.imagery.list().length,
-        id === 'maptiler-streets' ? 2 : 1,
-      );
+      assert.equal(spec.kind, 'canvas');
+      assert.equal(renderer.globe.imagery.list().length, 2);
       if (id === 'maptiler-streets') {
         const [overview, detail] = calls(renderer, 'imagery.add').slice(-2);
         assert.equal(overview.args[0], spec.overview);
@@ -369,14 +365,23 @@ test('photoreal that fails to come back leaves the globe shown, and is tried aga
 });
 
 test('a photoreal stack that fails to come back leaves the stack before it in place', async () => {
-  const { host, renderer } = scene(['photoreal']);
+  const { host, renderer } = scene(['photoreal', 'imageHooks']);
   const loaded = await engine.loadPhotoreal(host, { googleApiKey: 'key' });
   const errors = [];
+  const registry = createDefaultMapSources({
+    googleTileset: loaded.tileset,
+    maptilerApiKey: 'fixture',
+    engine,
+  });
+  registry.sources.find(
+    (source) => source.descriptor.id === 'esri-imagery',
+  ).tileFailureFallback = {
+    id: 'maptiler-streets',
+    threshold: 2,
+    message: 'Test fallback',
+  };
   const controller = new MapSourceController(host, {
-    registry: createDefaultMapSources({
-      googleTileset: loaded.tileset,
-      engine,
-    }),
+    registry,
     engine,
     googleTileset: loaded.tileset,
     onError: (message) => errors.push(message),
@@ -419,29 +424,38 @@ test('a photoreal stack that fails to come back leaves the stack before it in pl
   for (const listener of [...tileErrors]) listener({});
   for (const listener of [...tileErrors]) listener({});
   for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
-  assert.equal(controller.getState().activeId, 'osm');
+  assert.equal(controller.getState().activeId, 'maptiler-streets');
   controller.destroy();
 });
 
 test('a stack kept after a failed switch and a failed recovery still falls back on tile failures', async () => {
   const { host, renderer } = scene(['photoreal']);
-  let osmTries = 0;
+  let maptilerTries = 0;
   const failing = {
     ...engine,
     imagery: {
       ...engine.imagery,
-      osm() {
-        osmTries += 1;
-        throw new Error('osm refused');
+      maptiler() {
+        maptilerTries += 1;
+        throw new Error('MapTiler refused');
       },
     },
   };
   const loaded = await failing.loadPhotoreal(host, { googleApiKey: 'key' });
+  const registry = createDefaultMapSources({
+    googleTileset: loaded.tileset,
+    maptilerApiKey: 'fixture',
+    engine: failing,
+  });
+  registry.sources.find(
+    (source) => source.descriptor.id === 'esri-imagery',
+  ).tileFailureFallback = {
+    id: 'maptiler-streets',
+    threshold: 2,
+    message: 'Test fallback',
+  };
   const controller = new MapSourceController(host, {
-    registry: createDefaultMapSources({
-      googleTileset: loaded.tileset,
-      engine: failing,
-    }),
+    registry,
     engine: failing,
     googleTileset: loaded.tileset,
     onError: () => {},
@@ -470,23 +484,26 @@ test('a stack kept after a failed switch and a failed recovery still falls back 
   const warn = console.warn;
   console.warn = () => {};
   try {
-    // OSM fails, and so does its recovery (photoreal): Esri stays.
-    await controller.setStack('osm', { silent: true });
+    // The test fallback fails, and so does recovery (photoreal): Esri stays.
+    await controller.setStack('maptiler-streets', { silent: true });
     assert.equal(controller.getState().activeId, 'esri-imagery');
     assert.equal(renderer.globe.imagery.list().length, 1, 'its imagery stays');
-    const tries = osmTries;
+    const tries = maptilerTries;
     for (const listener of [...tileErrors]) listener({});
     for (const listener of [...tileErrors]) listener({});
     for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
-    assert.ok(osmTries > tries, 'its tile failures still try its fallback');
+    assert.ok(
+      maptilerTries > tries,
+      'its tile failures still try its fallback',
+    );
     // That fallback failed too: the next failures do not try it again.
-    const retried = osmTries;
+    const retried = maptilerTries;
     for (let n = 0; n < 3; n++) {
       for (const listener of [...tileErrors]) listener({});
       for (const listener of [...tileErrors]) listener({});
       for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
     }
-    assert.equal(osmTries, retried, 'no retry storm');
+    assert.equal(maptilerTries, retried, 'no retry storm');
   } finally {
     console.warn = warn;
     controller.destroy();

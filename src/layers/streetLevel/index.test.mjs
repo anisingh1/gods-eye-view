@@ -1292,7 +1292,7 @@ test('a caller’s signal retires a nearest lookup: nothing opens after it fires
 });
 
 test('providerStatus reports name, key state and billing on any map', async (t) => {
-  const { layer } = await withStreetView(t, { mapStack: 'osm' });
+  const { layer } = await withStreetView(t, { mapStack: 'maptiler-streets' });
   const google = layer.providerStatus('google');
   assert.equal(google.name, 'Google Street View');
   assert.equal(google.billed, true, 'every Street View load is billed');
@@ -1443,7 +1443,7 @@ test('a provider that ignores the abort and answers late still opens nothing', a
 
 test('providerStatus reports a keyless source on any map', async (t) => {
   const keyless = await withStreetView(t, {
-    mapStack: 'osm',
+    mapStack: 'maptiler-streets',
     mapillaryKeyless: true,
   });
   await settle();
@@ -1470,7 +1470,7 @@ test('providerStatus reports the key state as unknown until the status call answ
 });
 
 test('providerStatus reports a refused key on any map', async (t) => {
-  const refused = await withStreetView(t, { mapStack: 'osm' });
+  const refused = await withStreetView(t, { mapStack: 'maptiler-streets' });
   refused.loader.refuseKey();
   await settle();
   const google = refused.layer.providerStatus('google');
@@ -1521,7 +1521,7 @@ test('an armed lookup dies with its source: switched off, or its map gone', asyn
     null,
     'a notify on the same map keeps it',
   );
-  stack.switchTo('osm');
+  stack.switchTo('maptiler-streets');
   assert.equal(
     layer.getUIState().street.armed,
     null,
@@ -1841,7 +1841,7 @@ test('show_street_level opens a KartaView photo, and a plain link opens it at on
     getAll: () => [{ id: 'street-level', name: 'Street Level', enabled: true }],
   };
   const styleManager = {
-    mapStackController: { getActiveId: () => 'osm' },
+    mapStackController: { getActiveId: () => 'maptiler-streets' },
     setMapStack: async () => ({ ok: false, error: 'no map switch expected' }),
   };
   const runner = createGevActionRunner({ viewer, styleManager, dataManager });
@@ -1928,7 +1928,7 @@ test('show_street_level switches from KartaView to Panoramax and opens its photo
     getAll: () => [{ id: 'street-level', name: 'Street Level', enabled: true }],
   };
   const styleManager = {
-    mapStackController: { getActiveId: () => 'osm' },
+    mapStackController: { getActiveId: () => 'maptiler-streets' },
     setMapStack: async () => ({ ok: false, error: 'no map switch expected' }),
   };
   const runner = createGevActionRunner({ viewer, styleManager, dataManager });

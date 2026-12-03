@@ -3,7 +3,8 @@
  * @description The map engine (`engine.js`) over the renderer contract's
  * globe port, for when the renderer's plugin hands the application no map
  * engine of its own (`src/render/applicationHooks.js`). The map stacks'
- * sources become the port's specs: Esri, MapTiler, TomTom and OSM as `xyz` imagery,
+ * sources become the port's specs: Esri as `xyz` imagery,
+ * MapTiler as canvas imagery,
  * the photoreal stack as the port's
  * photoreal base, and terrain as `world` terrain (or the ellipsoid where the
  * port has no keyless terrain to offer).
@@ -15,7 +16,7 @@
 import { findFrame, findGlobe, rendererOf } from '../render/rendererOf.js';
 import { ESRI_IMAGERY_CREDIT, ESRI_TILES } from './attribution.js';
 import { KEYLESS_TERRAIN_URL } from './keylessTerrain.js';
-import { maptilerImagerySpec, tomtomImagerySpec } from './streetMaps.js';
+import { maptilerImagerySpec } from './streetMaps.js';
 
 /** Esri World Imagery's deepest level (its tile info lists levels 0–23). */
 const ESRI_MAX_LEVEL = 23;
@@ -25,9 +26,6 @@ const ESRI_MAX_LEVEL = 23;
  */
 const ESRI_MISSING_TILE =
   'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/23/0/0';
-const OSM_MAX_LEVEL = 19;
-const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const OSM_CREDIT = '© OpenStreetMap contributors';
 
 /** Values this engine released: never used again. */
 const released = new WeakSet();
@@ -35,8 +33,6 @@ const released = new WeakSet();
 const layers = new WeakMap();
 /** Whether each globe port's surface is shown, as last set here. */
 const shownGlobes = new WeakMap();
-
-const credit = (text) => ({ text });
 
 /** Esri's "no imagery here" picture's bytes, once read; null if unread. */
 let esriMissing = null;
@@ -60,7 +56,7 @@ const sameBytes = (a, b) =>
 
 /**
  * Esri's no-imagery picture and absent tiles use parent imagery.
- * Access and service failures still count toward the fallback to OSM.
+ * Access and service failures still reach the map source's error handler.
  */
 async function fetchEsriTile({ url, signal }) {
   const [response, missing] = await Promise.all([
@@ -211,21 +207,13 @@ async function loadPhotoreal(
 export const globeMapEngine = Object.freeze({
   imagery: Object.freeze({
     maptiler: maptilerImagerySpec,
-    tomtom: tomtomImagerySpec,
-    osm: () =>
-      Object.freeze({
-        kind: 'xyz',
-        url: OSM_TILES,
-        tiling: 'webMercator',
-        maxLevel: OSM_MAX_LEVEL,
-        credit: credit(OSM_CREDIT),
-      }),
     esri: () =>
       Object.freeze({
         kind: 'xyz',
         url: ESRI_TILES,
         tiling: 'webMercator',
         maxLevel: ESRI_MAX_LEVEL,
+        maxConcurrentRequests: 8,
         fetchTile: fetchEsriTile,
         credit: { text: ESRI_IMAGERY_CREDIT, inline: true },
       }),

@@ -8,7 +8,7 @@ const clean = (value) => String(value || '').trim();
 /**
  * Decide which map provider can deliver the best startup experience.
  * @param {{googleApiKey?: string, cesiumToken?: string}} credentials
- * @returns {'google-direct'|'google-ion'|'osm'}
+ * @returns {'google-direct'|'google-ion'|'esri-imagery'}
  */
 export function selectMapStartupRoute({
   googleApiKey = '',
@@ -16,5 +16,5 @@ export function selectMapStartupRoute({
 } = {}) {
   if (clean(googleApiKey)) return 'google-direct';
   if (clean(cesiumToken)) return 'google-ion';
-  return 'osm';
+  return 'esri-imagery';
 }

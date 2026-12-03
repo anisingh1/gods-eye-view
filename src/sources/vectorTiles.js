@@ -200,6 +200,7 @@ export function createVectorTileSource({
   sharedDecodedCache = null,
   selectDecoded = (value) => value,
   selectedSize = null,
+  timingScope = 'roads',
 }) {
   if (!Number.isInteger(maxZoom) || maxZoom < 0 || maxZoom > 22)
     throw new TypeError('Invalid vector tile maximum zoom');
@@ -321,9 +322,14 @@ export function createVectorTileSource({
               retryable: false,
             });
           if (!template)
-            phaseTiming('tilejson-fetch', metadataStart, {
-              source: allowedOrigin,
-            });
+            phaseTiming(
+              'tilejson-fetch',
+              metadataStart,
+              {
+                source: allowedOrigin,
+              },
+              timingScope,
+            );
           metadata = { ...value, template: url };
           return metadata;
         })
@@ -455,23 +461,38 @@ export function createVectorTileSource({
               maxResponseBytes,
               requestSignal,
             );
-            phaseTiming('tile-body-read', bodyStart, {
-              source: allowedOrigin,
-              key,
-              bytes: value.byteLength,
-            });
+            phaseTiming(
+              'tile-body-read',
+              bodyStart,
+              {
+                source: allowedOrigin,
+                key,
+                bytes: value.byteLength,
+              },
+              timingScope,
+            );
             return value;
           },
           !sharedOwnership,
         );
-        phaseTiming('tile-fetch', fetchStart, {
-          source: allowedOrigin,
-          key,
-          bytes: bytes.byteLength,
-        });
+        phaseTiming(
+          'tile-fetch',
+          fetchStart,
+          {
+            source: allowedOrigin,
+            key,
+            bytes: bytes.byteLength,
+          },
+          timingScope,
+        );
         const decodeStart = performance.now();
         const decoded = decode(bytes, tile.z, tile.x, tile.y);
-        phaseTiming('decode', decodeStart, { source: allowedOrigin, key });
+        phaseTiming(
+          'decode',
+          decodeStart,
+          { source: allowedOrigin, key },
+          timingScope,
+        );
         ownedSignal.throwIfAborted();
         // Body-based decoded-storage estimate; projections may increase it.
         return { value: decoded, size: bytes.byteLength * 4 };
@@ -499,9 +520,23 @@ export function createVectorTileSource({
           if (epoch !== generation)
             throw new DOMException('Source cleared', 'AbortError');
         }
-        const selected = selectDecoded(decodedEntry.value, tile);
+        const projectionStart = performance.now();
+        const selected = await selectDecoded(
+          decodedEntry.value,
+          tile,
+          ownedSignal,
+        );
+        ownedSignal.throwIfAborted();
+        if (epoch !== generation)
+          throw new DOMException('Source cleared', 'AbortError');
         // Shared entries stay authoritative; consumers own their nested arrays.
         const value = sharedDecodedCache ? structuredClone(selected) : selected;
+        phaseTiming(
+          'projection',
+          projectionStart,
+          { source: allowedOrigin, key },
+          timingScope,
+        );
         // A consumer of a shared tile retains only its own slice; charge that,
         // not the whole decoded tile, which the shared cache already counts.
         let size = decodedEntry.size;
@@ -548,7 +583,12 @@ export function createVectorTileSource({
       const epoch = generation;
       const metaStart = performance.now();
       const meta = await getMetadata(signal);
-      phaseTiming('tilejson', metaStart, { source: allowedOrigin });
+      phaseTiming(
+        'tilejson',
+        metaStart,
+        { source: allowedOrigin },
+        timingScope,
+      );
       const candidates = selectedTiles
         ? selectedTiles.slice()
         : tilesForBounds(box, zoom, { maxTiles: maxTiles + 1 });

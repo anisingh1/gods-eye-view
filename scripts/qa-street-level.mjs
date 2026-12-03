@@ -896,7 +896,7 @@ async function main() {
           try {
             await bootLink(
               page,
-              `${base}#v=2&lat=${cameraLat}&lon=${point.lon}&alt=600&heading=0&pitch=-60&roll=0&map=osm&sl=google,${point.lat},${point.lon}`,
+              `${base}#v=2&lat=${cameraLat}&lon=${point.lon}&alt=600&heading=0&pitch=-60&roll=0&map=esri-imagery&sl=google,${point.lat},${point.lon}`,
             );
             await page.waitForFunction(
               (want) => {
@@ -948,7 +948,12 @@ async function main() {
               });
               assert.deepEqual(
                 after,
-                { stack: 'osm', google: false, armed: null, open: false },
+                {
+                  stack: 'esri-imagery',
+                  google: false,
+                  armed: null,
+                  open: false,
+                },
                 'a keyless Street View link changes nothing',
               );
               const still = await cameraAt(page);

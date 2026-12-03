@@ -82,7 +82,7 @@ const GUIDE_TOPICS = [
   {
     id: 'map-source',
     words:
-      /\bmap (source|imagery|layer)|\b(base ?map|imagery)\b|\b(google 3d|esri|maptiler|tomtom maps?|osm|openstreetmap)\b/,
+      /\bmap (source|imagery|layer)|\b(base ?map|imagery)\b|\b(google 3d|esri|maptiler)\b/,
   },
 ];
 // The words people use for the features that have their own walk
@@ -93,7 +93,7 @@ const FEATURE_TOPICS = [
   {
     id: 'map-source',
     words:
-      /^(?:base ?)?maps?$|\b(?:base ?map|map (?:type|view|provider)|satellite (?:view|imagery)|google 3d|esri|maptiler|tomtom maps?|osm|openstreetmap|photoreal)\b/,
+      /^(?:base ?)?maps?$|\b(?:base ?map|map (?:type|view|provider)|satellite (?:view|imagery)|google 3d|esri|maptiler|photoreal)\b/,
   },
   { id: 'north', words: /\bnorth\b|\bcompass\b|\bheading\b/ },
   {
@@ -384,11 +384,9 @@ export const titleCase = (text) =>
       );
 
 const STACK_LABELS = {
-  osm: msg('Map: OpenStreetMap'),
   photoreal: msg('Map: Photoreal 3D'),
   'esri-imagery': msg('Map: Esri imagery'),
   'maptiler-streets': msg('Map: MapTiler Streets'),
-  'tomtom-map': msg('Map: TomTom Maps'),
 };
 const CAMERA_LABELS = {
   clear: msg('Clear all layers'),
@@ -549,20 +547,6 @@ const COMMANDS = Object.freeze([
     'maptiler streets street map',
     'location_on',
     { kind: 'stack', stack: 'maptiler-streets' },
-  ),
-  cmd(
-    'map-tomtom',
-    msg('Map: TomTom Maps'),
-    'tomtom maps street map',
-    'location_on',
-    { kind: 'stack', stack: 'tomtom-map' },
-  ),
-  cmd(
-    'map-osm',
-    msg('Map: OpenStreetMap'),
-    'osm openstreetmap street map',
-    'location_on',
-    { kind: 'stack', stack: 'osm' },
   ),
   cmd('radio', msg('Enable Radio'), 'radio music news listen', 'radio', {
     kind: 'radio',
@@ -904,7 +888,7 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
     const rest = (switching[2] || '')
       .replace(/^((me|the|all|my)\s+)+/, '')
       .trim();
-    // "show osm", "turn on orbit": a map or camera
+    // "show maptiler", "turn on orbit": a map or camera
     // move is read by the parser, not listed as a layer switch.
     if (
       rest &&

@@ -604,11 +604,11 @@ test('a manual switch to Google 3D while a day is shown takes Esri back once and
   assert.equal(controller.calls.length, 3, 'no second re-lease');
   controller._activeId = 'esri-imagery';
   controller.notify();
-  // Globe stacks just rebind: Esri → OSM keeps the swipe and switches nothing.
-  await controller.setStack('osm');
+  // Globe stacks just rebind: Esri → MapTiler keeps the swipe and switches nothing.
+  await controller.setStack('maptiler-streets');
   await settleTimes(8);
   assert.equal(controller.calls.length, 4);
-  assert.equal(controller.getActiveId(), 'osm');
+  assert.equal(controller.getActiveId(), 'maptiler-streets');
   assert.equal(f.snap().comparison.active, true);
   assert.deepEqual(f.drapes(), { a: `${S18}|left`, b: `${L16}|right` });
 });
@@ -689,7 +689,7 @@ test('without a lease (another owner held it first) a switch to Google 3D takes 
 
 /**
  * The real `MapSourceController` on Google 3D over the default sources, with
- * Esri tiles that can fail after it activated (`failEsriTiles`) and an OSM
+ * Esri tiles that can fail after it activated (`failEsriTiles`) and a test fallback
  * map that never activates, so a tile fallback recovers to Google 3D.
  * Every `setStack` (the layer's, the operator's, the fallback's) is
  * recorded in `calls`.
@@ -703,13 +703,24 @@ function failingMapController() {
     },
   };
   const registry = createDefaultMapSources({ googleTileset: { show: true } });
+  registry.sources.push({
+    descriptor: { id: 'fallback', label: 'Test fallback' },
+    imagery: () => ({}),
+  });
+  registry.sources.find(
+    (source) => source.descriptor.id === 'esri-imagery',
+  ).tileFailureFallback = {
+    id: 'fallback',
+    threshold: 2,
+    message: 'Test fallback',
+  };
   for (const source of registry.sources) {
     if (!source.imagery) continue;
     const id = source.descriptor.id;
     source.imagery =
-      id === 'osm'
+      id === 'fallback'
         ? async () => {
-            throw new Error('OSM offline');
+            throw new Error('Test fallback offline');
           }
         : async () => ({
             id,
@@ -787,12 +798,12 @@ for (const path of ['subscription', 'stats poll']) {
     assert.equal(f.snap().comparison.active, true);
     assert.deepEqual(calls, ['esri-imagery']);
 
-    // Esri tiles fail: the controller falls back to OSM, OSM cannot
+    // Esri tiles fail: the configured test fallback cannot
     // activate, and it recovers to Google 3D. Nobody chose Google 3D, so
     // the layer lets the lease go and shows both days without a swipe.
     failEsriTiles();
     await watch();
-    assert.deepEqual(calls, ['esri-imagery', 'osm'], 'no Esri retry');
+    assert.deepEqual(calls, ['esri-imagery', 'fallback'], 'no Esri retry');
     assert.equal(controller.getActiveId(), 'photoreal');
     assert.equal(controller.getSwitchOrigin(), 'automatic');
     assert.equal(f.diag().lease, false);
@@ -812,7 +823,7 @@ for (const path of ['subscription', 'stats poll']) {
     f.layer.setMode('basemap');
     f.layer.setMode('ab');
     await watch();
-    assert.deepEqual(calls, ['esri-imagery', 'osm']);
+    assert.deepEqual(calls, ['esri-imagery', 'fallback']);
 
     // The operator picks Google 3D by hand: that is answered once.
     await controller.setStack('photoreal');
@@ -820,7 +831,7 @@ for (const path of ['subscription', 'stats poll']) {
     await watch();
     assert.deepEqual(calls, [
       'esri-imagery',
-      'osm',
+      'fallback',
       'photoreal',
       'esri-imagery',
     ]);

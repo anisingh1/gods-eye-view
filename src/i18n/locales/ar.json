@@ -1,7 +1,7 @@
 {
   "Loading OpenFreeMap labels": "جارٍ تحميل تسميات OpenFreeMap",
   "Some OpenFreeMap tiles could not load; labels may be incomplete.": "تعذّر تحميل بعض مربعات OpenFreeMap؛ قد تكون التسميات غير مكتملة.",
-  "Street maps + real live traffic": "خرائط الشوارع + حركة المرور الفعلية المباشرة",
+  "Real live traffic": "حركة المرور الفعلية المباشرة",
   "Go to my location": "الانتقال إلى موقعي",
   "Finding your location": "جارٍ تحديد موقعك",
   "Location requires HTTPS or localhost and a browser that supports geolocation.": "يتطلب تحديد الموقع HTTPS أو localhost ومتصفحًا يدعم تحديد الموقع الجغرافي.",
@@ -3402,8 +3402,6 @@
   "RTL-SDR": "RTL-SDR",
   "Map tile requests failed; using Esri Satellite. Check the provider key, access and quota in Provider Settings.": "تعذر تحميل مربعات الخريطة؛ يتم استخدام Esri Satellite. تحقق من المفتاح والوصول والحصة في إعدادات المزوّدين.",
   "MapTiler Streets — free personal-use tier with monthly tile limits": "MapTiler Streets — خطة مجانية للاستخدام الشخصي مع حدود شهرية للمربعات",
-  "Labels are already included in this street map.": "تتضمن خريطة الشوارع هذه التسميات بالفعل.",
   "Map: MapTiler Streets": "الخريطة: ‏MapTiler Streets",
-  "Map: TomTom Maps": "الخريطة: ‏TomTom Maps",
-  "Under Map source, choose Google 3D, Esri, MapTiler Streets, TomTom Maps or OpenStreetMap": "ضمن مصدر الخريطة، ‏اختر Google 3D أو Esri أو MapTiler Streets أو TomTom Maps أو OpenStreetMap"
+  "Under Map source, choose Google 3D, Esri or MapTiler Streets": "ضمن مصدر الخريطة، ‏اختر Google 3D أو Esri أو MapTiler Streets"
 }

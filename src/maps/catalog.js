@@ -21,18 +21,4 @@ export const MAP_STACKS = [
     kind: 'maptiler',
     requiresKey: 'maptiler',
   },
-  {
-    id: 'tomtom-map',
-    label: 'TomTom Maps', // i18n-ignore: imagery product name
-    shortLabel: 'TT',
-    kind: 'tomtom',
-    requiresKey: 'tomtom',
-  },
-  {
-    id: 'osm',
-    label: 'OSM', // i18n-ignore: imagery product name
-    shortLabel: 'OSM',
-    kind: 'osm',
-    requiresIon: false,
-  },
 ];

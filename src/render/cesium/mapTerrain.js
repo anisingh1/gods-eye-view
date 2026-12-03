@@ -7,6 +7,7 @@
 import * as Cesium from 'cesium';
 import { createTerrainRetryPolicy } from '../../maps/terrainRetry.js';
 import { KEYLESS_TERRAIN_URL } from '../../maps/keylessTerrain.js';
+import { limitTerrainRequests } from './terrainTiles.js';
 
 /** Re:Earth / Mapterhorn ellipsoidal quantized mesh, CC BY 4.0. */
 export { KEYLESS_TERRAIN_URL };
@@ -20,11 +21,13 @@ export async function createWorldTerrain(accessToken, { signal } = {}) {
   const resource = await Cesium.IonResource.fromAssetId(1, { accessToken });
   signal?.throwIfAborted();
   return {
-    provider: await Cesium.CesiumTerrainProvider.fromUrl(resource, {
-      requestVertexNormals: true,
-      requestWaterMask: false,
-      ellipsoid: Cesium.Ellipsoid.WGS84,
-    }),
+    provider: limitTerrainRequests(
+      await Cesium.CesiumTerrainProvider.fromUrl(resource, {
+        requestVertexNormals: true,
+        requestWaterMask: false,
+        ellipsoid: Cesium.Ellipsoid.WGS84,
+      }),
+    ),
   };
 }
 
@@ -56,8 +59,10 @@ export function createKeylessTerrainResource(
 export async function createKeylessTerrain() {
   try {
     return {
-      provider: await Cesium.CesiumTerrainProvider.fromUrl(
-        createKeylessTerrainResource(),
+      provider: limitTerrainRequests(
+        await Cesium.CesiumTerrainProvider.fromUrl(
+          createKeylessTerrainResource(),
+        ),
       ),
     };
   } catch (error) {

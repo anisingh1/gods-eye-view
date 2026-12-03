@@ -12,12 +12,65 @@ test('loading the Cesium map engine provides it to the map stacks', () => {
   assert.equal(mapEngine(), cesiumMapEngine);
 });
 
+test('Esri defers excess tiles without changing detail or global scheduler limits', async (t) => {
+  const pending = [];
+  const original = {
+    maximumLevel: 23,
+    requestImage: () =>
+      new Promise((resolve, reject) => pending.push({ resolve, reject })),
+  };
+  const limits = [
+    Cesium.RequestScheduler.maximumRequests,
+    Cesium.RequestScheduler.maximumRequestsPerServer,
+  ];
+  t.mock.method(
+    Cesium.ArcGisMapServerImageryProvider,
+    'fromUrl',
+    async () => original,
+  );
+  const provider = await cesiumMapEngine.imagery.esri();
+  const requests = Array.from({ length: 40 }, (_, x) =>
+    provider.requestImage(x, 0, 16, new Cesium.Request()),
+  );
+  assert.equal(pending.length, 8);
+  assert.equal(requests.filter(Boolean).length, 8);
+  assert.equal(provider.maximumLevel, 23);
+  pending[0].reject(new Error('request failed'));
+  await assert.rejects(requests[0], /request failed/);
+  const retry = provider.requestImage(8, 0, 16, new Cesium.Request());
+  assert.ok(retry, 'failure releases the slot instead of leaking capacity');
+  for (const job of pending) job.resolve({});
+  await Promise.all([...requests.slice(1).filter(Boolean), retry]);
+  assert.deepEqual(limits, [
+    Cesium.RequestScheduler.maximumRequests,
+    Cesium.RequestScheduler.maximumRequestsPerServer,
+  ]);
+});
+
+test('world terrain bounds concurrent tile requests and retries deferred work', async (t) => {
+  const pending = [];
+  const original = {
+    requestTileGeometry: () => new Promise((resolve) => pending.push(resolve)),
+  };
+  t.mock.method(Cesium.IonResource, 'fromAssetId', async () => ({}));
+  t.mock.method(Cesium.CesiumTerrainProvider, 'fromUrl', async () => original);
+  const { provider } = await createWorldTerrain('fixture');
+  const requests = Array.from({ length: 40 }, (_, x) =>
+    provider.requestTileGeometry(x, 0, 13),
+  );
+  assert.equal(pending.length, 8);
+  assert.equal(requests.filter(Boolean).length, 8);
+  pending[0]({});
+  await requests[0];
+  const retry = provider.requestTileGeometry(8, 0, 13);
+  assert.ok(retry);
+  for (const resolve of pending) resolve({});
+  await Promise.all([...requests.filter(Boolean), retry]);
+});
+
 test('street basemaps require their own keys and preserve the keyless default', async () => {
   const keyless = createDefaultMapSources();
-  for (const [id, variable] of [
-    ['maptiler-streets', 'MAPTILER_API_KEY'],
-    ['tomtom-map', 'TOMTOM_API_KEY'],
-  ]) {
+  for (const [id, variable] of [['maptiler-streets', 'MAPTILER_API_KEY']]) {
     const source = keyless.sources.find(
       ({ descriptor }) => descriptor.id === id,
     );
@@ -27,17 +80,12 @@ test('street basemaps require their own keys and preserve the keyless default', 
   assert.equal(keyless.defaultId, 'esri-imagery');
   const keyed = createDefaultMapSources({
     maptilerApiKey: ' fixture&key ',
-    hasTomtomKey: true,
     engine: cesiumMapEngine,
   });
   const maptiler = keyed.sources.find(
     ({ descriptor }) => descriptor.id === 'maptiler-streets',
   );
-  const tomtom = keyed.sources.find(
-    ({ descriptor }) => descriptor.id === 'tomtom-map',
-  );
   assert.equal(maptiler.available, true);
-  assert.equal(tomtom.available, true);
   const provider = await maptiler.imagery();
   assert.equal(typeof provider.requestImage, 'function');
   assert.equal(typeof provider.destroy, 'function');
@@ -46,10 +94,6 @@ test('street basemaps require their own keys and preserve the keyless default', 
   assert.equal(provider.maximumLevel, 20);
   provider.destroy();
   assert.equal(provider.isDestroyed(), true);
-  const roads = await tomtom.imagery();
-  assert.equal(roads.url, '/api/tomtom/basic/{z}/{x}/{y}.png');
-  assert.equal(roads.maximumLevel, 22);
-  assert.equal(roads.tileWidth, 256);
   assert.throws(
     () => cesiumMapEngine.imagery.maptiler('  '),
     /MAPTILER_API_KEY/,
@@ -59,8 +103,15 @@ test('street basemaps require their own keys and preserve the keyless default', 
 test('only retained maps are registered and retired world imagery cannot acquire a provider', (t) => {
   assert.deepEqual(
     MAP_STACKS.map((stack) => stack.id),
-    ['photoreal', 'esri-imagery', 'maptiler-streets', 'tomtom-map', 'osm'],
+    ['photoreal', 'esri-imagery', 'maptiler-streets'],
   );
+  assert.equal(cesiumMapEngine.imagery.osm, undefined);
+  assert.equal(cesiumMapEngine.imagery.tomtom, undefined);
+  const esri = createDefaultMapSources().sources.find(
+    ({ descriptor }) => descriptor.id === 'esri-imagery',
+  );
+  assert.equal(esri.constructionFallback, undefined);
+  assert.equal(esri.tileFailureFallback, undefined);
   t.mock.method(Cesium.BingMapsImageryProvider, 'fromUrl', () =>
     assert.fail('Bing is retired'),
   );

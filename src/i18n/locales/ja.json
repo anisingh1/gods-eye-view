@@ -1,7 +1,7 @@
 {
   "Loading OpenFreeMap labels": "OpenFreeMap のラベルを読み込み中",
   "Some OpenFreeMap tiles could not load; labels may be incomplete.": "一部の OpenFreeMap タイルを読み込めませんでした。ラベルが不足している可能性があります。",
-  "Street maps + real live traffic": "道路地図と実際のリアルタイム交通情報",
+  "Real live traffic": "実際のリアルタイム交通情報",
   "Go to my location": "現在地に移動",
   "Finding your location": "現在地を取得中",
   "Location requires HTTPS or localhost and a browser that supports geolocation.": "位置情報の取得には、HTTPS または localhost と、位置情報に対応したブラウザーが必要です。",
@@ -3057,8 +3057,6 @@
   "RTL-SDR": "RTL-SDR",
   "Map tile requests failed; using Esri Satellite. Check the provider key, access and quota in Provider Settings.": "地図タイルを取得できないため Esri Satellite を使用します。プロバイダー設定でキー、アクセス権、利用枠を確認してください。",
   "MapTiler Streets — free personal-use tier with monthly tile limits": "MapTiler Streets — 月間タイル上限付きの個人利用向け無料プラン",
-  "Labels are already included in this street map.": "この道路地図にはラベルが含まれています。",
   "Map: MapTiler Streets": "地図：MapTiler Streets",
-  "Map: TomTom Maps": "地図：TomTom Maps",
-  "Under Map source, choose Google 3D, Esri, MapTiler Streets, TomTom Maps or OpenStreetMap": "地図ソースで Google 3D、Esri、MapTiler Streets、TomTom Maps、OpenStreetMap を選択"
+  "Under Map source, choose Google 3D, Esri or MapTiler Streets": "地図ソースで Google 3D、Esri、MapTiler Streets を選択"
 }

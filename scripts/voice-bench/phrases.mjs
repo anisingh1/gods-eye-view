@@ -122,9 +122,9 @@ export const CORE_PHRASES = Object.freeze([
     typedArgs: [where('set_map_stack', (a) => a.stack === 'esri-imagery')],
   },
   {
-    phrase: 'Switch the basemap to OSM',
+    phrase: 'Switch the basemap to MapTiler Streets',
     expect: 'set_map_stack',
-    typedArgs: [where('set_map_stack', (a) => a.stack === 'osm')],
+    typedArgs: [where('set_map_stack', (a) => a.stack === 'maptiler-streets')],
   },
   {
     phrase: 'Turn on the fires layer',

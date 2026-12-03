@@ -57,7 +57,6 @@ export function standaloneConfig(
     photonUrl: process.env.PHOTON_URL,
     mapillaryToken: process.env.MAPILLARY_CLIENT_TOKEN,
     maptilerApiKey: process.env.MAPTILER_API_KEY,
-    hasTomtomKey: Boolean(String(process.env.TOMTOM_API_KEY || '').trim()),
     host: process.env.HOST,
     port: process.env.PORT,
     allowedHosts: resolveAllowedHosts(process.env.GEV_ALLOWED_HOSTS),

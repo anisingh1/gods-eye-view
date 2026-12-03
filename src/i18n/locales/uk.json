@@ -1,7 +1,7 @@
 {
   "Loading OpenFreeMap labels": "Завантаження підписів OpenFreeMap",
   "Some OpenFreeMap tiles could not load; labels may be incomplete.": "Не вдалося завантажити деякі тайли OpenFreeMap; підписи можуть бути неповними.",
-  "Street maps + real live traffic": "Вуличні карти та реальні дані про рух наживо",
+  "Real live traffic": "Реальні дані про рух наживо",
   "Go to my location": "Перейти до мого місцеположення",
   "Finding your location": "Визначення вашого місцеположення",
   "Location requires HTTPS or localhost and a browser that supports geolocation.": "Для визначення місцеположення потрібні HTTPS або localhost і браузер із підтримкою геолокації.",
@@ -3264,8 +3264,6 @@
   "RTL-SDR": "RTL-SDR",
   "Map tile requests failed; using Esri Satellite. Check the provider key, access and quota in Provider Settings.": "Не вдалося завантажити тайли; використовується Esri Satellite. Перевірте ключ, доступ і квоту в налаштуваннях постачальників.",
   "MapTiler Streets — free personal-use tier with monthly tile limits": "MapTiler Streets — безкоштовний особистий тариф із місячним лімітом тайлів",
-  "Labels are already included in this street map.": "Ця карта вулиць уже містить підписи.",
   "Map: MapTiler Streets": "Карта: MapTiler Streets",
-  "Map: TomTom Maps": "Карта: TomTom Maps",
-  "Under Map source, choose Google 3D, Esri, MapTiler Streets, TomTom Maps or OpenStreetMap": "У джерелі карти виберіть Google 3D, Esri, MapTiler Streets, TomTom Maps або OpenStreetMap"
+  "Under Map source, choose Google 3D, Esri or MapTiler Streets": "У джерелі карти виберіть Google 3D, Esri або MapTiler Streets"
 }

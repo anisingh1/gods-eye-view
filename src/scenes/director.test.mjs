@@ -1172,7 +1172,7 @@ test('Nepal comparison shots load Esri beneath Vantor even from a saved OSM or p
       'the real comparison beats must be exercised',
     );
     for (const shot of comparisonShots) {
-      for (const prior of ['osm', 'photoreal']) {
+      for (const prior of ['maptiler-streets', 'photoreal']) {
         shot.visual.mapStack = prior;
         await director.loadShot(scene.id, shot.id, { flyDuration: 0.2 });
         assert.equal(

@@ -3,7 +3,7 @@ import { photorealUnavailableReason } from './availability.js';
 import { keySetupRequirementEnvVars } from '../keySetupCore.mjs';
 import { t } from '../i18n/index.js';
 import { mapEngine } from './engine.js';
-import { MAPTILER_CREDITS, TOMTOM_CREDITS } from './streetMaps.js';
+import { MAPTILER_CREDITS } from './streetMaps.js';
 
 /**
  * Select sources and setup guidance without putting provider branches in the
@@ -16,7 +16,6 @@ export function createDefaultMapSources({
   cesiumToken = '',
   googleApiKey = '',
   maptilerApiKey = '',
-  hasTomtomKey = false,
   engine = null,
 } = {}) {
   const engineOf = () => engine ?? mapEngine();
@@ -26,7 +25,6 @@ export function createDefaultMapSources({
   const maptilerKey = String(maptilerApiKey || '').trim();
   const keyAccess = {
     maptiler: Boolean(maptilerKey),
-    tomtom: hasTomtomKey === true,
   };
   const terrain = {
     id: hasIon ? 'world' : 'keyless',
@@ -64,16 +62,12 @@ export function createDefaultMapSources({
             photorealUnavailableReason(hasIon || hasGoogle),
           tileset: googleTileset,
         };
-      if (descriptor.kind === 'maptiler' || descriptor.kind === 'tomtom')
+      if (descriptor.kind === 'maptiler')
         return {
           ...common,
-          imagery:
-            descriptor.kind === 'maptiler'
-              ? () => engineOf().imagery.maptiler(maptilerKey)
-              : () => engineOf().imagery.tomtom(),
+          imagery: () => engineOf().imagery.maptiler(maptilerKey),
           terrain,
-          credit:
-            descriptor.kind === 'maptiler' ? MAPTILER_CREDITS : TOMTOM_CREDITS,
+          credit: MAPTILER_CREDITS,
           tileFailureFallback: {
             id: 'esri-imagery',
             threshold: 2,
@@ -82,29 +76,13 @@ export function createDefaultMapSources({
             ),
           },
         };
-      const imagery =
-        descriptor.id === 'osm'
-          ? () => engineOf().imagery.osm()
-          : () => engineOf().imagery.esri();
       return {
         ...common,
-        imagery,
+        imagery: () => engineOf().imagery.esri(),
         terrain,
-        ...(descriptor.id === 'esri-imagery'
-          ? {
-              // Esri is credited by its imagery layer, "Powered by Esri —
-              // Source: …", in Data attribution while it is shown.
-              constructionFallback: {
-                id: 'osm',
-                message: 'Esri Satellite is unavailable; using OSM',
-              },
-              tileFailureFallback: {
-                id: 'osm',
-                threshold: 2,
-                message: 'Esri Satellite tile requests failed; using OSM',
-              },
-            }
-          : {}),
+        tileFailureMessage: t(
+          'Esri Satellite tile requests failed; check your connection or choose another map source.',
+        ),
       };
     }),
   };

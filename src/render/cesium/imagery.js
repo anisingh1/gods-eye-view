@@ -99,6 +99,14 @@ function resourceOf(spec) {
  * A provider that draws each tile on a canvas (`canvas` imagery), with the
  * members Cesium's imagery layer reads.
  */
+async function drawCanvas(spec, tile, signal = new AbortController().signal) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = spec.tileSize ?? 256;
+  await spec.drawTile(tile, canvas, signal);
+  signal.throwIfAborted();
+  return canvas;
+}
+
 function canvasProvider(spec) {
   const tilingScheme = tilingOf(spec.tiling ?? 'geographic');
   const size = spec.tileSize ?? 256;
@@ -119,14 +127,7 @@ function canvasProvider(spec) {
     getTileCredits: () => undefined,
     pickFeatures: () => undefined,
     requestImage(x, y, level) {
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      return guarded(() => {
-        return Promise.resolve(spec.drawTile({ x, y, level }, canvas)).then(
-          () => canvas,
-        );
-      });
+      return drawCanvas(spec, { x, y, level });
     },
   };
 }
@@ -301,11 +302,22 @@ export function hookProvider(provider, spec, ctx) {
   const limit =
     spec.maxConcurrentRequests > 0 ? spec.maxConcurrentRequests : Infinity;
   let inFlight = 0;
-  async function fetchVia(tile) {
-    const url = xyzTileUrl(spec, provider.tilingScheme, tile);
+  async function fetchVia(tile, request) {
     const controller = new AbortController();
     ctx.signals.add(controller);
+    const previousCancel = request?.cancel;
+    const cancel = () => {
+      previousCancel.call(request);
+      request.state = Cesium.RequestState.CANCELLED;
+      controller.abort();
+    };
+    if (previousCancel) request.cancel = cancel;
     try {
+      if (request?.cancelled) cancel();
+      controller.signal.throwIfAborted();
+      if (spec.kind === 'canvas' && !spec.fetchTile)
+        return await drawCanvas(spec, tile, controller.signal);
+      const url = xyzTileUrl(spec, provider.tilingScheme, tile);
       for (;;) {
         const answer = await spec.fetchTile({
           tile,
@@ -335,9 +347,15 @@ export function hookProvider(provider, spec, ctx) {
           [answer.bytes],
           answer.contentType ? { type: answer.contentType } : undefined,
         );
-        return await decodeTile(blob);
+        const image = await decodeTile(blob);
+        if (controller.signal.aborted) {
+          image.close?.();
+          controller.signal.throwIfAborted();
+        }
+        return image;
       }
     } finally {
+      if (request?.cancel === cancel) request.cancel = previousCancel;
       ctx.signals.delete(controller);
     }
   }
@@ -349,12 +367,17 @@ export function hookProvider(provider, spec, ctx) {
       // it settles, so none is asked for here.
       let waitsOnBudget = false;
       const issue = () => {
-        if (inFlight >= limit) {
+        const requestLimit =
+          request?.priority === Number.MAX_VALUE ? Math.ceil(limit / 2) : limit;
+        if (inFlight >= requestLimit) {
           waitsOnBudget = true;
           return undefined;
         }
         waitsOnBudget = false;
-        const started = spec.fetchTile ? fetchVia(tile) : guarded(ask);
+        const started =
+          spec.fetchTile || spec.kind === 'canvas'
+            ? fetchVia(tile, request)
+            : guarded(ask);
         if (!started) {
           // Cesium's own request limits deferred it: one later frame asks
           // again.
@@ -593,10 +616,12 @@ export function createCesiumImagery(
         )
           return;
         if (listeners.tileError.size === 0) return;
-        const status = error?.error?.statusCode;
+        const status = error?.error?.statusCode ?? error?.error?.status;
+        const message = error?.error?.message ?? error?.message;
         listeners.tileError.fire({
           tile: { x: error?.x, y: error?.y, level: error?.level },
           ...(Number.isFinite(status) ? { status } : {}),
+          ...(typeof message === 'string' ? { message } : {}),
         });
       });
     record.listeners = listeners;
@@ -626,6 +651,9 @@ export function createCesiumImagery(
         listeners.tileError.fire({
           tile: { x: 0, y: 0, level: 0 },
           ...(Number.isFinite(status) ? { status } : {}),
+          ...(typeof error?.message === 'string'
+            ? { message: error.message }
+            : {}),
         });
       });
     } else {

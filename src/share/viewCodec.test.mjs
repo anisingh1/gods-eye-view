@@ -125,7 +125,7 @@ test('each setting costs bytes only when it differs from its default', () => {
     pitch: -36,
     roll: 1,
     sharedAtMs: NOW_MS,
-    mapStack: 'osm',
+    mapStack: 'maptiler-streets',
     detectionMode: 'SPARSE',
     detectionDensity: 100,
     detectionAllocation: 'WEIGHTED',

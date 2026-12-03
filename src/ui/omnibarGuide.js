@@ -255,9 +255,7 @@ export const FEATURE_GUIDES = Object.freeze({
         $('#pp-toggles .visual-presets')?.scrollIntoView?.({ block: 'start' }),
       targets: () => [$('#pp-toggles .visual-presets')],
       text: () =>
-        t(
-          'Under Map source, choose Google 3D, Esri, MapTiler Streets, TomTom Maps or OpenStreetMap',
-        ),
+        t('Under Map source, choose Google 3D, Esri or MapTiler Streets'),
     },
   ],
   'find-layer': () => [

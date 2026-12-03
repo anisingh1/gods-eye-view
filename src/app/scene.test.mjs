@@ -85,11 +85,11 @@ test('the scene runs on a renderer with only the required members', async (t) =>
     'the data credits',
   );
 
-  // Switching stacks goes through the port too, and Esri leaves the inline bar.
-  await scene.mapStackController.setStack('osm');
-  assert.equal(scene.mapStackController.getActiveId(), 'osm');
-  assert.equal(renderer.globe.imagery.list().length, 1, 'Esri gave way');
-  assert.doesNotMatch(line.textContent, /Esri/);
+  assert.equal(scene.mapStackController.getStack('tomtom-map'), null);
+  await scene.mapStackController.setStack('tomtom-map');
+  assert.equal(scene.mapStackController.getActiveId(), 'esri-imagery');
+  assert.equal(renderer.globe.imagery.list().length, 1);
+  assert.match(line.textContent, /Esri/);
 
   for (const fn of deferred.splice(0).reverse()) await fn();
   assert.equal(scene.viewer.isDestroyed(), true);

@@ -4,7 +4,7 @@ import { createMapSourceControls } from './mapSourceControls.js';
 
 function fixture() {
   const sources = [
-    { id: 'osm', label: 'OSM' },
+    { id: 'maptiler-streets', label: 'MapTiler' },
     { id: 'esri-imagery', label: 'Esri' },
     {
       id: 'custom-ion',
@@ -14,7 +14,11 @@ function fixture() {
       unavailableReason: 'Unavailable for this test',
     },
   ];
-  let state = { activeId: 'osm', activeStack: sources[0], status: 'ready' };
+  let state = {
+    activeId: 'maptiler-streets',
+    activeStack: sources[0],
+    status: 'ready',
+  };
   const listeners = new Set();
   const requests = [];
   const calls = [];
@@ -76,11 +80,11 @@ function fixture() {
 
 test('initial presentation uses actual state and retains unavailable chip semantics', () => {
   const f = fixture();
-  assert.deepEqual(f.active(), ['osm']);
-  assert.deepEqual(f.view().status, { text: 'OSM', warn: false });
+  assert.deepEqual(f.active(), ['maptiler-streets']);
+  assert.deepEqual(f.view().status, { text: 'MapTiler', warn: false });
   assert.deepEqual(
     f.view().chips.map((model) => model.id),
-    ['esri-imagery', 'osm', 'custom-ion'],
+    ['esri-imagery', 'maptiler-streets', 'custom-ion'],
   );
   const unavailable = f.chip('custom-ion');
   assert.equal(unavailable.available, false);
@@ -89,7 +93,7 @@ test('initial presentation uses actual state and retains unavailable chip semant
     unavailable.ariaLabel,
     'Custom imagery unavailable: Unavailable for this test',
   );
-  assert.equal(f.chip('osm').ariaLabel, null);
+  assert.equal(f.chip('maptiler-streets').ariaLabel, null);
   f.controls.destroy();
 });
 
@@ -98,7 +102,7 @@ test('selection claims authority before requesting and never lights a pending so
   const pending = f.controls.select('esri-imagery');
   assert.deepEqual(f.calls, [['claim'], ['select', 'esri-imagery']]);
   assert.equal(f.view().status.text, '...');
-  assert.deepEqual(f.active(), ['osm']);
+  assert.deepEqual(f.active(), ['maptiler-streets']);
   f.requests[0].resolve(f.change('esri-imagery'));
   await pending;
   assert.deepEqual(f.active(), ['esri-imagery']);
@@ -110,10 +114,10 @@ test('provider-driven fallback updates the active chip and durable state notific
   const f = fixture();
   f.change('esri-imagery');
   f.emit();
-  f.change('osm', 'Source unavailable; using OSM');
+  f.change('maptiler-streets', 'Source unavailable; using MapTiler');
   f.emit();
-  assert.deepEqual(f.active(), ['osm']);
-  assert.deepEqual(f.view().status, { text: 'OSM', warn: true });
+  assert.deepEqual(f.active(), ['maptiler-streets']);
+  assert.deepEqual(f.view().status, { text: 'MapTiler', warn: true });
   assert.deepEqual(f.calls, [['state'], ['state']]);
   f.controls.destroy();
 });
@@ -121,8 +125,8 @@ test('provider-driven fallback updates the active chip and durable state notific
 test('a late superseded response cannot overwrite the latest displayed selection', async () => {
   const f = fixture();
   const first = f.controls.select('esri-imagery');
-  const second = f.controls.select('osm');
-  f.requests[1].resolve(f.change('osm'));
+  const second = f.controls.select('maptiler-streets');
+  f.requests[1].resolve(f.change('maptiler-streets'));
   await second;
   const count = f.calls.length;
   f.requests[0].resolve({
@@ -131,7 +135,7 @@ test('a late superseded response cannot overwrite the latest displayed selection
     lastError: 'obsolete failure',
   });
   await first;
-  assert.equal(f.view().status.text, 'OSM');
+  assert.equal(f.view().status.text, 'MapTiler');
   assert.equal(f.calls.length, count);
   f.controls.destroy();
 });
@@ -139,9 +143,9 @@ test('a late superseded response cannot overwrite the latest displayed selection
 test('failed selection keeps the real source lit and reports its error', async () => {
   const f = fixture();
   const pending = f.controls.select('esri-imagery');
-  f.requests[0].resolve(f.change('osm', 'Unavailable'));
+  f.requests[0].resolve(f.change('maptiler-streets', 'Unavailable'));
   await pending;
-  assert.deepEqual(f.active(), ['osm']);
+  assert.deepEqual(f.active(), ['maptiler-streets']);
   assert.equal(f.view().status.warn, true);
   assert.ok(
     f.calls.some((call) => call[0] === 'error' && call[1] === 'Unavailable'),
@@ -154,7 +158,7 @@ test('rejected selection leaves switching presentation and propagates a useful e
   const pending = f.controls.select('esri-imagery');
   f.requests[0].reject(new Error('Request failed'));
   await assert.rejects(pending, /Request failed/);
-  assert.equal(f.view().status.text, 'OSM');
+  assert.equal(f.view().status.text, 'MapTiler');
   assert.ok(
     f.calls.some((call) => call[0] === 'error' && call[1] === 'Request failed'),
   );
@@ -192,5 +196,5 @@ test('completion after destruction cannot paint or notify', async () => {
   await pending;
   assert.equal(f.calls.length, count);
   assert.equal(f.views.length, published);
-  assert.equal(await f.controls.select('osm'), null);
+  assert.equal(await f.controls.select('maptiler-streets'), null);
 });

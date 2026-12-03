@@ -25,7 +25,7 @@ function fixture() {
       },
     },
     mapStackController: {
-      getActiveId: () => 'osm',
+      getActiveId: () => 'maptiler-streets',
       getSwitchGeneration: () => 0,
     },
     readShareLinks: () => ({ claimRestoreLane: (lane) => calls.push(lane) }),
@@ -118,7 +118,7 @@ test('superseded asynchronous map restores cannot alter detection preferences', 
 function mapRestoreFixture(t) {
   const { settings } = fixture();
   t.after(() => settings.destroy());
-  let active = 'osm';
+  let active = 'maptiler-streets';
   let generation = 0;
   const requests = [];
   settings.mapStackController = {
@@ -152,11 +152,11 @@ test('a stale map restore rolls back only its own landed switch', async (t) => {
   await Promise.resolve();
   assert.deepEqual(
     requests.map(({ id }) => id),
-    ['photoreal', 'osm'],
+    ['photoreal', 'maptiler-streets'],
   );
   requests[1].finish();
   assert.equal(await pending, false);
-  assert.equal(active(), 'osm');
+  assert.equal(active(), 'maptiler-streets');
   assert.equal(settings.getDetectionState().densityPct, 75);
 });
 

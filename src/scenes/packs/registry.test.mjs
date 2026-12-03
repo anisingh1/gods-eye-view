@@ -21,7 +21,10 @@ test('registered pack rules apply to another source without editing the Director
     recipes: [recipe],
     adapters: [
       {
-        resolveVisual: (_, visual) => ({ ...visual, mapStack: 'osm' }),
+        resolveVisual: (_, visual) => ({
+          ...visual,
+          mapStack: 'maptiler-streets',
+        }),
         cancelMotion: (getModule) => getModule('sample').cancelSceneMotion(),
       },
     ],
@@ -49,7 +52,10 @@ test('registered pack rules apply to another source without editing the Director
   assert.equal(states.sample.params.sceneControls.cameraSettled, true);
   assert.equal(states.sample.params.sceneContext.holdSec, 8);
   assert.equal(states.other.enabled, false);
-  assert.equal(visualStateForShot(shot, packs, () => true).mapStack, 'osm');
+  assert.equal(
+    visualStateForShot(shot, packs, () => true).mapStack,
+    'maptiler-streets',
+  );
   packs.cancelMotion(() => ({ cancelSceneMotion: () => cancelled++ }));
   assert.equal(cancelled, 1);
   assert.deepEqual(shot, before);

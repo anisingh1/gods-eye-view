@@ -71,7 +71,16 @@ test('every live basemap is reachable by its own id — no enum value without a 
   assert.equal(normalizeStackId('Esri'), 'esri-imagery');
   assert.equal(normalizeStackId('esri imagery'), 'esri-imagery');
   assert.equal(normalizeStackId('MapTiler Streets'), 'maptiler-streets');
-  assert.equal(normalizeStackId('TomTom Maps'), 'tomtom-map');
+  assert.equal(normalizeStackId('road map'), 'maptiler-streets');
+  for (const retired of [
+    'osm',
+    'OpenStreetMap',
+    'open street map',
+    'tomtom-map',
+    'tomtom',
+    'TomTom Maps',
+  ])
+    assert.equal(normalizeStackId(retired), null);
   // And the voice tool's enum must equal the set of live ids — no drift either way.
   const enumIds = GEV_REALTIME_TOOLS.find(
     (tool) => tool.name === 'set_map_stack',
@@ -3795,7 +3804,7 @@ test('numbered analyst records navigate using the current layer accessor', async
 
 /** A Street Level layer stub, a map stack and a data manager for show_street_level. */
 function createStreetLevelHarness({
-  activeStack = 'osm',
+  activeStack = 'maptiler-streets',
   lit = { mapillary: true, google: false },
   enabled = false,
   keyRequired = false,
@@ -4053,7 +4062,7 @@ test('show_street_level flies first, then switches the map, lights the source, t
 test('show_street_level on Mapillary keeps the map, searches at the default radius and skips what is already on', async () => {
   const { runner, order } = createStreetLevelHarness({
     enabled: true,
-    activeStack: 'osm',
+    activeStack: 'maptiler-streets',
   });
   const result = await runner('show_street_level', {
     latitude: 38.58,
@@ -4177,10 +4186,10 @@ test('show_street_level stops at the map when the source’s map is refused, bef
     getAll: () => [],
   };
   const { viewer, styleManager } = createVoiceNavigationHarness();
-  styleManager.mapStackController = { getActiveId: () => 'osm' };
+  styleManager.mapStackController = { getActiveId: () => 'maptiler-streets' };
   styleManager.setMapStack = async () => ({
     ok: false,
-    activeStack: 'osm',
+    activeStack: 'maptiler-streets',
     error: reason,
   });
   const runner = createGevActionRunner({ viewer, styleManager, dataManager });
@@ -4233,7 +4242,7 @@ test('show_street_level hands the point from a named place, a preset and a curat
   const make = () => {
     const harness = createStreetLevelHarness({
       enabled: true,
-      activeStack: 'osm',
+      activeStack: 'maptiler-streets',
     });
     const open = harness.layer.openNearest;
     harness.layer.openNearest = async (point, options) => {
@@ -4248,7 +4257,7 @@ test('show_street_level hands the point from a named place, a preset and a curat
   const runnerWithSearch = createGevActionRunner({
     viewer: viewerFor(),
     styleManager: {
-      mapStackController: { getActiveId: () => 'osm' },
+      mapStackController: { getActiveId: () => 'maptiler-streets' },
       setMapStack: async () => ({ ok: true }),
     },
     dataManager: {
@@ -4332,7 +4341,7 @@ test('show_street_level retires its lookup when the turn is superseded, and says
 test('show_street_level with autoOpen:false arms a billed source and leaves the load to a click; a free source still opens', async () => {
   const armedHarness = createStreetLevelHarness({
     enabled: true,
-    activeStack: 'osm',
+    activeStack: 'maptiler-streets',
   });
   const armed = await armedHarness.runner('show_street_level', {
     latitude: 38.5799,
@@ -4368,7 +4377,10 @@ test('show_street_level with autoOpen:false arms a billed source and leaves the 
       display: undefined,
     },
   );
-  const free = createStreetLevelHarness({ enabled: true, activeStack: 'osm' });
+  const free = createStreetLevelHarness({
+    enabled: true,
+    activeStack: 'maptiler-streets',
+  });
   const opened = await free.runner('show_street_level', {
     latitude: 38.5799,
     longitude: -121.4937,
@@ -4440,11 +4452,14 @@ test('show_street_level tells a failed enable, a delisted source, a key refused 
 });
 
 test('show_street_level reports a geocoder that throws as its location stage', async () => {
-  const h = createStreetLevelHarness({ enabled: true, activeStack: 'osm' });
+  const h = createStreetLevelHarness({
+    enabled: true,
+    activeStack: 'maptiler-streets',
+  });
   const runner = createGevActionRunner({
     viewer: createVoiceNavigationHarness().viewer,
     styleManager: {
-      mapStackController: { getActiveId: () => 'osm' },
+      mapStackController: { getActiveId: () => 'maptiler-streets' },
       setMapStack: async () => ({ ok: true }),
     },
     dataManager: h.dataManager,
@@ -4468,12 +4483,15 @@ test('show_street_level reports a geocoder that throws as its location stage', a
 });
 
 test('show_street_level reports a flight that lands without a position', async () => {
-  const hit = createStreetLevelHarness({ enabled: true, activeStack: 'osm' });
+  const hit = createStreetLevelHarness({
+    enabled: true,
+    activeStack: 'maptiler-streets',
+  });
   // A flight that reports no coordinates cannot be followed by a lookup.
   const noPoint = createGevActionRunner({
     viewer: createVoiceNavigationHarness().viewer,
     styleManager: {
-      mapStackController: { getActiveId: () => 'osm' },
+      mapStackController: { getActiveId: () => 'maptiler-streets' },
       setMapStack: async () => ({ ok: true }),
     },
     dataManager: hit.dataManager,
@@ -4878,7 +4896,7 @@ test('show_street_level superseded during its map switch lights no source', asyn
   const runner = createGevActionRunner({
     viewer: createVoiceNavigationHarness().viewer,
     styleManager: {
-      mapStackController: { getActiveId: () => 'osm' },
+      mapStackController: { getActiveId: () => 'maptiler-streets' },
       setMapStack: async (id) => {
         h.order.push(`map:${id}`);
         current = false;

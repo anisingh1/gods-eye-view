@@ -66,13 +66,20 @@ export function estimateOpenFreeMapProjectionBytes(value) {
 }
 
 /** Register one consumer view over the parsed OpenFreeMap tile. */
-export function registerOpenFreeMapProjection(name, project) {
+export function registerOpenFreeMapProjection(
+  name,
+  project,
+  { parsedTile = true } = {},
+) {
   if (!name || typeof project !== 'function')
     throw new TypeError('Invalid OpenFreeMap tile projection');
   const current = TILE_PROJECTIONS.get(name);
-  if (current && current !== project)
+  if (
+    current &&
+    (current.project !== project || current.parsedTile !== parsedTile)
+  )
     throw new Error(`OpenFreeMap tile projection already registered: ${name}`);
-  TILE_PROJECTIONS.set(name, project);
+  TILE_PROJECTIONS.set(name, { project, parsedTile });
 }
 
 /** Explicit test/runtime reset; individual consumers never evict each other. */
@@ -145,7 +152,7 @@ export function polygonCentroid(ring) {
 }
 
 /** Clip a line to its tile core so buffered copies never animate duplicate dots. */
-export function clipTileLine(coords, box) {
+export function clipTileLine(coords, box, minMetres = 12) {
   const lines = [];
   let line = [];
   for (let i = 1; i < coords.length; i++) {
@@ -195,7 +202,7 @@ export function clipTileLine(coords, box) {
             Math.cos((points[i][1] * Math.PI) / 180),
           points[i][1] - points[i - 1][1],
         ) * 111320;
-    return metres >= 12;
+    return metres > 0 && metres >= minMetres;
   });
 }
 
@@ -282,26 +289,36 @@ function decodeLayers(bytes, z, x, y, layerNames, parsedTile = null) {
 }
 
 function decodeSharedOpenFreeMapTile(bytes, z, x, y) {
-  const tile = new VectorTile(new PbfReader(bytes));
+  let tile = null;
+  const parsed = () => (tile ??= new VectorTile(new PbfReader(bytes)));
   // Each layer is decoded when a consumer first selects it, so installations
   // never pay for roads, nor outlines for either.
   let roads = null;
   let military = null;
-  const projections = new Map();
+  let projections = null;
   let baseBytes = 0;
-  let projectionBytes = 0;
   let resizeCacheEntry = null;
-  const project = (name) => {
-    if (projections.has(name)) return projections.get(name);
+  const project = async (name, signal) => {
     const projector = TILE_PROJECTIONS.get(name);
     if (!projector)
       throw new Error(`Unknown OpenFreeMap tile projection: ${name}`);
-    const value = projector(bytes, z, x, y, tile);
-    const retainedBytes = estimateOpenFreeMapProjectionBytes(value);
-    projections.set(name, value);
-    projectionBytes += retainedBytes;
-    resizeCacheEntry?.(baseBytes + projectionBytes);
-    return value;
+    const cache = (projections ??= createSharedDecodedTileCache({
+      maxCacheBytes: 32 * 1024 * 1024,
+    }));
+    const entry = await cache.load(name, signal, async (ownedSignal) => {
+      const value = await projector.project(
+        bytes,
+        z,
+        x,
+        y,
+        projector.parsedTile ? parsed() : null,
+        ownedSignal,
+      );
+      return { value, size: estimateOpenFreeMapProjectionBytes(value) };
+    });
+    if (projections === cache)
+      resizeCacheEntry?.(baseBytes + cache.stats().bytes);
+    return entry.value;
   };
 
   return {
@@ -312,7 +329,7 @@ function decodeSharedOpenFreeMapTile(bytes, z, x, y) {
         x,
         y,
         ['transportation'],
-        tile,
+        parsed(),
       ).roads);
     },
     get military() {
@@ -322,19 +339,19 @@ function decodeSharedOpenFreeMapTile(bytes, z, x, y) {
         x,
         y,
         ['landuse'],
-        tile,
+        parsed(),
       ).military);
     },
     project,
     bindSharedCacheEntry(resize, initialBytes) {
       resizeCacheEntry = resize;
       baseBytes = initialBytes;
-      resizeCacheEntry(baseBytes + projectionBytes);
+      resizeCacheEntry(baseBytes + (projections?.stats().bytes ?? 0));
     },
     releaseSharedCacheEntry() {
-      projections.clear();
+      // Eviction drops cached ownership, not a projection still in use.
+      projections = null;
       baseBytes = 0;
-      projectionBytes = 0;
       resizeCacheEntry = null;
     },
   };
@@ -374,7 +391,7 @@ export function createOpenFreeMapSource(options = {}) {
           selectDecoded:
             selectDecoded ||
             (projection
-              ? (value) => value.project(projection)
+              ? (value, _tile, signal) => value.project(projection, signal)
               : ({ roads, military }) => ({ roads, military })),
         }
       : {

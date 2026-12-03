@@ -288,6 +288,68 @@ test('traffic projects outlines only on demand and shares the decoded tile', asy
   }
 });
 
+test('asynchronous projections share work and cancel only after the last consumer leaves', async () => {
+  let release,
+    projectionSignal,
+    runs = 0,
+    requests = 0;
+  registerOpenFreeMapProjection(
+    'async-projection-test',
+    async (_b, _z, _x, _y, _tile, signal) => {
+      runs++;
+      projectionSignal = signal;
+      await new Promise((resolve, reject) => {
+        release = resolve;
+        signal.addEventListener('abort', () => reject(signal.reason), {
+          once: true,
+        });
+      });
+      return { labels: ['shared label'] };
+    },
+    { parsedTile: false },
+  );
+  const make = () =>
+    createOpenFreeMapSource({
+      template: 'https://tiles.openfreemap.org/{z}/{x}/{y}.pbf',
+      projection: 'async-projection-test',
+      fetchImpl: async () => {
+        requests++;
+        return new Response(new Uint8Array());
+      },
+    });
+  const first = make(),
+    second = make();
+  const box = { south: 0, north: 1, west: 0, east: 1 };
+  const a = new AbortController(),
+    b = new AbortController();
+  try {
+    const one = first.fetchBounds(box, { zoom: 0, signal: a.signal });
+    const rejection = assert.rejects(one, { name: 'AbortError' });
+    const two = second.fetchBounds(box, { zoom: 0, signal: b.signal });
+    while (!release) await new Promise((resolve) => setImmediate(resolve));
+    a.abort();
+    await rejection;
+    assert.equal(projectionSignal.aborted, false);
+    release();
+    assert.deepEqual((await two).tiles, [{ labels: ['shared label'] }]);
+    assert.equal(runs, 1);
+    assert.equal(requests, 1);
+    clearSharedOpenFreeMapTiles();
+    release = null;
+    const pending = second.fetchBounds(box, { zoom: 1, signal: b.signal });
+    const cancelled = assert.rejects(pending, { name: 'AbortError' });
+    while (!release) await new Promise((resolve) => setImmediate(resolve));
+    b.abort();
+    await cancelled;
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(projectionSignal.aborted, true);
+  } finally {
+    first.clear();
+    second.clear();
+    clearSharedOpenFreeMapTiles();
+  }
+});
+
 test('an explicitly requested over-budget projection releases its shared entry', async () => {
   let projectionRuns = 0;
   registerOpenFreeMapProjection('projection-lifecycle-test', () => {

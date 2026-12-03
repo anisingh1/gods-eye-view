@@ -1,7 +1,7 @@
 {
   "Loading OpenFreeMap labels": "טוען תוויות OpenFreeMap",
   "Some OpenFreeMap tiles could not load; labels may be incomplete.": "לא ניתן לטעון חלק מאריחי OpenFreeMap; ייתכן שחסרות תוויות.",
-  "Street maps + real live traffic": "מפות רחובות + נתוני תנועה אמיתיים בזמן אמת",
+  "Real live traffic": "נתוני תנועה אמיתיים בזמן אמת",
   "Go to my location": "מעבר למיקום שלי",
   "Finding your location": "מאתר את המיקום שלך",
   "Location requires HTTPS or localhost and a browser that supports geolocation.": "איתור המיקום דורש HTTPS או localhost ודפדפן שתומך במיקום גאוגרפי.",
@@ -3195,8 +3195,6 @@
   "RTL-SDR": "RTL-SDR",
   "Map tile requests failed; using Esri Satellite. Check the provider key, access and quota in Provider Settings.": "טעינת אריחי המפה נכשלה; נעשה שימוש ב-Esri Satellite. יש לבדוק מפתח, הרשאות ומכסה בהגדרות הספקים.",
   "MapTiler Streets — free personal-use tier with monthly tile limits": "MapTiler Streets — מסלול אישי חינמי עם מגבלת אריחים חודשית",
-  "Labels are already included in this street map.": "מפת רחובות זו כבר כוללת תוויות.",
   "Map: MapTiler Streets": "מפה: ‏MapTiler Streets",
-  "Map: TomTom Maps": "מפה: ‏TomTom Maps",
-  "Under Map source, choose Google 3D, Esri, MapTiler Streets, TomTom Maps or OpenStreetMap": "במקור המפה יש לבחור Google 3D, ‏Esri, ‏MapTiler Streets, ‏TomTom Maps או OpenStreetMap"
+  "Under Map source, choose Google 3D, Esri or MapTiler Streets": "במקור המפה יש לבחור Google 3D, ‏Esri או MapTiler Streets"
 }

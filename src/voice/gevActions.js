@@ -156,9 +156,9 @@ const CITY_ALIASES = new Map([
 ]);
 
 // Basemap stack vocabulary. Switching requires an explicit stack name
-// ("Esri satellite", "road map", "OSM", "Google 3D").
+// ("Esri satellite", "road map", "Google 3D").
 //
-// Generic road phrasings retain OSM; named street providers select their maps. Every alias
+// Generic road phrasings select MapTiler; named street providers select their maps. Every alias
 // must name a live `MAP_STACKS` id: an alias for a retired stack would resolve
 // cleanly and then fail at the controller with "Unknown map stack", which reads
 // to the operator as a broken command rather than a retired source.
@@ -175,16 +175,9 @@ const STACK_ALIASES = new Map([
   ['maptiler-streets', 'maptiler-streets'],
   ['maptiler', 'maptiler-streets'],
   ['maptiler streets', 'maptiler-streets'],
-  ['tomtom-map', 'tomtom-map'],
-  ['tomtom', 'tomtom-map'],
-  ['tomtom map', 'tomtom-map'],
-  ['tomtom maps', 'tomtom-map'],
-  ['osm', 'osm'],
-  ['openstreetmap', 'osm'],
-  ['open street map', 'osm'],
-  ['road', 'osm'],
-  ['roads', 'osm'],
-  ['road map', 'osm'],
+  ['road', 'maptiler-streets'],
+  ['roads', 'maptiler-streets'],
+  ['road map', 'maptiler-streets'],
 ]);
 
 /** Change one layer's visibility as a tracked intent; resolves with the manager's result and the settled intent. */

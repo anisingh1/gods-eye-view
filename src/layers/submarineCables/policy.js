@@ -56,7 +56,7 @@ export const CABLE_SWEEP_MOTION_EPSILON_M = 250;
  */
 
 export const CABLE_GLOBE_STACK_IDS = Object.freeze(
-  new Set(['esri-imagery', 'maptiler-streets', 'tomtom-map', 'osm']),
+  new Set(['esri-imagery', 'maptiler-streets']),
 );
 
 /** Landing-point pins: CSS pixels square, anchored at the bottom tip. */

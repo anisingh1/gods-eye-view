@@ -1,7 +1,7 @@
 {
   "Loading OpenFreeMap labels": "Caricamento delle etichette OpenFreeMap",
   "Some OpenFreeMap tiles could not load; labels may be incomplete.": "Impossibile caricare alcune tessere OpenFreeMap; le etichette potrebbero essere incomplete.",
-  "Street maps + real live traffic": "Mappe stradali + traffico reale in tempo reale",
+  "Real live traffic": "Traffico reale in tempo reale",
   "Go to my location": "Vai alla mia posizione",
   "Finding your location": "Ricerca della tua posizione",
   "Location requires HTTPS or localhost and a browser that supports geolocation.": "La posizione richiede HTTPS o localhost e un browser che supporti la geolocalizzazione.",
@@ -3195,8 +3195,6 @@
   "RTL-SDR": "RTL-SDR",
   "Map tile requests failed; using Esri Satellite. Check the provider key, access and quota in Provider Settings.": "Caricamento dei tasselli non riuscito; viene usato Esri Satellite. Controlla chiave, accesso e quota nelle impostazioni dei fornitori.",
   "MapTiler Streets — free personal-use tier with monthly tile limits": "MapTiler Streets — piano gratuito per uso personale con limiti mensili dei tasselli",
-  "Labels are already included in this street map.": "Questa mappa stradale include già le etichette.",
   "Map: MapTiler Streets": "Mappa: MapTiler Streets",
-  "Map: TomTom Maps": "Mappa: TomTom Maps",
-  "Under Map source, choose Google 3D, Esri, MapTiler Streets, TomTom Maps or OpenStreetMap": "In Fonte della mappa, scegli Google 3D, Esri, MapTiler Streets, TomTom Maps o OpenStreetMap"
+  "Under Map source, choose Google 3D, Esri or MapTiler Streets": "In Fonte della mappa, scegli Google 3D, Esri o MapTiler Streets"
 }

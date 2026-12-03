@@ -12,9 +12,7 @@ test('Map and Satellite switch the actual source and keep the active view on a f
   const display = useDisplayStore(pinia);
   const stacks = [
     { id: 'esri-imagery', label: 'Esri Satellite' },
-    { id: 'osm', label: 'OSM' },
     { id: 'maptiler-streets', label: 'MapTiler Streets' },
-    { id: 'tomtom-map', label: 'TomTom Maps' },
   ];
   let activeId = 'esri-imagery';
   let fail = false;
@@ -68,7 +66,7 @@ test('Map and Satellite switch the actual source and keep the active view on a f
   await settle();
   assert.equal(activeId, 'esri-imagery');
   assert.equal(button('satellite').getAttribute('aria-pressed'), 'true');
-  for (const label of ['MapTiler Streets', 'TomTom Maps']) {
+  for (const label of ['MapTiler Streets']) {
     const chip = [...host.querySelectorAll('.visual-presets__chip')].find(
       button => button.textContent.trim() === label,
     );
@@ -80,26 +78,29 @@ test('Map and Satellite switch the actual source and keep the active view on a f
     await settle();
     assert.equal(
       activeId,
-      label === 'MapTiler Streets' ? 'maptiler-streets' : 'tomtom-map',
+      'maptiler-streets',
     );
     button('satellite').click();
     await settle();
     assert.equal(activeId, 'esri-imagery');
   }
+  fail = true;
+  button('map').click();
+  await settle();
+  assert.equal(activeId, 'esri-imagery');
+  assert.equal(button('satellite').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(errors, ['Map tiles unavailable']);
+  fail = false;
   for (const stack of stacks)
-    if (['maptiler-streets', 'tomtom-map'].includes(stack.id))
+    if (stack.id === 'maptiler-streets')
       stack.available = false;
   controls.refresh();
   await nextTick();
   button('map').click();
   await settle();
-  assert.equal(activeId, 'osm', 'keyless Map still selects OSM');
-  button('satellite').click();
-  await settle();
-  fail = true;
-  button('map').click();
-  await settle();
-  assert.equal(activeId, 'esri-imagery');
+  assert.equal(activeId, 'esri-imagery', 'unavailable street sources leave satellite selected');
+  assert.equal(button('map').getAttribute('aria-disabled'), 'true');
+  assert.equal(host.textContent.includes('OSM'), false);
   assert.equal(button('satellite').getAttribute('aria-pressed'), 'true');
   assert.deepEqual(errors, ['Map tiles unavailable']);
 });

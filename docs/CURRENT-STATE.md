@@ -61,11 +61,11 @@ block panning. Blur and hiding the page stop held keys.
 
 ## Street basemaps
 
-**Visual → Map source** offers Google 3D, Esri Satellite, MapTiler Streets,
-TomTom Maps and OSM. Google 3D and the keyless Esri/OSM defaults are unchanged.
-Add `MAPTILER_API_KEY` under **POWER UP → MapTiler**; the existing TomTom key
-also enables TomTom Maps when it has Map Display access. A missing key disables
-that source with Provider Settings guidance.
+**Visual → Map source** offers Google 3D, Esri Satellite and MapTiler Streets.
+Google 3D and the keyless Esri default are unchanged.
+Add `MAPTILER_API_KEY` under **POWER UP → MapTiler**; a missing key disables
+MapTiler with Provider Settings guidance. TomTom is used only for traffic,
+not basemaps or labels.
 
 MapTiler Streets loads the Streets v4 vector style and tiles, with MapTiler's
 text, POI symbols and road shields removed in the app. A lazy MapLibre renderer
@@ -103,18 +103,11 @@ client-exposed by design: restrict allowed origins in MapTiler Cloud. The
 MapTiler logo and separate OpenStreetMap attribution remain inline while active.
 MapTiler caching follows its own HTTP response headers.
 
-TomTom Maps uses `/api/tomtom/basic/{z}/{x}/{y}.png`, zooms 0–22, with the key
-kept server-side. It shares the existing TomTom daily budget, memory/disk cache,
-24-hour static-tile freshness and age-bounded private browser caching. New areas
-and zoom levels still consume quota. Repeated tile failures on either street
-provider switch to Esri with an explicit provider-key/access/quota warning.
-
-TomTom Maps and OSM contain their own roads and labels, so the additional
-OpenFreeMap label/road overlay remains suppressed on them; the saved overlay
-choice returns on MapTiler, satellite or Google 3D. The Map preset recognizes all three
-street sources and keeps the selected one; from satellite it chooses the first
-available street source (MapTiler, TomTom, then OSM). Search/voice and view/share
-links support both sources without renumbering any existing map code.
+Repeated MapTiler tile failures switch to Esri with an explicit
+provider-key/access/quota warning. The Map preset selects MapTiler and stays
+disabled without its key. Search/voice and view/share links offer only retained
+sources. Old TomTom basemap selections use the existing unavailable-source
+fallback; compact share code 6 remains reserved and is never reassigned.
 
 ## Tilted basemap detail
 
@@ -132,11 +125,18 @@ It does not force uniform detail to the horizon or exceed the provider's
 available imagery resolution. Esri Satellite is photography draped over
 terrain, not a photorealistic 3D building source.
 
+Esri imagery and each network terrain provider admit at most eight tile requests
+at once, returning excess tiles to Cesium for a later frame rather than queuing
+obsolete views. Lowest-priority imagery look-ahead can occupy at most four slots.
+Terrain height queries share their provider's budget. Global Cesium scheduler
+settings and final imagery/terrain detail remain unchanged.
+
 Cancelled imagery requests do not count toward automatic basemap fallback.
 Esri tiles with no content (HTTP 204), missing coverage (HTTP 404), or the
 provider's no-imagery picture use coarser parent imagery instead. Close
-terrain views therefore do not switch to OSM merely because finer imagery
-is unavailable; genuine repeated access/service failures still trigger fallback.
+terrain views therefore retain coarser imagery when finer coverage is absent.
+Repeated Esri access/service failures report an explicit error and keep the
+current map rather than requesting a retired OSM basemap.
 
 ## Satellite and Google 3D labels, and zoom-dependent traffic
 
@@ -144,8 +144,13 @@ The standalone app offers **Visual → Roads and place names**: Off,
 OpenFreeMap Labels, or OpenFreeMap Roads and labels (the initial choice).
 This uses keyless OpenFreeMap vector data over satellite imagery and Google
 Photorealistic 3D Tiles without switching basemaps. Roads follow the visible
-globe or base tileset, rendered as thin, muted transparent lines without baked-in
-text. Labels are painted in screen space above traffic, with light Arial text
+globe or base tileset through the same draped vector-line draw set on both maps,
+with fixed CSS-pixel widths (1.25 for major roads, 0.65 for smaller roads),
+muted transparent colors and no baked-in text. Tile-buffer geometry is clipped
+to tile cores to avoid duplicate strokes. There is no application zoom-14 cap:
+requests follow the provider's advertised native maximum (up to zoom 22).
+Closer views reuse native vector geometry without magnifying a road bitmap.
+Labels are painted in screen space above traffic, with light Arial text
 and a subtle dark outline. Three place-name tiers are **16 px bold** for major
 cities/regions, **14 px bold** for towns, suburbs and neighbourhoods, and
 **12 px bold** for smaller places. Settlement classes and ranks distinguish
@@ -160,8 +165,63 @@ Labels keep these CSS-pixel sizes while zooming. Collision-free spacing and
 a viewport-area budget allow about 170 labels at 1510×764, capped at 300 on
 larger screens. Area names retain priority over roads and POIs.
 The choice is saved in `gev:map-labels:v1`, restoring the previous
-`gev:tomtom-labels:v1` choice when no new preference exists. OSM and TomTom Maps
-hide this overlay to avoid duplicate labels. In close Google
+`gev:tomtom-labels:v1` choice when no new preference exists. MapTiler hides only
+the road lines.
+Basemap switches retain the existing road tile draw sets, label data and cached ground
+anchors. An unchanged viewport neither reacquires tiles nor resubmits road
+geometry, and satellite/3D switches leave in-flight overlay requests running.
+Returning from a street map reuses the hidden overlay, acquiring new data only
+if the viewport changed. Label projections still follow the active surface,
+restoring their original anchors on satellite imagery and cached ground anchors
+on close 3D views, without rebuilding the label data. Road warnings retain the
+underlying fetch/render reason and clear after successful acquisition and vector
+submission, including from cached data. Label and road requests intersect the sampled visible ground footprint
+and start near the screen center; horizon and dateline views retain conservative
+rectangle coverage. Each road tile has its own persistent draped draw set, shared
+by Esri and Google 3D. Pan/zoom immediately reuses cached tiles without rebuilding
+geometry. During a zoom-level change, overlapping roads and labels from the
+previous level stay visible and follow the camera until replacement tile data is
+complete. The levels switch together rather than clearing names or drawing
+duplicate road detail. A transient missing ground footprint also retains the last
+valid coverage. Only missing tiles wait for the 250 ms acquisition delay, which
+resets on movement even within unchanged tile keys. Same-level pan tiles still
+appear progressively without waiting for the viewport's slowest request.
+Movement within the same tile selection does not restart useful downloads.
+Requests are owned per native tile, so an
+overlapping pan keeps downloads/decodes for tiles still needed and cancels only
+tiles that leave the requested footprint. Retained requests can publish into the
+new viewport immediately, without waiting for the delay for newly exposed tiles.
+The source's shared four-download concurrency limit still applies. Failures are
+reported per tile, and a retry requests only missing tiles rather than restarting
+successful neighbours. Label updates from arriving tiles are coalesced.
+The LRU targets 96 tiles and 64 MiB of estimated data/geometry cost
+(including an allowance for expanded GPU segments). Tiles needed by the current
+viewport and the single retained zoom-transition coverage are pinned: these reuse targets never reject visible roads or interrupt
+coverage. Active coverage can exceed the targets; off-screen entries are evicted
+on insertion and viewport changes until the targets are met or only active tiles
+remain. Viewport acquisition is still limited to 48 tiles, with per-tile geometry
+limits enforced by the decoder. Revisits reuse built
+geometry while resident; evicted geometry is rebuilt from the data cache when
+available. OpenFreeMap
+feature decoding runs in a shared module worker when available, without requiring
+`OffscreenCanvas`. Unsupported browsers log an explicit main-thread decoding
+fallback; worker failures remain errors rather than silently downgrading.
+Queued work is cancellable; changing the overlay preference or destroying its
+owner releases all its tile draw sets. The last label source releases the worker. Other OpenFreeMap consumers
+retain shared downloads and lazy, bounded projections.
+
+Development performance entries prefixed `map-labels:` separate `tile-fetch`
+(download and response read), `projection` (worker wait, selection and cloning),
+`worker-decode` (round-trip duration, with `detail.workerMs`
+for worker execution), `road-submit` (CPU construction/submission per road tile,
+with road and segment counts), and `tile-submit` (acquisition through road
+submission, not GPU readiness). Measurements are retained in bounded batches of at most
+256 entries per phase, so a long development session cannot grow the timing
+timeline indefinitely. Inspect them with
+`performance.getEntriesByType('measure').filter(e => e.name.startsWith('map-labels:'))`.
+For satellite downloads, the browser Network panel and resource timings remain
+the source of download latency; these worker measurements do not measure
+satellite delivery or GPU execution. In close Google
 3D views, anchors use the application's shared
 ground-floor cache (validated mesh heights or bare-earth DEM), warming at most
 two missing coordinates per paint without requesting extra finest-detail tiles.
@@ -191,16 +251,10 @@ scenes, disabled until live-flow access is confirmed; the status check now
 runs even when the camera is above 8 km. Existing Lines/Dots preferences
 and share links remain unchanged.
 
-All TomTom tile routes keep the key server-side and share the daily request
-budget and same-origin gate. The former `/api/tomtom/map/{z}/{x}/{y}.pbf`
-route remains compatible, but the standalone label overlay no longer uses it.
-TomTom Maps tiles cache on the server for 24 hours. Fresh static map responses
-also permit private browser disk
-caching for the remaining part of that lifetime, so revisiting tiles or reloading
-the app can reuse local data without an API request. Browser storage eviction,
-private browsing, hard reloads and disabled browser caching can require a new
-request; the server's disk cache still avoids another provider download while
-fresh. New areas and zoom levels still need their own tiles.
+TomTom `/flow` and `/traffic` tile routes keep the key server-side and share
+the daily request budget and same-origin gate; `/status` reports access and budget.
+The map-display routes `/map`, `/basic`, `/hybrid` and `/labels` are removed
+and return 404 without spending quota.
 Traffic tiles cache on the server for 120 seconds and refresh every two minutes.
 Traffic, stale tiles, errors and provider status remain `no-store` in the browser,
 so caching does not conceal stale-data notices or prevent recovery. Cached traffic
@@ -1881,7 +1935,7 @@ clears `scene.fog.renderable` and leaves `fog.enabled` — and the fog density
 that drives 3D Tiles screen-space-error scaling — intact. Sky atmosphere and the
 ground-atmosphere fragment path route through locals and are unaffected.
 Affected devices lose distance fog on 3D tiles and on globe basemaps (Esri,
-OSM, keyless), since the globe fog shader uses the same `renderable` flag.
+keyless), since the globe fog shader uses the same `renderable` flag.
 The probe releases its throwaway WebGL2 context immediately.
 
 Detection is a WebGL2 link probe of the same out-parameter/varying pattern, so a
@@ -5188,7 +5242,7 @@ switch, a command, Ask GEV) only when the line asks for it outright:
   copy, reset, silence, pause and the like, or a clause
   ending in "on" or "off" ("radio off"). A map, camera move or
   layer followed by "on" or "off" reads as that switch ("orbit off" stops the camera,
-  "osm off" runs nothing), never as a place called "off"; words that also start names count
+  "maptiler off" runs nothing), never as a place called "off"; words that also start names count
   only alone or before what they act on ("clear the map", "zoom in",
   "tilt", "orbit", "stop the radio", "kill the radio", "face north"). Verbs
   are read per clause, so a verb inside a place's name asks for nothing
@@ -5500,11 +5554,11 @@ request viewbox and continues searching without that geographic preference.
 
 ### Map Stack Switcher
 
-- The map controller switches between Google Photorealistic 3D (`photoreal`, the default when a Google or ion key is present), keyless Esri World Imagery (the zero-key default landing, with keyless terrain), and OSM tile fallback. Bing map sources are retired; legacy Bing selections use the existing unknown-map fallback without constructing a Bing provider.
-- The Visual panel presents a **five-source Map source row** (`VisualPresets.vue`, `src/mapStackChips.js`): Google 3D, Esri Satellite, MapTiler Streets, TomTom Maps, and OSM. The chips wrap on narrow screens, carry `aria-pressed` on the active source, and remain keyboard-reachable with a visible focus outline.
+- The map controller switches between Google Photorealistic 3D (`photoreal`, the default when a Google or ion key is present), keyless Esri World Imagery (the zero-key default landing, with keyless terrain) and MapTiler Streets. Bing, OSM and TomTom basemaps are retired; legacy selections cannot construct their providers.
+- The Visual panel presents a **three-source Map source row** (`VisualPresets.vue`, `src/mapStackChips.js`): Google 3D, Esri Satellite and MapTiler Streets. The chips wrap on narrow screens, carry `aria-pressed` on the active source, and remain keyboard-reachable with a visible focus outline.
 - The lit tile follows controller state, not the click: a rejected switch (no ion token) or a superseded one (rapid A→B) leaves the genuinely active source lit.
-- Ion stacks remain visible and keyboard-focusable when no ion token is configured, but expose `aria-disabled="true"` and do not switch. Their accessible label and tooltip quote `getStacks().unavailableReason` — the same string `setStack()` puts in the toast. OSM works keyless. The `ION` badge is gated on the stack's own `requiresIon`, so a `photoreal` chip unavailable because the Google tileset failed says so instead of falsely demanding an ion token.
-- Stack choice participates in share links (`src/sharelink.js`) and falls back to the best available stack when the requested one is unavailable (keyless boots land on Esri; OSM takes over automatically if Esri is unreachable; while that construction fallback is on screen Esri is retried in the background, 30 s doubling to a 10-minute cap with each attempt abandoned after 60 s, and replaces OSM once it loads. The switch to OSM after repeated Esri tile failures is not retried; selecting Esri again tries it). Share-link restore, the `set_map_stack` voice tool, and the chip row all land on the same `_setMapStack()` path.
+- Unavailable stacks remain visible and keyboard-focusable, but expose `aria-disabled="true"` and do not switch. Their accessible label and tooltip quote `getStacks().unavailableReason` — the same string `setStack()` puts in the toast. Esri works keyless. The `ION` badge is gated on the stack's own `requiresIon`, so a `photoreal` chip unavailable because the Google tileset failed says so instead of falsely demanding an ion token.
+- Stack choice participates in share links. Keyless boots land on Esri; repeated Esri tile failures surface an error without switching maps. Failed construction retains the preceding map or uses configured Google 3D recovery. Share-link restore, the `set_map_stack` voice tool, and the chip row all land on the same `_setMapStack()` path. OSM's compact share code remains reserved so retained map codes never shift.
 
 ### Voice Map Whiteboard / Annotations
 
@@ -5585,7 +5639,7 @@ request viewbox and continues searching without that geographic preference.
 - **Row actions are an application's own.** `createApplicationTools({ drawMarkActions })` hands `initDrawTool` buttons for drawn areas' and lines' rows; the standalone shell passes none, so the open-source build shows no new button and makes no new request. Each action (`drawMarkActions` in `src/annotations/drawMarks.js`) is `{ id, icon, label(name), shapes: ['area', 'line'], accepts?(geometry, shape), run({ id, shape, name, title, geometry }) }`: the icon a Material Symbols name, the label worded by the application, `name` the person's own and `title` the row's (the name, else `Area` or `Line · 950 m`), the geometry `drawMarkGeometry`'s `[lon, lat]` `Polygon` (closed; a `MultiPolygon` for an area handle with several parts) or `LineString`, longitudes wrapped into [-180, 180]. A pin, and a shape that crosses the antimeridian or has a part that cannot be given whole, has no geometry and is offered nothing. Malformed actions and repeated ids are dropped once, at construction. What `run` returns or resolves to is a note under the row (`role=status`; past 200 characters it is cut at a word with an ellipsis); the row is busy (`aria-disabled`, no second press) until it settles, a rejection or a throw clears the note and is logged (so an action words its own refusals and resolves with them), and a shape's note goes with the shape, so a late answer never lands on a removed one.
 - Contract: a finished shape is submitted through the SAME `annotationEngine.annotate()` the voice agent uses, with geometry supplied and `manual: true` (`type: area` + `ring`, `type: route` + `path`, `type: pin` + coordinates). `resolveSpec` short-circuits manual specs (`resolveManualSpec`) so no geocoder, Places or Overpass call is made. A drawn area is a real (not synthesized) outline and drapes solid; a drawn line is a `route` with `mode: 'manual'`, labelled with its length and never a travel time; a pin is a point. Drawn marks therefore render with the whiteboard look, persist, appear in `.list()`, and clear with `clear_annotations` / `.clear()`. A drawn shape is never merged with another as a duplicate: every one is drawn on purpose, and every one is unnamed until its row names it, so two pins dropped close together are two pins.
 - **A vertex is a lon/lat, and the mark is DRAPED.** Clicks are picked through `pickWorldFromScreen` — one of two scene helpers the annotation resolver factory (`src/annotations/resolver.js`) exposes alongside `sampleGroundHeight`, so the app has ONE depth-aware pick cascade rather than a second written beside it — which returns the height the pick landed on as well as the coordinate, so the live preview hangs on the roof or hillside under the pointer instead of sinking to sea level. The world renderer draws areas and routes with `clampToGround`, so the height is dropped at finish in one place (`finishSpec`) rather than being carried downstream and discarded silently: what you get is the outline you drew, lying on the surface beneath it.
-- **Draped marks classify onto `ClassificationType.BOTH`** — terrain AND 3D tiles — not onto 3D tiles alone. With `CESIUM_3D_TILE` alone, every area fill, area outline, route and arrow renders nothing on a keyless boot, where Cesium's own globe carries Esri/OSM imagery and there are no tiles to classify against: the labels appear and the geometry does not, for spoken and hand-drawn annotations alike. `scripts/qa-draw-tool.mjs` counts the mark's own colour in the rendered frame before and after a shape is finished, on a keyed AND a keyless server, so "the board says there is a mark" cannot pass for "the mark is on screen".
+- **Draped marks classify onto `ClassificationType.BOTH`** — terrain AND 3D tiles — not onto 3D tiles alone. With `CESIUM_3D_TILE` alone, every area fill, area outline, route and arrow renders nothing on a keyless boot, where Cesium's own globe carries Esri imagery and there are no tiles to classify against: the labels appear and the geometry does not, for spoken and hand-drawn annotations alike. `scripts/qa-draw-tool.mjs` counts the mark's own colour in the rendered frame before and after a shape is finished, on a keyed AND a keyless server, so "the board says there is a mark" cannot pass for "the mark is on screen".
 - **A finished area is a CLOSED ring.** The fill polygon closes itself but the outline beside it is a polyline, so an open ring would draw every edge except the one back to the first vertex — a triangle with two sides. `finishSpec` repeats the first position at the end. A line is never closed: joining its ends would invent a segment nobody drew.
 - Drawn-line distance labels select metres or kilometres after rounding to the nearest metre, so a 999.5-metre line displays as `1.0 km` rather than `1000 m`, and drop the kilometre decimal from 9.95 km. The placed mark's label (shared with spoken routes and arrows) rounds before each unit cut, so a 996-metre line is labelled `1.0 km`, not `1000 m`, and a 9,960-metre one `10 km`, not `10.0 km`.
 - **Measurements and centres are computed on unwrapped longitudes** (`unwrapLongitudes` / `wrapLongitude` in `drawMode.js`, used by `ringAreaM2`, `ringCentroid` and the engine's manual-area anchor). Under raw arithmetic a ~50,000 m² rectangle straddling the antimeridian reads its 0.002° width as 359.998°, measures thousands of square kilometres and anchors on the Greenwich meridian, half a world from the shape. Path length needs no unwrapping — haversine is periodic in the longitude delta — and a test pins that so a "fix" cannot break it.
@@ -5664,7 +5718,7 @@ at the view center as unknown.
 - **Box.** SELECT BOX (`src/ui/imageryBoxTool.js`) claims the pointer like Draw, borrows the stock click actions and freezes the camera only mid-drag; USE VIEW takes the camera rectangle; `boxFromPinAt` grows a 10 km box. Boxes must be ≤ 1,000 km a side and inside the Web-Mercator limit (`validateBox`). A drag whose corners are more than 180° of longitude apart is the short box across the dateline (west > east), measured on that short arc. The draw port previews the wrapped rectangle and its dashed outline during the drag. Worldview Snapshots rejects a west > east BBOX, so EXPORT (`Select one side of the dateline`) and `get_recent_imagery` (`The area must not cross the antimeridian`) refuse a dateline box without requesting one. A refusal (`boxError`, including the tool's own via `reportBoxRefusal`) stays at the top of the panel until a box succeeds; a view over the cap is refused with its size, never shrunk. An oversized box or view (`Box is … km wide · limit 1,000 km`, `View is … wide · …`) sets the hint to `Zoom in or draw a smaller box` and enables ZOOM IN: `zoomToFit()` flies top-down (1.2 s) to the refused box's centre, or the ground under the canvas centre for a view, at the height whose view is about 400 km wide for the canvas aspect and the camera's vertical FOV (`fitViewHeightM`, clamped 5–400 km), and returns that height.
 - **Modes, pins and the preview.** The mode is explicit: `image` (one pinned day, slot `a`), `basemap` (that day on the left of a swipe, the basemap on the right: slot `a` splits LEFT and there is no second layer) and `ab` (day `a` left, day `b` right). `setAssignment(slot, key | null)` / `toggleAssignment(slot, key)` pin and unpin; a day is in one slot at most (pinning it in the other slot moves it) and an empty day cannot be pinned. `setMode()` keeps both pins; `b` only drapes in `ab`. While the mode's first empty slot exists the focused day previews in it: a click at once, arrow keys after 250 ms of quiet (`FOCUS_DEBOUNCE_MS`, one timer, last day wins); an unprobed day is followed and previews when its probe says present, an empty or unknown day never drapes and the previous preview stays. A pin change drops the preview until focus moves again, and unpinning takes that layer off at once. `rankLatest` picks START HERE coverage first (a present HLS day whose footprints cover the box, or have none, beats a newer sliver), then newest with all granules ≤ 20% known cloud, then newest; slivers only as `partial`; else the newest non-empty VIIRS day; it is focused and previewed after each search when nothing is pinned. When that day probes empty the next ranked day takes over, and focus still on the empty day moves with it, so the successor drapes once its probe says present; a day the user picked meanwhile, still being probed or debounced, keeps the slot instead (and the Esri lease while it waits), and if that pick probes empty, fails, loses its source or gives way to an empty card the hand-over goes ahead. Escape clears the preview (`clearPreview()`), then cancels the box tool, then blurs — with SELECT BOX armed too, through the tool's `onEscape` interceptor wired in `createApplicationTools`. Pins, mode, box and split changes made in the panel are published with `adoptLayerParams`, never while a share link is being applied.
 - **Rendering.** Each of the two slots owns up to two GIBS layers through the renderer's globe port, one on each side of ±180° for a dateline box. `src/maps/imageryHost.js` resolves the surface: the globe while it shows, the photoreal tileset while the globe is hidden, or none (the panel says so). The port moves layers between surfaces. A new port rebuilds them. `MapSourceController.subscribe()` fires after every settled stack switch (silent switches and fallbacks included) and the layer rebinds on it. Tile requests pass a six-slot semaphore of our own (Cesium's global limits are untouched). Under `requestRenderMode` a deferred tile needs a later frame, but a deferral must never request one itself or a stalled tile keeps the scene rendering every frame: a request that finds the semaphore full asks for nothing (the settling request asks for one frame), and a tile Cesium itself deferred goes through one coalesced 250 ms retry. A dateline probe requests both sides of ±180 concurrently, starting the wider side first. Each has a 15 s header deadline, and caller cancellation reaches both. Either side with data makes the day present. Only two confirmed-empty sides make it empty. A failed or timed-out request leaves that side unproven. Both products omit confirmed-empty sides. VIIRS drapes only confirmed imagery because its JPEG would show an empty side as black. HLS can also drape an unproven side. A re-probe keeps earlier proof, present or empty, for a side it could not reach and reuses the layers when the draped rectangles stay the same. DETAILS shows coverage `partial` when a side is confirmed empty and `unknown` when a side is only unproven. Thumbnails: three days probed at once (two fetches each for a dateline box), sixteen decoded images, least-recently-used where a `get` read is never a use; eviction keeps the probe result. The strip's visible window is probed around the focused card; the pinned and previewed days are probed wherever they sit, at the focused card's priority, so a pin restored or assigned off-screen still drapes. A thumbnail request pass over a non-empty strip ends with `retain()`, which cancels queued and in-flight work for days it no longer wants (focus, visible range, pins, sources, the empty-day filter, a share link); a cancelled day already probed present keeps its status. When an automatic day probes empty, its successor is requested again, since scrolling may have cancelled that probe.
-- **Esri surface and the swipe.** While any image is on the map (a preview included) the layer holds the map lease (`acquireImageryComparison`, owner `recent-imagery`, `esri-if-photoreal`): on Google 3D the map switches to Esri, because 30 m pixels over 3D buildings do not read, and Cesium's split only works on the globe. The lease is handed back, and Google 3D restored unless the operator changed maps meanwhile, when the last image leaves the map or the layer is disabled; the notice line says so while it holds. While a day is shown the imagery keeps Esri: a manual switch that lands on Google 3D is answered at once with a new lease under the same policy (`keepEsri`), the notice reads `Imagery stays on Esri · CLEAR to use Google 3D`, and the divider never suspends because of a map switch. It re-leases once per switch generation and only for a manual one (`MapSourceController#getSwitchOrigin()` is `manual` for an outside `setStack`, `automatic` for the controller's own fallback or recovery), never for the lease's own switch and never while releasing, so CLEAR and disable still return to Google 3D; a lease another owner holds stays refused. When Esri fails and the controller falls back to Google 3D on its own, the layer lets the lease go without restoring anything, both days drape on the tileset without a swipe and the guidance reads `Esri map unavailable · no swipe`; only the next manual switch to Google 3D takes Esri again, so a failing Esri map is never retried in a loop. Switching between globe stacks (Esri, OSM) only rebinds. On a tileset host both images drape without a swipe. The split control (`createImagerySplit`, labels A / B, or IMAGE / BASEMAP) exists only while a swipe is live, recentres on every new comparison (not while scrubbing the second day), except once for a split restored from a link. There is no keyboard shortcut (Space is the app's push-to-talk): SWAP (`#ri-swap`, in the controls row, its slot reserved and the button disabled while no swipe is live) trades the two sides, A to the right and B to the left, or the image to the right of the basemap, and a second click restores; the hint reads `Drag the divider · SWAP trades sides`. The swap is not in the share link, and every new comparison starts unswapped. One opacity applies to both drapes. Another owner holding the lease is reported and the images still drape.
+- **Esri surface and the swipe.** While any image is on the map (a preview included) the layer holds the map lease (`acquireImageryComparison`, owner `recent-imagery`, `esri-if-photoreal`): on Google 3D the map switches to Esri, because 30 m pixels over 3D buildings do not read, and Cesium's split only works on the globe. The lease is handed back, and Google 3D restored unless the operator changed maps meanwhile, when the last image leaves the map or the layer is disabled; the notice line says so while it holds. While a day is shown the imagery keeps Esri: a manual switch that lands on Google 3D is answered at once with a new lease under the same policy (`keepEsri`), the notice reads `Imagery stays on Esri · CLEAR to use Google 3D`, and the divider never suspends because of a map switch. It re-leases once per switch generation and only for a manual one (`MapSourceController#getSwitchOrigin()` is `manual` for an outside `setStack`, `automatic` for the controller's own fallback or recovery), never for the lease's own switch and never while releasing, so CLEAR and disable still return to Google 3D; a lease another owner holds stays refused. When Esri fails and the controller falls back to Google 3D on its own, the layer lets the lease go without restoring anything, both days drape on the tileset without a swipe and the guidance reads `Esri map unavailable · no swipe`; only the next manual switch to Google 3D takes Esri again, so a failing Esri map is never retried in a loop. Switching between globe stacks (Esri, MapTiler) only rebinds. On a tileset host both images drape without a swipe. The split control (`createImagerySplit`, labels A / B, or IMAGE / BASEMAP) exists only while a swipe is live, recentres on every new comparison (not while scrubbing the second day), except once for a split restored from a link. There is no keyboard shortcut (Space is the app's push-to-talk): SWAP (`#ri-swap`, in the controls row, its slot reserved and the button disabled while no swipe is live) trades the two sides, A to the right and B to the left, or the image to the right of the basemap, and a second click restores; the hint reads `Drag the divider · SWAP trades sides`. The swap is not in the share link, and every new comparison starts unswapped. One opacity applies to both drapes. Another owner holding the lease is reported and the images still drape.
 - **Panel.** `#recent-imagery-panel` is rail markup in the Context view (`src/ui/views/ContextView.vue`) beside `#weather-panel`, registered in `PanelLayoutController`, `PanelChrome` and the share panel state (`ui` token `i`), hidden while the layer is off and opened on first appearance unless a stored or shared collapse choice exists (`dataset.collapsedPreference`). `LayerPanel.attachRecentImagery(factory)` mounts the readout (`createRecentImageryPanel` in `src/ui/recentImagery.js`) into its `data-rail-scroller` body, as the weather readout is mounted. The body is a fixed stack in which no block changes height and no control moves in any state: `#ri-actions` (SELECT BOX · USE VIEW · CLEAR, rail-card actions), `#ri-notice` (one line: `#ri-notice-text` with the refusal, error, CLEAR notice or the Esri note, and `#ri-zoom-in` in a fixed slot at its right end, reserved unless an oversized box or view can be fitted), `#ri-strip` (day cards newest first: thumbnail, date, sensor, cloud, START HERE, PREVIEW, and a SHOW chip or A and B chips; ← → Home End move, S / A / B pin, Enter previews), `#ri-hint` (one line: the next step), `#ri-selection` (`#ri-mode` IMAGE · VS BASEMAP · A / B, then `#ri-slot-a` and `#ri-slot-b` with `#ri-unpin-a` / `#ri-unpin-b` kept in place when empty), `#ri-controls` (`#ri-opacity`, EXPORT / EXPORT A and EXPORT B) and `#ri-details`, a collapsed rail card holding the focused day's acquisition, coverage and granules, catalog notes, the empty-days toggle and the imagery credit. Absent controls are reserved (invisible), never removed. Every render preserves the body's `scrollTop`; opening DETAILS then scrolls its card into view once.
 - **Share links.** Layer options (token `1`): box edges as integers at degrees × 100000, pins `a` and `b` as compact days (`S20260918`), `m` mode (0 image, 1 basemap, 2 A / B), `p` split percent (share-link only: never stored locally) and `v` for the daily overview. Row chips: `MORE DETAIL · 30 m` (on) and `DAILY OVERVIEW · 250 m` (off).
 - Regression surface: the colocated `*.test.mjs` beside each module (shared doubles in `src/layers/recentImagery/testDoubles.mjs`; `src/ui/recentImagery.test.mjs` includes a DOM-structure guard: every control keeps its place in the tree, nothing is hidden, and every fixed-height block keeps the class the stylesheet fixes its height by; it has no layout, so it cannot see movement), `src/ui/layerPanel.test.mjs` (mount), `src/maps/controller.test.mjs` (`subscribe`), `src/data/layerState.test.mjs` (codec), `src/sharelink.celestial.test.mjs` (panel token), and the live gate `scripts/qa-recent-imagery.mjs`, which also measures every control's rect, relative to the panel, across the transitions within 1 px; that measurement is the real layout-shift check. `QA_RECENT_IMAGERY_SLOW_RENDER=1` gives loaded software renderers a 4 s zoom deadline and an 8-sample stability tail; the default is 2 s and 12 samples.
@@ -5938,7 +5992,7 @@ renderer's own objects: the allow-list of files that may,
   Renderer-only startup (Cesium's free-look limit, credit keyboard access)
   runs in that plugin's `create`.
 - The map stacks switch through the plugin's map engine, else the globe
-  port (`src/maps/globeEngine.js`): Esri and OSM as `xyz` imagery, Cesium
+  port (`src/maps/globeEngine.js`): Esri as `xyz` imagery, Cesium
   ion imagery as `world` imagery, terrain as `world` terrain, or the
   ellipsoid where no keyless terrain is offered, and photoreal as the port's
   photoreal base. A photoreal base that fails to come back leaves the globe
@@ -6389,10 +6443,11 @@ both a matching name and containment of the geocoded point.
 ## Map source factories and coordination
 
 Map selection is composed from separate imagery, terrain and 3D factories.
-The default registry holds Google 3D, Esri Satellite, MapTiler Streets,
-TomTom Maps and OSM, with their setup guidance and preset/share IDs. Esri falls back to OSM
-on construction failure or two active tile failures, and
-credits follow the source actually displayed. Terrain stays lazy while the
+The default registry holds Google 3D, Esri Satellite and MapTiler Streets,
+with their setup guidance and preset/share IDs. Esri errors are
+reported without an OSM fallback; failed switches retain the prior source or use
+the configured Google 3D recovery. Credits follow the source actually displayed.
+Terrain stays lazy while the
 photoreal globe is hidden.
 
 Map-stack subscribers hear each settled activation once. A subscriber removed
@@ -6403,11 +6458,13 @@ same, so scene handoffs keep loaded tiles.
 
 Map credentials are passed to each source constructor rather than changing SDK-wide Google or ion defaults.
 
-Bing Aerial and Bing Labels are retired. Their chips, search/voice commands,
+Bing Aerial, Bing Labels and the OSM basemap are retired. Their chips, search/voice commands,
 source factories and renderer world-imagery path are removed. Cesium ion remains
 available for Google 3D fallback and world terrain. Legacy share-link enum slots
-are reserved without renumbering Esri or OSM; retired selections follow the
-existing unknown-map fallback and never construct Bing imagery.
+are reserved without renumbering retained maps; retired selections follow the
+existing unknown-map handling and never construct Bing or OSM imagery.
+OpenFreeMap labels, road overlays, OSM-based data layers and required attribution
+remain independent of the retired OSM raster basemap.
 
 The catalog, the default registry and the controller are Cesium-free: they
 reach the map sources, and the scene operations a switch makes (imagery
@@ -6419,8 +6476,7 @@ unless its plugin hands the application a map engine of its own
 
 - Esri World Imagery as `xyz` imagery to its deepest level (23); Esri's "Map
   data not yet available" picture is answered as a missing tile, so the
-  parent's imagery stays, and a refused tile counts toward the fallback to
-  OSM. OSM as `xyz` imagery to level 19.
+  parent's imagery stays, and repeated refused tiles produce an explicit error.
 - Photoreal as the port's photoreal base, through the Google key, else
   Google's session tokens, else the ion copy
   (`src/render/cesium/google3d.js`). Turned off, Cesium's globe port keeps the
