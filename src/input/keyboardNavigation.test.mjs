@@ -486,6 +486,55 @@ test('keyboard tilt respects pitch limits and rotation wraps the compass', (t) =
   assert.ok(Math.abs(h.camera.pose().pitch + Math.PI / 2) < 1e-9);
 });
 
+test('tilt keeps its screen direction after reaching straight down and reversing', (t) => {
+  const h = fixture(t);
+  for (const [lat, lon, heading] of [
+    [0, 0, 0],
+    [30.3, -97.7, 1],
+    [51.5, 0, 2.4],
+    [89.9, 179.9, 5],
+  ]) {
+    h.setPose({
+      lat,
+      lon,
+      height: 1000,
+      heading,
+      pitch: -Math.PI / 4,
+      roll: 0,
+    });
+    const initialRight = h.camera.pose().right;
+    h.key('keydown', 'ArrowDown', { ctrlKey: true });
+    for (let frame = 0; frame < 40; frame++) {
+      const before = h.camera.pose();
+      h.tick(100);
+      assert.ok(
+        dot(sub(h.camera.pose().direction, before.direction), before.up) <=
+          1e-10,
+      );
+      assert.ok(dot(h.camera.pose().right, initialRight) > 0.999);
+    }
+    h.key('keyup', 'Control');
+    const start = h.camera.pose();
+    h.key('keydown', 'ArrowUp', { ctrlKey: true });
+    const target = h.picked();
+    const range = distance(start.position, target);
+    for (let frame = 0; frame < 10; frame++) {
+      const before = h.camera.pose();
+      h.tick(100);
+      const direction = dot(
+        sub(h.camera.pose().direction, before.direction),
+        before.up,
+      );
+      assert.ok(
+        direction > 0,
+        `tilt reversed at ${lat}, ${lon}, heading ${heading}, frame ${frame}: ${direction}`,
+      );
+      assertCentered(h, target, range);
+    }
+    h.key('keyup', 'Control');
+  }
+});
+
 test('tilt and rotation honor their independent input controls', (t) => {
   const h = fixture(t);
   h.camera.controls.enableTilt = false;

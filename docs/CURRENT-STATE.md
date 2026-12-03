@@ -50,6 +50,8 @@ position and altitude change during tilt. Orbit rates remain 37.5 degrees/second
 for tilt and 56.25 degrees/second for rotation. Input controls, pitch limits and
 a clearance above the pivot's ground plane bound the motion; it cannot tilt
 through straight down or past the pivot's horizon. Diagonal input is normalized.
+The horizontal tilt axis stays aligned with screen-right, falling back to its
+ground-plane projection at straight down, so rounding cannot reverse tilt.
 When the center is over sky with no map hit, the turn is ignored with a console
 warning rather than reverting to an in-place turn.
 Releasing the modifier stops the turn, including when macOS omits an arrow's
