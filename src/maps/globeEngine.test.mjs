@@ -78,8 +78,18 @@ test('both street basemaps also switch through the renderer-neutral globe port',
       assert.equal(controller.getActiveId(), id);
       const spec = calls(renderer, 'imagery.add').at(-1).args[0];
       assert.equal(spec.tileSize, 256);
-      assert.equal(spec.kind, 'xyz');
-      assert.equal(renderer.globe.imagery.list().length, 1);
+      assert.equal(spec.kind, id === 'maptiler-streets' ? 'canvas' : 'xyz');
+      assert.equal(
+        renderer.globe.imagery.list().length,
+        id === 'maptiler-streets' ? 2 : 1,
+      );
+      if (id === 'maptiler-streets') {
+        const [overview, detail] = calls(renderer, 'imagery.add').slice(-2);
+        assert.equal(overview.args[0], spec.overview);
+        assert.equal(overview.args[0].maxLevel, 0);
+        assert.equal(overview.args[0].tileSize, 512);
+        assert.deepEqual([overview.args[1], detail.args[1]], [0, 1]);
+      }
       assert.ok(renderer.credits.list().some((credit) => credit.inline));
     }
   } finally {

@@ -6,7 +6,12 @@ import {
   createCesiumGlobe,
   markBaseTileset,
 } from './globe.js';
-import { hookProvider, TILE_RETRY_DELAY_MS, xyzTileUrl } from './imagery.js';
+import {
+  hookProvider,
+  providerFor,
+  TILE_RETRY_DELAY_MS,
+  xyzTileUrl,
+} from './imagery.js';
 
 const ALL = new Set([
   'imageHooks',
@@ -85,6 +90,40 @@ function setup(capabilities = ALL) {
 }
 
 const providerUrl = (layer) => layer.imageryProvider.url;
+
+test('expensive imagery suppresses speculative ancestors only while shown and restores host policy', () => {
+  const { scene, port, dispose } = setup();
+  scene.globe.preloadAncestors = true;
+  const plain = port.imagery.add({ kind: 'xyz', url: url('plain') });
+  assert.equal(scene.globe.preloadAncestors, true);
+  const first = port.imagery.add({
+    kind: 'xyz',
+    url: url('first'),
+    preloadAncestors: false,
+  });
+  const second = port.imagery.add({
+    kind: 'xyz',
+    url: url('second'),
+    preloadAncestors: false,
+  });
+  assert.equal(scene.globe.preloadAncestors, false);
+  first.show = false;
+  second.remove();
+  assert.equal(scene.globe.preloadAncestors, true);
+  first.show = true;
+  assert.equal(scene.globe.preloadAncestors, false);
+  first.remove();
+  assert.equal(scene.globe.preloadAncestors, true);
+  plain.remove();
+  scene.globe.preloadAncestors = false;
+  port.imagery.add({ kind: 'xyz', url: url('last'), preloadAncestors: false });
+  dispose();
+  assert.equal(
+    scene.globe.preloadAncestors,
+    false,
+    'a host that disabled preloading stays disabled',
+  );
+});
 
 test('port layers keep their order above layers others added', () => {
   const { scene, port } = setup();
@@ -387,6 +426,35 @@ test('a single-image layer can take its canvas itself', async () => {
     () => imagery.add({ kind: 'single-image', url: 'tile.png', image }),
     /not both/,
   );
+});
+
+test('canvas imagery waits for asynchronous vector drawing before publishing the tile', async (t) => {
+  const document = globalThis.document;
+  globalThis.document = { createElement: () => ({}) };
+  t.after(() => {
+    if (document === undefined) delete globalThis.document;
+    else globalThis.document = document;
+  });
+  let finish;
+  const provider = providerFor({
+    kind: 'canvas',
+    tiling: 'webMercator',
+    drawTile: () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  });
+  let ready = false;
+  const pending = provider.requestImage(0, 0, 0).then((canvas) => {
+    ready = true;
+    return canvas;
+  });
+  await Promise.resolve();
+  assert.equal(ready, false);
+  finish();
+  const canvas = await pending;
+  assert.equal(canvas.width, 256);
+  assert.equal(ready, true);
 });
 
 test('fetchTile fetches in place of the provider, with the URL it would fetch', async (t) => {

@@ -104,8 +104,11 @@ export interface ImagerySpec {
    * with both, or with `image` on another kind, throws a `TypeError`.
    */
   image?: HTMLCanvasElement;
-  /** `'canvas'` (`imageHooks`): draws one tile. */
-  drawTile?: (tile: TileRequest, canvas: HTMLCanvasElement) => void;
+  /** `'canvas'` (`imageHooks`): draws one tile; asynchronous drawing is awaited. */
+  drawTile?: (
+    tile: TileRequest,
+    canvas: HTMLCanvasElement,
+  ) => void | Promise<void>;
   subdomains?: string[];
   tiling?: TilingScheme;
   rectangle?: GeoRect;
@@ -121,6 +124,12 @@ export interface ImagerySpec {
   credit?: Credit;
   /** Requests in flight at once for this layer. */
   maxConcurrentRequests?: number;
+  /**
+   * False opts out of speculative ancestor loading while this layer is shown.
+   * This renderer-wide hint does not reduce the detail of visible tiles;
+   * omitting it preserves the host's preloading policy.
+   */
+  preloadAncestors?: boolean;
   /** HTTP statuses retried rather than treated as missing. */
   retryStatuses?: number[];
   /**

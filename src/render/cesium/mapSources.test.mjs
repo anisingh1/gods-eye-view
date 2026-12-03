@@ -39,14 +39,13 @@ test('street basemaps require their own keys and preserve the keyless default', 
   assert.equal(maptiler.available, true);
   assert.equal(tomtom.available, true);
   const provider = await maptiler.imagery();
-  assert.equal(new URL(provider.url).searchParams.get('key'), 'fixture&key');
-  assert.match(
-    provider.url,
-    /\/maps\/streets-v4\/256\/\{z\}\/\{x\}\/\{y\}\.png/,
-  );
+  assert.equal(typeof provider.requestImage, 'function');
+  assert.equal(typeof provider.destroy, 'function');
   assert.equal(provider.tileWidth, 256);
   assert.equal(provider.tileHeight, 256);
   assert.equal(provider.maximumLevel, 20);
+  provider.destroy();
+  assert.equal(provider.isDestroyed(), true);
   const roads = await tomtom.imagery();
   assert.equal(roads.url, '/api/tomtom/basic/{z}/{x}/{y}.png');
   assert.equal(roads.maximumLevel, 22);
@@ -76,6 +75,29 @@ test('only retained maps are registered and retired world imagery cannot acquire
     () => providerFor({ kind: 'world', worldStyle: 'aerialLabels' }),
     /Unknown imagery kind/,
   );
+});
+
+test('native MapTiler switches suppress ancestor preloading and restore it on removal', () => {
+  const provider = cesiumMapEngine.imagery.maptiler('fixture');
+  const viewer = {
+    scene: { globe: { preloadAncestors: true } },
+    imageryLayers: new Cesium.ImageryLayerCollection(),
+  };
+  const layer = cesiumMapEngine.createImageryLayer(provider);
+  try {
+    cesiumMapEngine.addImageryLayer(viewer, layer, 0);
+    assert.equal(viewer.imageryLayers.length, 2);
+    assert.equal(viewer.imageryLayers.get(0).imageryProvider.maximumLevel, 0);
+    assert.equal(viewer.imageryLayers.get(0).imageryProvider.tileWidth, 512);
+    assert.equal(viewer.imageryLayers.get(1), layer);
+    assert.equal(viewer.scene.globe.preloadAncestors, false);
+    cesiumMapEngine.removeImageryLayer(viewer, layer);
+    assert.equal(viewer.imageryLayers.length, 0);
+    assert.equal(viewer.scene.globe.preloadAncestors, true);
+  } finally {
+    if (!layer.isDestroyed()) cesiumMapEngine.removeImageryLayer(viewer, layer);
+    provider.destroy();
+  }
 });
 
 test('Esri uses Re:Earth without keys and preserves ion terrain when configured', async () => {

@@ -180,6 +180,31 @@ test('the pre-load skips a hidden globe and a provider that cannot fetch', () =>
   assert.deepEqual(view.requests, []);
 });
 
+test('look-ahead preloads detail rather than its whole-world overview underlay', () => {
+  const view = movingViewer({ zoom: 16 });
+  const overview = {
+    ...view.provider,
+    shows: 'map-overview',
+    maximumLevel: 0,
+    requestImage: () => assert.fail('the cached overview needs no look-ahead'),
+  };
+  view.viewer.imageryLayers = {
+    length: 2,
+    get: (i) => ({
+      show: true,
+      alpha: 1,
+      imageryProvider: i === 0 ? overview : view.provider,
+    }),
+  };
+  try {
+    view.run(PREFETCH_INTERVAL_MS * 2);
+    assert.ok(view.requests.length > 0);
+    assert.ok(view.requests.every((key) => Number(key.split('/')[0]) > 0));
+  } finally {
+    view.lookAhead.destroy();
+  }
+});
+
 test('the pre-load is throttled, at the level Cesium draws, and waits out a tilt', () => {
   const view = movingViewer({ zoom: 16 });
   // Tilted off nadir the view looks away from the track: nothing asked.

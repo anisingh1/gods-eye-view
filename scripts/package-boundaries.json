@@ -308,9 +308,10 @@
       "src/data/units.js",
       "src/ui/coordinateText.js",
       "src/ui/views/panels/LocalSdrPanel.vue",
-      "src/maps/streetMaps.js"
+      "src/maps/streetMaps.js",
+      "src/maps/maptilerVector.js"
     ],
-    "external": ["vue", "pinia", "vue-i18n"]
+    "external": ["vue", "pinia", "vue-i18n", "maplibre-gl"]
   },
   "i18n": {
     "exports": ["./i18n"],
@@ -1377,9 +1378,11 @@
       "src/reducedMotion.js",
       "src/data/units.js",
       "src/ui/localSdrControls.js",
-      "src/maps/streetMaps.js"
+      "src/maps/streetMaps.js",
+      "src/maps/maptilerVector.js"
     ],
     "external": [
+      "maplibre-gl",
       "cesium",
       "vue",
       "pinia",
@@ -1712,9 +1715,16 @@
       "src/data/viewSheet.js",
       "src/data/spriteOrder.js",
       "src/render/cesium/imageryLookAheadMath.js",
-      "src/maps/streetMaps.js"
+      "src/maps/streetMaps.js",
+      "src/maps/maptilerVector.js"
     ],
-    "external": ["cesium", "pbf", "@mapbox/vector-tile", "kdbush"]
+    "external": [
+      "cesium",
+      "pbf",
+      "@mapbox/vector-tile",
+      "kdbush",
+      "maplibre-gl"
+    ]
   },
   "render-cesium-unbound": {
     "exports": ["./render/cesium/unbound"],
@@ -1813,9 +1823,16 @@
       "src/time/frameWait.js",
       "src/data/viewSheet.js",
       "src/data/spriteOrder.js",
-      "src/maps/streetMaps.js"
+      "src/maps/streetMaps.js",
+      "src/maps/maptilerVector.js"
     ],
-    "external": ["cesium", "pbf", "@mapbox/vector-tile", "kdbush"]
+    "external": [
+      "cesium",
+      "pbf",
+      "@mapbox/vector-tile",
+      "kdbush",
+      "maplibre-gl"
+    ]
   },
   "earthquakes": {
     "exports": ["./layers/earthquakes"],
@@ -1874,9 +1891,10 @@
       "src/maps/engine.js",
       "src/maps/keylessTerrain.js",
       "src/maps/attribution.js",
-      "src/maps/streetMaps.js"
+      "src/maps/streetMaps.js",
+      "src/maps/maptilerVector.js"
     ],
-    "external": ["cesium"]
+    "external": ["cesium", "maplibre-gl"]
   },
   "fire-layer": {
     "exports": ["./layers/firms"],
@@ -2717,9 +2735,16 @@
       "src/maps/keylessTerrain.js",
       "src/data/viewSheet.js",
       "src/data/spriteOrder.js",
-      "src/maps/streetMaps.js"
+      "src/maps/streetMaps.js",
+      "src/maps/maptilerVector.js"
     ],
-    "external": ["cesium", "pbf", "@mapbox/vector-tile", "kdbush"]
+    "external": [
+      "cesium",
+      "pbf",
+      "@mapbox/vector-tile",
+      "kdbush",
+      "maplibre-gl"
+    ]
   },
   "voice-connection": {
     "exports": [
@@ -3931,9 +3956,11 @@
       "src/layers/rail/selectedTrain.js",
       "src/layers/transit/selectedVehicle.js",
       "src/render/cesium/imageryLookAheadMath.js",
-      "src/maps/streetMaps.js"
+      "src/maps/streetMaps.js",
+      "src/maps/maptilerVector.js"
     ],
     "external": [
+      "maplibre-gl",
       "@mapbox/vector-tile",
       "cesium",
       "egm96-universal",
@@ -4567,9 +4594,11 @@
       "src/layers/traffic/raster.js",
       "src/layers/rail/selectedTrain.js",
       "src/layers/transit/selectedVehicle.js",
-      "src/maps/streetMaps.js"
+      "src/maps/streetMaps.js",
+      "src/maps/maptilerVector.js"
     ],
     "external": [
+      "maplibre-gl",
       "cesium",
       "egm96-universal",
       "@mapbox/vector-tile",

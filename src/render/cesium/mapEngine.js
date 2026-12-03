@@ -20,6 +20,10 @@ import {
   createTomtomImagery,
 } from './mapImagery.js';
 import { createKeylessTerrain, createWorldTerrain } from './mapTerrain.js';
+import { suppressAncestorPreloading } from './imagery.js';
+
+const preloadReleases = new WeakMap();
+const overviewLayers = new WeakMap();
 
 export const cesiumMapEngine = Object.freeze({
   imagery: Object.freeze({
@@ -33,7 +37,12 @@ export const cesiumMapEngine = Object.freeze({
     keyless: createKeylessTerrain,
   }),
   /** The layer a globe stack's imagery provider draws through. */
-  createImageryLayer: (provider) => new Cesium.ImageryLayer(provider),
+  createImageryLayer(provider) {
+    const layer = new Cesium.ImageryLayer(provider);
+    if (provider.overview)
+      overviewLayers.set(layer, new Cesium.ImageryLayer(provider.overview));
+    return layer;
+  },
   requestRender(host) {
     viewerBehind(host)?.scene?.requestRender?.();
   },
@@ -54,11 +63,31 @@ export const cesiumMapEngine = Object.freeze({
   },
   /** Below every other imagery layer, at `index`. */
   addImageryLayer(host, layer, index) {
-    viewerBehind(host).imageryLayers.add(layer, index);
+    const viewer = viewerBehind(host);
+    const overview = overviewLayers.get(layer);
+    let at = index;
+    if (overview) {
+      at ??= viewer.imageryLayers.length;
+      viewer.imageryLayers.add(overview, at);
+      at += 1;
+    }
+    viewer.imageryLayers.add(layer, at);
+    if (layer.imageryProvider?.preloadAncestors === false)
+      preloadReleases.set(
+        layer,
+        suppressAncestorPreloading(viewer.scene.globe),
+      );
   },
   /** Removed and destroyed. */
   removeImageryLayer(host, layer) {
     viewerBehind(host).imageryLayers.remove(layer, true);
+    const overview = overviewLayers.get(layer);
+    if (overview) {
+      viewerBehind(host).imageryLayers.remove(overview, true);
+      overviewLayers.delete(layer);
+    }
+    preloadReleases.get(layer)?.();
+    preloadReleases.delete(layer);
   },
   /** A terrain factory's result: `{terrain}` or `{provider}`. */
   applyTerrain(host, result) {

@@ -67,8 +67,36 @@ Add `MAPTILER_API_KEY` under **POWER UP → MapTiler**; the existing TomTom key
 also enables TomTom Maps when it has Map Display access. A missing key disables
 that source with Provider Settings guidance.
 
-MapTiler Streets uses the Streets v4 raster map at 256px, through zoom 20;
-each tile counts as one API request, not a MapTiler SDK session. The free plan
+MapTiler Streets loads the Streets v4 vector style and tiles, with MapTiler's
+text, POI symbols and road shields removed in the app. A lazy MapLibre renderer
+paints the remaining cartography into 256px globe tiles through zoom 20, so it
+still follows terrain and tilted views. One offscreen WebGL map paints aligned
+4x4 groups in a single 1024px render, then crops each 256px tile without changing
+its zoom/style scale (world levels 0/1 stay 256/512px). Up to sixteen globe requests
+can share pending groups. An eight-region LRU retains at most 32 MiB of rendered RGBA
+pixels, in addition to the existing vector-tile cache, so revisits skip WebGL
+rendering. Both caches and the map are released with the map source; this adds
+no persistent/offline cache. Group rendering can fetch neighbouring data that
+a lone requested tile would not need.
+MapTiler opts out of Cesium's speculative ancestor preloading while its layer
+is shown: a city-level switch no longer renders every hidden zoom level and
+evicts the visible view from the cache. Visible terrain/imagery detail is
+unchanged; other sources regain the host's previous preloading policy.
+Before loading detail, the same renderer paints a label-free 512px whole-world
+overview at MapLibre zoom 0. A separate globe underlay keeps that coarse map
+visible while detailed tiles arrive, without rendering all intermediate zooms.
+The overview retains about 1 MiB of additional RGBA pixels outside the region
+LRU, so detail-cache churn cannot discard the preview. Both layers switch and
+are removed together; movement look-ahead still targets the detailed layer.
+Style metadata and MapLibre loading run concurrently on first use; renderer
+and worker initialization still have a first-use cost.
+Its worker is bundled locally with an explicit asset URL for both dev and builds.
+Our independent OpenFreeMap labels are enabled on this basemap; the saved
+Off/Labels/Roads and labels preference is retained, but duplicate OpenFreeMap
+road geometry is not drawn over MapTiler's own roads.
+
+Vector data, style and asset requests count toward MapTiler API usage, not
+MapTiler SDK sessions; one rendered globe tile is not one upstream request. The free plan
 has monthly limits and personal/non-commercial eligibility requirements;
 check [current pricing](https://www.maptiler.com/cloud/pricing/). Its key is
 client-exposed by design: restrict allowed origins in MapTiler Cloud. The
@@ -81,9 +109,9 @@ kept server-side. It shares the existing TomTom daily budget, memory/disk cache,
 and zoom levels still consume quota. Repeated tile failures on either street
 provider switch to Esri with an explicit provider-key/access/quota warning.
 
-Both street maps contain their own roads and labels, so the additional OpenFreeMap
-label/road overlay is suppressed on them, just as on OSM; the saved overlay
-choice returns on satellite or Google 3D. The Map preset recognizes all three
+TomTom Maps and OSM contain their own roads and labels, so the additional
+OpenFreeMap label/road overlay remains suppressed on them; the saved overlay
+choice returns on MapTiler, satellite or Google 3D. The Map preset recognizes all three
 street sources and keeps the selected one; from satellite it chooses the first
 available street source (MapTiler, TomTom, then OSM). Search/voice and view/share
 links support both sources without renumbering any existing map code.
@@ -132,8 +160,8 @@ Labels keep these CSS-pixel sizes while zooming. Collision-free spacing and
 a viewport-area budget allow about 170 labels at 1510×764, capped at 300 on
 larger screens. Area names retain priority over roads and POIs.
 The choice is saved in `gev:map-labels:v1`, restoring the previous
-`gev:tomtom-labels:v1` choice when no new preference exists. OSM, MapTiler Streets
-and TomTom Maps hide this overlay to avoid duplicate labels. In close Google
+`gev:tomtom-labels:v1` choice when no new preference exists. OSM and TomTom Maps
+hide this overlay to avoid duplicate labels. In close Google
 3D views, anchors use the application's shared
 ground-floor cache (validated mesh heights or bare-earth DEM), warming at most
 two missing coordinates per paint without requesting extra finest-detail tiles.

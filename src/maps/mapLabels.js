@@ -80,7 +80,10 @@ export function createMapLabels({
     }
     return response;
   });
-  const supportedMap = () => !STREET_MAP_IDS.includes(maps.getState().activeId);
+  const supportedMap = () => {
+    const id = maps.getState().activeId;
+    return id === 'maptiler-streets' || !STREET_MAP_IDS.includes(id);
+  };
   const active = () =>
     !destroyed && available && supportedMap() && choice !== 'off';
   function publish() {
@@ -229,7 +232,10 @@ export function createMapLabels({
     if (active()) {
       error = null;
       const current = generation;
-      if (choice === 'hybrid') {
+      if (
+        choice === 'hybrid' &&
+        maps.getState().activeId !== 'maptiler-streets'
+      ) {
         try {
           roadLayer = globe.imagery.add(
             openFreeMapRoadImagerySpec(source, (failure, key) => {

@@ -289,13 +289,21 @@ export const globeMapEngine = Object.freeze({
   addImageryLayer(host, handle, index) {
     const globe = findGlobe(host);
     if (!globe || released.has(handle)) return;
-    handle.layer = globe.imagery.add(handle.spec, index);
+    let at = index;
+    if (handle.spec.overview) {
+      at ??= globe.imagery.list().length;
+      handle.overview = globe.imagery.add(handle.spec.overview, at);
+      at += 1;
+    }
+    handle.layer = globe.imagery.add(handle.spec, at);
     layers.set(handle.spec, handle.layer);
   },
   removeImageryLayer(host, handle) {
     if (layers.get(handle.spec) === handle.layer) layers.delete(handle.spec);
     handle.layer?.remove();
     handle.layer = null;
+    handle.overview?.remove();
+    handle.overview = null;
   },
   applyTerrain(host, result) {
     // Where the renderer draws no terrain, the ellipsoid stays.

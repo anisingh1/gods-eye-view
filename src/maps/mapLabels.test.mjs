@@ -76,11 +76,21 @@ test('satellite labels sit above traffic, follow map switches and release all la
   assert.equal(renderer.globe.imagery.list().length, 1);
   assert.equal(renderer.globe.imagery.list()[0].drapeOn, 'all');
   assert.equal(row.note, '');
-  for (id of ['osm', 'maptiler-streets', 'tomtom-map']) {
+  for (id of ['osm', 'tomtom-map']) {
     changed();
     assert.equal(renderer.globe.imagery.list().length, 0);
     assert.match(row.note, /already included/);
   }
+  id = 'maptiler-streets';
+  changed();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(row.note, '');
+  assert.ok(labels.getStats().candidates > 0);
+  assert.equal(
+    renderer.globe.imagery.list().length,
+    0,
+    'MapTiler supplies road geometry; only our text overlay is needed',
+  );
   id = 'esri-imagery';
   changed();
   assert.equal(renderer.globe.imagery.list().length, 1);

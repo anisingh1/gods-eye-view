@@ -13,8 +13,15 @@ import { providerFor } from './imagery.js';
 
 export { ESRI_ATTRIBUTION_HTML } from '../../maps/attribution.js';
 
-export const createMaptilerImagery = (key) =>
-  providerFor(maptilerImagerySpec(key));
+export function createMaptilerImagery(key) {
+  const spec = maptilerImagerySpec(key);
+  const provider = providerFor(spec);
+  provider.overview = providerFor(spec.overview);
+  provider.preloadAncestors = spec.preloadAncestors;
+  provider.destroy = () => spec.destroy();
+  provider.isDestroyed = () => spec.isDestroyed();
+  return provider;
+}
 export const createTomtomImagery = () => providerFor(tomtomImagerySpec());
 
 export function createOsmImagery() {

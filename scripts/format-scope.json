@@ -435,6 +435,8 @@
   "src/maps/availability.js",
   "src/maps/catalog.js",
   "src/maps/streetMaps.js",
+  "src/maps/maptilerVector.js",
+  "src/maps/maptilerVector.test.mjs",
   "src/maps/mapLabels.js",
   "src/maps/mapLabelPaint.js",
   "src/maps/openFreeMapLabels.js",

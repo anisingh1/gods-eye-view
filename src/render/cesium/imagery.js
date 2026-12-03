@@ -45,6 +45,30 @@ const DRAPES = new Set(['surface', 'objects', 'all']);
 /** Delay before the one frame that asks again for deferred tiles. */
 export const TILE_RETRY_DELAY_MS = 250;
 
+const ancestorPreloads = new WeakMap();
+
+/** Share a temporary opt-out without overwriting the host's original policy. */
+export function suppressAncestorPreloading(globe) {
+  if (!globe) return () => {};
+  let state = ancestorPreloads.get(globe);
+  if (!state) {
+    state = { previous: globe.preloadAncestors, holds: 0 };
+    ancestorPreloads.set(globe, state);
+  }
+  state.holds += 1;
+  globe.preloadAncestors = false;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    state.holds -= 1;
+    if (state.holds === 0) {
+      globe.preloadAncestors = state.previous;
+      ancestorPreloads.delete(globe);
+    }
+  };
+}
+
 const rectangleOf = (rect) =>
   rect &&
   Cesium.Rectangle.fromDegrees(rect.west, rect.south, rect.east, rect.north);
@@ -83,6 +107,7 @@ function canvasProvider(spec) {
     tilingScheme,
     tileWidth: size,
     tileHeight: size,
+    shows: spec.shows,
     minimumLevel: spec.minLevel ?? 0,
     maximumLevel: spec.maxLevel,
     rectangle: rectangleOf(spec.rectangle) ?? tilingScheme.rectangle,
@@ -98,8 +123,9 @@ function canvasProvider(spec) {
       canvas.width = size;
       canvas.height = size;
       return guarded(() => {
-        spec.drawTile({ x, y, level }, canvas);
-        return Promise.resolve(canvas);
+        return Promise.resolve(spec.drawTile({ x, y, level }, canvas)).then(
+          () => canvas,
+        );
       });
     },
   };
@@ -574,6 +600,14 @@ export function createCesiumImagery(
         });
       });
     record.listeners = listeners;
+    const updatePreloading = () => {
+      if (!record.removed && record.show && spec.preloadAncestors === false)
+        record.releasePreloading ??= suppressAncestorPreloading(scene.globe);
+      else {
+        record.releasePreloading?.();
+        record.releasePreloading = null;
+      }
+    };
     record.ctx = ctx;
     record.watchErrors = watchErrors;
     const made = providerFor(spec);
@@ -614,6 +648,7 @@ export function createCesiumImagery(
       },
       set show(value) {
         record.show = Boolean(value);
+        updatePreloading();
         record.cesium.show = record.show && !record.timed;
         requestRender('imagery');
       },
@@ -664,6 +699,7 @@ export function createCesiumImagery(
       remove() {
         if (record.removed) return;
         record.removed = true;
+        updatePreloading();
         const i = layers.indexOf(record);
         if (i >= 0) layers.splice(i, 1);
         record.offError?.();
@@ -730,6 +766,7 @@ export function createCesiumImagery(
     }
     if (at === undefined || at > layers.length) at = layers.length;
     layers.splice(Math.max(0, at), 0, record);
+    updatePreloading();
     sync();
     requestRender('imagery');
     return handle;
