@@ -21,20 +21,24 @@ import {
 } from './locale.js';
 // Each catalog is its own chunk, loaded when its locale is chosen: the page
 // loads only the language it starts in, and another one when it switches.
+// Vite turns JSON into JavaScript modules; native Node imports require JSON attributes.
+const CATALOG_IMPORT_OPTIONS = import.meta.env
+  ? undefined
+  : { with: { type: 'json' } };
 const CATALOG_LOADERS = Object.freeze({
-  ar: () => import('./locales/ar.json', { with: { type: 'json' } }),
-  de: () => import('./locales/de.json', { with: { type: 'json' } }),
-  es: () => import('./locales/es.json', { with: { type: 'json' } }),
-  fr: () => import('./locales/fr.json', { with: { type: 'json' } }),
-  he: () => import('./locales/he.json', { with: { type: 'json' } }),
-  it: () => import('./locales/it.json', { with: { type: 'json' } }),
-  ja: () => import('./locales/ja.json', { with: { type: 'json' } }),
-  pt: () => import('./locales/pt.json', { with: { type: 'json' } }),
-  ru: () => import('./locales/ru.json', { with: { type: 'json' } }),
-  sv: () => import('./locales/sv.json', { with: { type: 'json' } }),
-  uk: () => import('./locales/uk.json', { with: { type: 'json' } }),
-  'zh-CN': () => import('./locales/zh-CN.json', { with: { type: 'json' } }),
-  'zh-Hant': () => import('./locales/zh-Hant.json', { with: { type: 'json' } }),
+  ar: () => import('./locales/ar.json', CATALOG_IMPORT_OPTIONS),
+  de: () => import('./locales/de.json', CATALOG_IMPORT_OPTIONS),
+  es: () => import('./locales/es.json', CATALOG_IMPORT_OPTIONS),
+  fr: () => import('./locales/fr.json', CATALOG_IMPORT_OPTIONS),
+  he: () => import('./locales/he.json', CATALOG_IMPORT_OPTIONS),
+  it: () => import('./locales/it.json', CATALOG_IMPORT_OPTIONS),
+  ja: () => import('./locales/ja.json', CATALOG_IMPORT_OPTIONS),
+  pt: () => import('./locales/pt.json', CATALOG_IMPORT_OPTIONS),
+  ru: () => import('./locales/ru.json', CATALOG_IMPORT_OPTIONS),
+  sv: () => import('./locales/sv.json', CATALOG_IMPORT_OPTIONS),
+  uk: () => import('./locales/uk.json', CATALOG_IMPORT_OPTIONS),
+  'zh-CN': () => import('./locales/zh-CN.json', CATALOG_IMPORT_OPTIONS),
+  'zh-Hant': () => import('./locales/zh-Hant.json', CATALOG_IMPORT_OPTIONS),
 });
 
 /** Loaded catalogs by locale. */

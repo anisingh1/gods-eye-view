@@ -900,6 +900,59 @@ test('road geometry is clipped to tile cores, retains short segments and uses pi
   );
 });
 
+test('road classes progressively reveal geometry, names and shields at their display zoom', () => {
+  const classes = [
+    'motorway',
+    'trunk',
+    'primary',
+    'secondary',
+    'tertiary',
+    'minor',
+  ];
+  const line = (kind, i) => ({
+    type: 'LineString',
+    geometry: [
+      [
+        [1000, 1000 + i * 100],
+        [3000, 1000 + i * 100],
+      ],
+    ],
+    properties: { class: kind, name: `${kind} name`, ref: `${kind} ref` },
+  });
+  const bytes = encodeVectorTile({
+    transportation: [...classes, 'service', 'path'].map(line),
+    transportation_name: classes.map(line),
+  });
+  for (const [zoom, visible] of [
+    [0, classes.slice(0, 2)],
+    [7, classes.slice(0, 2)],
+    [9, classes.slice(0, 2)],
+    [10, classes.slice(0, 3)],
+    [11, classes.slice(0, 4)],
+    [12, classes.slice(0, 5)],
+    [13, classes.slice(0, 5)],
+    [14, classes],
+    [18, classes],
+  ]) {
+    const { roads, labels } = decodeOpenFreeMapLabels(bytes, zoom, 0, 0);
+    assert.equal(roads.length, visible.length, `road geometry at zoom ${zoom}`);
+    assert.deepEqual(
+      labels
+        .filter((label) => label.kind === 'shield')
+        .map((label) => label.title),
+      zoom >= 7 ? visible.map((kind) => `${kind} ref`) : [],
+      `road shields at zoom ${zoom}`,
+    );
+    assert.deepEqual(
+      labels
+        .filter((label) => label.kind === 'road')
+        .map((label) => label.title),
+      zoom >= 10 ? visible.map((kind) => `${kind} name`) : [],
+      `road names at zoom ${zoom}`,
+    );
+  }
+});
+
 test('map text uses three heavier size tiers with restrained collision-free density', () => {
   const painted = [];
   const ctx = {

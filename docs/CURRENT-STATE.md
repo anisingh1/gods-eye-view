@@ -147,7 +147,13 @@ Photorealistic 3D Tiles without switching basemaps. Roads follow the visible
 globe or base tileset through the same draped vector-line draw set on both maps,
 with fixed CSS-pixel widths (1.25 for major roads, 0.65 for smaller roads),
 muted transparent colors and no baked-in text. Tile-buffer geometry is clipped
-to tile cores to avoid duplicate strokes. There is no application zoom-14 cap:
+to tile cores to avoid duplicate strokes. Road visibility uses OpenMapTiles
+classes rather than physical road width: motorway/trunk highways appear first,
+primary roads at zoom 10, secondary roads at 11, tertiary roads at 12, and
+minor/local streets at 14. Classified road names and shields follow the same
+thresholds (names start no earlier than zoom 10, shields no earlier than 7).
+The bundled road-tile sample has no physical-width or lane-count fields.
+There is no application zoom-14 cap:
 requests follow the provider's advertised native maximum (up to zoom 22).
 Closer views reuse native vector geometry without magnifying a road bitmap.
 Labels are painted in screen space above traffic, with light Arial text
@@ -3284,7 +3290,10 @@ Shipped locales: **en** (source and fallback), **ar**, **de**, **es**, **fr**, *
   `src/i18n/locales/<code>.json`, and a missing entry falls back to English.
 - **Catalogs load on demand.** Each catalog is a chunk of its own: the page
   loads the one for the language it starts in before the first view renders
-  (`startPageLocale`), and another when the user picks it. `setLocale` and
+  (`startPageLocale`), and another when the user picks it. Browser builds and
+  the Vite dev server import Vite's JavaScript catalog modules without JSON
+  type attributes; native Node imports retain the required JSON attributes.
+  `setLocale` and
   `switchLocale` apply a language once its catalog is loaded; when choices
   follow one another faster than catalogs load, the last one wins (an
   earlier switch resolves `'superseded'`, whatever the later one does), and

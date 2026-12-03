@@ -7,10 +7,10 @@ import { tileToBBox } from '../data/tomtomTiles.js';
 const ROAD_LEVELS = {
   motorway: 0,
   trunk: 0,
-  primary: 6,
-  secondary: 8,
-  tertiary: 10,
-  minor: 12,
+  primary: 10,
+  secondary: 11,
+  tertiary: 12,
+  minor: 14,
 };
 const PLACE_RANKS = {
   country: 0,
@@ -115,6 +115,8 @@ export function decodeOpenFreeMapLabels(bytes, z, x, y, parsedTile = null) {
         continue;
       }
       if (name === 'transportation_name' && feature.type === 2) {
+        if (Object.hasOwn(ROAD_LEVELS, p.class) && z < ROAD_LEVELS[p.class])
+          continue;
         const text = p.ref;
         const shieldId = text;
         if (
