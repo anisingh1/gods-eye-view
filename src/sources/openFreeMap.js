@@ -341,7 +341,7 @@ function decodeSharedOpenFreeMapTile(bytes, z, x, y) {
 }
 
 /**
- * Construct an immutable-version road/military tile source without starting I/O.
+ * Construct an immutable-version vector tile source without starting I/O.
  *
  * `allowedOrigin` is deliberately not set here: `createVectorTileSource`
  * derives it from whichever `tileJsonUrl` is in effect, so a caller that
@@ -360,8 +360,8 @@ export function createOpenFreeMapSource(options = {}) {
   const shared = !decode;
   // Shared consumers hold only their slice of each tile. The shared decode
   // (32 MiB) plus traffic and installations (12 MiB each) and outlines
-  // (8 MiB) are charged 64 MiB together, the budget of the single OpenFreeMap
-  // source traffic and installations shared before; charges are estimates.
+  // (8 MiB) are charged 64 MiB together. The independent map-label consumer
+  // adds up to 32 MiB; charges are estimates.
   return createVectorTileSource({
     tileJsonUrl: 'https://tiles.openfreemap.org/planet',
     decode: shared

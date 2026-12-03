@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { SceneMode } from 'cesium';
 import { QUALITY_KEYS, checkPortShape } from '../contract/index.js';
 import { createCesiumQuality, errorFactor } from './quality.js';
 
@@ -39,9 +40,12 @@ function fixture({
   maximumSamples = 8,
   tickStarted,
   gl = null,
+  refineTiltedGlobe = false,
 } = {}) {
   const primitives = new Collection();
   const scene = {
+    mode: SceneMode.SCENE3D,
+    camera: { pitch: -Math.PI / 2 },
     preUpdate: event(),
     preRender: event(),
     postRender: event(),
@@ -77,6 +81,7 @@ function fixture({
     limits: { maximumTextureSize: 16384, maximumSamples },
     tickStarted,
     gl,
+    refineTiltedGlobe,
   });
   const tick = () => {
     scene.preUpdate.raise();
@@ -209,6 +214,103 @@ test('a tileset added while detail is lowered is lowered on the next tick', () =
   quality.set({ tiles3dDetail: 1 });
   assert.equal(late.maximumScreenSpaceError, 4);
   assert.equal(scene.preRender.size, 1);
+});
+
+test('tilted globe refinement follows the camera during movement and restores nadir detail', () => {
+  const { scene, primitives, requests, tick } = fixture({
+    refineTiltedGlobe: true,
+  });
+  const google = new Tileset(16);
+  primitives.items.push(google);
+  scene.camera.pitch = -Math.PI / 9;
+  assert.equal(
+    scene.globe.maximumScreenSpaceError,
+    2,
+    'construction does not change quality',
+  );
+  tick();
+  assert.equal(
+    scene.globe.maximumScreenSpaceError,
+    1,
+    'refines without waiting for moveEnd',
+  );
+  assert.equal(google.maximumScreenSpaceError, 16, 'Google 3D is independent');
+  scene.camera.pitch = -Math.PI / 3;
+  tick();
+  assert(
+    scene.globe.maximumScreenSpaceError > 1 &&
+      scene.globe.maximumScreenSpaceError < 2,
+  );
+  scene.camera.pitch = -Math.PI / 2;
+  tick();
+  assert.equal(scene.globe.maximumScreenSpaceError, 2);
+  assert.equal(
+    requests.length,
+    0,
+    'camera-driven refinement does not request extra idle frames',
+  );
+});
+
+test('tilted refinement composes with terrain quality and respects later error overrides', () => {
+  const { quality, scene, tick } = fixture({ refineTiltedGlobe: true });
+  scene.camera.pitch = -Math.PI / 9;
+  tick();
+  quality.set({ terrainDetail: 0.5 });
+  const expected = errorFactor(0.5);
+  assert.equal(scene.globe.maximumScreenSpaceError, expected);
+  tick();
+  tick();
+  assert.equal(
+    scene.globe.maximumScreenSpaceError,
+    expected,
+    'no compounding per frame',
+  );
+  quality.set({ terrainDetail: 1 });
+  assert.equal(scene.globe.maximumScreenSpaceError, 1);
+  scene.globe.maximumScreenSpaceError = 6;
+  scene.camera.pitch = -Math.PI / 3;
+  tick();
+  assert(
+    Math.abs(scene.globe.maximumScreenSpaceError - 6 * Math.sin(Math.PI / 3)) <
+      1e-12,
+  );
+  scene.camera.pitch = -Math.PI / 2;
+  tick();
+  assert.equal(scene.globe.maximumScreenSpaceError, 6);
+});
+
+test('tilted refinement is opt-in, skips hidden and 2D globes, and stops on disposal', () => {
+  const normal = fixture();
+  normal.scene.camera.pitch = -Math.PI / 9;
+  normal.tick();
+  assert.equal(normal.scene.globe.maximumScreenSpaceError, 2);
+  normal.dispose();
+
+  const { scene, tick, dispose } = fixture({ refineTiltedGlobe: true });
+  scene.camera.pitch = -Math.PI / 9;
+  tick();
+  assert.equal(scene.globe.maximumScreenSpaceError, 1);
+  scene.globe.show = false;
+  tick();
+  assert.equal(scene.globe.maximumScreenSpaceError, 2);
+  scene.globe.show = true;
+  tick();
+  assert.equal(scene.globe.maximumScreenSpaceError, 1);
+  scene.mode = SceneMode.SCENE2D;
+  tick();
+  assert.equal(scene.globe.maximumScreenSpaceError, 2);
+  scene.mode = SceneMode.SCENE3D;
+  tick();
+  assert.equal(scene.globe.maximumScreenSpaceError, 1);
+  dispose();
+  scene.camera.pitch = -Math.PI / 2;
+  tick();
+  assert.equal(
+    scene.globe.maximumScreenSpaceError,
+    1,
+    'disposed settings remain as set',
+  );
+  assert.equal(scene.preUpdate.size, 0);
 });
 
 test('a tileset taken out while lowered gets its own error back', () => {

@@ -2,8 +2,19 @@ import { SpatialHash } from '../data/labelArbiter.js';
 import { tilesForBounds } from '../data/tomtomTiles.js';
 import { fromDegrees, toLonLatH } from '../geo/ellipsoid.js';
 
+const AREA_KINDS = new Set([
+  'city',
+  'town',
+  'village',
+  'hamlet',
+  'neighbourhood',
+  'borough',
+  'aboriginal_lands',
+  'island',
+]);
+
 /** Map zoom uses CSS pixels, not Cesium's coarser terrain-imagery LOD. */
-export function tomtomLabelViewport(camera, canvas) {
+export function mapLabelViewport(camera, canvas, maxZoom = 22) {
   const bounds = camera.viewRectangle();
   if (!bounds) return null;
   const pose = camera.pose();
@@ -13,7 +24,7 @@ export function tomtomLabelViewport(camera, canvas) {
   let zoom = Math.max(
     0,
     Math.min(
-      22,
+      maxZoom,
       Math.ceil(
         Math.log2(
           (40_075_017 * Math.max(0.05, Math.cos((pose.lat * Math.PI) / 180))) /
@@ -61,9 +72,9 @@ export function mapLabelStyle({ kind, displayClass }) {
         ? 16
         : kind === 'city' ||
             kind === 'town' ||
-            (kind === 'neighbourhood' &&
-              displayClass != null &&
-              displayClass <= 8)
+            kind === 'neighbourhood' ||
+            kind === 'borough' ||
+            kind === 'aboriginal_lands'
           ? 14
           : 12;
   return {
@@ -75,7 +86,7 @@ export function mapLabelStyle({ kind, displayClass }) {
 }
 
 /** Screen-space map text stays the same readable size while the globe zooms. */
-export function createTomTomLabelPainter(
+export function createMapLabelPainter(
   query,
   { surface = () => false, ground = null } = {},
 ) {
@@ -123,6 +134,9 @@ export function createTomTomLabelPainter(
       query.projectMany(positions, projected);
       spatial.reset();
       const limit = Math.min(300, Math.ceil((width * height) / 6800));
+      const roadLimit = Math.floor(limit / 5);
+      const roadNames = new Set();
+      let roadsVisible = 0;
       const useGround = ground && surface() && cameraHeight < 25_000;
       const missing = [];
       ctx.save();
@@ -131,6 +145,9 @@ export function createTomTomLabelPainter(
       ctx.lineJoin = 'round';
       for (let i = 0; i < labels.length && visible < limit; i++) {
         const label = labels[i];
+        const isRoad = label.kind === 'road' || label.kind === 'shield';
+        if (isRoad && (roadsVisible >= roadLimit || roadNames.has(label.title)))
+          continue;
         let x = projected[i * 2],
           y = projected[i * 2 + 1];
         if (
@@ -194,11 +211,14 @@ export function createTomTomLabelPainter(
           ) + 6;
         const h = style.size * (label.native ? 2.5 : 1.4) + 4;
         const rect = { x: x - w / 2, y: y - h / 2, w, h };
+        const isArea = AREA_KINDS.has(label.kind);
+        const minWidth = isRoad ? 160 : isArea ? 64 : 88;
+        const minHeight = isRoad ? 80 : isArea ? 36 : 52;
         const spacing = {
-          x: x - Math.max(w, label.kind === 'shield' ? 22 : 88) / 2,
-          y: y - Math.max(h, label.kind === 'shield' ? 18 : 52) / 2,
-          w: Math.max(w, label.kind === 'shield' ? 22 : 88),
-          h: Math.max(h, label.kind === 'shield' ? 18 : 52),
+          x: x - Math.max(w, minWidth) / 2,
+          y: y - Math.max(h, minHeight) / 2,
+          w: Math.max(w, minWidth),
+          h: Math.max(h, minHeight),
         };
         if (
           rect.x < 0 ||
@@ -231,6 +251,10 @@ export function createTomTomLabelPainter(
           y - (label.native ? style.size * 0.55 : 0),
         );
         if (label.native) ctx.fillText(label.native, x, y + style.size * 0.65);
+        if (isRoad) {
+          roadsVisible++;
+          roadNames.add(label.title);
+        }
         visible++;
       }
       ctx.restore();

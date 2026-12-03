@@ -12,6 +12,8 @@ import { parseCoordinateQuery } from '../search/coordinateParser.js';
 
 /** Map stacks. */
 const STACKS = [
+  [/\bmaptiler(?: streets?)?\b/, 'maptiler-streets'],
+  [/\btomtom maps?\b/, 'tomtom-map'],
   [/\b(osm|openstreetmap|street map)\b/, 'osm'],
   [/\b(photo ?real(istic)?|3d tiles)\b/, 'photoreal'],
   [/\b(esri|satellite imagery)\b/, 'esri-imagery'],

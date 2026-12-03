@@ -82,7 +82,7 @@ const GUIDE_TOPICS = [
   {
     id: 'map-source',
     words:
-      /\bmap (source|imagery|layer)|\b(base ?map|imagery)\b|\b(google 3d|esri|osm|openstreetmap)\b/,
+      /\bmap (source|imagery|layer)|\b(base ?map|imagery)\b|\b(google 3d|esri|maptiler|tomtom maps?|osm|openstreetmap)\b/,
   },
 ];
 // The words people use for the features that have their own walk
@@ -93,7 +93,7 @@ const FEATURE_TOPICS = [
   {
     id: 'map-source',
     words:
-      /^(?:base ?)?maps?$|\b(?:base ?map|map (?:type|view|provider)|satellite (?:view|imagery)|google 3d|esri|osm|openstreetmap|photoreal)\b/,
+      /^(?:base ?)?maps?$|\b(?:base ?map|map (?:type|view|provider)|satellite (?:view|imagery)|google 3d|esri|maptiler|tomtom maps?|osm|openstreetmap|photoreal)\b/,
   },
   { id: 'north', words: /\bnorth\b|\bcompass\b|\bheading\b/ },
   {
@@ -387,6 +387,8 @@ const STACK_LABELS = {
   osm: msg('Map: OpenStreetMap'),
   photoreal: msg('Map: Photoreal 3D'),
   'esri-imagery': msg('Map: Esri imagery'),
+  'maptiler-streets': msg('Map: MapTiler Streets'),
+  'tomtom-map': msg('Map: TomTom Maps'),
 };
 const CAMERA_LABELS = {
   clear: msg('Clear all layers'),
@@ -540,6 +542,20 @@ const COMMANDS = Object.freeze([
     'esri satellite imagery map',
     'satellite_alt',
     { kind: 'stack', stack: 'esri-imagery' },
+  ),
+  cmd(
+    'map-maptiler',
+    msg('Map: MapTiler Streets'),
+    'maptiler streets street map',
+    'location_on',
+    { kind: 'stack', stack: 'maptiler-streets' },
+  ),
+  cmd(
+    'map-tomtom',
+    msg('Map: TomTom Maps'),
+    'tomtom maps street map',
+    'location_on',
+    { kind: 'stack', stack: 'tomtom-map' },
   ),
   cmd(
     'map-osm',

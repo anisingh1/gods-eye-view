@@ -240,6 +240,18 @@ test('tile errors are told with the tile and status', () => {
   const errors = [];
   layer.on('tileError', (error) => errors.push(error));
   const provider = scene.imageryLayers.get(0).imageryProvider;
+  for (let i = 0; i < 2; i++)
+    provider.errorEvent.raiseEvent({
+      x: 1,
+      y: 2,
+      level: 23,
+      error: new DOMException('Camera moved', 'AbortError'),
+    });
+  assert.equal(
+    errors.length,
+    0,
+    'cancelled close-view tiles are not provider failures',
+  );
   provider.errorEvent.raiseEvent({
     x: 1,
     y: 2,

@@ -10,6 +10,7 @@ import { initKeySetup } from '../keySetup.js';
 import { CLOUD_VOICE_AUTH_STORAGE_KEY } from '../voice/cloudVoiceAuth.js';
 import { useProviderSettingsStore } from './stores/providerSettings.js';
 import ProviderSettingsView from './views/ProviderSettingsView.vue';
+import { keySetupStatus } from '../keySetupCore.mjs';
 
 const STATUS = Object.freeze({
   total: 3,
@@ -97,6 +98,43 @@ test('an unavailable setup endpoint removes the chip and the dialog', async (t) 
   assert.equal($('#key-setup-chip'), null);
   assert.equal($('#key-setup'), null);
   assert.ok($('#corner-actions'));
+});
+
+test('Power Up renders an editable MapTiler field and saves it through the existing key endpoint', async (t) => {
+  const key = 'fixture-maptiler-key';
+  const { $, requests } = await fixture(t, {
+    status: keySetupStatus({}),
+    respond: async () => ({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        saved: ['MAPTILER_API_KEY'],
+        status: keySetupStatus({ MAPTILER_API_KEY: key }),
+      }),
+    }),
+  });
+  const row = $('[data-key-id="maptiler"]');
+  assert.equal(
+    row.querySelector('.key-setup-exposed').textContent,
+    'browser-side',
+  );
+  assert.equal(
+    row.querySelector('.key-setup-get').href,
+    'https://cloud.maptiler.com/account/keys/',
+  );
+  const field = row.querySelector('input');
+  assert.equal(field.type, 'password');
+  field.value = ` ${key} `;
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  $('[data-key-setup-apply]').click();
+  await wait();
+  await nextTick();
+  assert.deepEqual(
+    requests.find((request) => request.url === '/api/setup/keys').body,
+    { MAPTILER_API_KEY: key },
+  );
+  assert.equal($('input[data-env-var="MAPTILER_API_KEY"]').value, '');
+  assert.equal($('[data-key-id="maptiler"]').dataset.set, 'true');
 });
 
 test('the chip counts what is missing and the rows render from the status', async (t) => {

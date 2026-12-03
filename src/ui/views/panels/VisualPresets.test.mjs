@@ -13,6 +13,8 @@ test('Map and Satellite switch the actual source and keep the active view on a f
   const stacks = [
     { id: 'esri-imagery', label: 'Esri Satellite' },
     { id: 'osm', label: 'OSM' },
+    { id: 'maptiler-streets', label: 'MapTiler Streets' },
+    { id: 'tomtom-map', label: 'TomTom Maps' },
   ];
   let activeId = 'esri-imagery';
   let fail = false;
@@ -60,12 +62,40 @@ test('Map and Satellite switch the actual source and keep the active view on a f
   assert.equal(host.querySelector('[data-style]'), null);
   button('map').click();
   await settle();
-  assert.equal(activeId, 'osm');
+  assert.equal(activeId, 'maptiler-streets');
   assert.equal(button('map').getAttribute('aria-pressed'), 'true');
   button('satellite').click();
   await settle();
   assert.equal(activeId, 'esri-imagery');
   assert.equal(button('satellite').getAttribute('aria-pressed'), 'true');
+  for (const label of ['MapTiler Streets', 'TomTom Maps']) {
+    const chip = [...host.querySelectorAll('.visual-presets__chip')].find(
+      button => button.textContent.trim() === label,
+    );
+    chip.click();
+    await settle();
+    assert.equal(button('map').getAttribute('aria-pressed'), 'true');
+    assert.equal(button('satellite').getAttribute('aria-pressed'), 'false');
+    button('map').click();
+    await settle();
+    assert.equal(
+      activeId,
+      label === 'MapTiler Streets' ? 'maptiler-streets' : 'tomtom-map',
+    );
+    button('satellite').click();
+    await settle();
+    assert.equal(activeId, 'esri-imagery');
+  }
+  for (const stack of stacks)
+    if (['maptiler-streets', 'tomtom-map'].includes(stack.id))
+      stack.available = false;
+  controls.refresh();
+  await nextTick();
+  button('map').click();
+  await settle();
+  assert.equal(activeId, 'osm', 'keyless Map still selects OSM');
+  button('satellite').click();
+  await settle();
   fail = true;
   button('map').click();
   await settle();

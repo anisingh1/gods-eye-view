@@ -158,7 +158,7 @@ const CITY_ALIASES = new Map([
 // Basemap stack vocabulary. Switching requires an explicit stack name
 // ("Esri satellite", "road map", "OSM", "Google 3D").
 //
-// Road phrasings resolve to OSM, the one shipped road basemap. Every alias
+// Generic road phrasings retain OSM; named street providers select their maps. Every alias
 // must name a live `MAP_STACKS` id: an alias for a retired stack would resolve
 // cleanly and then fail at the controller with "Unknown map stack", which reads
 // to the operator as a broken command rather than a retired source.
@@ -172,6 +172,13 @@ const STACK_ALIASES = new Map([
   ['esri', 'esri-imagery'],
   ['esri imagery', 'esri-imagery'],
   ['esri satellite', 'esri-imagery'],
+  ['maptiler-streets', 'maptiler-streets'],
+  ['maptiler', 'maptiler-streets'],
+  ['maptiler streets', 'maptiler-streets'],
+  ['tomtom-map', 'tomtom-map'],
+  ['tomtom', 'tomtom-map'],
+  ['tomtom map', 'tomtom-map'],
+  ['tomtom maps', 'tomtom-map'],
   ['osm', 'osm'],
   ['openstreetmap', 'osm'],
   ['open street map', 'osm'],

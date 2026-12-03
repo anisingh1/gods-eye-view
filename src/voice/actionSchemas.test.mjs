@@ -26,8 +26,24 @@ test('the complete Realtime tool payload pins the retained layer release', () =>
     .digest('hex');
   assert.equal(
     digest,
-    'cce423ef1114a210b5f1751a6265a32f4f31232c26fe26bd09ad5dc7a109539e',
+    '5dbc792537bbe1570e4589b9dcfcac01110432a79ce745b462208433903065fa',
   );
+});
+
+test('map-stack tools reject retired Bing sources while accepting retained maps', () => {
+  const tool = createActionTools().find(
+    (tool) => tool.name === 'set_map_stack',
+  );
+  for (const stack of ['bing-aerial', 'bing-labels'])
+    assert.ok(validateArgs(tool.parameters, { stack }).length > 0);
+  for (const stack of [
+    'photoreal',
+    'esri-imagery',
+    'maptiler-streets',
+    'tomtom-map',
+    'osm',
+  ])
+    assert.deepEqual(validateArgs(tool.parameters, { stack }), []);
 });
 
 test('descriptions customize wording without changing immutable shared arguments', () => {

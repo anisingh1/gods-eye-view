@@ -2,32 +2,40 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStubRenderer } from '../render/stub/index.js';
 import { bindRenderer } from '../render/rendererOf.js';
-import { createTomTomLabels } from './tomtomLabels.js';
+import { createMapLabels } from './mapLabels.js';
 import { tomtomImagerySpec } from './tomtomImagery.js';
 import { memoryStorage } from '../testSupport/memoryStorage.mjs';
 import { encodeVectorTile } from '../render/conformance/vectorTileFixture.js';
-import { decodeTomTomMap, createTomTomMapSource } from './tomtomVector.js';
 import {
-  createTomTomLabelPainter,
-  tomtomLabelViewport,
-} from './tomtomLabelPaint.js';
+  decodeOpenFreeMapLabels,
+  createOpenFreeMapLabelSource,
+} from './openFreeMapLabels.js';
+import { clearSharedOpenFreeMapTiles } from '../sources/openFreeMap.js';
+import { createMapLabelPainter, mapLabelViewport } from './mapLabelPaint.js';
 import { fromDegrees, toLonLatH } from '../geo/ellipsoid.js';
 
 const mapTile = encodeVectorTile({
-  places: [
+  place: [
     {
       type: 'Point',
       geometry: [[[2048, 2048]]],
       properties: {
-        id: 'city-1',
+        osm_id: 'city-1',
         name: 'Delhi',
-        category: 'settlement',
-        subcategory: 'city',
-        priority: 1,
+        class: 'city',
+        rank: 1,
       },
     },
   ],
 });
+
+const metadataUrl = 'https://tiles.openfreemap.org/planet';
+const metadata = {
+  tiles: ['https://tiles.openfreemap.org/fixture/{z}/{x}/{y}.pbf'],
+  minzoom: 0,
+  maxzoom: 14,
+};
+test.beforeEach(() => clearSharedOpenFreeMapTiles());
 
 test('satellite labels sit above traffic, follow map switches and release all layers', async (t) => {
   const renderer = createStubRenderer();
@@ -36,8 +44,8 @@ test('satellite labels sit above traffic, follow map switches and release all la
   let id = 'esri-imagery';
   let row;
   let changed;
-  let statusCalls = 0;
-  const labels = createTomTomLabels({
+  const requests = [];
+  const labels = createMapLabels({
     viewer,
     maps: {
       getState: () => ({ activeId: id }),
@@ -54,14 +62,13 @@ test('satellite labels sit above traffic, follow map switches and release all la
       },
     },
     fetchImpl: async (url) => {
-      if (url === '/api/tomtom/status') {
-        statusCalls++;
-        return Response.json({ hasKey: true });
-      }
+      requests.push(url);
+      if (url === metadataUrl) return Response.json(metadata);
+      assert.match(url, /^https:\/\/tiles\.openfreemap\.org\/fixture\//);
       return new Response(mapTile);
     },
   });
-  for (let i = 0; i < 10; i++) await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(row.value, 'hybrid');
   assert.equal(renderer.globe.imagery.list().length, 1);
   id = 'photoreal';
@@ -69,10 +76,11 @@ test('satellite labels sit above traffic, follow map switches and release all la
   assert.equal(renderer.globe.imagery.list().length, 1);
   assert.equal(renderer.globe.imagery.list()[0].drapeOn, 'all');
   assert.equal(row.note, '');
-  id = 'osm';
-  changed();
-  assert.equal(renderer.globe.imagery.list().length, 0);
-  assert.match(row.note, /not shown on OSM/);
+  for (id of ['osm', 'maptiler-streets', 'tomtom-map']) {
+    changed();
+    assert.equal(renderer.globe.imagery.list().length, 0);
+    assert.match(row.note, /already included/);
+  }
   id = 'esri-imagery';
   changed();
   assert.equal(renderer.globe.imagery.list().length, 1);
@@ -84,7 +92,8 @@ test('satellite labels sit above traffic, follow map switches and release all la
   );
   row.onChange('off');
   assert.equal(renderer.globe.imagery.list().length, 0);
-  assert.equal(statusCalls, 1);
+  assert.equal(requests.filter((url) => url === metadataUrl).length, 1);
+  assert(requests.every((url) => !url.includes('tomtom')));
   t.mock.method(renderer.globe.imagery, 'add', () => {
     throw new Error('Map images unavailable');
   });
@@ -105,7 +114,7 @@ test('Google 3D activates the label painter and fetches names without enabling S
   let active = false;
   let row;
   let tileRequests = 0;
-  const owner = createTomTomLabels({
+  const owner = createMapLabels({
     viewer,
     maps: {
       getState: () => ({ activeId: 'photoreal' }),
@@ -125,8 +134,8 @@ test('Google 3D activates the label painter and fetches names without enabling S
       unregister() {},
     }),
     fetchImpl: async (url) => {
-      if (url === '/api/tomtom/status') return Response.json({ hasKey: true });
-      assert.match(url, /^\/api\/tomtom\/map\//);
+      if (url === metadataUrl) return Response.json(metadata);
+      assert.match(url, /^https:\/\/tiles\.openfreemap\.org\/fixture\//);
       tileRequests++;
       return new Response(mapTile);
     },
@@ -168,7 +177,7 @@ test('3D labels follow shared ground heights without raw mesh probes or below-se
     const point = toLonLatH(position);
     return { x: 100 + (point.lon - 67) * 100, y: 200 - point.height / 10 };
   };
-  const painter = createTomTomLabelPainter(
+  const painter = createMapLabelPainter(
     {
       projectMany(positions, out) {
         for (let i = 0; i < positions.length / 3; i++) {
@@ -299,7 +308,7 @@ test('labels restore the saved choice and ignore failures from removed tiles', a
   let row;
   const storage = memoryStorage({ 'gev:tomtom-labels:v1': 'labels' });
   const pending = [];
-  const owner = createTomTomLabels({
+  const owner = createMapLabels({
     viewer,
     maps: {
       getState: () => ({ activeId: 'esri-imagery' }),
@@ -312,8 +321,8 @@ test('labels restore the saved choice and ignore failures from removed tiles', a
     },
     storage,
     fetchImpl: async (url, options) =>
-      url === '/api/tomtom/status'
-        ? Response.json({ hasKey: true })
+      url === metadataUrl
+        ? Response.json(metadata)
         : new Promise((resolve) =>
             pending.push({ resolve, signal: options.signal }),
           ),
@@ -323,7 +332,7 @@ test('labels restore the saved choice and ignore failures from removed tiles', a
   assert.equal(renderer.globe.imagery.list().length, 0);
   assert(pending.length > 0);
   row.onChange('off');
-  assert.equal(storage.getItem('gev:tomtom-labels:v1'), 'off');
+  assert.equal(storage.getItem('gev:map-labels:v1'), 'off');
   for (const request of pending)
     request.resolve(new Response('', { status: 503 }));
   await new Promise((resolve) => setTimeout(resolve, 10));
@@ -333,14 +342,16 @@ test('labels restore the saved choice and ignore failures from removed tiles', a
   renderer.destroy();
 });
 
-test('vector labels retain names and stable ids and share cached map tiles through zoom 22', async () => {
-  const decoded = decodeTomTomMap(mapTile, 10, 731, 426);
+test('vector labels retain names and stable ids and reuse native tiles beyond zoom 14', async () => {
+  const decoded = decodeOpenFreeMapLabels(mapTile, 10, 731, 426);
   assert.equal(decoded.labels[0].title, 'Delhi');
-  assert.equal(decoded.labels[0].id, 'places:city-1');
+  assert.equal(decoded.labels[0].id, 'place:city-1');
   assert(decoded.labels[0].position.x > 0);
   let requests = 0;
-  const source = createTomTomMapSource(async () => {
+  const source = createOpenFreeMapLabelSource(async (url) => {
     requests++;
+    if (url === metadataUrl) return Response.json(metadata);
+    assert.match(url, /\/14\/2\/1\.pbf$/);
     return new Response(mapTile);
   });
   await source.tile(
@@ -351,7 +362,7 @@ test('vector labels retain names and stable ids and share cached map tiles throu
     { level: 22, x: 731, y: 426 },
     new AbortController().signal,
   );
-  assert.equal(requests, 1);
+  assert.equal(requests, 2, 'one metadata request and one shared native tile');
   source.clear();
 });
 
@@ -369,7 +380,7 @@ test('map text uses three heavier size tiers with restrained collision-free dens
       painted.push({ title, x, y, font: this.font, color: this.fillStyle });
     },
   };
-  const painter = createTomTomLabelPainter({
+  const painter = createMapLabelPainter({
     projectMany(source, out) {
       for (let i = 0; i < source.length / 3; i++) {
         out[i * 2] = source[i * 3];
@@ -440,41 +451,40 @@ test('map text uses three heavier size tiers with restrained collision-free dens
 
 test('provider importance survives decoding and wins collisions between small settlements', () => {
   const tile = encodeVectorTile({
-    places: [
+    place: [
       {
         type: 'Point',
         geometry: [[[2048, 2048]]],
         properties: {
-          id: 'a-less-important',
+          osm_id: 'a-less-important',
           name: 'Small block',
-          category: 'settlement',
-          subcategory: 'village',
-          display_class: 12,
-          priority: 125,
+          class: 'village',
+          rank: 125,
         },
       },
       {
         type: 'Point',
         geometry: [[[2048, 2048]]],
         properties: {
-          id: 'z-more-important',
+          osm_id: 'z-more-important',
           name: 'Neighbourhood',
-          category: 'settlement',
-          subcategory: 'village',
-          display_class: 12,
-          priority: 120,
+          class: 'village',
+          rank: 120,
         },
       },
     ],
   });
-  const { labels } = decodeTomTomMap(tile, 13, 5853, 3416);
+  const { labels } = decodeOpenFreeMapLabels(tile, 13, 5853, 3416);
   assert.deepEqual(
     labels.map((label) => label.providerPriority),
     [125, 120],
   );
-  assert(labels.every((label) => label.displayClass === 12));
+  assert.deepEqual(
+    labels.map((label) => label.displayClass),
+    [125, 120],
+  );
   const painted = [];
-  const painter = createTomTomLabelPainter({
+  const painter = createMapLabelPainter({
     projectMany(_positions, out) {
       out.set([100, 100, 100, 100]);
     },
@@ -495,15 +505,355 @@ test('provider importance survives decoding and wins collisions between small se
   painter.destroy();
 });
 
+test('OpenMapTiles suburbs, quarters and administrative areas retain their names', () => {
+  const bytes = encodeVectorTile({
+    place: [
+      'suburb',
+      'quarter',
+      'province',
+      'isolated_dwelling',
+      'borough',
+      'aboriginal_lands',
+    ].map((kind, i) => ({
+      type: 'Point',
+      geometry: [[[1000 + i * 100, 2000]]],
+      id: i + 1,
+      properties: { name: kind, class: kind, rank: i + 1 },
+    })),
+  });
+  assert.deepEqual(
+    decodeOpenFreeMapLabels(bytes, 14, 11240, 7023).labels.map(
+      (label) => label.kind,
+    ),
+    [
+      'neighbourhood',
+      'neighbourhood',
+      'state',
+      'hamlet',
+      'borough',
+      'aboriginal_lands',
+    ],
+  );
+});
+
+test('nearby bilingual neighbourhoods are readable without overlapping text or hard UI', () => {
+  const painted = [];
+  const painter = createMapLabelPainter({
+    projectMany(source, out) {
+      for (let i = 0; i < source.length / 3; i++) {
+        out[i * 2] = source[i * 3];
+        out[i * 2 + 1] = source[i * 3 + 1];
+      }
+    },
+  });
+  const labels = Array.from({ length: 8 }, (_, i) => ({
+    id: `area-${i}`,
+    title: `Area ${i}`,
+    native: `مقامی ${i}`,
+    kind: 'neighbourhood',
+    displayClass: 100 + i,
+    priority: 6,
+    position: { x: 120, y: 80 + i * 44, z: 0 },
+  }));
+  labels.push(
+    {
+      ...labels[0],
+      id: 'overlapping-area',
+      title: 'Overlap',
+      providerPriority: 999,
+    },
+    {
+      ...labels[0],
+      id: 'ui-covered-area',
+      title: 'Under UI',
+      position: { x: 320, y: 80, z: 0 },
+    },
+  );
+  painter.setLabels(labels);
+  painter.paint({
+    width: 400,
+    height: 420,
+    overlapsHardUi: (rect) => rect.x > 250,
+    ctx: {
+      save() {},
+      restore() {},
+      strokeText() {},
+      measureText: (text) => ({ width: text.length * 7 }),
+      fillText(title, x, y) {
+        painted.push({ title, x, y, font: this.font });
+      },
+    },
+  });
+  assert.equal(painter.getStats().visible, 8);
+  assert.equal(painted.length, 16, 'both language lines remain visible');
+  assert(painted.every((label) => label.font.startsWith('700 14px')));
+  const lines = [...painted].sort((a, b) => a.y - b.y);
+  for (let i = 1; i < lines.length; i++) {
+    assert(lines[i].y - lines[i - 1].y >= 14, 'text lines do not overlap');
+  }
+  painter.destroy();
+});
+
+test('road names use a minority of the label budget and repeat only once per view', () => {
+  const painted = [];
+  const painter = createMapLabelPainter({
+    projectMany(source, out) {
+      for (let i = 0; i < source.length / 3; i++) {
+        out[i * 2] = source[i * 3];
+        out[i * 2 + 1] = source[i * 3 + 1];
+      }
+    },
+  });
+  const labels = Array.from({ length: 120 }, (_, i) => ({
+    id: `road-${i}`,
+    title: i < 10 ? 'Main Road' : `Road ${i}`,
+    kind: i % 3 === 0 ? 'shield' : 'road',
+    priority: 7,
+    position: {
+      x: 80 + (i % 12) * 160,
+      y: 80 + Math.floor(i / 12) * 100,
+      z: 0,
+    },
+  }));
+  labels.push({
+    ...labels[0],
+    id: 'area',
+    title: 'Local area',
+    kind: 'borough',
+    priority: 6,
+  });
+  painter.setLabels(labels);
+  painter.paint({
+    width: 2000,
+    height: 1200,
+    ctx: {
+      save() {},
+      restore() {},
+      strokeText() {},
+      fillRect() {},
+      measureText: (text) => ({ width: text.length * 6 }),
+      fillText: (title) => painted.push(title),
+    },
+  });
+  assert(
+    painted.includes('Local area'),
+    'area names win over colocated road labels',
+  );
+  const roads = painted.filter((title) => title !== 'Local area');
+  assert(
+    roads.length > 0 && roads.length <= 60,
+    'roads and shields use at most 20% of the 300-label budget',
+  );
+  assert.equal(roads.filter((title) => title === 'Main Road').length, 1);
+  assert.equal(new Set(roads).size, roads.length);
+  painter.destroy();
+});
+
 test('label acquisition covers both sides of the dateline within its tile budget', () => {
-  const view = tomtomLabelViewport(
+  const view = mapLabelViewport(
     {
       viewRectangle: () => ({ west: 179, east: -179, south: -1, north: 1 }),
       pose: () => ({ height: 10000, lat: 0, fovy: Math.PI / 3 }),
     },
     { clientHeight: 900 },
+    14,
   );
   assert(view.tiles.length <= 48);
+  assert(view.zoom <= 14);
   assert(view.tiles.some((tile) => tile.x === 0));
   assert(view.tiles.some((tile) => tile.x === 2 ** tile.z - 1));
+});
+
+test('OpenMapTiles names include bilingual places, POIs and street line anchors', () => {
+  const bytes = encodeVectorTile({
+    place: [
+      {
+        type: 'Point',
+        geometry: [[[2048, 2048]]],
+        id: 1,
+        properties: {
+          name: 'کراچی',
+          'name:en': 'Karachi',
+          class: 'city',
+          rank: 1,
+        },
+      },
+    ],
+    poi: [
+      {
+        type: 'Point',
+        geometry: [[[2000, 2000]]],
+        id: 2,
+        properties: { name: 'Hospital', class: 'hospital', rank: 3 },
+      },
+    ],
+    transportation_name: [
+      {
+        type: 'LineString',
+        geometry: [
+          [
+            [1024, 2048],
+            [3072, 2048],
+          ],
+        ],
+        id: 3,
+        properties: { name: 'Station Road', class: 'primary', ref: 'N-5' },
+      },
+    ],
+    transportation: [
+      {
+        type: 'LineString',
+        geometry: [
+          [
+            [0, 2048],
+            [4096, 2048],
+          ],
+        ],
+        properties: { class: 'primary' },
+      },
+    ],
+  });
+  const decoded = decodeOpenFreeMapLabels(bytes, 14, 11240, 7023);
+  assert.equal(
+    decoded.labels.find((label) => label.title === 'Karachi').native,
+    'کراچی',
+  );
+  assert(decoded.labels.some((label) => label.title === 'Hospital'));
+  const street = decoded.labels.find((label) => label.title === 'Station Road');
+  assert(street);
+  assert(Number.isFinite(toLonLatH(street.position).lon));
+  assert.equal(decoded.roads.length, 1);
+  assert.equal(
+    decodeOpenFreeMapLabels(bytes, 10, 731, 426).labels.some(
+      (label) => label.title === 'Hospital',
+    ),
+    false,
+  );
+});
+
+test('labels-only attribution is inline and removed with the overlay', async () => {
+  const renderer = createStubRenderer();
+  const viewer = {};
+  bindRenderer(viewer, renderer);
+  let row;
+  const owner = createMapLabels({
+    viewer,
+    maps: {
+      getState: () => ({ activeId: 'photoreal' }),
+      subscribe: () => () => {},
+    },
+    store: {
+      publishMapLayer: (_id, value) => {
+        row = value;
+      },
+    },
+    storage: memoryStorage({ 'gev:map-labels:v1': 'labels' }),
+    registerPaintLane: () => ({
+      setActive() {},
+      requestPaint() {},
+      unregister() {},
+    }),
+    fetchImpl: async (url) =>
+      url === metadataUrl ? Response.json(metadata) : new Response(mapTile),
+  });
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const credits = renderer.credits.list();
+    assert(
+      credits.some(
+        (credit) => credit.text.includes('OpenMapTiles') && credit.inline,
+      ),
+    );
+    assert(
+      credits.some(
+        (credit) => credit.href === 'https://www.openstreetmap.org/copyright',
+      ),
+    );
+    assert(
+      row.options
+        .filter((option) => option.value !== 'off')
+        .every((option) => option.label.startsWith('OpenFreeMap')),
+    );
+    row.onChange('off');
+    assert.equal(renderer.credits.list().length, 0);
+  } finally {
+    owner.destroy();
+    renderer.destroy();
+  }
+});
+
+test('OpenFreeMap failures are explicit and never fall back to TomTom', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const renderer = createStubRenderer();
+  const viewer = {};
+  bindRenderer(viewer, renderer);
+  let row;
+  const requests = [];
+  const owner = createMapLabels({
+    viewer,
+    maps: {
+      getState: () => ({ activeId: 'esri-imagery' }),
+      subscribe: () => () => {},
+    },
+    store: {
+      publishMapLayer: (_id, value) => {
+        row = value;
+      },
+    },
+    storage: memoryStorage(),
+    fetchImpl: async (url) => {
+      requests.push(url);
+      return new Response('', { status: 503 });
+    },
+  });
+
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.match(row.note, /503/);
+    assert.equal(owner.getStats().candidates, 0);
+    assert.deepEqual(requests, [metadataUrl]);
+  } finally {
+    owner.destroy();
+    renderer.destroy();
+  }
+});
+
+test('saved Off choices do not acquire tiles and the new preference wins over the legacy key', async () => {
+  for (const saved of [
+    { 'gev:tomtom-labels:v1': 'off' },
+    { 'gev:map-labels:v1': 'off', 'gev:tomtom-labels:v1': 'hybrid' },
+  ]) {
+    const renderer = createStubRenderer();
+    const viewer = {};
+    bindRenderer(viewer, renderer);
+    let row;
+    let requests = 0;
+    const owner = createMapLabels({
+      viewer,
+      maps: {
+        getState: () => ({ activeId: 'photoreal' }),
+        subscribe: () => () => {},
+      },
+      store: {
+        publishMapLayer: (_id, value) => {
+          row = value;
+        },
+      },
+      storage: memoryStorage(saved),
+      fetchImpl: async () => {
+        requests++;
+        return Response.json(metadata);
+      },
+    });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(row.value, 'off');
+      assert.equal(requests, 0);
+      assert.equal(renderer.globe.imagery.list().length, 0);
+      assert.equal(renderer.credits.list().length, 0);
+    } finally {
+      owner.destroy();
+      renderer.destroy();
+    }
+  }
 });

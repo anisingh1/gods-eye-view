@@ -3,7 +3,7 @@
  * @description The map engine (`engine.js`) over the renderer contract's
  * globe port, for when the renderer's plugin hands the application no map
  * engine of its own (`src/render/applicationHooks.js`). The map stacks'
- * sources become the port's specs: Esri and OSM as `xyz` imagery,
+ * sources become the port's specs: Esri, MapTiler, TomTom and OSM as `xyz` imagery,
  * the photoreal stack as the port's
  * photoreal base, and terrain as `world` terrain (or the ellipsoid where the
  * port has no keyless terrain to offer).
@@ -15,6 +15,7 @@
 import { findFrame, findGlobe, rendererOf } from '../render/rendererOf.js';
 import { ESRI_IMAGERY_CREDIT, ESRI_TILES } from './attribution.js';
 import { KEYLESS_TERRAIN_URL } from './keylessTerrain.js';
+import { maptilerImagerySpec, tomtomImagerySpec } from './streetMaps.js';
 
 /** Esri World Imagery's deepest level (its tile info lists levels 0–23). */
 const ESRI_MAX_LEVEL = 23;
@@ -58,16 +59,16 @@ const sameBytes = (a, b) =>
   a.length === b.length && a.every((byte, i) => byte === b[i]);
 
 /**
- * An Esri tile, fetched. Esri's "no imagery here" picture is a missing tile,
- * drawn from its parent, as Cesium's own Esri provider discards it; a
- * refused tile is a failed one, which counts toward the Esri source's
- * fallback to OSM.
+ * Esri's no-imagery picture and absent tiles use parent imagery.
+ * Access and service failures still count toward the fallback to OSM.
  */
 async function fetchEsriTile({ url, signal }) {
   const [response, missing] = await Promise.all([
     fetch(url, { signal }),
     esriMissingTile(),
   ]);
+  if (response.status === 204 || response.status === 404)
+    return { missing: true };
   if (!response.ok) {
     const error = new Error(`Esri tile answered ${response.status}`);
     error.statusCode = response.status;
@@ -209,6 +210,8 @@ async function loadPhotoreal(
 
 export const globeMapEngine = Object.freeze({
   imagery: Object.freeze({
+    maptiler: maptilerImagerySpec,
+    tomtom: tomtomImagerySpec,
     osm: () =>
       Object.freeze({
         kind: 'xyz',

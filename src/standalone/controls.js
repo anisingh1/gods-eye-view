@@ -2,7 +2,7 @@ import { createApplicationControls } from '../app/controls.js';
 import { applicationServices } from '../services/application.js';
 import { getStandaloneCatalog } from './catalog.js';
 import { homeCountryView } from '../homeCountry.js';
-import { createTomTomLabels } from '../maps/tomtomLabels.js';
+import { createMapLabels } from '../maps/mapLabels.js';
 import { useDisplayStore } from '../ui/stores/display.js';
 import { applicationPinia } from '../ui/vueRuntime.js';
 export function createStandaloneControls(options) {
@@ -13,7 +13,7 @@ export function createStandaloneControls(options) {
     spotWeatherService: applicationServices.weather,
     ...options,
   });
-  const labels = createTomTomLabels({
+  const labels = createMapLabels({
     viewer: options.scene.viewer,
     maps: options.scene.mapStackController,
     store: useDisplayStore(applicationPinia()),

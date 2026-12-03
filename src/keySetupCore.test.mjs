@@ -119,6 +119,19 @@ test('whitespace-only env values do not count as configured', () => {
   assert.equal(status.keys.find((key) => key.id === 'openai').set, false);
 });
 
+test('Power Up accepts a MapTiler key and reports presence without its value', () => {
+  const key = 'fixture-maptiler-key';
+  const row = keySetupStatus({ MAPTILER_API_KEY: key }).keys.find(
+    (row) => row.id === 'maptiler',
+  );
+  assert.equal(row?.set, true);
+  assert.equal(row.clientExposed, true);
+  assert.deepEqual(row.envVars, ['MAPTILER_API_KEY']);
+  assert.ok(!JSON.stringify(row).includes(key));
+  assert.ok(knownKeySetupEnvVars().has('MAPTILER_API_KEY'));
+  assert.match(keySetupRequirement('maptiler'), /MAPTILER_API_KEY/);
+});
+
 test('subprocess success requires a clean zero exit', () => {
   assert.equal(commandCompletedSuccessfully({ status: 0, signal: null }), true);
   assert.equal(

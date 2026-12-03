@@ -70,6 +70,8 @@ test('every live basemap is reachable by its own id — no enum value without a 
   // The Esri phrasings the voice prompt promises must also resolve.
   assert.equal(normalizeStackId('Esri'), 'esri-imagery');
   assert.equal(normalizeStackId('esri imagery'), 'esri-imagery');
+  assert.equal(normalizeStackId('MapTiler Streets'), 'maptiler-streets');
+  assert.equal(normalizeStackId('TomTom Maps'), 'tomtom-map');
   // And the voice tool's enum must equal the set of live ids — no drift either way.
   const enumIds = GEV_REALTIME_TOOLS.find(
     (tool) => tool.name === 'set_map_stack',
@@ -4916,10 +4918,7 @@ test('show_street_level goes ahead while a source’s key status is still unknow
 
 test('show_street_level in a view that hides its panel stops before anything loads unseen', async () => {
   const saved = globalThis.document;
-  for (const mode of [
-    'recording-mode',
-    'scene-playback-mode',
-  ]) {
+  for (const mode of ['recording-mode', 'scene-playback-mode']) {
     globalThis.document = {
       body: { classList: { contains: (name) => name === mode } },
     };

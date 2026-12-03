@@ -1,12 +1,21 @@
 /**
  * @module render/cesium/mapImagery
  * @description The map stacks' imagery for the Cesium renderer: OSM, Esri
- * World Imagery.
+ * World Imagery, MapTiler Streets and TomTom Maps.
  */
 import * as Cesium from 'cesium';
 import { ESRI_IMAGERY_CREDIT } from '../../maps/attribution.js';
+import {
+  maptilerImagerySpec,
+  tomtomImagerySpec,
+} from '../../maps/streetMaps.js';
+import { providerFor } from './imagery.js';
 
 export { ESRI_ATTRIBUTION_HTML } from '../../maps/attribution.js';
+
+export const createMaptilerImagery = (key) =>
+  providerFor(maptilerImagerySpec(key));
+export const createTomtomImagery = () => providerFor(tomtomImagerySpec());
 
 export function createOsmImagery() {
   return new Cesium.OpenStreetMapImageryProvider({

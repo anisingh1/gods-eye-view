@@ -174,6 +174,7 @@ test('traffic middleware preserves keyless mode, caching, stale budget fallback 
   const request = install(tomtomProxy());
   assert.equal(json(await request('/status')).hasKey, false);
   assert.equal((await request('/flow/8/1/1.pbf')).status, 503);
+  assert.equal((await request('/basic/8/1/1.png')).status, 503);
   assert.equal((await request('/flow/7/1/1.pbf')).status, 400);
   assert.equal(calls, 0);
   process.env.TOMTOM_API_KEY = 'fixture-key';
@@ -236,6 +237,10 @@ test('traffic refuses cross-site requests in dev and preview before spending the
       403,
     );
     assert.equal(
+      (await request('/basic/0/0/0.png', 'GET', refused[0])).status,
+      403,
+    );
+    assert.equal(
       (await request('/status', 'GET', refused[0])).status,
       403,
       `${mode}: status is gated too`,
@@ -266,7 +271,7 @@ test('traffic refuses cross-site requests in dev and preview before spending the
 });
 
 test('TomTom raster routes cover all zooms, keep map and traffic caches separate, and share the budget', async (t) => {
-  isolate(t, { TOMTOM_API_KEY: 'fixture-key', TOMTOM_DAILY_TILE_BUDGET: '4' });
+  isolate(t, { TOMTOM_API_KEY: 'fixture-key', TOMTOM_DAILY_TILE_BUDGET: '5' });
   let now = Date.UTC(2026, 11, 2);
   t.mock.method(Date, 'now', () => now);
   const png = Buffer.from(
@@ -283,6 +288,7 @@ test('TomTom raster routes cover all zooms, keep map and traffic caches separate
     '/traffic/0/0/0.png',
     '/hybrid/22/1/1.png',
     '/labels/8/1/1.png',
+    '/basic/8/1/1.png',
   ]) {
     const tile = await request(route);
     assert.equal(tile.status, 200);
@@ -297,9 +303,13 @@ test('TomTom raster routes cover all zooms, keep map and traffic caches separate
       '/traffic/map/4/tile/flow/relative/0/0/0.png',
       '/map/1/tile/hybrid/main/22/1/1.png',
       '/map/1/tile/labels/main/8/1/1.png',
+      '/map/1/tile/basic/main/8/1/1.png',
     ],
   );
-  assert.equal(json(await request('/status')).dailyCount, 3);
+  assert.equal(json(await request('/status')).dailyCount, 4);
+  assert.equal((await request('/basic/23/1/1.png')).status, 400);
+  assert.equal((await request('/basic/0/1/0.png')).status, 400);
+  assert.equal((await request('/basic/8/1/1.pbf')).status, 400);
   assert.equal((await request('/hybrid/23/1/1.png')).status, 400);
   assert.equal((await request('/traffic/0/1/0.png')).status, 400);
   assert.equal((await request('/flow/0/0/0.png')).status, 400);
@@ -371,7 +381,12 @@ test('TomTom roads and labels use age-bounded browser caching without caching tr
     );
   });
   const request = install(tomtomProxy());
-  const maps = ['/map/8/1/1.pbf', '/hybrid/8/1/1.png', '/labels/8/1/1.png'];
+  const maps = [
+    '/map/8/1/1.pbf',
+    '/hybrid/8/1/1.png',
+    '/labels/8/1/1.png',
+    '/basic/8/1/1.png',
+  ];
   for (const route of maps) {
     const tile = await request(route);
     assert.equal(tile.headers['Cache-Control'], 'private, max-age=86400');
@@ -385,7 +400,7 @@ test('TomTom roads and labels use age-bounded browser caching without caching tr
     assert.equal(tile.headers['Cache-Control'], 'private, max-age=82799');
     assert.equal(tile.headers['x-tomtom-cache'], 'HIT');
   }
-  assert.equal(calls, 5, 'server cache hits do not fetch upstream again');
+  assert.equal(calls, 6, 'server cache hits do not fetch upstream again');
   failed = true;
   now += 86_400_000;
   for (const route of maps) {

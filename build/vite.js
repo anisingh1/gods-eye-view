@@ -174,6 +174,8 @@ export function createBrowserViteConfig({
   cesiumToken,
   photonUrl,
   mapillaryToken,
+  maptilerApiKey,
+  hasTomtomKey = false,
   host = 'localhost',
   port = 4173,
   allowedHosts = DEFAULT_ALLOWED_HOSTS,
@@ -252,6 +254,10 @@ export function createBrowserViteConfig({
       __INTLIFY_DROP_MESSAGE_COMPILER__: 'true',
       'import.meta.env.GOOGLE_MAPS_API_KEY': JSON.stringify(googleApiKey),
       'import.meta.env.CESIUM_ION_TOKEN': JSON.stringify(cesiumToken),
+      'import.meta.env.MAPTILER_API_KEY': JSON.stringify(maptilerApiKey ?? ''),
+      'import.meta.env.HAS_TOMTOM_API_KEY': JSON.stringify(
+        hasTomtomKey === true,
+      ),
       // Only expose a validated URL or the explicit disabled sentinel.
       ...(photonSetting === undefined
         ? {}

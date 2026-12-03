@@ -58,6 +58,36 @@ test('imagery layers go through the port, lowest first, and come off again', () 
   assert.equal(errors, 0);
 });
 
+test('both street basemaps also switch through the renderer-neutral globe port', async () => {
+  const { host, renderer } = scene();
+  const registry = createDefaultMapSources({
+    engine,
+    maptilerApiKey: 'fixture',
+    hasTomtomKey: true,
+  });
+  for (const source of registry.sources)
+    if (source.terrain)
+      source.terrain = {
+        id: 'flat',
+        create: () => ({ provider: null, spec: { kind: 'ellipsoid' } }),
+      };
+  const controller = new MapSourceController(host, { registry, engine });
+  try {
+    for (const id of ['maptiler-streets', 'tomtom-map']) {
+      await controller.setStack(id);
+      assert.equal(controller.getActiveId(), id);
+      const spec = calls(renderer, 'imagery.add').at(-1).args[0];
+      assert.equal(spec.tileSize, 256);
+      assert.equal(spec.kind, 'xyz');
+      assert.equal(renderer.globe.imagery.list().length, 1);
+      assert.ok(renderer.credits.list().some((credit) => credit.inline));
+    }
+  } finally {
+    controller.destroy();
+    renderer.destroy();
+  }
+});
+
 test('the globe is shown and hidden through the port, read back without globe visibility', () => {
   const { host, renderer } = scene([]);
   assert.equal(engine.globeShown(host), true);
@@ -98,11 +128,14 @@ const bytesResponse = (bytes, status = 200) => ({
 const jsonResponse = (body, status = 200) =>
   bytesResponse([...new TextEncoder().encode(JSON.stringify(body))], status);
 
-/** Cesium ion's endpoints as a valid token is answered. */
-const ionAnswers = (url) =>
-  /assets\/1\/endpoint/.test(url)
-    ? jsonResponse({ type: 'TERRAIN', url: 'https://assets.ion.invalid/1/' })
-    : jsonResponse({ type: 'IMAGERY', externalType: 'BING', options: {} });
+/** Only world terrain may resolve a Cesium ion endpoint here. */
+const ionAnswers = (url) => {
+  assert.match(url, /assets\/1\/endpoint/);
+  return jsonResponse({
+    type: 'TERRAIN',
+    url: 'https://assets.ion.invalid/1/',
+  });
+};
 
 // Nothing here reaches the network: ion and the keyless terrain answer,
 // offline.
@@ -146,6 +179,27 @@ test('Esri goes to its deepest level, its no-imagery picture drawn from the pare
       );
     },
   );
+});
+
+test('Esri missing high-detail tiles keep parent imagery instead of reporting a provider outage', async () => {
+  const spec = engine.imagery.esri();
+  for (const status of [204, 404]) {
+    await withFetch(
+      (url) =>
+        String(url).endsWith('/tile/23/0/0')
+          ? bytesResponse([9])
+          : bytesResponse([], status),
+      async () => {
+        assert.deepEqual(
+          await spec.fetchTile({
+            url: 'https://tiles.invalid/23/1/1',
+            signal: new AbortController().signal,
+          }),
+          { missing: true },
+        );
+      },
+    );
+  }
 });
 
 test('keyless terrain that does not answer is the flat ellipsoid, marked a fallback', async () => {

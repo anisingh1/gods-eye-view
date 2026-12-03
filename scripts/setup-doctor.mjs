@@ -41,8 +41,13 @@ export const CREDENTIALS = Object.freeze([
   },
   {
     name: 'TOMTOM_API_KEY',
-    label: 'TomTom traffic',
+    label: 'TomTom maps + traffic',
     keychain: [['tomtom-api', 'api-key']],
+  },
+  {
+    name: 'MAPTILER_API_KEY',
+    label: 'MapTiler Streets',
+    keychain: [],
   },
   {
     name: 'MAPILLARY_CLIENT_TOKEN',

@@ -268,7 +268,25 @@ test('precision: coordinates 1e-4 degrees, angles and lengths whole units', () =
 test('defaults travel as frozen meanings for retained settings', () => {
   assert.deepEqual(SHARE_VIEW_ENUMS.viewKind, ['place']);
   assert.deepEqual(SHARE_VIEW_ENUMS.style, ['normal']);
-  assert.deepEqual(SHARE_VIEW_ENUMS.mapStack, [...VIEW_MAPS]);
+  assert.deepEqual(SHARE_VIEW_ENUMS.mapStack, [
+    'photoreal',
+    'bing-aerial',
+    'bing-labels',
+    'esri-imagery',
+    'osm',
+    'maptiler-streets',
+    'tomtom-map',
+  ]);
+  for (const [mapStack, code] of [
+    ['esri-imagery', 3],
+    ['osm', 4],
+    ['maptiler-streets', 5],
+    ['tomtom-map', 6],
+  ]) {
+    const bytes = [1, ...new WireWriter().uintField(15, code).finish()];
+    assert.equal(decodeOk(hashOf(bytes)).state.mapStack, mapStack);
+    assert.deepEqual([...payloadBytes(encodeShareView({ mapStack }))], bytes);
+  }
   assert.deepEqual(SHARE_VIEW_ENUMS.detectionAllocation, [
     ...ALLOCATION_STRATEGIES,
   ]);

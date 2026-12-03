@@ -118,10 +118,21 @@ export const KEY_SETUP_KEYS = Object.freeze([
   Object.freeze({
     id: 'tomtom',
     title: 'TOMTOM', // i18n-ignore: provider product name
-    unlocks: msg('Real live traffic (keyless runs a simulation)'),
+    unlocks: msg('Street maps + real live traffic'),
     getUrl: 'https://my.tomtom.com/keys',
     envVars: Object.freeze(['TOMTOM_API_KEY']),
     tier: 'free',
+  }),
+  Object.freeze({
+    id: 'maptiler',
+    title: 'MAPTILER', // i18n-ignore: provider product name
+    unlocks: msg(
+      'MapTiler Streets — free personal-use tier with monthly tile limits',
+    ),
+    getUrl: 'https://cloud.maptiler.com/account/keys/',
+    envVars: Object.freeze(['MAPTILER_API_KEY']),
+    tier: 'free',
+    clientExposed: true,
   }),
   Object.freeze({
     id: 'cesium-ion',

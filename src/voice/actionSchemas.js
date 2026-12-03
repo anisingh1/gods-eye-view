@@ -256,7 +256,13 @@ const schemas = [
       properties: {
         stack: {
           type: 'string',
-          enum: ['photoreal', 'esri-imagery', 'osm'],
+          enum: [
+            'photoreal',
+            'esri-imagery',
+            'maptiler-streets',
+            'tomtom-map',
+            'osm',
+          ],
         },
       },
       required: ['stack'],

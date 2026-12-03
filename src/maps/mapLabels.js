@@ -7,21 +7,21 @@ import {
 } from '../render/rendererOf.js';
 import { registerWorldOverlayPaintLane } from '../overlays/worldOverlay.js';
 import {
-  createTomTomMapSource,
-  tomtomRoadImagerySpec,
-} from './tomtomVector.js';
-import {
-  createTomTomLabelPainter,
-  tomtomLabelViewport,
-} from './tomtomLabelPaint.js';
+  createOpenFreeMapLabelSource,
+  openFreeMapRoadImagerySpec,
+  OPENFREEMAP_LABEL_CREDITS,
+} from './openFreeMapLabels.js';
+import { createMapLabelPainter, mapLabelViewport } from './mapLabelPaint.js';
+import { createMapCredits } from './credits.js';
 import { t } from '../i18n/index.js';
 import { browserStorage } from '../browserStorage.js';
+import { STREET_MAP_IDS } from './streetMaps.js';
 
-const STORAGE_KEY = 'gev:tomtom-labels:v1';
+const STORAGE_KEY = 'gev:map-labels:v1';
 const CHOICES = ['off', 'labels', 'hybrid'];
 
 /** Standalone map text, independent of Street Traffic and imagery LOD. */
-export function createTomTomLabels({
+export function createMapLabels({
   viewer,
   maps,
   store,
@@ -36,7 +36,7 @@ export function createTomTomLabels({
   if (!globe?.imagery || !camera || !query) return { destroy() {} };
   const statusAbort = new AbortController();
   const tileErrors = new Map();
-  const stale = new Set();
+  const credits = createMapCredits(viewer);
   let choice = 'hybrid';
   let available = false;
   let destroyed = false;
@@ -48,52 +48,52 @@ export function createTomTomLabels({
   let timer = null;
   let viewportAbort = null;
   let signature = null;
+  let metadataJob = null;
   try {
-    const saved = storage?.getItem(STORAGE_KEY);
+    const saved =
+      storage?.getItem(STORAGE_KEY) ?? storage?.getItem('gev:tomtom-labels:v1');
     if (saved != null) {
       if (!CHOICES.includes(saved))
-        throw new Error('Invalid saved TomTom label mode');
+        throw new Error('Invalid saved map label mode');
       choice = saved;
     }
   } catch (failure) {
-    console.warn('[TomTom labels] Could not restore preference:', failure);
+    console.warn('[Map labels] Could not restore preference:', failure);
     preferenceError = t('The saved label preference could not be restored.');
   }
-  const painter = createTomTomLabelPainter(query, {
+  const painter = createMapLabelPainter(query, {
     surface: () => maps.getState().activeId === 'photoreal',
     ground,
   });
   const lane = registerPaintLane(
     'ambient-label',
     (frame) => painter.paint(frame),
-    { id: 'tomtom-map-labels' },
+    { id: 'map-labels' },
   );
-  const source = createTomTomMapSource(async (url, options) => {
+  const source = createOpenFreeMapLabelSource(async (url, options) => {
     const response = await fetchImpl(url, options);
     if (active() && !options.signal.aborted && response.ok) {
-      const key = url.replace('/api/tomtom/map/', '').replace('.pbf', '');
+      const tile = url.match(/\/(\d+)\/(\d+)\/(\d+)\.pbf$/);
+      const key = tile ? tile.slice(1).join('/') : url;
       tileErrors.delete(key);
-      if ((response.headers.get('x-tomtom-cache') || '').startsWith('STALE'))
-        stale.add(url);
-      else stale.delete(url);
       publish();
     }
     return response;
   });
-  const supportedMap = () => maps.getState().activeId !== 'osm';
+  const supportedMap = () => !STREET_MAP_IDS.includes(maps.getState().activeId);
   const active = () =>
     !destroyed && available && supportedMap() && choice !== 'off';
   function publish() {
     if (destroyed) return;
-    store.publishMapLayer('tomtom-labels', {
+    store.publishMapLayer('map-labels', {
       label: t('Roads and place names'),
       value: choice,
       options: [
         { value: 'off', label: t('Off') },
-        // i18n-ignore: TomTom is a provider name.
-        { value: 'labels', label: 'TomTom · ' + t('Labels') },
-        // i18n-ignore: TomTom is a provider name.
-        { value: 'hybrid', label: 'TomTom · ' + t('Roads and labels') },
+        // i18n-ignore: OpenFreeMap is a provider name.
+        { value: 'labels', label: 'OpenFreeMap · ' + t('Labels') },
+        // i18n-ignore: OpenFreeMap is a provider name.
+        { value: 'hybrid', label: 'OpenFreeMap · ' + t('Roads and labels') },
       ],
       note:
         error ||
@@ -101,12 +101,10 @@ export function createTomTomLabels({
         [...tileErrors.values()][0] ||
         coverageNote ||
         (!supportedMap()
-          ? t('TomTom labels are not shown on OSM.')
-          : !available
-            ? t('Checking TomTom map access')
-            : stale.size
-              ? t('STALE · TomTom map labels')
-              : ''),
+          ? t('Labels are already included in this street map.')
+          : !available && choice !== 'off'
+            ? t('Loading OpenFreeMap labels')
+            : ''),
       onChange(value) {
         if (!CHOICES.includes(value))
           throw new TypeError(`Unknown label mode: ${value}`);
@@ -115,7 +113,7 @@ export function createTomTomLabels({
           storage?.setItem(STORAGE_KEY, value);
           preferenceError = null;
         } catch (failure) {
-          console.warn('[TomTom labels] Could not save preference:', failure);
+          console.warn('[Map labels] Could not save preference:', failure);
           preferenceError = t('The label preference could not be saved.');
         }
         sync();
@@ -133,18 +131,18 @@ export function createTomTomLabels({
     roadLayer = null;
     painter.setLabels([]);
     lane.setActive(false);
+    credits.show(null);
     tileErrors.clear();
-    stale.clear();
     coverageNote = null;
   }
   async function acquire() {
     if (!active()) return;
     let view;
     try {
-      view = tomtomLabelViewport(camera, canvasOf(viewer));
+      view = mapLabelViewport(camera, canvasOf(viewer), source.maxZoom);
     } catch (failure) {
       tileErrors.set('viewport', failure.message);
-      console.warn('[TomTom labels]', failure);
+      console.warn('[Map labels]', failure);
       publish();
       return;
     }
@@ -183,14 +181,14 @@ export function createTomTomLabels({
         return;
       tileErrors.delete('viewport');
       coverageNote = result.partial
-        ? t('Some TomTom map tiles could not load; labels may be incomplete.')
+        ? t('Some OpenFreeMap tiles could not load; labels may be incomplete.')
         : null;
       publish();
     } catch (failure) {
       if (controller.signal.aborted || current !== generation) return;
       signature = null;
       tileErrors.set('viewport', failure.message);
-      console.warn('[TomTom labels]', failure);
+      console.warn('[Map labels]', failure);
       publish();
     }
   }
@@ -205,16 +203,39 @@ export function createTomTomLabels({
   function sync() {
     if (destroyed) return;
     clear();
+    if (!available && choice !== 'off' && supportedMap() && !metadataJob) {
+      error = null;
+      metadataJob = source
+        .getMetadata(statusAbort.signal)
+        .then(() => {
+          if (destroyed) return;
+          available = true;
+          sync();
+        })
+        .catch((failure) => {
+          if (statusAbort.signal.aborted) return;
+          error = failure.status
+            ? t('Vector tiles unavailable (HTTP {status})', {
+                status: failure.status,
+              })
+            : failure.message;
+          console.warn('[Map labels]', failure);
+          publish();
+        })
+        .finally(() => {
+          metadataJob = null;
+        });
+    }
     if (active()) {
       error = null;
       const current = generation;
       if (choice === 'hybrid') {
         try {
           roadLayer = globe.imagery.add(
-            tomtomRoadImagerySpec(source, (failure, key) => {
+            openFreeMapRoadImagerySpec(source, (failure, key) => {
               if (!active() || current !== generation) return;
               tileErrors.set(key, failure.message);
-              console.warn('[TomTom labels]', failure);
+              console.warn('[Map labels]', failure);
               publish();
             }),
           );
@@ -223,47 +244,29 @@ export function createTomTomLabels({
           roadLayer.on('tileError', ({ tile, status }) => {
             if (!active() || current !== generation) return;
             const key = `${tile.level}/${tile.x}/${tile.y}`;
-            const message = `TomTom road tile could not be rendered${status ? ` (HTTP ${status})` : ''}.`;
+            const message = `OpenFreeMap road tile could not be rendered${status ? ` (HTTP ${status})` : ''}.`;
             tileErrors.set(key, message);
-            console.warn('[TomTom labels]', message, tile);
+            console.warn('[Map labels]', message, tile);
             publish();
           });
         } catch (failure) {
           roadLayer?.remove();
           roadLayer = null;
           error = failure.message;
-          console.warn('[TomTom labels]', failure);
+          console.warn('[Map labels]', failure);
         }
       }
       lane.setActive(true);
+      credits.show(OPENFREEMAP_LABEL_CREDITS);
       void acquire();
     }
     publish();
-    findFrame(viewer)?.requestRender('tomtom-labels');
+    findFrame(viewer)?.requestRender('map-labels');
   }
   const unsubscribe = maps.subscribe(sync);
   const stopCamera = camera.on('changed', schedule, { threshold: 0.02 });
   globalThis.addEventListener?.('resize', schedule);
-  publish();
-  fetchImpl('/api/tomtom/status', { signal: statusAbort.signal })
-    .then(async (response) => {
-      if (!response.ok)
-        throw new Error(`TomTom status unavailable (HTTP ${response.status})`);
-      const status = await response.json();
-      if (typeof status.hasKey !== 'boolean')
-        throw new Error('Invalid TomTom status response');
-      if (destroyed) return;
-      available = status.hasKey;
-      if (!available)
-        error = t('TomTom labels need a TomTom key in Provider Settings.');
-      sync();
-    })
-    .catch((failure) => {
-      if (statusAbort.signal.aborted) return;
-      error = failure.message;
-      console.warn('[TomTom labels]', failure);
-      publish();
-    });
+  sync();
   return {
     getStats: () => painter.getStats(),
     destroy() {
@@ -277,7 +280,8 @@ export function createTomTomLabels({
       source.clear();
       lane.unregister();
       painter.destroy();
-      store.publishMapLayer('tomtom-labels', null);
+      credits.destroy();
+      store.publishMapLayer('map-labels', null);
     },
   };
 }

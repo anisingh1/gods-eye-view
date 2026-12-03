@@ -307,7 +307,8 @@
       "src/data/approxDistance.js",
       "src/data/units.js",
       "src/ui/coordinateText.js",
-      "src/ui/views/panels/LocalSdrPanel.vue"
+      "src/ui/views/panels/LocalSdrPanel.vue",
+      "src/maps/streetMaps.js"
     ],
     "external": ["vue", "pinia", "vue-i18n"]
   },
@@ -1375,7 +1376,8 @@
       "src/data/approxDistance.js",
       "src/reducedMotion.js",
       "src/data/units.js",
-      "src/ui/localSdrControls.js"
+      "src/ui/localSdrControls.js",
+      "src/maps/streetMaps.js"
     ],
     "external": [
       "cesium",
@@ -1709,7 +1711,8 @@
       "src/render/cesium/cardPreviews.js",
       "src/data/viewSheet.js",
       "src/data/spriteOrder.js",
-      "src/render/cesium/imageryLookAheadMath.js"
+      "src/render/cesium/imageryLookAheadMath.js",
+      "src/maps/streetMaps.js"
     ],
     "external": ["cesium", "pbf", "@mapbox/vector-tile", "kdbush"]
   },
@@ -1809,7 +1812,8 @@
       "src/maps/keylessTerrain.js",
       "src/time/frameWait.js",
       "src/data/viewSheet.js",
-      "src/data/spriteOrder.js"
+      "src/data/spriteOrder.js",
+      "src/maps/streetMaps.js"
     ],
     "external": ["cesium", "pbf", "@mapbox/vector-tile", "kdbush"]
   },
@@ -1869,7 +1873,8 @@
       "src/maps/globeEngine.js",
       "src/maps/engine.js",
       "src/maps/keylessTerrain.js",
-      "src/maps/attribution.js"
+      "src/maps/attribution.js",
+      "src/maps/streetMaps.js"
     ],
     "external": ["cesium"]
   },
@@ -2711,7 +2716,8 @@
       "src/data/detectionOcclusion.js",
       "src/maps/keylessTerrain.js",
       "src/data/viewSheet.js",
-      "src/data/spriteOrder.js"
+      "src/data/spriteOrder.js",
+      "src/maps/streetMaps.js"
     ],
     "external": ["cesium", "pbf", "@mapbox/vector-tile", "kdbush"]
   },
@@ -3924,7 +3930,8 @@
       "src/hudSun.js",
       "src/layers/rail/selectedTrain.js",
       "src/layers/transit/selectedVehicle.js",
-      "src/render/cesium/imageryLookAheadMath.js"
+      "src/render/cesium/imageryLookAheadMath.js",
+      "src/maps/streetMaps.js"
     ],
     "external": [
       "@mapbox/vector-tile",
@@ -4559,7 +4566,8 @@
       "src/maps/tomtomImagery.js",
       "src/layers/traffic/raster.js",
       "src/layers/rail/selectedTrain.js",
-      "src/layers/transit/selectedVehicle.js"
+      "src/layers/transit/selectedVehicle.js",
+      "src/maps/streetMaps.js"
     ],
     "external": [
       "cesium",

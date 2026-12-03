@@ -12,7 +12,7 @@ import { admitSameSite } from './common/same-site.js';
 
 /**
  * TomTom traffic vector/raster and transparent map-tile proxy with a shared
- * daily budget governor. `/traffic`, `/hybrid` and `/labels` serve PNG tiles
+ * daily budget governor. `/traffic`, `/basic`, `/hybrid` and `/labels` serve PNG tiles
  * at zooms 0–22; `/map` serves styleable vector map tiles at zooms 0–22.
  * `/flow` keeps the existing vector traffic route at zooms 8–16.
  *
@@ -239,7 +239,7 @@ export function tomtomProxy() {
         }
 
         const m = urlPath.match(
-          /^\/(flow|map|traffic|hybrid|labels)\/(\d+)\/(\d+)\/(\d+)\.(pbf|png)$/,
+          /^\/(flow|map|traffic|basic|hybrid|labels)\/(\d+)\/(\d+)\/(\d+)\.(pbf|png)$/,
         );
         if (!m) {
           sendJson(404, { error: 'not_found' });
@@ -272,7 +272,7 @@ export function tomtomProxy() {
             ? `${z}/${x}/${y}.pbf`
             : `${kind}-${z}/${x}/${y}.${raster ? 'png' : 'pbf'}`;
         const now = Date.now();
-        const mapTile = ['map', 'hybrid', 'labels'].includes(kind);
+        const mapTile = ['map', 'basic', 'hybrid', 'labels'].includes(kind);
         const ttl = mapTile ? MAP_TILE_TTL_MS : TILE_TTL_MS;
         const browserTtl = mapTile ? ttl : 0;
 

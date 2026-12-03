@@ -5,15 +5,19 @@ import { t } from '../../../i18n/index.js';
 import UiButton from '../../kit/UiButton.vue';
 import UiSelect from '../../kit/UiSelect.js';
 import { useDisplayStore } from '../../stores/display.js';
+import { STREET_MAP_IDS } from '../../../maps/streetMaps.js';
 
 // The visual presets and map source at the top of the Visual panel. The same
 // choices the command dock's tray offers, through the same Display store
 // actions, so either surface stays in step with the other.
 const display = useDisplayStore();
 const { mapSource, mapSourceControls, mapLayers } = storeToRefs(display);
-const roadMap = computed(() => mapSource.value?.chips.find((chip) => chip.id === 'osm'));
+const roadMap = computed(() =>
+  mapSource.value?.chips.find((chip) => chip.active && STREET_MAP_IDS.includes(chip.id)) ??
+  mapSource.value?.chips.find((chip) => chip.available && STREET_MAP_IDS.includes(chip.id)),
+);
 const satelliteMap = computed(() =>
-  mapSource.value?.chips.find((chip) => chip.active && chip.id !== 'osm') ??
+  mapSource.value?.chips.find((chip) => chip.active && !STREET_MAP_IDS.includes(chip.id)) ??
   mapSource.value?.chips.find((chip) => chip.id === 'esri-imagery'),
 );
 

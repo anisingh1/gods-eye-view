@@ -139,6 +139,45 @@ test('an additional imagery source needs no controller branch and owns its cache
   assert.equal(destroys, 1);
 });
 
+test('street basemap credits keep the MapTiler logo and separate links inline only while active', async () => {
+  const registry = createDefaultMapSources({
+    maptilerApiKey: 'fixture-key',
+    hasTomtomKey: true,
+  });
+  for (const source of registry.sources) {
+    if (!source.imagery) continue;
+    source.imagery = () => ({ id: source.descriptor.id, errorEvent: event() });
+    source.terrain = { id: 'flat', create: () => ({ provider: {} }) };
+  }
+  const env = fixture(registry);
+  await env.controller.setStack('maptiler-streets');
+  assert.equal(env.credits.size, 2);
+  const maptiler = [...env.credits].find((credit) => credit.logoUrl);
+  assert.equal(maptiler.logoUrl, 'https://api.maptiler.com/resources/logo.svg');
+  assert.equal(maptiler.href, 'https://www.maptiler.com/copyright/');
+  assert.ok([...env.credits].every((credit) => credit.inline));
+  assert.ok(
+    [...env.credits].some(
+      (credit) => credit.href === 'https://www.openstreetmap.org/copyright',
+    ),
+  );
+  env.imagery[0].provider.errorEvent.raise();
+  env.imagery[0].provider.errorEvent.raise();
+  await settle();
+  assert.equal(env.controller.getActiveId(), 'esri-imagery');
+  assert.match(
+    env.controller.getState().lastError,
+    /provider key, access and quota/,
+  );
+  assert.equal(env.credits.size, 0, 'a failed source must not retain its logo');
+  await env.controller.setStack('tomtom-map');
+  assert.equal(env.credits.size, 1);
+  assert.equal([...env.credits][0].text, '© TomTom');
+  await env.controller.setStack('osm');
+  assert.equal(env.credits.size, 0);
+  env.controller.destroy();
+});
+
 test('a stack with no imagery (the plain globe) shows the globe with no imagery layer', async () => {
   const terrain = {
     id: 'keyless',
@@ -326,6 +365,33 @@ test('one Esri tile failure stays put, two fall back, and stale errors cannot re
   await settle();
   assert.equal(env.controller.getActiveId(), 'photoreal');
   env.controller.destroy();
+});
+
+test('cancelled Esri tiles during camera movement do not switch basemaps or spend the failure threshold', async () => {
+  const env = publicFixture();
+  try {
+    await env.controller.setStack('esri-imagery');
+    const errors = env.providers.get('esri-imagery').errorEvent;
+    for (let i = 0; i < 3; i++)
+      errors.raise({
+        error: new DOMException('Terrain collision recovery', 'AbortError'),
+      });
+    await settle();
+    assert.equal(env.controller.getActiveId(), 'esri-imagery');
+    assert.equal(env.controller.getState().lastError, null);
+    errors.raise({ error: { statusCode: 503 } });
+    await settle();
+    assert.equal(env.controller.getActiveId(), 'esri-imagery');
+    errors.raise({ error: { statusCode: 503 } });
+    await settle();
+    assert.equal(
+      env.controller.getActiveId(),
+      'osm',
+      'genuine provider outages still fall back',
+    );
+  } finally {
+    env.controller.destroy();
+  }
 });
 
 test('retired Bing map selections use the existing fallback without creating imagery', async () => {

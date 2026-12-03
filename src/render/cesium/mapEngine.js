@@ -13,13 +13,20 @@ import * as Cesium from 'cesium';
 import { provideMapEngine } from '../../maps/engine.js';
 import { loadPhotorealisticTileset } from './google3d.js';
 import { viewerBehind } from './viewers.js';
-import { createEsriImagery, createOsmImagery } from './mapImagery.js';
+import {
+  createEsriImagery,
+  createOsmImagery,
+  createMaptilerImagery,
+  createTomtomImagery,
+} from './mapImagery.js';
 import { createKeylessTerrain, createWorldTerrain } from './mapTerrain.js';
 
 export const cesiumMapEngine = Object.freeze({
   imagery: Object.freeze({
     osm: createOsmImagery,
     esri: createEsriImagery,
+    maptiler: createMaptilerImagery,
+    tomtom: createTomtomImagery,
   }),
   terrain: Object.freeze({
     world: createWorldTerrain,
@@ -67,9 +74,10 @@ export const cesiumMapEngine = Object.freeze({
   onTileError(provider, listener) {
     const errorEvent = provider?.errorEvent;
     if (!errorEvent?.addEventListener) return null;
-    return errorEvent.addEventListener((error) =>
-      listener({ timesRetried: error?.timesRetried }),
-    );
+    return errorEvent.addEventListener((error) => {
+      if (error?.error?.name === 'AbortError') return;
+      listener({ timesRetried: error?.timesRetried });
+    });
   },
   isDestroyed: (value) => value?.isDestroyed?.() === true,
   /** Destroy a provider or tileset unless it is already destroyed. */

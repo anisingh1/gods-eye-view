@@ -17,6 +17,8 @@ import { t } from './i18n/index.js';
 export const PRESENTED_MAP_STACK_IDS = Object.freeze([
   'photoreal',
   'esri-imagery',
+  'maptiler-streets',
+  'tomtom-map',
   'osm',
 ]);
 

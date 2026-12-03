@@ -15,6 +15,20 @@ export const MAP_STACKS = [
     requiresIon: false,
   },
   {
+    id: 'maptiler-streets',
+    label: 'MapTiler Streets', // i18n-ignore: imagery product name
+    shortLabel: 'MT',
+    kind: 'maptiler',
+    requiresKey: 'maptiler',
+  },
+  {
+    id: 'tomtom-map',
+    label: 'TomTom Maps', // i18n-ignore: imagery product name
+    shortLabel: 'TT',
+    kind: 'tomtom',
+    requiresKey: 'tomtom',
+  },
+  {
     id: 'osm',
     label: 'OSM', // i18n-ignore: imagery product name
     shortLabel: 'OSM',

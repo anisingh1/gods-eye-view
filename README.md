@@ -432,7 +432,7 @@ Retained layers and map sources, with optional provider upgrades. (🟢 no key �
 
 | Layer                       | What you get                                                                                                                                                                                                                                                                                                                                                                        | Source                                  | Auth                                                                                                |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| 🗺️ **Map Stack**            | Esri satellite imagery, Google Photorealistic 3D, OSM, plus additional ion-hosted stacks                                                                                                                                                                                                                                                                                            | Esri / Google / Ion / OSM               | 🟢 Esri satellite + OSM · 🟡 ion-hosted Google 3D + world terrain · 🔴 direct Google + place search |
+| 🗺️ **Map Stack**            | Esri satellite imagery, Google Photorealistic 3D, MapTiler Streets, TomTom Maps and OSM | Esri / Google / MapTiler / TomTom / OSM | 🟢 Esri satellite + OSM · 🟡 MapTiler, TomTom, ion-hosted Google 3D + world terrain · 🔴 direct Google + place search |
 | 📡 **GNSS Integrity** | Regional navigation accuracy scores; anomalies do not confirm interference | adsb.lol, GPSJAM aggregation | 🟢 |
 | 🔥 **Fire Perimeters** | Incident boundaries coloured by how recently they were mapped; size, containment and cause on each card when the source reports them | WFIGS / NIFC | 🟢 |
 | 🌍 **Earthquakes**          | Global seismic activity, last 24h                                                                                                                                                                                                                                                                                                                                                   | USGS                                    | 🟢                                                                                                  |
@@ -454,6 +454,23 @@ Retained layers and map sources, with optional provider upgrades. (🟢 no key �
 | 🌀 **Cyclones**             | Advisory positions, forecast tracks and uncertainty cones (Atlantic, eastern/central North Pacific); warnings with 34-knot wind danger areas elsewhere                                                                                                                                                                                                                             | NOAA NHC / CPHC · JTWC                  | 🟢                                                                                                  |
 
 </details>
+
+**Street maps.** Under **Visual → Map source**, choose **MapTiler Streets** or
+**TomTom Maps** as alternatives to OSM. Add a MapTiler key in **POWER UP →
+MapTiler**; TomTom Maps uses the existing TomTom key with Map Display access.
+MapTiler's free personal/non-commercial plan has monthly limits: this Cesium
+integration uses 256px raster tiles, counted per tile rather than per session.
+Its key is browser-visible by design; restrict allowed origins in MapTiler Cloud.
+TomTom's key stays server-side and its street tiles share the existing cache and
+daily request budget. Both maps include labels without a duplicate overlay.
+
+**Independent vector labels.** **Visual → Roads and place names** uses
+OpenFreeMap for place names, POIs and street names over satellite imagery and
+Google 3D, without an API key or TomTom label requests. Choose **Labels** or
+**Roads and labels**; existing Off/Labels preferences are retained. The overlay
+is hidden on street basemaps that already include labels. Required OpenMapTiles
+and OpenStreetMap attribution appears while it is active. Live traffic remains
+TomTom-powered and keeps its existing budget.
 
 **Weather, keyless.** **Wind** animates 10 m forecast flow from NOAA GFS or ECMWF IFS, with an optional color field and a reading at map center. **Rain radar**, **Satellite clouds** and **Lightning density** are observations that follow the world timeline (drag back, **Play**, **Live**); **Cyclone advisories** draw NHC and CPHC positions, forecast tracks and cones, and JTWC warnings with their 34-knot wind danger areas for the other basins. On Google 3D Tiles the observed layers float above the city as translucent shells, sharpened around your view.
 
@@ -524,7 +541,7 @@ src/
 ├── ui/                     # Runtime UI — Vue views, Pinia stores, kit, controllers, styles
 ├── hud.js                  # Intelligence HUD + AI scene summary
 ├── keySetup.js             # POWER UP panel — in-app provider keys (dev server only)
-├── mapStackController.js   # Basemap switching — Google 3D / Esri / OSM / ion stacks
+├── mapStackController.js   # Basemap switching — Google 3D / Esri / MapTiler / TomTom / OSM
 ├── voice/                  # Voice sessions and shared map actions
 ├── layers/                 # Layer components — weather, wind, cyclones, transit, …
 ├── data/                   # One module per layer + orchestration + context store

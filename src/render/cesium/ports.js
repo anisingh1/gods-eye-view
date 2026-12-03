@@ -131,6 +131,7 @@ const destroyedError = () => new Error('renderer destroyed');
  * @param {{capabilities: ReadonlySet<string>, credentials?: object,
  *   cameraController?: import('../contract/camera').CameraControllerFactory,
  *   now?: () => number,
+ *   refineTiltedGlobe?: boolean,
  *   date?: () => number}} options
  *   The renderer's capabilities, which gate the members that need them, and
  *   the credentials its globe loads photoreal tiles and world data with
@@ -152,6 +153,7 @@ export function createCesiumPorts(
     cameraController,
     now: clockNow = () => performance.now(),
     date = null,
+    refineTiltedGlobe = false,
   },
 ) {
   const scene = widget.scene;
@@ -515,6 +517,7 @@ export function createCesiumPorts(
   const qualityPart = createCesiumQuality(widget, {
     frame,
     report,
+    refineTiltedGlobe,
     tickStarted: () => tickNow,
     gl: capabilities.has('gpuTiming') ? webglContext(scene) : null,
     fpsCap: {

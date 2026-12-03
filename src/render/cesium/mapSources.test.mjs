@@ -12,10 +12,55 @@ test('loading the Cesium map engine provides it to the map stacks', () => {
   assert.equal(mapEngine(), cesiumMapEngine);
 });
 
+test('street basemaps require their own keys and preserve the keyless default', async () => {
+  const keyless = createDefaultMapSources();
+  for (const [id, variable] of [
+    ['maptiler-streets', 'MAPTILER_API_KEY'],
+    ['tomtom-map', 'TOMTOM_API_KEY'],
+  ]) {
+    const source = keyless.sources.find(
+      ({ descriptor }) => descriptor.id === id,
+    );
+    assert.equal(source?.available, false);
+    assert.match(source.unavailableReason(), new RegExp(variable));
+  }
+  assert.equal(keyless.defaultId, 'esri-imagery');
+  const keyed = createDefaultMapSources({
+    maptilerApiKey: ' fixture&key ',
+    hasTomtomKey: true,
+    engine: cesiumMapEngine,
+  });
+  const maptiler = keyed.sources.find(
+    ({ descriptor }) => descriptor.id === 'maptiler-streets',
+  );
+  const tomtom = keyed.sources.find(
+    ({ descriptor }) => descriptor.id === 'tomtom-map',
+  );
+  assert.equal(maptiler.available, true);
+  assert.equal(tomtom.available, true);
+  const provider = await maptiler.imagery();
+  assert.equal(new URL(provider.url).searchParams.get('key'), 'fixture&key');
+  assert.match(
+    provider.url,
+    /\/maps\/streets-v4\/256\/\{z\}\/\{x\}\/\{y\}\.png/,
+  );
+  assert.equal(provider.tileWidth, 256);
+  assert.equal(provider.tileHeight, 256);
+  assert.equal(provider.maximumLevel, 20);
+  const roads = await tomtom.imagery();
+  assert.equal(roads.url, '/api/tomtom/basic/{z}/{x}/{y}.png');
+  assert.equal(roads.maximumLevel, 22);
+  assert.equal(roads.tileWidth, 256);
+  assert.throws(
+    () => cesiumMapEngine.imagery.maptiler('  '),
+    /MAPTILER_API_KEY/,
+  );
+});
+
 test('only retained maps are registered and retired world imagery cannot acquire a provider', (t) => {
   assert.deepEqual(
     MAP_STACKS.map((stack) => stack.id),
-    ['photoreal', 'esri-imagery', 'osm'],
+    ['photoreal', 'esri-imagery', 'maptiler-streets', 'tomtom-map', 'osm'],
   );
   t.mock.method(Cesium.BingMapsImageryProvider, 'fromUrl', () =>
     assert.fail('Bing is retired'),

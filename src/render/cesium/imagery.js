@@ -561,7 +561,11 @@ export function createCesiumImagery(
     };
     const watchErrors = (provider) =>
       provider.errorEvent?.addEventListener?.((error) => {
-        if (error?.error instanceof MissingTile) return;
+        if (
+          error?.error instanceof MissingTile ||
+          error?.error?.name === 'AbortError'
+        )
+          return;
         if (listeners.tileError.size === 0) return;
         const status = error?.error?.statusCode;
         listeners.tileError.fire({

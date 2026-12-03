@@ -76,7 +76,7 @@ function publishedChips(stacks, activeId) {
   return views.at(-1).chips;
 }
 
-test('the row presents only Google 3D, Esri and OSM, excluding retired Bing sources', () => {
+test('the row excludes retired Bing sources', () => {
   const chips = mapStackChipModels(CONTROLLER_STACKS, 'photoreal');
   assert.deepEqual(
     chips.map((chip) => chip.id),
@@ -89,6 +89,8 @@ test('the row presents only Google 3D, Esri and OSM, excluding retired Bing sour
   assert.deepEqual(PRESENTED_MAP_STACK_IDS, [
     'photoreal',
     'esri-imagery',
+    'maptiler-streets',
+    'tomtom-map',
     'osm',
   ]);
 });

@@ -12,29 +12,35 @@ function globeShare(altitude, fovy) {
   return Math.tan(angular) / Math.tan(fovy / 2);
 }
 
-test("zooming out stops with the globe 30% of the screen's height across", () => {
-  for (const fovy of [Math.PI / 3, 0.4, 0.2]) {
-    const limit = zoomOutLimit(fovy);
-    assert.ok(Math.abs(globeShare(limit, fovy) - 0.3) < 1e-9, `fovy ${fovy}`);
+test("zooming out stops with Earth spanning 80% of the viewport's height", () => {
+  for (const fov of [Math.PI / 3, 0.4, 0.2]) {
+    for (const aspect of [0.5, 1, 16 / 9, 3]) {
+      const { fovy } = new Cesium.PerspectiveFrustum({
+        fov,
+        aspectRatio: aspect,
+      });
+      const limit = zoomOutLimit(fovy);
+      const heightShare = globeShare(limit, fovy);
+      assert.ok(
+        Math.abs(heightShare - 0.8) < 1e-9,
+        `the globe fills 80% of the height: fovy ${fovy}, aspect ${aspect}`,
+      );
+    }
   }
 });
 
 test('a wide screen, whose view is narrower, may zoom out farther', () => {
   assert.ok(zoomOutLimit(0.4) > zoomOutLimit(Math.PI / 3));
-  assert.ok(
-    zoomOutLimit(Math.PI / 3) > 20_000_000,
-    'past the views a link opens',
-  );
 });
 
-function fakeViewer({ fovy = Math.PI / 3, height = 10_000_000 } = {}) {
+function fakeViewer({ fovy = Math.PI / 3, height = 1_000_000 } = {}) {
   const scene = {
     mode: Cesium.SceneMode.SCENE3D,
     preRender: new Cesium.Event(),
     screenSpaceCameraController: { maximumZoomDistance: Infinity },
   };
   const camera = {
-    frustum: { fovy },
+    frustum: { fovy, aspectRatio: 1 },
     positionCartographic: { height },
   };
   return { scene, camera };
