@@ -158,9 +158,7 @@ export function responseInstructionForToolResult(result) {
   if (result?.action === 'get_entity_context') {
     return [
       'Answer what the user asked from the returned context: the selection first, otherwise the most relevant in-view entities, otherwise nearbyPlaces, place labels, streetLabels, knownLandmarks and the viewport image.',
-      typeof result.identityLine === 'string' && result.identityLine
-        ? 'If they asked what the aircraft is, speak its identityLine and add nothing; for any other question (altitude, speed, registration), answer from selected.properties.'
-        : 'Be concise: useful names, place, layer and one or two notable properties.',
+      'Be concise: useful names, place, layer and one or two notable properties.',
     ].join(' ');
   }
   if (isGlobeViewRefusal(result)) {
@@ -198,13 +196,6 @@ export function responseInstructionForToolResult(result) {
   }
   if (typeof result?.say === 'string' && result.say) {
     return "Speak the say line of this turn's tool results once, in order, lightly rephrased at most. Preserve its lower bounds, partial answers and stale, degraded or unavailable feed states. Add no counts, lists, qualifiers or action claims beyond the executed tool results, and don't repeat your preamble. If a requested list or another action is still unfinished, call the required tool before the final answer.";
-  }
-  if (
-    result?.ok &&
-    result.action === 'set_context_mode' &&
-    result.contactsWindow
-  ) {
-    return 'Contacts activation and its window count do not fulfill a requested list or ranking. Continue any unfinished request with analyst_query: around the active subject use radius with the actual requested km and omit center; preserve explicit view, place, pointer and explicit center scopes. Use the returned items, never invent aircraft, counts or qualifications. Otherwise briefly confirm the completed action from its result.';
   }
   return 'Briefly confirm the completed GEV action once. Do not repeat yourself.';
 }

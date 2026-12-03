@@ -38,26 +38,19 @@ With {count} shown as a digit, `two` and `other` share the plural noun (2 מצל
 | stale / degraded / unavailable                 | מיושן / מופחת / לא זמין                               |
 | key (API key) / POWER UP                       | מפתח / שדרוג                                          |
 | globe / map / map source / basemap             | גלובוס / מפה / מקור מפה / מפת בסיס                    |
-| aircraft / flight / military flight            | מטוס (כלי טיס in class lists) / טיסה / טיסה צבאית     |
-| vessel / ship / ships                          | אונייה / אוניות                                       |
-| satellite                                      | לוויין                                                |
 | FOCUS (the held object; the button)            | מוקד / התמקד                                          |
 | CONFIRMED (sightings chip; a landing)          | מאושרות / מאושר                                       |
-| launch (rocket) / space mission                | שיגור / משימת חלל                                     |
-| contact / tracking                             | מגע / עקיבה                                           |
 | installation / site                            | מתקן / אתר                                            |
-| camera / CCTV camera / ALPR camera             | מצלמה / מצלמת CCTV / מצלמת ALPR                       |
+| camera | מצלמה |
 | earthquake / active fire / cyclone             | רעידת אדמה / שריפה פעילה / ציקלון                     |
 | scene / shot                                   | סצנה / שוט                                            |
 | briefing / panel / dock                        | תדריך / פאנל / עגינה                                  |
-| visual preset / style                          | ערכת ראייה / סגנון                                   |
-| Scope (circular viewport mask) / keyhole       | סקופ / חור המנעול                                    |
+| keyhole (detection) | חור המנעול |
 | heading (compass °) / course                   | כיוון / מהלך                                         |
 | HDG / BRG / CRS / FOV / DEST / SPD / RANGE     | בלי שינוי — קודי מכשיר                               |
 | advisory (NHC/CPHC cyclone)                    | עדכון; Advisory center — מרכז הסערה לפי העדכון        |
 | Street View (Google)                           | Street View, בלי תרגום                                |
 | Street Level / Street Level layer              | Street Level, בלי תרגום (שם שכבה)                    |
-| WHOT/BHOT, Ironbow, CRT, NVG, FLIR             | בלי שינוי — קודים ושמות מצבים                        |
 | PREV / NEXT                                    | הקודם / הבא                                           |
 | anchor / data pack / asset bundle (scene)      | עוגן / חבילת נתונים / חבילת נכסים                   |
 | forecast (weather)                             | תחזית                                                 |

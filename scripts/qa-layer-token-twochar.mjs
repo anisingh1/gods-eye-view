@@ -183,7 +183,7 @@ async function loadedState(page) {
     const manager = window.__godsEyeView.dataManager;
     return {
       enabled: manager.isEnabled(id),
-      flights: manager.isEnabled('flights'),
+      earthquakes: manager.isEnabled('earthquakes'),
       localStorage: localStorage.getItem('gev:layer-state:v2'),
       restoreEvents: window.__qaRestoreEvents,
       hash: location.hash,
@@ -282,26 +282,26 @@ try {
 
   const legacy = await newPage();
   contexts.push(legacy.context);
-  await load(legacy.page, withLayers(sharedUrl, 'f'));
+  await load(legacy.page, withLayers(sharedUrl, 'e'));
   const legacyState = await waitForRestore(legacy.page);
-  assert.equal(legacyState.flights, true);
+  assert.equal(legacyState.earthquakes, true);
   assert.equal(legacyState.enabled, false);
   assert.equal(legacyState.restoreEvents.at(-1)?.status, 'settled');
   console.log('PASS: a legacy one-character token still restores');
 
   const mixed = await newPage();
   contexts.push(mixed.context);
-  await load(mixed.page, withLayers(sharedUrl, 'f.00'));
+  await load(mixed.page, withLayers(sharedUrl, 'e.00'));
   const mixedState = await waitForRestore(mixed.page);
-  assert.equal(mixedState.flights, true);
+  assert.equal(mixedState.earthquakes, true);
   assert.equal(mixedState.enabled, true);
   console.log('PASS: mixed legacy and two-character tokens restore together');
 
   const malformed = await newPage();
   contexts.push(malformed.context);
-  await load(malformed.page, withLayers(sharedUrl, 'f..00'));
+  await load(malformed.page, withLayers(sharedUrl, 'e..00'));
   const malformedState = await waitForRestore(malformed.page);
-  assert.equal(malformedState.flights, false);
+  assert.equal(malformedState.earthquakes, false);
   assert.equal(malformedState.enabled, false);
   assert.equal(malformedState.localStorage, null);
   console.log(
@@ -310,13 +310,13 @@ try {
 
   const repeated = await newPage();
   contexts.push(repeated.context);
-  const repeatedUrl = new URL(withLayers(sharedUrl, 'f'));
+  const repeatedUrl = new URL(withLayers(sharedUrl, 'e'));
   const repeatedParams = new URLSearchParams(repeatedUrl.hash.slice(1));
   repeatedParams.append('l', '00');
   repeatedUrl.hash = repeatedParams.toString();
   await load(repeated.page, repeatedUrl.href);
   const repeatedState = await waitForRestore(repeated.page);
-  assert.equal(repeatedState.flights, false);
+  assert.equal(repeatedState.earthquakes, false);
   assert.equal(repeatedState.enabled, false);
   assert.equal(repeatedState.localStorage, null);
   console.log('PASS: repeated layer fields reject the entire share payload');

@@ -235,7 +235,7 @@ const JS_SINKS = [
 // the declaration itself (`const error = …`, `let status = …`) and a default
 // value in a parameter list or destructuring (see defaultValue).
 const ASSIGNMENT_SINK =
-  /(?<![\w$])(?<!\b(?:const|let|var)\s+)_?(?:error|lastError|loadingLabel|statusMessage|status)\s*(?:\?\?|\|\|)?=(?![=>])\s*/g;
+  /(?<![\w$@])(?<!\b(?:const|let|var)\s+)_?(?:error|lastError|loadingLabel|statusMessage|status)\s*(?:\?\?|\|\|)?=(?![=>])\s*/g;
 JS_SINKS.push(ASSIGNMENT_SINK);
 
 /**

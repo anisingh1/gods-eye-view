@@ -14,46 +14,6 @@ import {
 export function bindRadioControls() {
   if (!this._radioPanel) return;
   const tunerListenerOptions = {};
-  const setCockpitDisclosure = (
-    kind,
-    expanded,
-    { returnFocus = false } = {},
-  ) => {
-    if (this.destroyed) return;
-    const displayOpen = kind === 'display' && Boolean(expanded);
-    const radioOpen = kind === 'radio' && Boolean(expanded);
-    if (displayOpen || radioOpen) this.actions.setSignalCollapsed(true);
-    this._cockpitDisclosure = { display: displayOpen, radio: radioOpen };
-    this.store?.publishUtility({ ...this._cockpitDisclosure });
-    if (displayOpen) this.actions.revealStyleParameters();
-    if (!expanded && returnFocus) {
-      // The desktop cockpit hides the launchers' toggles behind its rail, so
-      // focus goes to whichever of the two is shown.
-      const toggle =
-        kind === 'display'
-          ? this._cockpitDisplayToggleBtn
-          : this._cockpitRadioToggleBtn;
-      const railItem = toggle?.ownerDocument?.querySelector?.(
-        `[data-cockpit-rail-item="${kind}"]`,
-      );
-      (toggle?.getClientRects?.().length ? toggle : railItem || toggle)?.focus({
-        preventScroll: true,
-      });
-    }
-    if (
-      !displayOpen &&
-      !radioOpen &&
-      this.actions.isCockpitActive() &&
-      !this.actions.signalUserCollapsed()
-    ) {
-      this.actions.setSignalCollapsed(false);
-    }
-    this.actions.layoutCockpit();
-  };
-  this._setCockpitDisclosure = setCockpitDisclosure;
-  /** @param {'display'|'radio'} kind @returns {boolean} Whether it is open. */
-  this._cockpitDisclosureOpen = (kind) =>
-    Boolean(this._cockpitDisclosure?.[kind]);
   const tunerPreview = ({
     coordinate = this._radioTunerCoordinate,
     syncStatic = true,
@@ -265,13 +225,7 @@ export function bindRadioControls() {
   // Both Enable buttons render from the Radio store; before its first render
   // there is nothing shown to mark, so the button is marked directly.
   const setTriggerBusy = (trigger, busy) => {
-    const where =
-      trigger === this._radioEnableBtn
-        ? 'panel'
-        : trigger === this._cockpitRadioEnableBtn
-          ? 'cockpit'
-          : null;
-    if (where && showRadioEnableBusy.call(this, busy, where)) return;
+    if (showRadioEnableBusy.call(this, busy)) return;
     trigger.setAttribute('aria-disabled', String(busy));
     trigger.setAttribute('aria-busy', String(busy));
   };
@@ -325,78 +279,6 @@ export function bindRadioControls() {
       }
     }
   };
-  this.listen(
-    document,
-    'pointerdown',
-    (event) => {
-      if (
-        !this._cockpitUtilityControls ||
-        event.target?.closest?.('#cockpit-utility-controls')
-      )
-        return;
-      if (event.target?.closest?.('.cockpit-vision-controls')) return;
-      if (event.target?.closest?.('#left-panel-stack, #cockpit-context'))
-        return;
-      setCockpitDisclosure('display', false);
-      setCockpitDisclosure('radio', false);
-    },
-    tunerListenerOptions,
-  );
-  this.listen(
-    document,
-    'keydown',
-    (event) => {
-      if (event.key !== 'Escape') return;
-      const displayOpen = this._cockpitDisclosureOpen('display');
-      const radioOpen = this._cockpitDisclosureOpen('radio');
-      if (!displayOpen && !radioOpen) return;
-      const nestedPanel = event.target?.closest?.(
-        '.panel-collapsible:not(.collapsed), #param-slider-panel:not(.collapsed)',
-      );
-      if (nestedPanel) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      const kind = displayOpen ? 'display' : 'radio';
-      const disclosure = displayOpen
-        ? this._cockpitDisplayToggleBtn
-        : this._cockpitRadioToggleBtn;
-      const escapedFromDisclosure =
-        event.target === disclosure || disclosure?.contains?.(event.target);
-      setCockpitDisclosure(kind, false, {
-        returnFocus: !escapedFromDisclosure,
-      });
-      if (escapedFromDisclosure) disclosure?.blur?.();
-    },
-    { capture: true },
-  );
-  this.listen(
-    window,
-    'gev:cockpit-mode-changed',
-    (event) => {
-      if (event?.detail?.active) return;
-      setCockpitDisclosure('display', false);
-      setCockpitDisclosure('radio', false);
-    },
-    tunerListenerOptions,
-  );
-  this.listen(
-    window,
-    'gev:cockpit-signal-expanded',
-    () => {
-      setCockpitDisclosure('display', false);
-    },
-    tunerListenerOptions,
-  );
-  this.listen(
-    window,
-    'gev:cockpit-context-expanded',
-    () => {
-      // Contact takes the room the open left panel had.
-      this.actions.setPanelCollapsed('data-panel', true);
-      this.actions.setPanelCollapsed('utilities-panel', true);
-    },
-    tunerListenerOptions,
-  );
   const updateTunerFromPointer = (event) => {
     const rect = this._radioTunerSlider?.getBoundingClientRect();
     if (!rect || !this._radioTunerStations.length) return false;
@@ -436,32 +318,8 @@ export function bindRadioControls() {
   this._radioSelectedHandler = () =>
     this.actions.setPanelCollapsed('radio-panel', false);
   this.listen(document, 'gev:radio-selected', this._radioSelectedHandler);
-  // The Radio panel's and Cockpit's controls, and the tuner slider's events,
-  // call these through the store.
-  // Cockpit owns the Cesium camera even though it intentionally clears
-  // viewer.trackedEntity, so its station steps pass `rotate: false`: they
-  // must never start the map-view rotation/fallback flights that would
-  // compete with its preUpdate pose.
   this._storeToken = this.store?.connect?.({
-    /** @param {'panel'|'cockpit'} where Which Enable button was pressed. */
-    toggleRadio: (where) =>
-      void toggleRadio(
-        where === 'cockpit'
-          ? this._cockpitRadioEnableBtn
-          : this._radioEnableBtn,
-      ),
-    toggleCockpitRadio: () =>
-      setCockpitDisclosure('radio', !this._cockpitDisclosureOpen('radio')),
-    /**
-     * Open or close the cockpit's Display or Radio panel; opening one closes
-     * the other.
-     * @param {'display'|'radio'} kind
-     * @param {{ returnFocus?: boolean }} [options]
-     */
-    toggleCockpitUtility: (kind, { returnFocus = false } = {}) => {
-      const open = !this._cockpitDisclosureOpen(kind);
-      setCockpitDisclosure(kind, open, { returnFocus: !open && returnFocus });
-    },
+    toggleRadio: () => void toggleRadio(this._radioEnableBtn),
     /**
      * @param {string} filter
      * @returns {string} The station tag the filter shows afterwards.

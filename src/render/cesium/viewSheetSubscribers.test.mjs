@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as Cesium from 'cesium';
 import test from 'node:test';
 import { createCesiumDraw } from './draw.js';
-import { AIRCRAFT_VIEWS } from '../../data/aircraftViews.js';
+import { TRANSIT_VIEWS } from '../../data/transitViews.js';
 import { fakeDrawScene } from '../../testSupport/fakeDrawScene.mjs';
 
 const AT = Cesium.Cartesian3.fromDegrees(4.1, 51.95, 2);
@@ -11,8 +11,8 @@ const viewIcon = (id) => ({
   pos: { x: AT.x, y: AT.y, z: AT.z },
   size: [32, 32],
   image: {
-    views: AIRCRAFT_VIEWS.id,
-    first: AIRCRAFT_VIEWS.subjects.widebody,
+    views: TRANSIT_VIEWS.id,
+    first: TRANSIT_VIEWS.subjects.city_bus,
     fallback: 'glyph.png',
   },
   rotationMode: 'course',
@@ -22,8 +22,8 @@ const viewIcon = (id) => ({
 function hostOn(id) {
   const scene = fakeDrawScene();
   const part = createCesiumDraw({ scene, report: (e) => assert.fail(e) });
-  part.port.views(AIRCRAFT_VIEWS.id, {
-    ...AIRCRAFT_VIEWS.sheet,
+  part.port.views(TRANSIT_VIEWS.id, {
+    ...TRANSIT_VIEWS.sheet,
     image: '/sprites/view-sheet-subscribers.webp',
   });
   const set = part.port.icons({ id });
@@ -90,10 +90,10 @@ test('a view sheet uses bitmap decoding and rejects an image of the wrong size',
     assert.equal(close.mock.callCount(), 1);
 
     // A replacement layout at the same URL needs its own size check.
-    draw.views(AIRCRAFT_VIEWS.id, {
-      ...AIRCRAFT_VIEWS.sheet,
+    draw.views(TRANSIT_VIEWS.id, {
+      ...TRANSIT_VIEWS.sheet,
       image: host._views().image,
-      rows: AIRCRAFT_VIEWS.sheet.rows + 1,
+      rows: TRANSIT_VIEWS.sheet.rows + 1,
     });
     assert.equal(host.viewsState(), 'loading');
     host._syncViews(context);

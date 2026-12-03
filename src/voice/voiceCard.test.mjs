@@ -201,11 +201,6 @@ test('markup: the card nests inside the voice control with every element and a p
     /body\.recording-mode #gev-voice-control/,
     'recording mode hides the control, card included',
   );
-  assert.match(
-    css,
-    /body\.ui-clean-view #command-dock/,
-    'Clean-UI hides the dock, card included',
-  );
 });
 
 // A real control whose listeners are counted, so a test sees teardown

@@ -21,6 +21,12 @@ import {
   railTrainMoving,
 } from '../../testSupport/railLayerHarness.mjs';
 import { ACTIVATION_EXIT_ALTITUDE_M } from '../../data/transitPolicy.js';
+import {
+  followedOf,
+  followedPosition,
+  resumeFollowing,
+  stopFollowing,
+} from '../../data/followed.js';
 
 const MADRID = { lat: 40.4168, lon: -3.7038 };
 const ORBITAL_M = 20_000_000;
@@ -147,16 +153,6 @@ test('a parked train, or one known from a single report, is centred the same way
   assert.equal(app.focusRequests.at(-1).id, fresh);
 });
 
-test('inside the Cockpit the shared request refuses; the train is still selected', async (t) => {
-  const app = harness(t);
-  const key = await bringToMotion(app, 'mbta-rail', 'T1', BOSTON);
-  app.setCockpit(true);
-  app.parts().selection.selectAndFocusTrain(key);
-  assert.equal(app.camera.followed, null);
-  assert.equal(app.focusRequests.length, 1, 'the request carries the refusal');
-  assert.equal(app.state()._selectedKey, key, 'the train is still selected');
-});
-
 test('Escape lets the train go and leaves the camera where it is', async (t) => {
   const app = harness(t);
   const key = await bringToMotion(app, 'mbta-rail', 'T1', BOSTON);
@@ -174,23 +170,51 @@ test("another layer's selection, or a follow it starts, lets the train go", asyn
   const app = harness(t);
   const key = await bringToMotion(app, 'mbta-rail', 'T1', BOSTON);
   app.parts().selection.selectAndFocusTrain(key);
-  // A click on an aircraft selects it without following it.
-  claimSelection('flights', 'abc123');
+  claimSelection('transit', 'mbta:bus1');
   assert.equal(app.state()._selectedKey, null);
-  assert.equal(currentSelection()?.layerId, 'flights', 'not taken back');
+  assert.equal(currentSelection()?.layerId, 'transit', 'not taken back');
 
   app.parts().selection.selectAndFocusTrain(key);
   assert.equal(currentSelection()?.layerId, 'rail');
-  // A Follow on an aircraft.
-  const aircraft = {
-    key: 'flights:abc123',
-    position: () => fromDegrees(-71, 42.3, 3000),
+  const bus = {
+    key: 'transit:mbta:bus1',
+    position: () => fromDegrees(-71, 42.3, 0),
     frame: 'enu',
     viewFrom: { x: 0, y: -1000, z: 500 },
   };
-  app.camera.follow(aircraft);
-  assert.equal(app.camera.followed, aircraft, 'its follow is untouched');
+  resumeFollowing(app.viewer, bus);
+  assert.equal(followedOf(app.viewer), bus, 'its follow is untouched');
   assert.equal(app.state()._selectedKey, null);
+});
+
+test('generic following reads rail playback without hiding or holding the train', async (t) => {
+  const app = harness(t);
+  const key = await bringToMotion(app, 'mbta-rail', 'T1', BOSTON);
+  const entry = app.entry(key);
+  app.layer.focusTrain(key);
+  const target = {
+    key: `rail:${key}`,
+    position: () => entry.marker.position,
+  };
+  resumeFollowing(app.viewer, target);
+  assert.equal(followedOf(app.viewer), target);
+  assert.equal(
+    app.state()._selectedKey,
+    null,
+    'the normal follow listener yields selection',
+  );
+  assert.equal(entry.marker.show, true, 'following does not hide the train');
+  const before = { ...followedPosition(app.viewer, target) };
+  app.run(2_000);
+  assert.ok(
+    distance(before, followedPosition(app.viewer, target)) > 1,
+    'follows its playback',
+  );
+  assert.equal(followedOf(app.viewer), target);
+  stopFollowing(app.viewer);
+  assert.equal(followedOf(app.viewer), null);
+  assert.equal(app.layer.focusTrain(key), true);
+  assert.equal(app.layer.getSelectedTrain().key, key);
 });
 
 test('a navigation that stops a follow keeps the train selected', async (t) => {

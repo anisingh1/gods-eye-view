@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { createApp, nextTick } from 'vue';
 import { createPinia } from 'pinia';
 import { registerHooks } from 'node:module';
-import { presentSelectedVessel } from '../../hudReadouts.js';
+
 import { useHudStore } from '../stores/hud.js';
 import { setLocale, t as t_ } from '../../i18n/index.js';
 import IntelHudView from './IntelHudView.vue';
@@ -18,14 +18,6 @@ import { fakeCameraPort } from '../../testSupport/fakeCameraPort.mjs';
 import { toDegrees as deg } from '../../geo/index.js';
 import { assertSameNode } from '../../testSupport/domAssert.mjs';
 import { worldClock } from '../../time/worldClock.js';
-import {
-  DEFAULT_HUD_STYLE,
-  HUD_STYLES,
-  HUD_STYLE_STORAGE_KEY,
-  normalizeHudStyle,
-  readSavedHudStyle,
-  saveHudStyle,
-} from '../../hudLayouts.js';
 
 const MGRS_STUB_URL = 'gev-test-stub:mgrs';
 registerHooks({
@@ -67,7 +59,7 @@ function mount(t) {
   );
   t.after(() => {
     hud.destroy();
-    presentSelectedVessel(null);
+
     app.unmount();
   });
   return { hud, store, root: document.getElementById('intel-hud') };
@@ -81,53 +73,42 @@ test('the corners are in the document from mount, before IntelHUD presents them'
   t.after(() => app.unmount());
   // The panel layout controllers query these synchronously at registration.
   const root = document.getElementById('intel-hud');
-  assert.equal(root.querySelectorAll('.hud-corner').length, 4);
+  assert.equal(root.querySelectorAll('.hud-corner').length, 2);
   assert.equal(root.querySelectorAll('.hud-edge').length, 2);
   assert.equal(root.className, '');
   assert.equal(root.hasAttribute('data-variant'), false);
   assert.equal(root.getAttribute('style'), null);
-  assert.equal(document.getElementById('hud-summary').textContent, '');
+  assert.equal(document.getElementById('hud-summary'), null);
   assert.equal(root.querySelector('.hud-rec').textContent, '●');
 });
 
-test('the first view renders the corners, edges and bottom bar', async (t) => {
+test('the first view renders the remaining corners and edges', async (t) => {
   const { root } = mount(t);
   await nextTick();
-  assert.equal(root.className, '');
-  assert.equal(root.dataset.variant, 'tactical');
+  assert.equal(root.className, 'active');
+  assert.equal(root.dataset.variant, 'minimal');
   assert.deepEqual(
     [...root.children].map((child) => child.className),
     [
-      'hud-sonar',
-      'hud-corner hud-top-left',
       'hud-corner hud-top-right',
-      'hud-corner hud-bottom-left',
       'hud-corner hud-bottom-right',
       'hud-edge hud-left-edge',
       'hud-edge hud-right-edge',
-      'hud-bottom-bar',
     ],
   );
   const text = (id) => document.getElementById(id).textContent;
-  assert.equal(text('hud-mode'), 'NORMAL');
-  assert.equal(text('hud-summary'), 'Awaiting telemetry...');
-  assert.equal(text('hud-mgrs'), 'MGRS: ---');
-  assert.equal(text('hud-ais-vessel'), 'AIS: --');
+
   assert.equal(
     root.querySelector('.hud-rec').textContent,
     '● LIVE  2026-01-01 00:00:00Z',
   );
-  assert.equal(root.dataset.hudStyle, DEFAULT_HUD_STYLE);
+  assert.equal(root.dataset.hudStyle, 'dual-reg');
   assert.equal(root.dataset.timeState, 'live');
   assert.equal(root.hasAttribute('data-recording'), false);
   assert.equal(root.hasAttribute('data-identity-accent'), false);
   assert.equal(
     document.getElementById('hud-rec-dot').getAttribute('style'),
     null,
-  );
-  assert.match(
-    root.querySelector('.hud-system').textContent,
-    /^KH11-\d+ {2}OPS-\d+$/,
   );
   assert.deepEqual(
     [...root.querySelectorAll('.hud-right-edge .hud-readout')].map(
@@ -137,16 +118,37 @@ test('the first view renders the corners, edges and bottom bar', async (t) => {
   );
 });
 
+test('coordinate readouts remain absent when telemetry updates in either HUD layout', async (t) => {
+  const { hud, root } = mount(t);
+
+  for (const variant of ['minimal']) {
+    hud._present({
+      mgrs: 'MGRS: 10S EG 5577 6339',
+      latlon: '40° N 70° W',
+      bottom: 'MGRS: 10S EG 5577 6339 LAT: 40° N LON: 70° W',
+    });
+    await nextTick();
+    assert.equal(
+      root.querySelector(
+        '.hud-bottom-left, .hud-bottom-bar, #hud-mgrs, #hud-latlon, #hud-bottom-line',
+      ),
+      null,
+    );
+    assert.match(document.getElementById('hud-alt').textContent, /^ALT:/);
+    assert.equal(document.getElementById('hud-summary'), null);
+  }
+});
+
 test('visibility, variant, style colors and readouts follow IntelHUD', async (t) => {
   const { hud, root } = mount(t);
-  hud.onStyleChange('surveillance');
-  hud.setVariant('minimal');
-  hud.setMode('on');
+
   await nextTick();
   assert.equal(root.classList.contains('active'), true);
   assert.equal(root.dataset.variant, 'minimal');
-  assert.notEqual(root.style.getPropertyValue('--hud-color'), '');
-  assert.equal(document.getElementById('hud-mode').textContent, hud._view.mode);
+  assert.equal(root.style.getPropertyValue('--hud-color'), '');
+  assert.equal(document.getElementById('hud-mode'), null);
+  hud._updateCameraData();
+  await nextTick();
   assert.match(document.getElementById('hud-alt').textContent, /^ALT: \d+m/);
   hud._present({ recShown: false });
   await nextTick();
@@ -154,22 +156,9 @@ test('visibility, variant, style colors and readouts follow IntelHUD', async (t)
     document.getElementById('hud-rec-dot').style.visibility,
     'hidden',
   );
-  hud.setMode('off');
-  await nextTick();
-  assert.equal(root.classList.contains('active'), false);
-});
 
-test('the selected vessel readout shows while a vessel is selected', async (t) => {
-  mount(t);
-  presentSelectedVessel({ text: 'AIS: TEST\nCARGO' });
   await nextTick();
-  const vessel = document.getElementById('hud-ais-vessel');
-  assert.equal(vessel.className, 'hud-ais-vessel active');
-  assert.equal(vessel.textContent, 'AIS: TEST\nCARGO');
-  presentSelectedVessel(null);
-  await nextTick();
-  assert.equal(vessel.className, 'hud-ais-vessel');
-  assert.equal(vessel.textContent, 'AIS: --');
+  assert.equal(root.classList.contains('active'), true);
 });
 
 /**
@@ -220,7 +209,7 @@ const TIMERS = [
 
 test('a HUD that is not displayed works out and publishes no readouts', (t) => {
   const { hud, camera, published } = countedHud(t);
-  hud.setMode('on');
+
   hud.setDisplayed(false);
   const pose = hud._camera.pose;
   let poses = 0;
@@ -241,7 +230,7 @@ test('a HUD that is not displayed works out and publishes no readouts', (t) => {
 
 test('a HUD displayed again shows current readouts at once', (t) => {
   const { hud, camera, published } = countedHud(t);
-  hud.setMode('on');
+
   hud.setDisplayed(false);
   t.mock.timers.tick(5_000);
   camera.setPose({ height: 900 });
@@ -261,102 +250,11 @@ test('a HUD shown while not displayed refreshes when it is displayed', (t) => {
   const { hud, camera, published } = countedHud(t);
   hud.setDisplayed(false);
   camera.setPose({ height: 700 });
-  hud.setMode('on');
+
   assert.equal(published.at(-1).active, true, 'visibility is still published');
   assert.equal(published.at(-1).alt, 'ALT: --m   SUN: --° EL');
   hud.setDisplayed(true);
   assert.match(published.at(-1).alt, /^ALT: 700m/);
-});
-
-test('a HUD not displayed runs no timers, and a reply typing out is shown whole', (t) => {
-  const { hud, published } = countedHud(t);
-  hud.setMode('on');
-  const reply = 'Over the river, the old town and its bridges.';
-  hud._setSummaryText(reply, true);
-  t.mock.timers.tick(48);
-  assert.ok(published.at(-1).summary.length < reply.length, 'typing out');
-  hud.setDisplayed(false);
-  for (const timer of TIMERS)
-    assert.equal(hud[timer], null, `${timer} stopped`);
-  const counted = countPresents(hud);
-  const before = published.length;
-  t.mock.timers.tick(60_000);
-  assert.equal(counted.calls, 0, 'no timer works out a readout');
-  assert.equal(published.length, before, 'nothing is published');
-  hud.setDisplayed(true);
-  assert.equal(published.at(-1).summary, reply, 'the whole reply at once');
-  const after = published.length;
-  t.mock.timers.tick(1_000);
-  assert.ok(published.slice(after).every((view) => view.summary === reply));
-  assert.ok(published.length > after, 'the timers run again');
-});
-
-test('a summary being worked out when the HUD goes is dropped and asked again', async (t) => {
-  const replies = [];
-  const { hud, published } = countedHud(t, {
-    summaryService: {
-      configured: async () => true,
-      summarize: () => new Promise((resolve) => replies.push(resolve)),
-    },
-  });
-  const contexts = [];
-  hud._summaryContext = () => new Promise((resolve) => contexts.push(resolve));
-  const context = { placeLabels: ['Paris'], locale: 'en' };
-  hud.setMode('on');
-  await flush();
-  assert.equal(contexts.length, 1, 'shown: a summary is worked out');
-  // Its context arrives after the HUD went: no request, nothing shown.
-  hud.setDisplayed(false);
-  const counted = countPresents(hud);
-  const before = published.length;
-  contexts[0](context);
-  await flush();
-  assert.equal(replies.length, 0, 'no request for a view not displayed');
-  assert.equal(counted.calls, 0);
-  assert.equal(published.length, before);
-  hud.setDisplayed(true);
-  await flush();
-  assert.equal(contexts.length, 2, 'asked again once displayed');
-  contexts[1](context);
-  await flush();
-  assert.equal(replies.length, 1);
-  // Its reply arrives after the HUD went: nothing typed or shown.
-  hud.setDisplayed(false);
-  const presents = counted.calls;
-  const count = published.length;
-  replies[0]({ ok: true, status: 200, data: { summary: 'Over Paris.' } });
-  await flush();
-  t.mock.timers.tick(1_000);
-  assert.equal(counted.calls, presents, 'the dropped reply is not presented');
-  assert.equal(published.length, count);
-  assert.equal(hud._summaryTypingInterval, null);
-  hud.setDisplayed(true);
-  await flush();
-  assert.equal(contexts.length, 3, 'asked again once displayed');
-});
-
-test('the vessel and language wait while the HUD is not displayed', (t) => {
-  const { hud, published } = countedHud(t);
-  t.after(() => setLocale('en'));
-  hud.setMode('on');
-  hud.setDisplayed(false);
-  const before = published.length;
-  presentSelectedVessel({ text: 'AIS: TEST' });
-  setLocale('fr');
-  assert.equal(published.length, before, 'nothing is published');
-  hud.setVariant('minimal');
-  assert.equal(published.length, before + 1, 'its own attributes still are');
-  assert.equal(published.at(-1).variant, 'minimal');
-  assert.equal(
-    published.at(-1).vessel.text,
-    published[before - 1].vessel.text,
-    'the readouts as they were',
-  );
-  hud.setDisplayed(true);
-  const view = published.at(-1);
-  assert.equal(view.vessel.text, 'AIS: TEST');
-  assert.equal(view.summaryLabel, t_('SUMMARY'));
-  presentSelectedVessel(null);
 });
 
 test('a view unmounted leaves the HUD at rest until a mounted view says', async (t) => {
@@ -507,66 +405,35 @@ test('a readout keeps its text node and changes its text', async (t) => {
   assertSameNode(stamp.firstChild, stampText, 'the same text node');
   assert.equal(alt.childNodes.length, 1);
   // An empty readout has no text node, as before.
-  hud._present({ summary: '' });
+  hud._present({ alt: '' });
   await nextTick();
-  assert.equal(document.getElementById('hud-summary').childNodes.length, 0);
+  assert.equal(alt.childNodes.length, 0);
 });
 
-test('HUD visual styles normalize, persist and update #intel-hud[data-hud-style]', async (t) => {
-  assert.deepEqual(HUD_STYLES, ['dual-reg', 'vault', 'dual-bezel', 'classic']);
-  assert.equal(normalizeHudStyle('VAULT'), 'vault');
-  assert.equal(normalizeHudStyle('unknown'), DEFAULT_HUD_STYLE);
-
-  const mem = new Map();
-  const storage = {
-    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
-    setItem: (k, v) => mem.set(k, String(v)),
-  };
-  assert.equal(readSavedHudStyle(storage), DEFAULT_HUD_STYLE);
-  assert.equal(saveHudStyle('dual-bezel', storage), 'dual-bezel');
-  assert.equal(mem.get(HUD_STYLE_STORAGE_KEY), 'dual-bezel');
-  assert.equal(readSavedHudStyle(storage), 'dual-bezel');
-
+test('identity and summary updates do not restore the removed top-left readout', async (t) => {
   const { hud, root } = mount(t);
-  await nextTick();
-  assert.equal(hud.getHudStyle(), DEFAULT_HUD_STYLE);
-  assert.equal(root.dataset.hudStyle, DEFAULT_HUD_STYLE);
-  hud.setHudStyle('vault');
-  await nextTick();
-  assert.equal(hud.getHudStyle(), 'vault');
-  assert.equal(root.dataset.hudStyle, 'vault');
-  hud.setHudStyle('invalid-style');
-  await nextTick();
-  assert.equal(hud.getHudStyle(), DEFAULT_HUD_STYLE);
-  assert.equal(root.dataset.hudStyle, DEFAULT_HUD_STYLE);
-});
 
-test('setIdentity overrides and restores classification, system and accent lines', async (t) => {
-  const { hud, root } = mount(t);
-  await nextTick();
-  const initialClass = root.querySelector('.hud-classification').textContent;
-  const initialSystem = root.querySelector('.hud-system').textContent;
-  hud.setIdentity({
-    classification: 'FRONTIER // RX',
-    system: '@OPERATOR',
-    accent: true,
-  });
-  await nextTick();
-  assert.equal(
-    root.querySelector('.hud-classification').textContent,
-    'FRONTIER // RX',
-  );
-  assert.equal(root.querySelector('.hud-system').textContent, '@OPERATOR');
-  assert.equal(root.dataset.identityAccent, 'on');
-
-  hud.setIdentity(null);
-  await nextTick();
-  assert.equal(
-    root.querySelector('.hud-classification').textContent,
-    initialClass,
-  );
-  assert.equal(root.querySelector('.hud-system').textContent, initialSystem);
-  assert.equal(root.hasAttribute('data-identity-accent'), false);
+  for (const variant of ['minimal']) {
+    hud.setIdentity({
+      classification: 'FRONTIER // RX',
+      system: '@OPERATOR',
+      accent: true,
+    });
+    hud._present({ summary: 'Current view information', mode: 'NORMAL' });
+    await nextTick();
+    assert.equal(
+      root.querySelector(
+        '.hud-top-left, .hud-classification, .hud-system, #hud-mode, #hud-summary',
+      ),
+      null,
+    );
+    assert.equal(root.dataset.identityAccent, 'on');
+    assert.ok(document.getElementById('hud-timestamp'));
+    assert.ok(document.getElementById('hud-alt'));
+    hud.setIdentity(null);
+    await nextTick();
+    assert.equal(root.hasAttribute('data-identity-accent'), false);
+  }
 });
 
 test('worldClock replay and recording shift the HUD between LIVE, REPLAY and REC', async (t) => {

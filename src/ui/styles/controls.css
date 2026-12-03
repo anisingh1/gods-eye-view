@@ -166,12 +166,10 @@ html:not([lang='en']):not(:lang(zh)):not(:lang(ja))
       .data-panel-inner,
       .utilities-panel-inner,
       .scene-panel-inner,
-      .cctv-panel-inner,
       .weather-panel-inner,
       .recent-imagery-panel-inner,
       .street-level-panel-inner,
       .global-context-panel-inner,
-      .space-missions-panel-inner,
       #pp-toggles:not(.collapsed),
       #pp-toggles.collapsed > .pp-header-row
     ) {
@@ -184,12 +182,10 @@ html:not([lang='en']):not(:lang(zh)):not(:lang(ja))
       .data-panel-inner,
       .utilities-panel-inner,
       .scene-panel-inner,
-      .cctv-panel-inner,
       .weather-panel-inner,
       .recent-imagery-panel-inner,
       .street-level-panel-inner,
       .global-context-panel-inner,
-      .space-missions-panel-inner,
       #pp-toggles:not(.collapsed),
       #pp-toggles.collapsed > .pp-header-row
     ):hover {
@@ -341,8 +337,7 @@ html[data-locale-pending] [data-i18n] {
 }
 
 #pp-toggles:not(.collapsed) > .pp-header-row,
-#pp-toggles:not(.collapsed) > .pp-panel-body > .pp-toggle-group,
-#pp-toggles:not(.collapsed) > .pp-panel-body > #clean-view-toggle {
+#pp-toggles:not(.collapsed) > .pp-panel-body > .pp-toggle-group {
   width: 100%;
 }
 
@@ -461,7 +456,6 @@ html[data-locale-pending] [data-i18n] {
 }
 
 #pp-toggles.collapsed .pp-toggle-group,
-#pp-toggles.collapsed #clean-view-toggle,
 #pp-toggles.collapsed #param-slider-panel,
 #pp-toggles.collapsed .visual-presets,
 #pp-toggles.collapsed .pp-section-heading,
@@ -511,7 +505,7 @@ html[data-locale-pending] [data-i18n] {
   color: var(--accent);
 }
 
-.pp-scope-toggle input {
+.pp-group-toggle input {
   width: 14px;
   height: 14px;
   margin: 0 0 0 auto;
@@ -519,11 +513,11 @@ html[data-locale-pending] [data-i18n] {
   cursor: pointer;
 }
 
-.pp-scope-toggle:has(input:checked) .pp-label {
+.pp-group-toggle:has(input:checked) .pp-label {
   color: var(--accent);
 }
 
-.pp-scope-toggle:has(input:focus-visible) {
+.pp-group-toggle:has(input:focus-visible) {
   outline: 1px solid var(--accent);
   outline-offset: 2px;
 }
@@ -603,20 +597,6 @@ html:not([lang='en']) .pp-slider-row > .pp-slider-mini-label {
 .detection-opacity-row {
   min-width: 170px;
   padding: 5px 8px 6px;
-}
-
-#hud-layout-row {
-  min-width: 200px;
-}
-
-.cyber-sonar-toggle-row,
-.cyber-sonar-setting {
-  min-width: 200px;
-}
-
-.cyber-sonar-toggle-row .pp-mode-btn:not(.gev-segment) {
-  margin-left: auto;
-  min-width: 48px;
 }
 
 .pp-select {
@@ -866,9 +846,6 @@ body.gev-geo-import-drag #cesiumContainer {
   background: var(--accent);
   color: #000;
 }
-
-/* These controls also move into Cockpit Display; keep focus on the control
-   itself and inside clipped button groups, independent of selection color. */
 .pp-toggle-btn:focus-visible,
 .pp-select:focus-visible,
 .pp-mode-btn:focus-visible {
@@ -878,57 +855,6 @@ body.gev-geo-import-drag #cesiumContainer {
 
 .pp-mode-btn:focus-visible {
   box-shadow: inset 0 0 0 4px #061014;
-}
-
-#clean-view-toggle {
-  width: var(--pp-expanded-width);
-}
-
-#clean-view-exit {
-  position: fixed;
-  top: 18px;
-  right: 50%;
-  transform: translateX(50%);
-  z-index: 300;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(8, 10, 14, 0.88);
-  color: #d9f7ff;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 1.8px;
-  padding: 8px 14px;
-  cursor: pointer;
-  display: none;
-}
-
-body.ui-clean-view #clean-view-exit {
-  display: inline-flex;
-}
-
-body.ui-clean-view #title-bar,
-body.ui-clean-view #style-indicator,
-body.ui-clean-view #top-center-actions,
-body.ui-clean-view #global-loading-status,
-body.ui-clean-view #traffic-sync-chip,
-body.ui-clean-view #cctv-sync-chip,
-body.ui-clean-view #pp-toggles,
-body.ui-clean-view #param-slider-panel,
-body.ui-clean-view #data-panel,
-body.ui-clean-view #cctv-panel,
-body.ui-clean-view #radio-panel,
-body.ui-clean-view #global-context-panel,
-body.ui-clean-view #space-missions-panel,
-body.ui-clean-view #utilities-panel,
-body.ui-clean-view #scene-panel {
-  opacity: 0 !important;
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
-
-body.ui-clean-view #scene-runtime.active {
-  opacity: 1;
-  visibility: visible;
 }
 
 /* ── Detection Toggle States ─────────────────── */

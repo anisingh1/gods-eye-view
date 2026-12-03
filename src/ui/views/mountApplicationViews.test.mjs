@@ -16,7 +16,6 @@ import { createApplicationRequestServices } from '../../services/requests.js';
 import { ShareLinkManager } from '../../sharelink.js';
 import { LocationSearch } from '../location.js';
 import { useEntityCardStore } from '../stores/entityCard.js';
-import { useStoriesStore } from '../stores/stories.js';
 import { LAYER_COUNTS_REFETCH_MS } from '../layerCounts.js';
 import { applicationPinia } from '../vueRuntime.js';
 import { mountApplicationViews } from './index.js';
@@ -36,18 +35,18 @@ const hostNames = () =>
     host.getAttribute('data-gev-view'),
   );
 
-test('disabling Stories hides its publishing controls without removing scene authoring', (t) => {
-  const stories = useStoriesStore(applicationPinia());
-  const available = stories.available;
-  t.after(() => { stories.available = available; });
-  stories.available = false;
-  page(['layer-panels', 'stories']);
-  mountApplicationViews(document, { omit: ['stories'] });
+test('scene authoring remains without retired Stories publishing controls', () => {
+  page(['layer-panels']);
+  mountApplicationViews(document);
   assert.deepEqual(hostNames(), ['layer-panels']);
   for (const id of ['hStories', 'scene-stories-btn', 'scene-thumb-btn'])
     assert.equal(document.getElementById(id), null, id);
-  assert.equal(document.querySelector('.scene-tag-chips'), null);
-  for (const id of ['scene-new-btn', 'scene-capture-btn', 'scene-export-btn', 'scene-import-btn'])
+  for (const id of [
+    'scene-new-btn',
+    'scene-capture-btn',
+    'scene-export-btn',
+    'scene-import-btn',
+  ])
     assert.ok(document.getElementById(id), id);
 });
 
@@ -120,7 +119,13 @@ async function countInspector(t, requestServices, constructControls) {
   });
   const flyToBounds = t.mock.fn(noop);
   const unbind = bindRenderer(viewer, {
-    camera: { ...port, setView: noop, cancelFlight: noop, flyToBounds },
+    camera: {
+      ...port,
+      setView: noop,
+      cancelFlight: noop,
+      release: noop,
+      flyToBounds,
+    },
     frame: { on: () => noop, requestRender: noop },
     globe: { weather: {} },
   });
@@ -149,6 +154,23 @@ async function countInspector(t, requestServices, constructControls) {
     },
     OrbitController: class {
       stop() {}
+    },
+    SdrController: class {
+      getState() {
+        return {
+          webUsbSupported: false,
+          connected: false,
+          status: 'unsupported',
+          frequencyHz: 98_500_000,
+          volume: 0.8,
+          gain: 'auto',
+        };
+      }
+      subscribe() {
+        return noop;
+      }
+      cancelSeek() {}
+      destroy() {}
     },
     initWorldOverlay: noop,
     subscribeWorldOverlayActions: () => noop,
@@ -226,7 +248,7 @@ async function countInspector(t, requestServices, constructControls) {
     flyToBounds,
     stop,
     count: () =>
-      host.querySelector('.view-context__tile[data-layer="satellites"] strong')
+      host.querySelector('.view-context__tile[data-layer="local-firms"] strong')
         ?.textContent,
     async show() {
       styleManager.setPanelCollapsed('global-context-panel', false);
@@ -253,12 +275,11 @@ test('mounted Context updates Nearby and In View when the shell replaces its dat
   );
   const { host, styleManager, point, show } = await countInspector(t);
   async function attach(name, kinds = []) {
-    const id = kinds.length ? 'flights' : 'local-dams';
+    const id = 'local-dams';
     const rows = kinds.length
       ? kinds.map((aircraftClass, index) => ({
           id: String(index),
-          callsign: `${name}-${index}`,
-          aircraftClass,
+          name: `${name}-${index}`,
           lat: 47.6 + index,
           lon: -122.3,
         }))
@@ -266,7 +287,7 @@ test('mounted Context updates Nearby and In View when the shell replaces its dat
     const manager = new LayerLifecycle();
     manager.register({
       id,
-      name: kinds.length ? 'Live Flights' : 'Dams',
+      name: 'Dams',
       init() {},
       enable() {},
       update() {},
@@ -296,27 +317,24 @@ test('mounted Context updates Nearby and In View when the shell replaces its dat
   await attach('Third dam');
   assert.match(inView(), /Third dam/);
 
-  const breakdown = () =>
-    host.querySelector('.view-context__bar')?.getAttribute('aria-label');
-  await attach('FIRST', ['airliner', 'helicopter']);
-  assert.match(breakdown(), /Airliners 1.*Helicopters 1/);
-  await attach('SECOND', ['bizjet', 'fastjet']);
+  await attach('FIRST', ['a', 'b']);
+  assert.match(inView(), /FIRST/);
+  await attach('SECOND', ['a', 'b']);
   assert.match(inView(), /SECOND/);
-  assert.match(breakdown(), /Business jets 1.*Fast jets 1/);
 });
 
-function attachSatellites(styleManager) {
+function attachFirms(styleManager) {
   const manager = new LayerLifecycle();
   manager.register({
-    id: 'satellites',
-    name: 'Satellites',
+    id: 'local-firms',
+    name: 'Companies',
     init() {},
     enable() {},
     update() {},
     disable() {},
   });
   manager.finalizeRegistrations([
-    { id: 'satellites', disposition: 'enabled-only' },
+    { id: 'local-firms', disposition: 'enabled-only' },
   ]);
   styleManager.attachDataManager(manager);
 }
@@ -324,7 +342,7 @@ function attachSatellites(styleManager) {
 test('stock Context uses the configured layer counts through either public shell path', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const countResponse = (count) => ({
-    counts: [{ layerId: 'satellites', count, at: Date.now() }],
+    counts: [{ layerId: 'local-firms', count, at: Date.now() }],
   });
   const fetchStub = t.mock.method(globalThis, 'fetch', async (url) =>
     url === '/api/layer-counts'
@@ -337,7 +355,7 @@ test('stock Context uses the configured layer counts through either public shell
   });
   t.after(releaseFirst);
   const direct = await countInspector(t);
-  attachSatellites(direct.styleManager);
+  attachFirms(direct.styleManager);
   await direct.show();
   assert.equal(direct.count(), '1,272');
   assert.equal(
@@ -373,7 +391,7 @@ test('stock Context uses the configured layer counts through either public shell
   const standard = await countInspector(t, {
     layerCounts: { getCounts: ordinary },
   });
-  attachSatellites(standard.styleManager);
+  attachFirms(standard.styleManager);
   await standard.show();
   assert.equal(standard.count(), '1,400');
   assert.equal(configured.mock.callCount(), 1);

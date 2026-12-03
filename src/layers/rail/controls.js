@@ -89,13 +89,7 @@ export function createControls({ state, parts }) {
         return true;
       state._categories = next;
       const selected = state._trains.get(state._selectedKey);
-      // A held train keeps the selection until its view lets it go
-      // (cockpitSubject.js).
-      if (
-        selected &&
-        next[selected.category] === false &&
-        selected.key !== state._cockpitSubjectKey
-      )
+      if (selected && next[selected.category] === false)
         parts.selection.clearSelection();
       parts.rendering.applyCategoryVisibility();
       state._revision += 1;

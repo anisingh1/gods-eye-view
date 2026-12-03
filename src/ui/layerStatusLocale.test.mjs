@@ -1,5 +1,5 @@
 // The DATA LAYERS row shows the English status texts that GNSS, Transit,
-// CelesTrak and Air quality produce in the UI language.
+// and Air quality produce in the UI language.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setLocale } from '../i18n/index.js';
@@ -52,16 +52,6 @@ const cases = [
     'Loading',
   ],
   [
-    'satellites',
-    {
-      count: 10,
-      error: '1 CelesTrak group unavailable',
-      source: 'CelesTrak',
-      lastUpdate: now,
-    },
-    'group unavailable',
-  ],
-  [
     'air-quality',
     {
       count: 0,
@@ -97,10 +87,10 @@ test('a source a layer marks as data is shown untranslated in the row', () => {
         enabled: true,
         stats: { count: 1, lastUpdate: Date.now(), ...stats },
       });
-    assert.match(row({ source: 'Local ADS-B' }), /Локальный ADS-B/);
-    const verbatim = row({ source: 'Local ADS-B', sourceVerbatim: true });
-    assert.match(verbatim, /Local ADS-B/);
-    assert.doesNotMatch(verbatim, /Локальный/);
+    assert.match(row({ source: 'LIVE' }), /ОНЛАЙН/);
+    const verbatim = row({ source: 'LIVE', sourceVerbatim: true });
+    assert.match(verbatim, /LIVE/);
+    assert.doesNotMatch(verbatim, /ОНЛАЙН/);
   } finally {
     setLocale('en');
   }

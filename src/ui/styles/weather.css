@@ -198,7 +198,6 @@ html:not([lang='en']) .weather-card [data-line-id='status'] {
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
 }
-body.ui-clean-view .gev-wind-inspection-marker,
 body.recording-mode .gev-wind-inspection-marker {
   opacity: 0 !important;
   visibility: hidden !important;

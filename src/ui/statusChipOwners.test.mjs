@@ -1,5 +1,4 @@
-// src/ui/statusChipOwners.test.mjs — what ShellFeedback and the CCTV
-// presentation publish for the road network and camera grid chips.
+// What ShellFeedback publishes for the road network chip.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -13,8 +12,6 @@ globalThis.document ??= {
   hidden: false,
 };
 const { ShellFeedback } = await import('./shellFeedback.js');
-const { _publishCctvChip, _updateCctvSyncChip } =
-  await import('./cctvPresentation.js');
 
 test('the road network chip clears its progress once the sync lands and keeps its label', () => {
   const published = [];
@@ -55,65 +52,4 @@ test('the road network chip clears its progress once the sync lands and keeps it
   });
   feedback.destroy();
   assert.equal(published.at(-1).stopped, true, 'destroy rests the label');
-});
-
-function cctvOwner() {
-  const published = [];
-  const owner = {
-    destroyed: false,
-    _cctvChip: null,
-    _cctvChipWasBusy: false,
-    _cctvChipHideTimer: null,
-    statusStore: { publishCctv: (view) => published.push(view) },
-  };
-  owner._publishCctvChip = _publishCctvChip.bind(owner);
-  const update = _updateCctvSyncChip.bind(owner);
-  return { owner, published, update };
-}
-
-test('the camera grid chip counts frames, flashes the total, then hides', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  globalThis.window ??= globalThis;
-  const { published, update } = cctvOwner();
-  update({ active: true, loaded: 3, total: 12 }, true);
-  assert.deepEqual(published.at(-1), {
-    visible: true,
-    label: 'loading frames',
-    immediate: false,
-    progress: '3/12',
-    stopped: false,
-  });
-  update({ active: false, loaded: 12, total: 12 }, true);
-  assert.deepEqual(published.at(-1), {
-    visible: true,
-    label: 'camera grid ready',
-    immediate: false,
-    progress: '12/12',
-    stopped: false,
-  });
-  update({ active: false, loaded: 12, total: 12 }, true);
-  assert.equal(published.length, 2, 'the flash holds until its timer');
-  t.mock.timers.tick(1500);
-  assert.deepEqual(published.at(-1), {
-    visible: false,
-    label: 'camera grid ready',
-    immediate: false,
-    progress: '12/12',
-    stopped: false,
-  });
-});
-
-test('a camera grid chip that never showed publishes its first hide once', () => {
-  const { published, update } = cctvOwner();
-  update(null, false);
-  update(null, false);
-  assert.deepEqual(published, [
-    {
-      visible: false,
-      label: 'loading frames',
-      immediate: false,
-      progress: '0/0',
-      stopped: false,
-    },
-  ]);
 });

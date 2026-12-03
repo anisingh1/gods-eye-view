@@ -1,7 +1,6 @@
 // What a line typed into the omnibar asks for. A line is split into clauses
-// ("noir and cctv near austin, north up"); each clause can name a place,
-// layers to show or hide, a visual style, the HUD, a map stack, a camera move,
-// radio, the cockpit, the nearest aircraft or something to follow. What is
+// ("traffic near austin, north up"); each clause can name a place,
+// layers to show or hide, a map stack or a camera move. Anything
 // left of a clause after those are read is taken as a place.
 //
 // The result is a plan of steps in the order they should run: the camera
@@ -10,16 +9,6 @@
 
 import { msg } from '../i18n/index.js';
 import { parseCoordinateQuery } from '../search/coordinateParser.js';
-
-/** Visual styles, by the words people use for them. */
-const STYLES = [
-  [/\bblack[- ]and[- ]white\b|\bnoir\b/, 'noir'],
-  [/\b(thermal|flir|heat ?map|infra-?red)\b/, 'thermal'],
-  [/\b(night ?vision|nvg|surveillance)\b/, 'surveillance'],
-  [/\b(retro|crt)\b/, 'retro'],
-  [/\banime\b/, 'anime'],
-  [/\b(normal|default|plain) (style|view|look|colou?rs?)\b/, 'normal'],
-];
 
 /** Map stacks. */
 const STACKS = [
@@ -82,14 +71,7 @@ const PANEL_NAMES = [
   ],
   [/authoring( panel)?|scenes? panel/, 'left', 'scene-panel', msg('Authoring')],
   [/display( panel)?|visual( panel)?/, 'left', 'pp-toggles', msg('Visual')],
-  [/cctv panel|cameras? panel/, 'right', 'cctv-panel', msg('CCTV')],
   [/street ?level panel/, 'right', 'street-level-panel', msg('Street Level')],
-  [
-    /(space )?missions? panel/,
-    'right',
-    'space-missions-panel',
-    msg('Space Missions'),
-  ],
   [/context( panel)?/, 'right', 'global-context-panel', msg('Context')],
 ];
 const CLOSE = /\b(collapse|close|hide|minimi[sz]e|dismiss|shut|fold)\b/;
@@ -116,7 +98,7 @@ function panelStep(clause) {
       (/\beverything\b/.test(clause) && onlyNames(clause, /\beverything\b/))
     )
       return { kind: 'panel', action: 'close', side: 'all' };
-    // "hide the left panel", never "hide flights near Left Bank".
+    // "hide the left panel", never "hide traffic near Left Bank".
     if (/\bleft\b/.test(clause) && onlyNames(clause, /\b(left|side)\b/g))
       return { kind: 'panel', action: 'close', side: 'left' };
     if (/\bright\b/.test(clause) && onlyNames(clause, /\b(right|side)\b/g))
@@ -163,21 +145,12 @@ const LAYER_ON = /^(show|turn on|switch on|enable|add|display)\s+(me\s+)?/;
 // "goto" counts only with a place after it: "Goto" is a town in Japan.
 const GO =
   /^(?:(?:go to|fly to|take me to|zoom to|jump to|head to)(?:\s+|$)|goto\s+)/i;
-const FOLLOW = /^(follow|track)\s+(.+)$/;
-/**
- * Something that can be followed: a callsign or ICAO address (a word or two
- * with letters and a digit: "ual123", "a12b2e", "UAL 123"), a nine-digit
- * MMSI, or the name of something loaded on the map. "Follow Me Bar", "Track
- * Hill" and "Track 29" are places.
- */
-const FOLLOWABLE = /^(?:the\s+)?(?:(?=.*\d)(?=.*\p{L})\S+(?:\s+\S+)?|\d{9})$/u;
-/** "nearest plane to heathrow" as well as "near", "in" and the rest. */
-const NEAR_TO = /\s*\b(?:near|in|at|around|over|across|above|of|to)\s+(.+)$/;
+/** A place after "near", "in" and the rest. */
 const NEAR = /\s*\b(?:near|in|at|around|over|across|above|of)\s+(.+)$/;
 /** The words of NEAR that place a request somewhere (not "of" or "at"). */
 const AROUND = /^\s*(?:near|in|around|over|across|above)\b/;
 const FILLER =
-  /\b(please|the|a|an|me|on|mode|style|view|look|layer|layers|map|data|live)\b/g;
+  /\b(please|the|a|an|me|on|mode|view|look|layer|layers|map|data|live)\b/g;
 /**
  * A question's form: a question word followed by an auxiliary or another
  * question word ("what is", "how far", "where's"), or an auxiliary followed
@@ -190,7 +163,7 @@ const AUX_FORM =
   /^(?:is|are|was|were|do|does|did|can|could|should|would|will)\s+(?:it|there|you|i|we|they|he|she|the|a|an|this|that|my|your|our|any)\b/i;
 
 /**
- * Whether a line is a real question, which Ask GEV may answer on Enter (a
+ * Whether a line is a real question, which Ask Locus may answer on Enter (a
  * billed call):
  *   - one ending with "?" that has a question form or two non-Latin words
  *     with a word of two letters or more, or five Han, Kana or Hangul characters;
@@ -248,7 +221,7 @@ export const writtenAsName = (words) =>
   words.every((word) => !/\p{L}/u.test(word) || /^\p{Lu}/u.test(word));
 /**
  * An auxiliary's question without "?" ("can you show me", "is it raining
- * in tokyo"): Ask GEV is offered first but never runs on Enter. Written with
+ * in tokyo"): Ask Locus is offered first but never runs on Enter. Written with
  * a capital after its first two words it is a name ("Can You Imagine", "Do
  * it Best Hardware"), and the form alone ("Is there", "Can I") says nothing.
  */
@@ -300,17 +273,17 @@ export function normalizeLine(text, { isRequest = isPlainRequest } = {}) {
     .replace(end, '')
     .trim();
   const read = polite !== line && polite && isRequest(polite) ? polite : line;
-  // "remove flights from the map", "clear everything except ships from the
+  // "remove transit from the map", "clear everything except weather from the
   // map": the map is where every layer is taken from. Not the verb's own
   // "off" ("turn off the screen" is no layer switch), not after "show"
   // ("show me the view from the map" is a question), and after "clear"
-  // only for the whole map ("clear all flights" would read as a place).
+  // only for the whole map ("clear all transit" would read as a place).
   const bare = read.replace(
     /^((?:turn|switch) off|hide|remove|disable|clear)\s+(\S.*?)\s+(?:from|off) (?:the )?(?:map|globe|screen|view)$/i,
     '$1 $2',
   );
   if (bare === read || !/^clear\b/i.test(bare)) return bare;
-  // "clear" takes the whole map: "clear flights" would read as a place.
+  // "clear" takes the whole map: "clear transit" would read as a place.
   const lower = bare.toLowerCase();
   return CLEAR_ALL.test(lower) ||
     /^clear (?:everything|all(?: the)?(?: other)?(?: layers?)?|every layer) (?:except|but|other than|apart from|besides|save for)\b/.test(
@@ -334,7 +307,7 @@ export function hasActionVerb(text) {
 /**
  * The verbs that make a clause a request, the one list for the parser and
  * for what Enter may run (src/ui/omnibarEnter.js). A verb counts where the
- * clause starts ("show flights", "turn radio on"; "radio off" ends one), so
+ * clause starts ("show transit", "turn radio on"; "radio off" ends one), so
  * a place named after it never does ("radio near Clear Lake", "radio in
  * Show Low"). Words that also start names count only alone or before what
  * they act on: "clear the map", "zoom in", "tilt", "orbit", "stop the
@@ -344,12 +317,7 @@ export function hasActionVerb(text) {
  */
 export const ACTION_VERB =
   /^(?:please\s+|now\s+|also\s+)?(?:show|hide|turn|switch|toggle|enable|disable|add|remove|display(?=\s+\S)|play|start|close|open|enter|listen|tune|mute|unmute|follow|track|draw|measure|share|copy|reset|kill(?=\s+(?:the\s+)?(?:radio|music|sound)\b)|silence|pause|face(?=\s+(?:north|south|east|west)\b)|go to|fly to|take me to|head to|jump to|goto|(?:find |select )?nearest|zoom(?=$|\s+(?:in|out|to)\b)|tilt(?=$|\s+(?:the\s+)?(?:camera|view|map|up|down)\b)|orbit(?=$|\s+(?:the\s+)?(?:camera|view|map|it|here|around)\b)|stop(?=$|\s+(?:the\s+)?(?:radio|camera|orbit|orbiting|moving|rotating|music|following)\b)|clear(?=$|\s+(?:the\s+)?(?:map|layers?|everything|all|it)\b))(?=\s|$)|^\S+\s+(?:on|off)$/;
-/**
- * The cockpit only with a verb, and only as the end of its clause ("enter
- * the cockpit", "open cockpit view"): "Cockpit Country" is a place.
- */
-const COCKPIT =
-  /\b(?:enter|open|go into|get in(?:to)?|switch to|show)\s+(?:the\s+)?cockpit(?:\s+(?:view|mode))?$/;
+
 /**
  * The radio only with a verb that applies to it: "play radio in Kill Devil
  * Hills" turns it on, "Radio City Music Hall" is a place.
@@ -381,19 +349,19 @@ const cameraOff = (move) =>
       ? { name: 'move_camera', args: { motion: 'stop' } }
       : null;
 /**
- * The end of a "go to" clause that is a request, not part of the name: "in
- * noir", "with flights", "at night vision", "show flights".
+ * The end of a "go to" clause that is a request, not part of the name:
+ * "with traffic", "show transit", "north up".
  */
 const GO_TAIL =
   /^(.+?)\s+(?:(?:in|with|at)\s+|(show|hide|turn on|turn off|switch on|switch off|enable|disable)\s+)(.+)$/;
 
-/** Clause separators; "black and white" is joined first so it survives. */
+/** Clause separators. */
 const SEPARATORS =
   /(\s*(?:,|;(?!\s*[-+]?\d)|\+(?!\d)|&|\band then\b|\bthen\b|\band\b|\balso\b)\s*)/;
 
 /**
  * Places whose own name holds "and" (or "&"), kept whole after "near" or
- * "in" instead of read as two places: "flights near Trinidad and Tobago".
+ * "in" instead of read as two places: "weather near Trinidad and Tobago".
  */
 const COMPOUND_PLACES = new Set([
   'trinidad and tobago',
@@ -468,7 +436,7 @@ const placeName = (text) => {
     .replace(/^((in|at|near|over|on|of|to|with|and|the)\s+)+/, '')
     .replace(/(\s+(in|at|near|over|on|of|to|with|and|the))+$/, '')
     .trim();
-  // A joining word left on its own ("flights in") names no place.
+  // A joining word left on its own ("transit in") names no place.
   return JOINING.test(name) ? '' : name;
 };
 const JOINING = /^(in|at|near|over|on|of|to|with|and|the)$/;
@@ -507,15 +475,12 @@ export function parseOmnibar(
   { isEntity = () => false } = {},
 ) {
   const raw = String(text || '').trim();
-  const line = tidy(lowerEach(raw)).replace(
-    /\b(black[- ]and[- ]white|b ?& ?w)\b/g,
-    'noir',
-  );
-  // `asks`: a real question, which Ask GEV may answer by default. Small talk
+  const line = tidy(lowerEach(raw));
+  // `asks`: a real question, which Ask Locus may answer by default. Small talk
   // ("hi", "help") also goes to GEV, but only when picked.
   // A comma line without "?" is a place ("Why, Arizona"), not a question.
   // Only a real question is read as one; any other line ("why", "help",
-  // "what cheer", "List") may still be a place, with Ask GEV offered after.
+  // "what cheer", "List") may still be a place, with Ask Locus offered after.
   const asks = isRealQuestion(raw);
   // A line ending in "?" is for GEV even when too short to ask by default.
   const question = asks || /[?？؟]$/.test(line) || isUnmarkedQuestion(raw);
@@ -548,13 +513,12 @@ export function parseOmnibar(
   // was named: after "go to", after "near"/"in", or bare.
   let goPeeled = false;
   let placeFrom = null;
-  /** A whole clause that is one style, map, camera move or layer, or null. */
+  /** A whole clause that is one map, camera move or layer, or null. */
   const requestIn = (text) => {
-    const words = tidy(text.replace(/\b(mode|style|view|look)\b/g, ' '));
-    for (const table of [STYLES, STACKS, CAMERA]) {
+    const words = tidy(text.replace(/\b(mode|view|look)\b/g, ' '));
+    for (const table of [STACKS, CAMERA]) {
       const found = takeFirst(words, table);
       if (found && !found.rest) {
-        if (table === STYLES) return { kind: 'style', style: found.value };
         if (table === STACKS) return { kind: 'stack', stack: found.value };
         return { kind: 'camera', ...found.value };
       }
@@ -591,8 +555,8 @@ export function parseOmnibar(
     previousBarePlace = false;
     previousLayerEnabled = null;
     if (!clause) continue;
-    // "noir off", "flights on", "orbit off": a switch after what it switches
-    // reads as one before it ("turn off noir"), so "off" is never a place.
+    // "radio off", "transit on", "orbit off": a switch after what it switches
+    // reads as one before it ("turn off radio"), so "off" is never a place.
     const switchAfter = clause.match(/^(.+?)\s+(on|off)$/);
     if (
       switchAfter &&
@@ -601,7 +565,7 @@ export function parseOmnibar(
     )
       clause = `turn ${switchAfter[2]} ${switchAfter[1]}`;
     // Steps of a clause that has a verb are asked for; so are those joined
-    // to a "go to" clause by "and" or "then" ("go to Paris and noir").
+    // to a "go to" clause by "and" or "then" ("go to Paris and north up").
     const clauseVerb =
       ACTION_VERB.test(clause) ||
       (afterGo && /^(and|then|and then)$/.test(separator || ''));
@@ -620,7 +584,7 @@ export function parseOmnibar(
       if (!wanted) bareSteps.add(kept);
     };
     // `leftover`: a name left beside the clause's keywords ("Show Low
-    // noir"), not one named after near or in ("turn on radio in tokyo").
+    // radio"), not one named after near or in ("turn on radio in tokyo").
     const addPlace = (value, { bare = false, leftover = false } = {}) => {
       if (!value) return;
       if (leftover) placeClauses.add(i);
@@ -664,8 +628,8 @@ export function parseOmnibar(
     // "go to Thermal, California", "fly to Tilt Cove": the rest of a "go to"
     // clause is the place, read before any keyword in it, and so is a part
     // after a comma that has no verb of its own.
-    // A request that ends the clause is peeled off it ("go to tokyo in
-    // noir", "go to London with flights", "go to tokyo show flights", "go
+    // A request that ends the clause is peeled off it ("go to tokyo with
+    // traffic", "go to London with transit", "go to tokyo show weather", "go
     // to tokyo, north up"); the line is then ambiguous, so the place row
     // still comes first. Names that merely hold a keyword stay whole.
     const go = clause.match(GO);
@@ -709,49 +673,10 @@ export function parseOmnibar(
       add(panel);
       continue;
     }
-    const follow = clause.match(FOLLOW);
-    if (follow) {
-      // "track flights near austin" shows a layer there; "follow AAL123"
-      // follows a craft, and "track it over texas" still goes to Texas.
-      const where = follow[2].match(NEAR);
-      const target = where ? tidy(follow[2].slice(0, where.index)) : follow[2];
-      const [layer] = matchLayers(target.replace(FILLER, ' ').trim());
-      if (named(layer)) {
-        add({ kind: 'layer', layer, enabled: true });
-        previousLayerEnabled = true;
-        if (where) addPlace(placeName(where[1]));
-        continue;
-      }
-      if (FOLLOWABLE.test(target) || isEntity(target.replace(/^the\s+/, ''))) {
-        if (where) addPlace(placeName(where[1]));
-        add({ kind: 'follow', query: target.replace(/^the\s+/, '') });
-        continue;
-      }
-      // Not something to follow: read on, as a place.
-    }
-    // "nearest plane", alone or with a place: "Nearest Plane Crash Site" is
-    // a name.
-    if (
-      /\b(nearest|closest) (plane|aircraft|flight|jet)s?(?:$|\s+(?:to|near|in|at|around|over)\b)/.test(
-        clause,
-      )
-    ) {
-      const where = clause.match(NEAR_TO);
-      if (where) addPlace(placeName(where[1]));
-      add({ kind: 'nearest' });
-      continue;
-    }
-
-    // "turn off noir" goes back to the normal style, "turn off orbit"
-    // stops the camera; a map or a camera move has nothing to turn off.
+    // "turn off orbit" stops the camera; a map or another camera move has
+    // nothing to turn off.
     const switchOff = LAYER_OFF.test(clause);
     let took = false;
-    const style = takeFirst(clause, STYLES);
-    if (style) {
-      addBare({ kind: 'style', style: switchOff ? 'normal' : style.value });
-      clause = style.rest;
-      took = true;
-    }
     const stack = takeFirst(clause, STACKS);
     if (stack) {
       if (!switchOff) addBare({ kind: 'stack', stack: stack.value });
@@ -765,24 +690,10 @@ export function parseOmnibar(
       clause = camera.rest;
       took = true;
     }
-    const hud = clause.match(
-      /\b(hide|show|turn off|turn on)?\s*hud\s*(on|off)?\b/,
-    );
-    if (hud) {
-      const off = /hide|off/.test(hud[0]) || switchOff;
-      addBare({ kind: 'hud', visible: off ? 'off' : 'on' });
-      clause = tidy(clause.replace(hud[0], ' '));
-      took = true;
-    }
     // The switch verb is all that is left beside what it switched.
     if (took && SWITCH_ONLY.test(clause)) {
       consumed = true;
       continue;
-    }
-    const cockpit = clause.match(COCKPIT);
-    if (cockpit) {
-      add({ kind: 'cockpit' });
-      clause = tidy(clause.replace(cockpit[0], ' '));
     }
     const radioOff = clause.match(RADIO_OFF);
     const radio = radioOff || clause.match(RADIO_ON);
@@ -800,7 +711,7 @@ export function parseOmnibar(
       continue;
     }
 
-    // Layers: "hide flights", "cctv near austin", "earthquakes".
+    // Layers: "hide traffic", "weather near austin", "earthquakes".
     const off = clause.match(LAYER_OFF);
     const on = LAYER_ON.test(clause);
     let body = clause.replace(LAYER_OFF, '').replace(LAYER_ON, '');
@@ -825,7 +736,7 @@ export function parseOmnibar(
         addPlace(placeName(where[1]));
         // "of" and "at" may join the words of a name ("Planes of Fame Air
         // Museum", "Boats at Sea"); near, in, around, over, across and above
-        // place a request ("flights near Tokyo", "flights over Texas").
+        // place a request ("transit near Tokyo", "weather over Texas").
         placeFrom ??= AROUND.test(where[0]) ? 'near' : 'of';
       }
       continue;
@@ -850,7 +761,7 @@ export function parseOmnibar(
         else if (named(headLayer))
           pair = { layer: headLayer, place: tail, layerFirst: true };
       }
-      // "show radio stations", "flights here": a word about the layer, not
+      // "show radio stations", "transit here": a word about the layer, not
       // a place.
       if (pair && (off || on) && NOT_A_PLACE.test(pair.place)) {
         addBare(
@@ -876,19 +787,19 @@ export function parseOmnibar(
     else if (tidy(body.replace(FILLER, ' '))) {
       const before = place;
       addPlace(placeName(body), { bare: !off && !on, leftover: true });
-      // Left over after a switch that switched nothing ("Show Low noir").
+      // Left over after a switch that switched nothing ("Show Low radio").
       if (!before && place && (off || on)) placeFrom ??= 'verb';
     }
   }
 
   // A verb with a name left beside its keywords asks for nothing but a layer
-  // switched right after it: "Show Low noir", "Start Point noir" and "Track
-  // Hill noir" name places, they do not ask for noir.
+  // switched right after it: "Show Low radio" and "Start Point traffic"
+  // name places, they do not ask for those layers.
   for (const [step, index] of clauseOf) {
     if (step.kind === 'layer' || !asked.has(step)) continue;
     if (!ACTION_VERB.test(tidy(clauses[index] || ''))) continue;
-    // "show noir" alone asks for noir; only a name left beside the switch
-    // ("Show Low noir") makes it a place.
+    // "show traffic" alone asks for traffic; only a name left beside the
+    // switch ("Show Low traffic") makes it a place.
     if (!placeClauses.has(index)) continue;
     const layerAsked = [...clauseOf].some(
       ([other, at]) =>
@@ -906,7 +817,7 @@ export function parseOmnibar(
   // (pasted text, a remark), which names no place. With nothing asked for
   // beside it, the line is for GEV only and Enter runs nothing.
   // A long name dropped beside keywords nobody asked for ("San Jose, Santa
-  // Clara County, California, USA flights") makes the line a sentence too.
+  // Clara County, California, USA transit") makes the line a sentence too.
   let droppedPlace = false;
   if (place && place.split(/\s+/).length > placeWordLimit(place)) {
     place = null;
@@ -929,8 +840,8 @@ export function parseOmnibar(
       clauseOf: new Map(),
       extraPlaces: [],
     };
-  // One keyword without a verb beside what is left of the line ("Thermal,
-  // California", "Tilt Cove", "tokyo traffic") may be a place's own name:
+  // One keyword without a verb beside what is left of the line ("Tilt Cove",
+  // "tokyo traffic") may be a place's own name:
   // the whole line is offered as a place ahead of the plan.
   const joined = /\b(and|then|also)\b|[;+&]/.test(line);
   const ambiguous =
@@ -941,21 +852,21 @@ export function parseOmnibar(
       bareSteps.has(steps[0]) &&
       !joined) ||
     // A switch that switched nothing and a keyword nobody asked for, beside
-    // what is left: "Show Low noir", "Show Low radio" name Show Low.
+    // what is left: "Show Low radio", "Show Low traffic" name Show Low.
     (Boolean(place) &&
       placeFrom === 'verb' &&
       steps.length > 0 &&
       steps.every((step) => !asked.has(step)) &&
       !joined) ||
     // Keywords nobody asked for beside the rest of a name, joined or not:
-    // "Storm Lake and Spencer", "Thermal and Indio" may be one place, so the
+    // "Storm Lake and Spencer" may be one place, so the
     // whole line is offered first.
     (Boolean(place) &&
       placeFrom !== 'near' &&
       steps.length > 0 &&
       steps.every((step) => !asked.has(step)));
-  // Several keywords and nothing asked for ("Fire and Rain", "Noir and
-  // Thermal"): no plan runs on Enter; the line may still be a name.
+  // Several keywords and nothing asked for ("Fire and Rain", "Weather and
+  // Traffic"): no plan runs on Enter; the line may still be a name.
   const unasked = steps.length > 0 && steps.every((step) => !asked.has(step));
   if (place && !placeFrom) placeFrom = placeBare ? 'bare' : 'near';
   if (place) {
@@ -972,7 +883,6 @@ export function parseOmnibar(
   }
   steps.verb = LAYER_OFF.test(line) || LAYER_ON.test(line) || GO.test(line);
   // Following happens once the camera has settled on the new view.
-  steps.sort((a, b) => (a.kind === 'follow') - (b.kind === 'follow'));
   return {
     steps,
     question,
@@ -1000,7 +910,7 @@ const MAGNITUDE_LAYERS = /^(earthquakes?|quakes?)$|earthquake/;
 
 /**
  * A count request's text without its magnitude floor, and the floor. Only an
- * earthquake layer reads one: "flights over m25" keeps its words.
+ * earthquake layer reads one: "transit over m25" keeps its words.
  * @returns {{text: string, minMagnitude: ?number}}
  */
 export function magnitudeFloor(text, matchLayers) {

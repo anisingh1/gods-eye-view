@@ -8,23 +8,12 @@ import { measurePanelNaturalHeight } from './panelMeasurement.js';
 import {
   bandBesideMidpointObstacles,
   preferredFirst,
+  screenCornerGap,
   visibleObstacles,
 } from './panelRailGeometry.js';
 import { settleSideAccordion } from './panelAccordion.js';
 
-/**
- * Whether the desktop Omnibar dock is laid out, by the condition
- * omnibar-dock.css lays it out by: the bar and the voice control in the
- * dock, outside the phone layout, the cockpit, playback, clean view and
- * recording.
- */
-const DOCK_OFF = [
-  'mobile-shell',
-  'cockpit-mode',
-  'scene-playback-mode',
-  'ui-clean-view',
-  'recording-mode',
-];
+const DOCK_OFF = ['mobile-shell', 'scene-playback-mode', 'recording-mode'];
 function desktopOmnibarDock(documentRef) {
   if (!documentRef?.getElementById?.('gev-omnibar')) return false;
   const body = documentRef.body;
@@ -41,7 +30,6 @@ function desktopOmnibarDock(documentRef) {
  * @param {HTMLElement} options.stack Rail element.
  * @param {Iterable<HTMLElement>} options.obstacles Caller-selected obstacle nodes.
  * @param {Window} options.windowRef Viewport and style reader.
- * @param {{visible: boolean, variant: string}} options.hud Current HUD presentation.
  * @param {string} options.preferredPanelId Most recently opened panel.
  * @param {Function} options.onCollapse Present a panel's collapse:
  *   `(panel, {collapsed, auto})`.
@@ -55,7 +43,6 @@ export function layoutLeftPanelRail({
   stack,
   obstacles,
   windowRef,
-  hud,
   preferredPanelId,
   onCollapse,
   onRetry,
@@ -68,12 +55,10 @@ export function layoutLeftPanelRail({
 
   const panels = [...stack.querySelectorAll(':scope > [data-panel-id]')];
   if (!panels.length) return;
-  if (!hud.visible || hud.variant !== 'tactical') {
-    for (const panel of panels.filter((item) =>
-      item.classList.contains('layout-auto-collapsed'),
-    )) {
-      onCollapse(panel, { collapsed: false, auto: null });
-    }
+  for (const panel of panels.filter((item) =>
+    item.classList.contains('layout-auto-collapsed'),
+  )) {
+    onCollapse(panel, { collapsed: false, auto: null });
   }
 
   // The existing narrow-screen composition has its own full-width stack.
@@ -98,7 +83,7 @@ export function layoutLeftPanelRail({
   }
 
   // One panel is open per desktop side, and the panel rail lists the others,
-  // so collapsed panels are hidden. Cockpit keeps its collapsed Data Layers
+
   // strip, which its layout aligns to, and shows no rail.
   settleSideAccordion({
     panels,
@@ -107,10 +92,9 @@ export function layoutLeftPanelRail({
     documentRef,
     onCollapse,
   });
-  const exclusive = !documentRef?.body?.classList?.contains('cockpit-mode');
-  stack.classList.toggle('layout-exclusive', exclusive);
+  stack.classList.add('layout-exclusive');
   const laidOutPanels = panels.filter(
-    (panel) => !exclusive || !panel.classList.contains('collapsed'),
+    (panel) => !panel.classList.contains('collapsed'),
   );
 
   const viewportHeight = Math.max(1, windowRef.innerHeight);
@@ -118,7 +102,7 @@ export function layoutLeftPanelRail({
   const baseTop = viewportHeight * 0.26;
   const baseBottomInset = viewportHeight * 0.04;
   const safeGap = viewportHeight * 0.012;
-  const topInset = viewportHeight * 0.04;
+  const topInset = screenCornerGap(documentRef, getComputedStyle);
   let obstacleSafeTop = topInset;
   let safeTop = baseTop;
   let safeBottom = viewportHeight - baseBottomInset;
@@ -260,7 +244,6 @@ export function layoutLeftPanelRail({
   // Data Layers has a scrollable list and a fixed footer. Give it the full
   // desktop lane while short control panels keep their natural height.
   const fillDataLayers =
-    exclusive &&
     expandedPanels.length === 1 &&
     expandedPanels[0].id === 'data-panel' &&
     desktopOmnibarDock(documentRef);
@@ -302,13 +285,11 @@ export function layoutLeftPanelRail({
         naturalHeights: naturalExpandedHeights,
         availableHeight: expandedAvailableHeight,
       });
-  const autoCollapseIndices = hud.visible
-    ? panelStackAutoCollapseIndices({
-        naturalHeights: naturalExpandedHeights,
-        allocatedHeights: allocatedExpandedHeights,
-        collapseLaterPanels: shouldFocus && hud.variant === 'tactical',
-      })
-    : [];
+  const autoCollapseIndices = panelStackAutoCollapseIndices({
+    naturalHeights: naturalExpandedHeights,
+    allocatedHeights: allocatedExpandedHeights,
+    collapseLaterPanels: false,
+  });
   if (autoCollapseIndices.length) {
     for (const index of autoCollapseIndices) {
       const panel = expandedPanels[index];
@@ -361,7 +342,7 @@ export function layoutLeftPanelRail({
   stack.dataset.expandedCount = String(expandedPanels.length);
 
   for (const panel of panels) {
-    if (exclusive && panel.classList.contains('collapsed'))
+    if (panel.classList.contains('collapsed'))
       panel.setAttribute('aria-hidden', 'true');
     else panel.removeAttribute('aria-hidden');
   }

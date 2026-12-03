@@ -22,11 +22,9 @@
  * the model; the card shows them through the shown* helpers.
  */
 
-import { isAircraftLayer } from '../data/aircraftLayerIds.js';
 import { voiceLayer } from './layerManifest.js';
 import {
   formatDate,
-  formatNumber,
   getLocale,
   msg,
   t,
@@ -43,12 +41,6 @@ import { CITY_POIS } from '../cityPois.js';
 import { formatQuantity } from '../ui/unitLabels.js';
 
 const LAYER_NOUNS = Object.freeze({
-  flights: 'aircraft',
-  military: 'military aircraft',
-  'local-adsb': 'aircraft',
-  'ais-live-vessels': 'ships',
-  satellites: 'satellites',
-  'rocket-launches': 'launches',
   earthquakes: 'earthquakes',
   'local-firms': 'fires',
   'osm-places': 'places',
@@ -58,7 +50,7 @@ export const MAX_ANALYST_HEADLINE = 64;
 
 export function analystNounFor(layerKeys) {
   const keys = [...new Set((layerKeys || []).filter(Boolean))];
-  if (keys.length > 1 && keys.every(isAircraftLayer)) return 'aircraft';
+
   if (keys.length !== 1) return 'results';
   const key = keys[0];
   return LAYER_NOUNS[key] || voiceLayer(key)?.aliases?.[0] || 'results';
@@ -113,35 +105,10 @@ function listPhrase(items) {
   return `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`;
 }
 
-function feetRounded(meters) {
-  // A missing altitude is unknown, not sea level: Number(null) is 0.
-  return Number.isFinite(meters)
-    ? Math.round((meters * 3.28084) / 100) * 100
-    : null;
-}
-
-function feet(meters) {
-  const rounded = feetRounded(meters);
-  if (rounded === null) return null;
-  return `${rounded.toLocaleString('en-US')} feet`;
-}
-
-/** The card's altitude, in the active language. */
-function shownFeet(meters) {
-  const rounded = feetRounded(meters);
-  if (rounded === null) return null;
-  return t('{value} feet', { value: formatNumber(rounded) });
-}
-
 function roundedKm(km) {
   const value = Number(km);
   if (!Number.isFinite(value)) return null;
   return value < 10 ? Number(value.toFixed(1)) : Math.round(value);
-}
-
-function kilometers(km) {
-  const value = roundedKm(km);
-  return value === null ? null : `${value} km`;
 }
 
 /** The card's distance, in the active language: "2,5 км". */
@@ -154,15 +121,10 @@ function shownKm(km) {
 function shownSources(source) {
   return source ? [{ label: sourceLabel(source) }] : [];
 }
-
-// Entity labels that layers register as English data (firms/, alpr/); keep in
-// step with the producers. Other names (callsigns, places) show as they came.
-const ENTITY_LABELS = new Set([msg('ALPR camera')]);
 const FIRE_LABEL = /^Fire · FRP (\S+) MW$/;
 
 /** An entity label as the card shows it, in the active language. */
 export function shownEntityLabel(label) {
-  if (ENTITY_LABELS.has(label)) return t(label);
   const fire = FIRE_LABEL.exec(label ?? '');
   return fire ? t('Fire · FRP {frp} MW', { frp: fire[1] }) : label;
 }
@@ -173,21 +135,14 @@ export function shownEntityLabel(label) {
  */
 const KNOWN_ERRORS = new Map(
   [
-    msg('The flights layer is not enabled'),
-    msg('The military layer is not enabled'),
-    msg('The satellites layer is not enabled'),
-    msg('The ais-live-vessels layer is not enabled'),
     msg('Could not enable the requested layer'),
     msg('Could not disable the requested layer'),
     msg('Radio layer unavailable'),
     msg('Camera navigation is unavailable in the current view'),
     msg('Camera navigation policy unavailable'),
-    msg('Nearest-aircraft selection supports Flights or Military Flights only'),
-    msg(
-      'Nearest-aircraft selection needs a preset, place name, or latitude and longitude',
-    ),
+
     msg('Could not arrive at the requested place'),
-    msg('The nearest airborne aircraft could not be selected'),
+
     // show_street_level
     msg('Latitude must be within ±90° and longitude within ±180°'),
     msg('Street Level is unavailable'),
@@ -209,51 +164,7 @@ function shownImageryFilters(label) {
     .join(', ');
 }
 
-function noneWithinView(target, radius) {
-  switch (target) {
-    case 'flights':
-      return t('No flights within {radius} of the current view', { radius });
-    case 'military':
-      return t('No military within {radius} of the current view', { radius });
-    case 'satellites':
-      return t('No satellites within {radius} of the current view', {
-        radius,
-      });
-    case 'vessels':
-      return t('No vessels within {radius} of the current view', { radius });
-    default:
-      return null;
-  }
-}
-
 const ERROR_PATTERNS = [
-  [
-    /^(.+) is enabled on the (.+) feed, but no airborne aircraft is loaded in the (.+) view yet$/,
-    ([, layer, source, place]) =>
-      t(
-        '{layer} is enabled on the {source} feed, but no airborne aircraft is loaded in the {place} view yet',
-        {
-          layer: shownLayerName(layer),
-          source: sourceLabel(source),
-          place: localizePlaceName(place),
-        },
-      ),
-  ],
-  [
-    /^(.+) is enabled, but no airborne aircraft is loaded in the (.+) view yet$/,
-    ([, layer, place]) =>
-      t(
-        '{layer} is enabled, but no airborne aircraft is loaded in the {place} view yet',
-        { layer: shownLayerName(layer), place: localizePlaceName(place) },
-      ),
-  ],
-  [
-    /^(.+) is enabled, but its aircraft feed is unavailable$/,
-    ([, layer]) =>
-      t('{layer} is enabled, but its aircraft feed is unavailable', {
-        layer: shownLayerName(layer),
-      }),
-  ],
   [
     /^(.+) is enabled, but its destination refresh did not complete$/,
     ([, layer]) =>
@@ -281,10 +192,6 @@ const ERROR_PATTERNS = [
   [
     /^Unknown target layer: (.*)$/,
     ([, target]) => t('Unknown target layer: {target}', { target }),
-  ],
-  [
-    /^No (\S+) within (\d+(?:\.\d+)?) km of the current view$/,
-    ([, target, km]) => noneWithinView(target, shownKm(km)),
   ],
   // show_street_level: the filter clause first, around the reason it extends.
   [
@@ -406,67 +313,6 @@ function switchedTitle(label, on) {
   return on ? t('{label} on', { label }) : t('{label} off', { label });
 }
 
-// Card titles name the layer's things in whole phrases, so each language can
-// inflect the noun; the English matches LAYER_NOUNS.
-function frameTitle(layerId) {
-  switch (layerId) {
-    case 'flights':
-      return t('Frame aircraft');
-    case 'military':
-      return t('Frame military aircraft');
-    case 'ais-live-vessels':
-      return t('Frame ships');
-    case 'satellites':
-      return t('Frame satellites');
-    default:
-      return t('Frame contacts');
-  }
-}
-
-function inFrameTitle(layerId, count) {
-  switch (layerId) {
-    case 'flights':
-      return tn(
-        count,
-        '{count} aircraft in frame',
-        '{count} aircraft in frame',
-      );
-    case 'military':
-      return tn(
-        count,
-        '{count} military aircraft in frame',
-        '{count} military aircraft in frame',
-      );
-    case 'ais-live-vessels':
-      return tn(count, '{count} ships in frame', '{count} ships in frame');
-    case 'satellites':
-      return tn(
-        count,
-        '{count} satellites in frame',
-        '{count} satellites in frame',
-      );
-    default:
-      return tn(
-        count,
-        '{count} contacts in frame',
-        '{count} contacts in frame',
-      );
-  }
-}
-
-function nearestTitle(layerId) {
-  switch (layerId) {
-    case 'military':
-      return t('Nearest military aircraft');
-    case 'ais-live-vessels':
-      return t('Nearest ships');
-    case 'satellites':
-      return t('Nearest satellites');
-    default:
-      return t('Nearest aircraft');
-  }
-}
-
 /** Two shown items joined, or the one item. */
 function shownPair(items) {
   return items.length === 2
@@ -562,129 +408,6 @@ function flyToLocation(result) {
   };
 }
 
-function frameOverhead(result) {
-  const noun = LAYER_NOUNS[result?.layerId] || 'contacts';
-  const radius = kilometers(result?.radiusKm);
-  if (result?.cancelled) return null;
-  if (!result?.ok) {
-    // Absence is asserted only for an explicit empty query; a refused or
-    // unavailable camera move says the frame did not happen.
-    const error = result?.error || '';
-    let say;
-    if (/not enabled/i.test(error))
-      say = `The ${noun} layer is off. Turn it on?`;
-    else if (result?.count === 0 && radius)
-      say = `No ${noun} within ${radius}.`;
-    else if (/unknown target/i.test(error)) say = "I can't frame that layer.";
-    else say = `Couldn't frame the ${noun} right now.`;
-    return {
-      say,
-      display: {
-        title: frameTitle(result?.layerId),
-        lines: errorLines(result),
-      },
-    };
-  }
-  // The layer query returns at most 80, so a full page is a lower bound.
-  const count = Number(result.count) || 0;
-  const countText = count >= 80 ? `at least ${count}` : String(count);
-  const referents = (result.nearest || [])
-    .filter((entry) => entry?.label || entry?.id)
-    .map((entry, index) => ({
-      n: index + 1,
-      id: entry.icao24 || entry.id || entry.mmsi || null,
-      label: spokenLabel(entry.label || entry.id),
-      layerId: result.layerId,
-    }));
-  return {
-    say: sentence(`Framed ${countText} ${noun} within ${radius}`),
-    display: {
-      title: inFrameTitle(result.layerId, count),
-      lines: [
-        t('Within {radius} of the view', {
-          radius: shownKm(result?.radiusKm),
-        }),
-        result.detectionEnabled ? t('Labels on') : null,
-      ].filter(Boolean),
-      notes:
-        count >= 80 ? [t('Framing uses the nearest 80 loaded contacts')] : [],
-    },
-    referents,
-  };
-}
-
-function selectNearestAircraft(result) {
-  const location = spokenLabel(
-    result?.location?.label || result?.location || 'there',
-  );
-  const noun = LAYER_NOUNS[result?.layerId] || 'aircraft';
-  const shownLocation =
-    spokenLabel(
-      localizePlaceName(result?.location?.label || result?.location),
-    ) || t('there');
-  const feed = result?.feed || {};
-  const sources = shownSources(feed.source);
-  if (result?.cancelled) return null;
-  if (!result?.ok) {
-    let say;
-    if (result?.stage === 'location') say = `Couldn't get to ${location}.`;
-    else if (feed.state === 'unavailable')
-      say = 'The aircraft feed is unavailable.';
-    else if (result?.stage === 'nearest')
-      say = `No airborne ${noun} loaded near ${location} yet.`;
-    else if (result?.stage === 'layer') say = `Couldn't turn on ${noun}.`;
-    else say = `Couldn't select the nearest ${noun}.`;
-    return {
-      say,
-      display: {
-        title: nearestTitle(result?.layerId),
-        lines: errorLines(result),
-        chips: feedChips(feed.state),
-        sources,
-      },
-    };
-  }
-  const aircraft = result.aircraft || {};
-  const name = spokenLabel(aircraft.callsign || result.label || aircraft.id);
-  const distance = kilometers(aircraft.distanceKm);
-  const altitude = feet(aircraft.altitudeM);
-  const tag = feedTag(feed.state);
-  const say = sentence(
-    [
-      `Selected ${name}`,
-      distance ? `${distance} from ${location}` : null,
-      altitude,
-      tag,
-    ]
-      .filter(Boolean)
-      .join(', '),
-  );
-  return {
-    say,
-    display: {
-      title: name,
-      lines: [
-        distance
-          ? t('{distance} from {location}', {
-              distance: shownKm(aircraft.distanceKm),
-              location: shownLocation,
-            })
-          : null,
-        altitude
-          ? t('Altitude {altitude}', {
-              altitude: shownFeet(aircraft.altitudeM),
-            })
-          : null,
-      ].filter(Boolean),
-      chips: feedChips(feed.state),
-      sources,
-    },
-    referents: [
-      { n: 1, id: aircraft.id || null, label: name, layerId: result.layerId },
-    ],
-  };
-}
-
 /** Month and year an image was captured, or ''. */
 function capturedMonth(capturedAt) {
   const ms = Number(capturedAt);
@@ -776,95 +499,21 @@ function showStreetLevel(result) {
     },
   };
 }
-
-const SPOKEN_ROUTE = Object.freeze({
-  between: (origin, destination) => `${origin} to ${destination}`,
-  from: (origin) => `from ${origin}`,
-  to: (destination) => `to ${destination}`,
-});
-
-const SHOWN_ROUTE = Object.freeze({
-  between: (origin, destination) =>
-    t('{origin} to {destination}', { origin, destination }),
-  from: (origin) => t('from {origin}', { origin }),
-  to: (destination) => t('to {destination}', { destination }),
-});
-
-function routeText(properties, words = SPOKEN_ROUTE) {
-  const route = spokenLabel(properties.route || '', 40);
-  if (route)
-    return route
-      .split(/\s*(?:-|→|>)\s*/)
-      .reduce((origin, destination) => words.between(origin, destination));
-  const origin = spokenLabel(properties.routeOrigin || '', 12);
-  const destination = spokenLabel(properties.routeDestination || '', 12);
-  if (origin && destination) return words.between(origin, destination);
-  if (origin) return words.from(origin);
-  if (destination) return words.to(destination);
-  return null;
-}
-
 function getEntityContext(result) {
   const selected = result?.selected;
   if (!result?.ok || !selected) return null;
-  const properties = selected.properties || {};
-  const isAircraft =
-    selected.layerId === 'flights' || selected.layerId === 'military';
-  const title = spokenLabel(
-    properties.callsign || selected.name || selected.id || 'Selection',
-  );
-  if (!isAircraft) {
-    return {
-      say: null,
-      display: {
-        title: spokenLabel(shownEntityLabel(title)),
-        lines: [
-          selected.layerName
-            ? shownLayerName(selected.layerName, selected.layerId)
-            : null,
-        ].filter(Boolean),
-        sources: shownSources(selected.source),
-      },
-    };
-  }
-  // Operator, type and route are always covered, from returned fields only;
-  // a missing one is a short phrase rather than a sentence. This is the
-  // answer to "what is this aircraft?" only; other questions about the
-  // selection (altitude, speed, registration) answer from its properties.
-  const route = routeText(properties);
-  const identityLine = sentence(
-    [
-      title,
-      spokenLabel(properties.operator || '', 32) || 'operator unknown',
-      spokenLabel(properties.type || '', 32) || 'type unknown',
-      route || 'no route on file',
-    ].join(', '),
-  );
+  const title = spokenLabel(selected.name || selected.id || 'Selection');
   return {
     say: null,
-    identityLine,
     display: {
-      title,
+      title: spokenLabel(shownEntityLabel(title)),
       lines: [
-        properties.registration
-          ? t('Registration {registration}', {
-              registration: spokenLabel(properties.registration, 16),
-            })
-          : null,
-        route
-          ? t('Route {route}', { route: routeText(properties, SHOWN_ROUTE) })
+        selected.layerName
+          ? shownLayerName(selected.layerName, selected.layerId)
           : null,
       ].filter(Boolean),
       sources: shownSources(selected.source),
     },
-    referents: [
-      {
-        n: 1,
-        id: selected.id || null,
-        label: title,
-        layerId: selected.layerId,
-      },
-    ],
   };
 }
 
@@ -983,8 +632,6 @@ function analystQuery(result) {
 export const SPEECH_BUILDERS = Object.freeze({
   set_layer_visibility: setLayerVisibility,
   fly_to_location: flyToLocation,
-  frame_overhead: frameOverhead,
-  select_nearest_aircraft: selectNearestAircraft,
   show_street_level: showStreetLevel,
   get_entity_context: getEntityContext,
   get_current_view_state: getCurrentViewState,
@@ -1049,22 +696,6 @@ const STREET_LEVEL_SOURCE_NAMES = Object.freeze({
   panoramax: 'Panoramax',
 });
 
-// frame_overhead targets as the schema names them.
-function frameStepLabel(target) {
-  switch (target) {
-    case 'flights':
-      return t('Frame flights');
-    case 'military':
-      return t('Frame military');
-    case 'satellites':
-      return t('Frame satellites');
-    case 'vessels':
-      return t('Frame vessels');
-    default:
-      return t('Frame {target}', { target });
-  }
-}
-
 // Plan-step labels for the other tools in actionSchemas. A tool missing here
 // shows its raw name in English only.
 const STEP_TITLES = Object.freeze({
@@ -1072,26 +703,14 @@ const STEP_TITLES = Object.freeze({
   show_data_layers_menu: msg('Open data layers'),
   set_panel_open: msg('Open or close a panel'),
   set_voice_inactivity_timeout: msg('Voice inactivity timeout'),
-  set_context_mode: msg('Change context mode'),
-  control_cockpit: msg('Control cockpit'),
-  set_visual_style: msg('Change visual style'),
-  set_hud: msg('Adjust HUD'),
-  set_cyber_sonar: msg('Adjust sonar'),
   set_detection: msg('Adjust detection overlay'),
   set_map_stack: msg('Change map stack'),
-  set_post_processing: msg('Adjust post-processing'),
-  open_stories: msg('Stories'),
   control_scene: msg('Control scene'),
-  control_cctv: msg('Control CCTV'),
   control_radio: msg('Control radio'),
-  track_entity: msg('Track contact'),
-  stop_tracking: msg('Stop tracking'),
   clear_annotations: msg('Clear marks'),
   move_camera: msg('Move camera'),
   fly_route: msg('Fly route'),
   analyst_query: msg('Analyst query'),
-  next_iss_pass: msg('Next ISS pass'),
-  next_satellite_pass: msg('Next satellite pass'),
 });
 
 /** A short on-screen label for one tool call in the voice card's plan. */
@@ -1115,12 +734,7 @@ export function planStepLabel(name, args = {}) {
         ? t('Fly to {place}', { place: shownPlace(place, 40) })
         : t('Fly to Location');
     }
-    case 'select_nearest_aircraft': {
-      const place = args.locationQuery || args.locationId;
-      return place
-        ? t('Nearest aircraft to {place}', { place: shownPlace(place, 32) })
-        : t('Nearest aircraft to Here');
-    }
+
     case 'show_street_level': {
       const source = STREET_LEVEL_SOURCE_NAMES[args.provider];
       const query = String(args.query || '').trim();
@@ -1159,8 +773,7 @@ export function planStepLabel(name, args = {}) {
       return t('Read the view');
     case 'get_current_view_state':
       return t('Check view state');
-    case 'frame_overhead':
-      return frameStepLabel(spokenLabel(args.target || 'flights', 24));
+
     case 'resolve_area': {
       const place = args.query
         ? shownPlace(args.query, args.around ? 32 : 36)
@@ -1200,11 +813,7 @@ export function narrationLabel(name, args = {}) {
         presetPlaceName(args.query || args.locationId || ''),
         32,
       );
-    case 'select_nearest_aircraft':
-      return displayName(
-        presetPlaceName(args.locationQuery || args.locationId || ''),
-        32,
-      );
+
     case 'show_street_level':
       return shownPlace(args.query || '', 32);
     case 'resolve_area':
@@ -1228,8 +837,7 @@ const STEP_LABELS = Object.freeze({
   search: msg('Looking up place'),
   fly: msg('Flying'),
   layer: msg('Turning on layer'),
-  refresh: msg('Loading aircraft'),
-  nearest: msg('Picking nearest'),
+
   map: msg('Switching map'),
   imagery: msg('Opening imagery'),
   draw: msg('Drawing outline'),
@@ -1277,10 +885,7 @@ export function progressLine(step, label) {
       return place ? `Heading to ${place}.` : null;
     case 'layer':
       return place ? `Turning on ${place}.` : null;
-    case 'refresh':
-      return 'Loading aircraft there.';
-    case 'nearest':
-      return 'Picking the nearest aircraft.';
+
     case 'map':
       return place === 'photoreal'
         ? 'Switching to Google 3D.'

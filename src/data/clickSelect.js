@@ -226,17 +226,10 @@ export function clockRateFor(clockId, clock = worldClock) {
   return Number.isFinite(state.rate) && state.rate > 0 ? state.rate : 1;
 }
 
-/** Whether the Cockpit holds the camera (it keeps it through a click). */
-function cockpitHoldsCamera() {
-  return Boolean(
-    globalThis.document?.body?.classList?.contains?.('cockpit-mode'),
-  );
-}
-
 /**
  * Centre a clicked thing once. A follow in progress (of anything) ends, as
  * the click is the user's newest word on the camera; nothing is followed
- * after. The Cockpit keeps the camera: nothing moves there.
+ * after.
  * @param {object} viewer
  * @param {(aheadMs: number) => ({x: number, y: number, z: number}|null)} positionAt
  *   Where the thing is `aheadMs` from now (ECEF) on its layer's own clock.
@@ -252,8 +245,7 @@ export function centerOnClick(
   positionAt,
   { durationS = CLICK_CENTER_S, clockId = null } = {},
 ) {
-  if (!viewer || typeof positionAt !== 'function' || cockpitHoldsCamera())
-    return false;
+  if (!viewer || typeof positionAt !== 'function') return false;
   const camera = findCamera(viewer);
   if (!camera) return false;
   let at = null;
@@ -267,7 +259,7 @@ export function centerOnClick(
   if (!isPoint(at)) return false;
   stopFollowing(viewer);
   // The click supersedes a search or a fly-to still on its way, as a
-  // vessel's focus does; a pending shared selection is the layer's to drop.
+  // vehicle's focus does; a pending shared selection is the layer's to drop.
   announceNavigationAuthority('click-select', {
     cancelPendingSelection: false,
   });
@@ -278,7 +270,7 @@ export function centerOnClick(
  * A click on the thing that is already selected: the second click follows
  * it, the same follow the card's Follow starts. A click on the thing the
  * camera already follows keeps following it, as it was (no toggle, no
- * fresh framing). The Cockpit keeps the camera: nothing changes there.
+ * fresh framing).
  * @param {string} layerId The clicked thing's layer.
  * @param {string|number} id The clicked thing's id in that layer.
  * @param {{isFollowed: () => boolean, follow: () => unknown}} layer The
@@ -290,8 +282,7 @@ export function followOnSecondClick(layerId, id, { isFollowed, follow }) {
   if (
     !current ||
     current.layerId !== String(layerId) ||
-    current.id !== String(id) ||
-    cockpitHoldsCamera()
+    current.id !== String(id)
   )
     return false;
   if (isFollowed()) return false;

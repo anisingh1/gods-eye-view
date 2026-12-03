@@ -6,10 +6,6 @@ The following animated images in `site/` are the clips shown on [godseyeview.ai]
 
 - `site/hero.webp`
 - `site/voice.webp`
-- `site/flights.webp`
-- `site/satellites.webp`
-- `site/cameras.webp`
-- `site/cockpit.webp`
 - `site/weather.webp`
 - `site/imagery.webp`
 - `site/transit.webp`

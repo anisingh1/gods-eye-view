@@ -248,7 +248,6 @@ test('the kit’s skins load before the feature stylesheets that restyle them', 
     ['.ui-chip,', '.gev-voice-card-chip {'],
     ['.ui-empty,', '.scene-shot-empty {'],
     ['.ui-empty,', '.recent-imagery-readout .ri-strip-empty {'],
-    ['.ui-empty,', '#space-mission-panel-host .space-mission-roster-empty {'],
     ['.ui-close-button,', '.data-toggle-chip {'],
     ['.ui-close-button,', '.geo-import-action {'],
     ['.ui-close-button,', '.panel-surface-control {'],
@@ -257,7 +256,6 @@ test('the kit’s skins load before the feature stylesheets that restyle them', 
     ['.ui-close-button,', '.entity-card__close {'],
     ['.ui-close-button,', '.context-search__clear {'],
     ['.ui-close-button,', '.key-setup-close {'],
-    ['.ui-close-button,', '.cctv-popup__close {'],
     ['.ui-close-button,', '.gev-guide-close {'],
     ['.ui-search-field {', '.context-search {'],
     ['.ui-search-field {', '.layer-finder__field {'],
@@ -291,17 +289,4 @@ test('feature rules over a kit skin keep the type they inherit', () => {
       ),
       `${selector} keeps ${property}`,
     );
-});
-
-test('the heading caret outranks the kit icon rule that loads after it', () => {
-  // kit.css's `.ui-icon` sets display and line-height with one class and
-  // loads after cockpit.css, so a one-class caret rule would lose to it.
-  assert.match(
-    ruleWith('.cockpit-compass .cockpit-heading-caret').body,
-    /display:\s*block;/,
-  );
-  assert.ok(
-    !all.some((rule) => rule.selectors.includes('.cockpit-heading-caret')),
-    'no one-class caret rule',
-  );
 });

@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import { advanceSpriteFocus } from '../src/data/focusDeemphasis.js';
-import { aircraftTreatmentAlpha } from '../src/data/aircraftRecession.js';
 import { createIconSet } from '../src/data/iconSet.js';
 
 if (typeof global.gc !== 'function') {
@@ -66,22 +65,12 @@ const focusInput = {
   target,
 };
 
-const aircraftInput = {
-  baseAlpha: 1,
-  focusFactor: 1,
-  cameraDistanceM: 100,
-  cameraHeightM: 1000,
-};
 const icons = createIconSet({ capacity: 4 });
 const row = icons.add('sprite', {});
 
 const baseline = bytesPerCall(() => focusInput.nowMs);
 const focus = netOfLoopBaseline(
   bytesPerCall(() => advanceSpriteFocus(sprite, focusInput).factor),
-  baseline,
-);
-const aircraft = netOfLoopBaseline(
-  bytesPerCall(() => aircraftTreatmentAlpha(aircraftInput)),
   baseline,
 );
 const productionSpriteTick = netOfLoopBaseline(
@@ -106,10 +95,6 @@ assert.ok(
   `advanceSpriteFocus allocated ${focus.rawMedian.toFixed(3)} B/call median`,
 );
 assert.ok(
-  aircraft.roundedMedian <= PURE_CALL_BUDGET,
-  `aircraftTreatmentAlpha allocated ${aircraft.rawMedian.toFixed(3)} B/call median`,
-);
-assert.ok(
   productionSpriteTick.roundedMedian <= PRODUCTION_SPRITE_TICK_BUDGET,
   `production sprite tick allocated ${productionSpriteTick.rawMedian.toFixed(3)} B/call median`,
 );
@@ -124,7 +109,6 @@ console.log(
     },
     loopBaseline: baseline,
     advanceSpriteFocus: focus,
-    aircraftTreatmentAlpha: aircraft,
     productionSpriteTick,
   }),
 );

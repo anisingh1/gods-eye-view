@@ -80,16 +80,6 @@ const { entries, errors } = validateLibraryCatalog([
       maxZoom: 5,
     },
   },
-  {
-    ...base,
-    id: 'fixture-pack',
-    kind: 'pack',
-    family: 'cameras',
-    title: 'Fixture cameras',
-    source: { format: 'host', url: 'https://cams.example.org/' },
-    pack: { host: 'cctv', env: 'CCTV_FIXTURE_ENABLED' },
-    licence: { ...base.licence, operatorOptIn: true },
-  },
 ]);
 assert.deepEqual(errors, []);
 
@@ -150,17 +140,14 @@ test('availability is decided by the operator environment and names no secret', 
   });
   assert.equal(none.get('keyed-points').reason, 'key-missing');
   assert.equal(none.get('opt-in-points').reason, 'operator-opt-in');
-  assert.equal(none.get('fixture-pack').reason, 'operator-opt-in');
   const configured = libraryAvailability(entries, {
     FIRMS_MAP_KEY: 'secret',
     GEV_LIBRARY_ENABLE: 'opt-in-points',
     GEV_LIBRARY_DISABLE: 'proxied-points',
-    CCTV_FIXTURE_ENABLED: '1',
   });
   assert.equal(configured.get('keyed-points').available, true);
   assert.equal(configured.get('opt-in-points').available, true);
   assert.equal(configured.get('proxied-points').reason, 'operator-disabled');
-  assert.equal(configured.get('fixture-pack').available, true);
   assert.doesNotMatch(JSON.stringify([...configured]), /secret/);
 });
 

@@ -1,6 +1,6 @@
 import { photoCreator } from './photoText.js';
 import { getLocale, t, translateKnown } from '../../i18n/index.js';
-import { CCTV_THUMBNAIL_STYLE } from '../../overlays/worldOverlayTokens.js';
+import { THUMBNAIL_STYLE } from '../../overlays/worldOverlayTokens.js';
 import { truncateOverlayTitle } from '../../overlays/worldOverlayDraw.js';
 import { isOpenPhoto } from './records.js';
 import { compareWildlifeIds, wildlifeIconicGroup } from './model.js';
@@ -224,20 +224,20 @@ export function buildWildlifeThumbnailEntry(
     edgeFade: 'keyhole',
     verticalOnly: true,
     gapPx: 15,
-    thumbnailPadX: CCTV_THUMBNAIL_STYLE.padding,
-    thumbnailPadTop: CCTV_THUMBNAIL_STYLE.padding,
-    thumbnailPadBottom: CCTV_THUMBNAIL_STYLE.padding,
+    thumbnailPadX: THUMBNAIL_STYLE.padding,
+    thumbnailPadTop: THUMBNAIL_STYLE.padding,
+    thumbnailPadBottom: THUMBNAIL_STYLE.padding,
     thumbnailTitleGap: 2,
-    thumbnailTitleHeight: CCTV_THUMBNAIL_STYLE.titleHeight,
-    thumbnailTitleChars: CCTV_THUMBNAIL_STYLE.titleChars,
+    thumbnailTitleHeight: THUMBNAIL_STYLE.titleHeight,
+    thumbnailTitleChars: THUMBNAIL_STYLE.titleChars,
     thumbnailTitleWordBoundary: true,
-    thumbnailBackground: CCTV_THUMBNAIL_STYLE.background,
-    thumbnailTitleColor: CCTV_THUMBNAIL_STYLE.titleColor,
-    thumbnailTitleFont: CCTV_THUMBNAIL_STYLE.titleFont,
-    thumbnailLeaderColor: CCTV_THUMBNAIL_STYLE.leader,
-    thumbnailRuleColor: CCTV_THUMBNAIL_STYLE.rule,
-    thumbnailRuleHeight: CCTV_THUMBNAIL_STYLE.ruleHeight,
-    thumbnailRadius: CCTV_THUMBNAIL_STYLE.radius,
+    thumbnailBackground: THUMBNAIL_STYLE.background,
+    thumbnailTitleColor: THUMBNAIL_STYLE.titleColor,
+    thumbnailTitleFont: THUMBNAIL_STYLE.titleFont,
+    thumbnailLeaderColor: THUMBNAIL_STYLE.leader,
+    thumbnailRuleColor: THUMBNAIL_STYLE.rule,
+    thumbnailRuleHeight: THUMBNAIL_STYLE.ruleHeight,
+    thumbnailRadius: THUMBNAIL_STYLE.radius,
     ...selectionAction(row, { select, hasRow }),
     // i18n-ignore: the creator is verbatim feed attribution with a copyright mark
     details: [`© ${photoCreator(row.photo)}`],

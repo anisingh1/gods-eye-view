@@ -8,7 +8,6 @@ import UiCheckbox from '../kit/UiCheckbox.vue';
 import UiIcon from '../kit/UiIcon.vue';
 import { followSelectorRootClass } from '../rail/rootClass.js';
 import { useFirstRunStore } from '../stores/firstRun.js';
-import { useStoriesStore } from '../stores/stories.js';
 
 // While the launcher is on the page, `launcher-shown` is on the page root
 // (src/ui/rail/rootClass.js; first-run.css reads it). It follows the element
@@ -73,33 +72,6 @@ function onPrimary(event) {
   if (step.value < STEPS) go(step.value + 1);
   else if (event.detail <= 1) controls.value?.choose(start.value);
 }
-// GEV Stories opens in place: the card closes as Skip would, then Explore
-// takes the globe. The Stories announcement stays hidden while Stories loads,
-// so it does not flash up between the card closing and Explore opening; it is
-// still not marked seen. The card is left out where Stories is not offered.
-const stories = useStoriesStore();
-let openingStories = false;
-function openStories(event) {
-  if (event?.detail > 1) return;
-  if (settling.value || launcher.value?.busy === 'true' || launcher.value?.closing) return;
-  if (!stories.available || !stories.controller) return;
-  if (openingStories) return;
-  const body = globalThis.document?.body;
-  // Stories says at once whether it opens (it refuses while another mode
-  // holds the globe): only then does the card close, so a refusal never
-  // leaves nothing on screen.
-  const opening = stories.controller.open();
-  if (opening === false) return;
-  openingStories = true;
-  body?.classList.add('first-run-opening-stories');
-  controls.value?.dismiss();
-  Promise.resolve(opening)
-    .catch(() => {})
-    .finally(() => {
-      openingStories = false;
-      body?.classList.remove('first-run-opening-stories');
-    });
-}
 function onPrimaryKeydown(event) {
   if (event.repeat) event.preventDefault();
 }
@@ -120,7 +92,7 @@ watch(step, async () => {
     ?.focus?.({ preventScroll: true });
 });
 const TITLES = [
-  msg('Welcome to God\'s Eye View'),
+  msg('Welcome to Locus'),
   msg('Where do you want to start?'),
   msg('Three things to know'),
 ];
@@ -200,10 +172,9 @@ function onSuppress(event) {
             <div class="first-run-preview first-run-preview--god" aria-hidden="true"><i><svg class="first-run-globe" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1"><circle cx="32" cy="32" r="26" /><path d="M6 32h52M10 19h44M10 45h44" /><g class="first-run-meridians"><ellipse cx="32" cy="32" rx="26" ry="26" style="--m: 0" /><ellipse cx="32" cy="32" rx="26" ry="26" style="--m: 0.38" /><ellipse cx="32" cy="32" rx="26" ry="26" style="--m: 0.71" /><ellipse cx="32" cy="32" rx="26" ry="26" style="--m: 0.92" /></g></svg></i><svg class="first-run-callouts" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="1"><path class="first-run-brackets" d="M8 18V8h10M102 8h10v10M112 102v10h-10M18 112H8v-10" /><circle class="first-run-orbit" cx="60" cy="60" r="34" /><g class="first-run-callout first-run-callout--a"><circle class="first-run-blip" cx="69" cy="50" r="1.6" /><circle class="first-run-ping" cx="69" cy="50" r="1.6" /><polyline class="first-run-leader" points="69,50 86,33 108,33" pathLength="1" /><path class="first-run-label" d="M88 29h18M88 37h11" /></g><g class="first-run-callout first-run-callout--b"><circle class="first-run-blip" cx="50" cy="71" r="1.6" /><circle class="first-run-ping" cx="50" cy="71" r="1.6" /><polyline class="first-run-leader" points="50,71 33,88 12,88" pathLength="1" /><path class="first-run-label" d="M14 84h18M14 92h11" /></g><g class="first-run-time"><line class="first-run-time-track" x1="26" y1="106" x2="94" y2="106" /><path class="first-run-time-ticks" d="M26 104v4 M34.5 105v2 M43 104v4 M51.5 105v2 M60 104v4 M68.5 105v2 M77 104v4 M85.5 105v2 M94 104v4" /><line class="first-run-time-played" x1="26" y1="106" x2="94" y2="106" /><g class="first-run-time-head"><line x1="26" y1="101" x2="26" y2="111" /><path d="M24 100h4l-2 2.5z" /></g></g></svg></div>
             <div class="first-run-mode-body">
               <p class="first-run-mode-title"><strong>{{ t('Keyhole') }}</strong> <span class="first-run-tag">{{ t('CINEMATIC') }}</span></p>
-              <p class="first-run-mode-copy">{{ t('The spy-satellite simulator: circular scope, tactical HUD, and FLIR/NVG looks. For exploring.') }}</p>
+              <p class="first-run-mode-copy">{{ t('Explore the globe with satellite imagery.') }}</p>
               <ul class="first-run-mode-points">
-                <li>{{ t('Tactical HUD') }}</li>
-                <li>{{ t('FLIR, NVG & CRT') }}</li>
+                <li>{{ t('Map and Satellite views') }}</li>
               </ul>
             </div>
             <span class="first-run-radio" aria-hidden="true"></span>
@@ -249,7 +220,7 @@ function onSuppress(event) {
         <li class="first-run-tip first-run-tip--layers">
           <span class="first-run-tip-art" aria-hidden="true"><UiIcon name="layers" :size="null" /><i class="first-run-tip-dot"></i></span>
           <strong>{{ t('Turn on layers') }}</strong>
-          <small>{{ t('Turn layers on to see flights, ships, cameras, weather and more.') }}</small>
+          <small>{{ t('Turn layers on to see weather, transit, rail and more.') }}</small>
         </li>
         <li class="first-run-tip first-run-tip--context">
           <span class="first-run-tip-art" aria-hidden="true"><UiIcon name="my_location" :size="null" /><i class="first-run-tip-ring"></i></span>
@@ -257,17 +228,6 @@ function onSuppress(event) {
           <small>{{ t('Select a map item to see its details.') }}</small>
         </li>
       </ul>
-      <section class="first-run-section" aria-labelledby="first-run-deeper-heading">
-        <h3 id="first-run-deeper-heading" class="first-run-section-title">{{ t('Go deeper') }}</h3>
-        <div v-if="stories.available" class="first-run-link-card first-run-stories">
-          <div class="first-run-preview first-run-preview--stories" aria-hidden="true"><UiIcon name="movie" :size="null" /></div>
-          <div class="first-run-link-body">
-            <p class="first-run-mode-title"><strong translate="no">GEV Stories</strong> <span class="first-run-tag">{{ t('NEW') }}</span></p>
-            <p class="first-run-mode-copy">{{ t('Curated, interactive views of what is happening on Earth. Play one, take over the map whenever you like, then pick the story back up.') }}</p>
-          </div>
-          <UiButton class="first-run-link-button" data-first-run-stories :aria-disabled="String(settling || launcher?.busy === 'true')" @click="openStories">{{ t('BROWSE STORIES') }}</UiButton>
-        </div>
-      </section>
 
 
       <section class="first-run-section" aria-labelledby="first-run-more-heading">

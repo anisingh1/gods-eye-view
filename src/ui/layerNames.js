@@ -13,23 +13,14 @@ import { msg, t, translateKnown } from '../i18n/index.js';
 
 /** English module names (`layer.name`) by layer id. */
 export const LAYER_NAME_KEYS = Object.freeze({
-  flights: msg('Live Flights'),
-  military: msg('Military Flights'),
   earthquakes: msg('Earthquakes (24h)'),
-  satellites: msg('Satellites'),
-  'rocket-launches': msg('Space Missions (30d)'),
   traffic: msg('Street Traffic'),
-  cctv: msg('CCTV'),
   radio: msg('Radio'),
-  bikeshare: msg('Bikeshare'),
-  'ais-live-vessels': msg('Live AIS Vessels'),
   'military-installations': msg('Mapped Installations'),
-  'military-awareness': msg('Global Context'),
   'local-datacenters': msg('Datacenters'),
   'local-dams': msg('Dams'),
   'telegeography-submarine-cables': msg('Submarine Cables'),
   'local-firms': msg('FIRMS Active Fires'),
-  'local-adsb': msg('Local ADS-B'),
   'osm-places': msg('OSM Places'),
   transit: msg('Transit'),
   rail: msg('Rail'),
@@ -48,18 +39,13 @@ export const LAYER_NAME_KEYS = Object.freeze({
   'weather-cyclones': msg('Cyclone advisories'),
   'air-quality': msg('Air quality'),
   directions: msg('Directions'),
-  'alpr-cameras': msg('ALPR Cameras'),
   'sea-marks': msg('Sea Marks'),
   'ski-pistes': msg('Ski Pistes'),
 });
 
 /** The layer panel's own English names, where they differ from the module's. */
 export const PANEL_LABEL_KEYS = Object.freeze({
-  'ais-live-vessels': msg('Live Vessels'),
-  bikeshare: msg('Bike Share'),
-  cctv: msg('Cameras'),
   'street-level': msg('Street Level'),
-  'alpr-cameras': msg('Mapped ALPR Cameras'),
   'local-datacenters': msg('Data Centers'),
   'local-firms': msg('Active Fires'),
 });
@@ -118,20 +104,15 @@ export function shownLayerName(name, id) {
   return layerNameForId(id || text) || text || String(id ?? '');
 }
 
-// Layer-declared source names. Provider names (USGS, CelesTrak, GTFS-RT…)
+// Layer-declared source names. Provider names (USGS, GTFS-RT…)
 // are not listed and pass through unchanged unless the catalog knows them.
 const SOURCE_LABEL_KEYS = new Map(
   [
-    msg('Flights'),
-    msg('Military aircraft'),
-    msg('Vessels'),
-    msg('CCTV + Street View fallback'),
     msg('OpenStreetMap + optional Google Maps Places'),
     msg('GFS / ECMWF IFS · FORECAST'),
     msg('NOAA nowCOAST · OBSERVED'),
     msg('NASA FIRMS · LIVE'),
     msg('OSM routing'),
-    msg('Mapped camera locations'),
     msg('OpenStreetMap · community mapped'),
   ].map((key) => [key, key]),
 );

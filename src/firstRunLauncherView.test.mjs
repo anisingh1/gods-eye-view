@@ -12,7 +12,7 @@ import {
   initFirstRunExperience,
 } from './firstRunExperience.js';
 import { useFirstRunStore } from './ui/stores/firstRun.js';
-import { useStoriesStore } from './ui/stores/stories.js';
+
 import WelcomeView from './ui/views/WelcomeView.vue';
 
 function memoryStorage(key, { refuse = false } = {}) {
@@ -133,7 +133,7 @@ test('the card is hidden until initialized, then revealed with its copy', async 
     [...keyholeMode.querySelectorAll('.first-run-mode-points li')].map(
       (node) => node.textContent,
     ),
-    ['Tactical HUD', 'FLIR, NVG & CRT'],
+    ['Map and Satellite views'],
   );
   assert.ok(
     document.activeElement === root.querySelector('[data-first-run-primary]'),
@@ -352,71 +352,6 @@ test('the SKIP button closes the card the way ESC does', async (t) => {
   root.dispatchEvent(new Event('transitionend'));
   await nextTick();
   assert.equal(document.getElementById('first-run-launcher') === null, true);
-});
-
-test('BROWSE STORIES closes the card and opens Stories in place', async (t) => {
-  const { root, pinia, frames, sessionStorageRef } = await launch(t);
-  const stories = useStoriesStore(pinia);
-  let opened = 0;
-  let finishLoading;
-  stories.connect({
-    open: () => {
-      opened++;
-      return new Promise((resolve) => (finishLoading = resolve));
-    },
-  });
-  await move(root, frames);
-  await move(root, frames);
-  const button = root.querySelector('[data-first-run-stories]');
-  assert.ok(button, 'the Stories card offers its button on the last step');
-  assert.equal(button.tagName, 'BUTTON', 'opens in the app, not a new tab');
-  assert.equal(button.hasAttribute('href'), false);
-  button.click();
-  await nextTick();
-  assert.equal(opened, 1, 'Stories opened once');
-  assert.equal(root.classList.contains('visible'), false, 'the card closed');
-  assert.notEqual(sessionStorageRef.read(), null, 'dismissed for the session');
-  assert.equal(
-    document.body.classList.contains('first-run-opening-stories'),
-    true,
-    'the Stories announcement stays hidden while Stories loads',
-  );
-  finishLoading();
-  await new Promise((resolve) => setTimeout(resolve));
-  assert.equal(
-    document.body.classList.contains('first-run-opening-stories'),
-    false,
-    'and may show again once Stories has opened (or failed to)',
-  );
-  button.dispatchEvent(new MouseEvent('click', { detail: 1 }));
-  await nextTick();
-  assert.equal(opened, 1, 'a closing card cannot open Stories again');
-});
-
-test('BROWSE STORIES keeps the welcome up when Stories refuses to open', async (t) => {
-  const { root, pinia, frames, sessionStorageRef } = await launch(t);
-  const stories = useStoriesStore(pinia);
-  stories.connect({ open: () => false });
-  await move(root, frames);
-  await move(root, frames);
-  root.querySelector('[data-first-run-stories]').click();
-  await nextTick();
-  assert.equal(root.classList.contains('visible'), true, 'the card stays');
-  assert.equal(sessionStorageRef.read(), null, 'not dismissed');
-  assert.equal(
-    document.body.classList.contains('first-run-opening-stories'),
-    false,
-  );
-});
-
-test('the Stories card is left out where Stories is not offered', async (t) => {
-  const { root, pinia, frames } = await launch(t);
-  const stories = useStoriesStore(pinia);
-  stories.available = false;
-  await move(root, frames);
-  await move(root, frames);
-  assert.equal(root.querySelector('.first-run-stories'), null);
-  assert.equal(root.querySelector('[data-first-run-stories]'), null);
 });
 
 test('the scroll fade clears when the tiles fit after a resize', async (t) => {

@@ -4,22 +4,23 @@ import { createPinia } from 'pinia';
 import { useEntityCardStore } from './entityCard.js';
 
 /**
- * A vessels layer whose one vessel can leave its feed, and a shell that
+ * A vehicles layer whose one vehicle can leave its feed, and a shell that
  * records what the card asks of it.
  */
 function setup({ found = true } = {}) {
-  const vessel = {
-    id: 'v1',
-    name: 'ARCADIA',
+  const vehicle = {
+    id: 'vehicle-1',
+    name: 'Route 1',
     lat: 1,
     lon: 10,
-    reference: 'vessel:v1',
+    reference: 'vehicle:vehicle-1',
   };
   let inFeed = true;
   const asked = [];
   const module = {
-    getAnalystRecords: () => (inFeed ? [{ ...vessel }] : []),
-    referenceOf: (id) => (id === 'v1' && inFeed ? vessel.reference : null),
+    getAnalystRecords: () => (inFeed ? [{ ...vehicle }] : []),
+    referenceOf: (id) =>
+      id === 'vehicle-1' && inFeed ? vehicle.reference : null,
     async locate(id, { reference }) {
       asked.push({ id, reference });
       return found
@@ -36,27 +37,18 @@ function setup({ found = true } = {}) {
   };
   const dataManager = {
     isEnabled: () => true,
-    layers: new Map([['ais-live-vessels', { module }]]),
+    layers: new Map([['transit', { module }]]),
     getAll: () => [],
   };
   const shell = {
     flown: [],
-    followed: [],
-    reselected: [],
     visible: true,
     dataManager: () => dataManager,
     openPanel() {},
     flyTo(card) {
       shell.flown.push([card.lat, card.lon]);
     },
-    follow(card) {
-      shell.followed.push(card.key);
-    },
-    reselect(card, options) {
-      shell.reselected.push([card.identity.id, options.follow]);
-    },
-    onScreen: () => shell.visible,
-    canFollow: () => false,
+    onScreen: (card) => shell.following === card.key || shell.visible,
   };
   const store = useEntityCardStore(createPinia());
   store.connect(shell);
@@ -69,10 +61,10 @@ function setup({ found = true } = {}) {
   };
 }
 
-test('a vessel out of its feed is looked up, shown where it was and flown to', async (t) => {
+test('a vehicle out of its feed is looked up, shown where it was and flown to', async (t) => {
   const { store, shell, asked, leave, come } = setup();
   t.after(() => store.clear());
-  assert.equal(store.select({ layerId: 'ais-live-vessels', id: 'v1' }), true);
+  assert.equal(store.select({ layerId: 'transit', id: 'vehicle-1' }), true);
   assert.equal(store.away, false, 'on screen and in its feed');
 
   leave();
@@ -83,7 +75,7 @@ test('a vessel out of its feed is looked up, shown where it was and flown to', a
   await store.locate();
   assert.deepEqual(
     asked,
-    [{ id: 'v1', reference: 'vessel:v1' }],
+    [{ id: 'vehicle-1', reference: 'vehicle:vehicle-1' }],
     'by the reference it had',
   );
   assert.equal(store.card.lat, 5);
@@ -96,17 +88,13 @@ test('a vessel out of its feed is looked up, shown where it was and flown to', a
   store.refresh();
   assert.equal(store.lost, false, 'back in its feed');
   assert.equal(store.located, null);
-  assert.deepEqual(
-    shell.reselected,
-    [['v1', false]],
-    'its layer selects it again',
-  );
+  assert.equal(store.finding, 'idle');
 });
 
-test('a vessel with no reading at the time says so and stays put', async (t) => {
+test('a vehicle with no reading at the time says so and stays put', async (t) => {
   const { store, shell, leave } = setup({ found: false });
   t.after(() => store.clear());
-  store.select({ layerId: 'ais-live-vessels', id: 'v1' });
+  store.select({ layerId: 'transit', id: 'vehicle-1' });
   leave();
   store.refresh();
   await store.locate();
@@ -118,7 +106,7 @@ test('a vessel with no reading at the time says so and stays put', async (t) => 
 test('an item in its feed but off screen is flown to without a lookup', async (t) => {
   const { store, shell, asked } = setup();
   t.after(() => store.clear());
-  store.select({ layerId: 'ais-live-vessels', id: 'v1' });
+  store.select({ layerId: 'transit', id: 'vehicle-1' });
   shell.visible = false;
   store.refresh();
   assert.equal(store.away, true, 'off screen');
@@ -130,9 +118,9 @@ test('an item in its feed but off screen is flown to without a lookup', async (t
 test('an item the camera follows is never away, wherever its last reading is', (t) => {
   const { store, shell } = setup();
   t.after(() => store.clear());
-  store.select({ layerId: 'ais-live-vessels', id: 'v1' });
+  store.select({ layerId: 'transit', id: 'vehicle-1' });
   shell.visible = false;
-  store.following = store.card.key;
+  shell.following = store.card.key;
   store.refresh();
   assert.equal(store.away, false);
 });
@@ -140,7 +128,7 @@ test('an item the camera follows is never away, wherever its last reading is', (
 test('a lookup still running when the item comes back is dropped', async (t) => {
   const { store, shell, leave, come } = setup();
   t.after(() => store.clear());
-  store.select({ layerId: 'ais-live-vessels', id: 'v1' });
+  store.select({ layerId: 'transit', id: 'vehicle-1' });
   leave();
   store.refresh();
   const pending = store.locate();
@@ -153,19 +141,19 @@ test('a lookup still running when the item comes back is dropped', async (t) => 
   assert.deepEqual(shell.flown, [], 'the camera stays');
 });
 
-test('Fly to and Ask read the open camera’s current calibrated mount by id', (t) => {
+test('Fly to and Ask read the current retained infrastructure record by id', (t) => {
   const store = useEntityCardStore(createPinia());
   t.after(() => store.clear());
-  const mount = { name: 'Camera A', latitude: 49, longitude: -123 };
+  const mount = { id: 'dam-a', name: 'Dam A', lat: 49, lon: -123 };
   let open = true;
   const actions = [];
   const module = {
-    findByQuery: (id) => (id === 'cam-a' ? { ...mount } : null),
+    getAnalystRecords: () => [{ ...mount }],
   };
   store.connect({
     isOpen: () => open,
     dataManager: () => ({
-      layers: new Map([['cctv', { module }]]),
+      layers: new Map([['local-dams', { module }]]),
       getAll: () => [],
     }),
     flyTo: (card) => actions.push([card.identity.id, card.lat, card.lon]),
@@ -173,24 +161,24 @@ test('Fly to and Ask read the open camera’s current calibrated mount by id', (
   });
   assert.ok(
     store.select({
-      layerId: 'cctv',
-      id: 'cam-a',
+      layerId: 'local-dams',
+      id: 'dam-a',
       label: mount.name,
       lat: 49,
       lon: -123,
     }),
   );
-  mount.latitude = 49.001;
+  mount.lat = 49.001;
   store.flyTo();
   open = false; // The Omnibar can act on this card after the panel closes.
-  mount.longitude = -123.002;
+  mount.lon = -123.002;
   store.ask();
   assert.deepEqual(actions, [
-    ['cam-a', 49.001, -123],
-    ['cam-a', 49.001, -123.002],
+    ['dam-a', 49.001, -123],
+    ['dam-a', 49.001, -123.002],
   ]);
   open = true;
-  mount.latitude = 49.003;
+  mount.lat = 49.003;
   store.refresh();
   assert.equal(store.card.lat, 49.003);
 });

@@ -26,7 +26,7 @@
  * `server/` and `dev/`, except tests and test support. */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -92,7 +92,7 @@ const tracked = git(
   ...SCOPES,
 )
   .split('\0')
-  .filter(Boolean);
+  .filter((file) => file && existsSync(path.join(root, file)));
 const runtimeFiles = tracked.filter(
   (file) =>
     /\.(?:[cm]?js|vue)$/.test(file) && !isTestSupport(file) && !isAdapter(file),

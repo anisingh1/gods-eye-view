@@ -11,7 +11,6 @@ import {
 
 const SHARE_PANEL_STATE_SPECS = Object.freeze([
   { id: 'data-panel' },
-  { id: 'cctv-panel' },
   { id: 'weather-panel' },
   { id: 'news-panel' },
   { id: 'recent-imagery-panel' },
@@ -19,69 +18,22 @@ const SHARE_PANEL_STATE_SPECS = Object.freeze([
   { id: 'radio-panel' },
   { id: 'scene-panel' },
   { id: 'global-context-panel' },
-  { id: 'space-missions-panel' },
   { id: 'pp-toggles' },
-  { id: 'param-slider-panel' },
-]);
-/**
- * The left panels Cockpit keeps (Data Layers, and Utilities for Directions):
- * opening one there folds the Cockpit context rail away until it closes.
- */
-const COCKPIT_LEFT_PANEL_IDS = new Set(['data-panel', 'utilities-panel']);
-/** Standard map-view panels cleared out of the way on a fresh Cockpit entry. */
-const COCKPIT_ENTRY_COLLAPSE_PANEL_IDS = Object.freeze([
-  'data-panel',
-  'cctv-panel',
-  'weather-panel',
-  'news-panel',
-  'recent-imagery-panel',
-  'street-level-panel',
-  'scene-panel',
-  'utilities-panel',
-  'pp-toggles',
-  'global-context-panel',
-  'space-missions-panel',
-  'radio-panel',
 ]);
 
-/** Own panel disclosure, docking, persistence and Cockpit rail restoration. */
+/** Own panel disclosure, docking and persistence. */
 export class PanelChrome {
-  /**
-   * Whether another left panel Cockpit keeps is open, or only folded aside
-   * for this one and coming back when it closes.
-   * @param {string} panelId The panel closing.
-   */
-  _otherCockpitLeftPanelOpen(panelId) {
-    return [...COCKPIT_LEFT_PANEL_IDS].some((id) => {
-      if (id === panelId) return false;
-      const panel = document.getElementById(id);
-      return (
-        !!panel &&
-        (!panel.classList.contains('collapsed') ||
-          panel.classList.contains('layout-auto-collapsed'))
-      );
-    });
-  }
-
   constructor({
     elements,
     operations,
-    readHud,
-    readCockpit,
     readShareLinks,
     readInitialShare,
-    readScrollRestoreOwner,
-    readDisplayScrollTop,
     readSharedCollapsed = () => undefined,
     store = usePanelChromeStore(applicationPinia()),
   }) {
     Object.assign(this, elements, operations, {
-      readHud,
-      readCockpit,
       readShareLinks,
       readInitialShare,
-      readScrollRestoreOwner,
-      readDisplayScrollTop,
       readSharedCollapsed,
     });
     this._disposed = false;
@@ -92,43 +44,21 @@ export class PanelChrome {
       toggle: (panelId) => this._togglePanel(panelId),
       reveal: (panelId) => this._revealPanel?.(panelId),
     });
-    this._cockpitPanelRestore = null;
-    this._cockpitContextCollapsedForDataPanel = false;
     this._panelPosition = new PanelPositionControls({
       presentPanel: (panel, patch) => this._presentPanel(panel, patch),
       shownPanel: (panel) => this._shownPanel(panel),
       showToast: (message) => this._showToast(message),
     });
     this._panelLayout = new PanelLayoutController({
-      readHud: () => ({
-        visible: this.hud.visible,
-        variant: this.hud.getVariant(),
-      }),
-      scheduleCockpitLayout: () => this.cockpitView?.scheduleContextLayout(),
       presentPanel: (panel, patch) => this._presentPanel(panel, patch),
-      readDisplayScrollTop: () =>
-        this._displayPortalScrollRestoreOwner === 'standard'
-          ? this._standardDisplayScrollTop
-          : this._ppToggles?.scrollTop || 0,
+      readDisplayScrollTop: () => this._ppToggles?.scrollTop || 0,
     });
-  }
-  get hud() {
-    return this.readHud();
-  }
-  get cockpitView() {
-    return this.readCockpit();
   }
   get shareLinkManager() {
     return this.readShareLinks();
   }
   get _initialShareState() {
     return this.readInitialShare();
-  }
-  get _displayPortalScrollRestoreOwner() {
-    return this.readScrollRestoreOwner();
-  }
-  get _standardDisplayScrollTop() {
-    return this.readDisplayScrollTop();
   }
 
   _initPanelChrome() {
@@ -179,27 +109,19 @@ export class PanelChrome {
     if (this._disposed || !this._disclosurePanelIds?.has(panelId)) return;
     const panel = document.getElementById(panelId);
     if (!panel) return;
-    // Opening a panel folds others too (the side accordion, Cockpit's
+
     // Contact card): note which open ones hold the focus.
     const focused = document.activeElement;
     const holders = [...this._disclosurePanelIds]
       .map((id) => document.getElementById(id))
       .filter((el) => el?.contains(focused) && !this._shownPanel(el).collapsed);
-    const cockpit = this.cockpitView;
-    const contactHeld =
-      cockpit?.active &&
-      !cockpit.contextCollapsed &&
-      document.getElementById('cockpit-context')?.contains(focused);
     this.setPanelCollapsed(panelId, !this._shownPanel(panel).collapsed, {
       explicit: true,
     });
-    const stand =
-      contactHeld && cockpit.contextCollapsed
-        ? document.getElementById('cockpit-context-toggle')
-        : holders
-            .filter((el) => this._shownPanel(el).collapsed)
-            .map((el) => this._railFocusStand(el.id))
-            .find(Boolean);
+    const stand = holders
+      .filter((el) => this._shownPanel(el).collapsed)
+      .map((el) => this._railFocusStand(el.id))
+      .find(Boolean);
     stand?.focus({ preventScroll: true });
   }
 
@@ -410,31 +332,7 @@ export class PanelChrome {
       }
       return;
     }
-    if (
-      !nextCollapsed &&
-      this.cockpitView?.active &&
-      COCKPIT_LEFT_PANEL_IDS.has(panelId)
-    ) {
-      // Record the fold once: opening the other left panel after the first
-      // must not forget that Contact was folded for them.
-      if (!this._cockpitContextCollapsedForDataPanel)
-        this._cockpitContextCollapsedForDataPanel =
-          !this.cockpitView.contextCollapsed;
-      if (this._cockpitContextCollapsedForDataPanel) {
-        this.cockpitView.setContextCollapsed(true);
-      }
-    }
     this._presentPanel(panelEl, { collapsed: nextCollapsed, auto: null });
-    if (
-      nextCollapsed &&
-      this.cockpitView?.active &&
-      COCKPIT_LEFT_PANEL_IDS.has(panelId) &&
-      this._cockpitContextCollapsedForDataPanel &&
-      !this._otherCockpitLeftPanelOpen(panelId)
-    ) {
-      this._cockpitContextCollapsedForDataPanel = false;
-      this.cockpitView.setContextCollapsed(false);
-    }
     if (persist !== false)
       this._savePanelCollapsedState(panelId, nextCollapsed);
     if (panelId === 'pp-toggles') {
@@ -442,9 +340,6 @@ export class PanelChrome {
     }
     if (this._rightPanelStack?.contains(panelEl)) {
       this._scheduleRightPanelLayout({ reconsiderAutoCollapse: true });
-    }
-    if (panelId === 'cctv-panel') {
-      this._syncCctvPanelViewport();
     }
     this._scheduleLeftPanelLayout({
       reconsiderAutoCollapse: this._leftPanelStack?.contains(panelEl) === true,
@@ -455,45 +350,8 @@ export class PanelChrome {
   _layoutRightPanels() {
     this._scheduleRightPanelLayout();
   }
-  enterCockpit() {
-    // A new Cockpit session owns both side rails. Clear standard map-view
-    // panels once on entry; NEXT/PREVIOUS never reaches this callback, so
-    // panels the operator opens while already inside remain untouched.
-    this._cockpitPanelRestore = new Map();
-    this._cockpitContextCollapsedForDataPanel = false;
-    for (const panelId of COCKPIT_ENTRY_COLLAPSE_PANEL_IDS) {
-      const panel = document.getElementById(panelId);
-      if (panel) {
-        this._cockpitPanelRestore.set(
-          panelId,
-          this._shownPanel(panel).collapsed,
-        );
-      }
-      this.setPanelCollapsed(panelId, true, {
-        persist: false,
-        syncShare: false,
-      });
-    }
-    this.cockpitView?.setContextCollapsed(false);
-    this.cockpitView?.setSignalCollapsed(false, { user: true });
-  }
-  exitCockpit() {
-    const restore = this._cockpitPanelRestore;
-    this._cockpitPanelRestore = null;
-    this._cockpitContextCollapsedForDataPanel = false;
-    if (!restore) return;
-    for (const [panelId, wasCollapsed] of restore) {
-      this.setPanelCollapsed(panelId, wasCollapsed, {
-        persist: false,
-        syncShare: false,
-      });
-    }
-  }
   destroy() {
     if (this._disposed) return;
-    // Cockpit's own teardown follows the chrome's: put back the panels its
-    // entry closed while this owner can still present them.
-    this.exitCockpit();
     this._disposed = true;
     this._chromeStore.detach(this._chromeToken);
     this._panelLayout.destroy();

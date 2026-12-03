@@ -274,8 +274,6 @@ test('height queries go through the service', () => {
   // went onto the port; each is to move onto `heightsOf`, and none is to be
   // added.
   const KNOWN = new Set([
-    'src/layers/alpr/overlay.js',
-    'src/layers/alpr/presentation.js',
     'src/layers/streetLevel/cameraFraming.js',
     'src/layers/streetLevel/view.js',
   ]);

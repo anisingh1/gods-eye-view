@@ -9,7 +9,7 @@ Catalog: `src/i18n/locales/es.json`. General rules: [TRANSLATORS.md](../TRANSLAT
 - Sentence case, not Title Case: "Live Flights" → «Vuelos en vivo». UPPERCASE English stays UPPERCASE: «EN VIVO», «SIN DATOS».
 - Quotes inside Spanish text are straight double quotes: «¿Eliminar el plano "{shot}"?». Questions and exclamations open with ¿ and ¡.
 - Short labels, chips and HUD readouts stay short. A standard abbreviation with a period beats a wrapped line: ANT., SIG., VEL., DIST., SINCR., cám., cob.
-- The HUD codes HDG, BRG, CRS, FOV, DEST, SPD, RANGE and ALT stay in English everywhere, as in cockpit avionics. Words used in a sentence are translated: heading → «rumbo», range → «alcance».
+- The HUD codes HDG, BRG, CRS, FOV, DEST, SPD, RANGE and ALT stay in English everywhere. Words used in a sentence are translated: heading → «rumbo», range → «alcance».
 - Keyboard keys stay in English: Space, Esc, Enter, Tab, Shift, H, 1–9 («Mantén pulsado Space para hablar»).
 - Units: km, m, km/h, m/s, kn (knots), ft (feet), h, min, s; in UPPERCASE text KM, KM/S, KN, FT, MIN, H. "m" is always metres, so minutes are «min» («hace 5 min»). MW stays MW. `°` and `%` stay.
 - "ago" goes before the time: «hace {count} min». When a placeholder already holds a localized "ago" text (`{age}`, `{ago}`), do not add «hace» again.
@@ -42,35 +42,25 @@ The `many` form is the `other` text with «de» after the number: «{count} de c
 | ON / OFF (state chips)                        | ACTIVO / INACTIVO (short enough for the layer pill)               |
 | enable / disable                              | activar / desactivar                                              |
 | globe / map / map source / map stack          | globo / mapa / fuente del mapa / conjunto de mapas                |
-| aircraft, plane / flight / military flights   | aeronave / vuelo / vuelos militares                               |
-| vessel, ship                                  | buque                                                             |
-| satellite / shell (Starlink) / DENSE          | satélite / capa / DENSO                                           |
+| DENSE (detection) | DENSO |
 | FOCUS (the held object; the button)           | ENFOQUE / ENFOCAR                                                 |
 | CONFIRMED (sightings chip; a landing)         | CONFIRMADOS / CONFIRMADA                                          |
-| launch (rocket) / launch site / space mission | lanzamiento / lugar de lanzamiento / misión espacial              |
-| ascent / replay / payload / stage             | ascenso / repetición / carga útil / etapa                         |
-| contact / tracking                            | contacto / rastreo                                                |
 | installation / site                           | instalación / sitio                                               |
 | mapped / observed                             | mapeado / observado                                               |
-| camera / CCTV camera                          | cámara / cámara CCTV                                              |
+| camera | cámara |
 | earthquake / active fire                      | terremoto / incendio activo                                       |
 | radio station                                 | emisora                                                           |
 | road / flow (traffic)                         | vía / flujo                                                       |
 | scene / shot / scene recipe                   | escena / plano / receta de escena                                 |
 | briefing / panel / dock                       | información / panel / dock                                        |
-| cockpit                                       | cabina                                                            |
-| preset / visual preset                        | preajuste / preajuste visual                                      |
-| Scope (circular viewport mask) / keyhole      | mirilla / ojo de cerradura                                        |
-| feather / fade                                | difuminado / desvanecimiento                                      |
+| keyhole (detection) | ojo de cerradura |
+| fade (detection) | desvanecimiento |
 | detection overlay                             | superposición de detección                                        |
 | pin (Draw tool)                               | marcador                                                          |
-| Bloom / Glow (visual effect)                  | resplandor                                                        |
 | heading, course / altitude / ground speed     | rumbo / altitud / velocidad respecto al suelo (short: VEL. SUELO) |
 | HDG / BRG / CRS / FOV / DEST / SPD / RANGE    | HDG / BRG / CRS / FOV / DEST / SPD / RANGE (unchanged)            |
 | PREV / NEXT                                   | ANT. / SIG.                                                       |
 | Previous / Next (button text)                 | Anterior / Siguiente                                              |
 | L / R (relative bearing)                      | I / D                                                             |
-| SIG / NEWS / LOCAL (briefing tabs)            | SIG / NOTICIAS / LOCAL                                            |
-| PITCH / HGT (CCTV calibration chips)          | INCL. / ALT.                                                      |
 | NOT AN ALL-CLEAR                              | NO IMPLICA TODO DESPEJADO                                         |
 | click / click to …                            | haz clic / clic para …                                            |

@@ -5,12 +5,10 @@ import WelcomeView from './WelcomeView.vue';
 import ContextView from './ContextView.vue';
 import LayerPanelsView from './LayerPanelsView.vue';
 import CommandDockView from './CommandDockView.vue';
-import CockpitView from './CockpitView.vue';
 import DisplayControlsView from './DisplayControlsView.vue';
 import SceneChromeView from './SceneChromeView.vue';
 import ProviderSettingsView from './ProviderSettingsView.vue';
 import IntelHudView from './IntelHudView.vue';
-import StoriesView from './StoriesView.vue';
 
 /**
  * Application views by name. A page places each one with a host element,
@@ -22,12 +20,10 @@ export const APPLICATION_VIEWS = Object.freeze({
   'scene-chrome': SceneChromeView,
   'display-controls': DisplayControlsView,
   'command-dock': CommandDockView,
-  cockpit: CockpitView,
   'layer-panels': LayerPanelsView,
   context: ContextView,
   welcome: WelcomeView,
   'intel-hud': IntelHudView,
-  stories: StoriesView,
 });
 
 const mounted = new WeakMap();

@@ -1,9 +1,3 @@
-/**
- * Present Radio state without making playback or Context decisions: the
- * panel view renders the directory row, station card, transport, volume and
- * playback line, the Cockpit's compact radio controls and the directory
- * tuner from what this publishes (`gev-radio` store).
- */
 import { t } from '../i18n/index.js';
 
 export function renderRadioState(state) {
@@ -238,20 +232,6 @@ export function renderRadioState(state) {
     },
     volume: { disabled: !interactive, value: this._radioVolumeShown },
     playback: { text: playbackText, error: playbackError },
-    // The Cockpit's compact controls: a glyph transport and the layer's own
-    // volume, which only a focused slider holds back.
-    cockpit: {
-      station: uncertain
-        ? t('UNCERTAIN')
-        : selected?.name || (state.loading ? t('SYNCING') : t('READY')),
-      enable: { ...enable },
-      // The rest of the transport is the panel's; the glyphs are the Cockpit's.
-      play: { glyph: activePlayback ? 'Ⅱ' : '▶', title: playbackAction },
-      volume: {
-        disabled: !interactive,
-        value: Math.round(state.volume * 100),
-      },
-    },
   };
   this.store?.publish(this._radioView);
   if (
@@ -273,11 +253,10 @@ export function renderRadioState(state) {
 export function showRadioVolume(value) {
   this._radioVolumeShown = value;
   if (!this._radioView) return;
-  const { volume, cockpit } = this._radioView;
+  const { volume } = this._radioView;
   this._radioView = {
     ...this._radioView,
     volume: { ...volume, value },
-    cockpit: { ...cockpit, volume: { ...cockpit.volume, value } },
   };
   this.store?.publish(this._radioView);
 }
@@ -312,26 +291,10 @@ export function showRadioTuner(changes) {
   this.store?.publishTuner({ ...this._radioTunerView });
 }
 
-/**
- * Mark an Enable button busy while its own toggle runs, as a render would
- * until the next one reports the lifecycle.
- * @param {boolean} busy
- * @param {'panel'|'cockpit'} [where] The panel's button or the Cockpit's.
- * @returns {boolean} False before the first render, when nothing is shown yet.
- */
-export function showRadioEnableBusy(busy, where = 'panel') {
+export function showRadioEnableBusy(busy) {
   if (!this._radioView) return false;
   const view = this._radioView;
-  this._radioView =
-    where === 'cockpit'
-      ? {
-          ...view,
-          cockpit: {
-            ...view.cockpit,
-            enable: { ...view.cockpit.enable, busy },
-          },
-        }
-      : { ...view, enable: { ...view.enable, busy } };
+  this._radioView = { ...view, enable: { ...view.enable, busy } };
   this.store?.publish(this._radioView);
   return true;
 }

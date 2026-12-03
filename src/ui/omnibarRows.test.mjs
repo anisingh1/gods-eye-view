@@ -25,20 +25,14 @@ function stepOutcome(step) {
       return `fly(${step.place})`;
     case 'layer':
       return `layer(${step.layer.id},${step.enabled ? 'on' : 'off'})`;
-    case 'style':
-      return `style(${step.style})`;
     case 'stack':
       return `map(${step.stack})`;
     case 'camera':
       return `camera(${step.act || step.args?.motion || step.args?.direction || step.name})`;
-    case 'hud':
-      return `hud(${step.visible})`;
     case 'panel':
       return `panel(${step.action} ${step.item || step.side})`;
     case 'radio':
       return `radio(${step.action || 'enable'})`;
-    case 'follow':
-      return `follow(${step.query})`;
     default:
       return step.kind;
   }
@@ -68,15 +62,8 @@ function outcome(text, { on = [], places = [] } = {}) {
 // `nothing` means Enter runs nothing.
 const OUTCOMES = [
   // A switch after what it switches is a switch, never a place.
-  ['noir off', 'style(normal)'],
-  ['Noir off', 'style(normal)'],
-  ['noir on', 'style(noir)'],
-  ['turn off noir', 'style(normal)'],
-  ['thermal off', 'style(normal)'],
-  ['night vision off', 'style(normal)'],
   ['orbit off', 'camera(stop)'],
   ['osm off', 'nothing'],
-  ['hud off', 'hud(off)'],
   ['radio off', 'radio(disable)'],
   ['cctv off', 'layer(cctv,off)'],
   ['Bath on', 'search(Bath on)'],
@@ -98,7 +85,7 @@ const OUTCOMES = [
   ['Paris, Texas.', 'search(Paris, Texas.)'],
   ['Washington D.C.', 'search(Washington D.C.)'],
   ['please', 'search(please)'],
-  // Ask GEV (a billed call) needs a question, not a name.
+  // Ask Locus (a billed call) needs a question, not a name.
   ['Do it Best Hardware', 'search(Do it Best Hardware)'],
   ['Can You Imagine', 'search(Can You Imagine)'],
   ['Is This It', 'search(Is This It)'],
@@ -146,7 +133,6 @@ const OUTCOMES = [
   ['Toggle Inn', 'search(Toggle Inn)'],
   ['Disable Canyon', 'search(Disable Canyon)'],
   ['remove island', 'nothing'],
-  ['show noir and show cctv', 'style(noir) + layer(cctv,on)'],
   // a name with "?" is offered to GEV,
   // never sent; a question's form is.
   ['New York?', 'nothing'],
@@ -162,7 +148,6 @@ const OUTCOMES = [
   // and addresses with numbers are places.
   ['turn on radio in tokyo', 'fly(tokyo) + radio(enable)'],
   ['enable radio in tokyo', 'fly(tokyo) + radio(enable)'],
-  ['turn on noir in tokyo', 'fly(tokyo) + style(noir)'],
   ['how do I share', 'guide'],
   ['how do I sha', 'nothing'],
   ['Sachsenhausen', 'search(Sachsenhausen)'],
@@ -178,7 +163,6 @@ const OUTCOMES = [
   ['Start Point noir', 'search(Start Point noir)'],
   ['Track Hill noir', 'search(Track Hill noir)'],
   ['Open Bay north up', 'search(Open Bay north up)'],
-  ['show noir', 'style(noir)'],
   ['play radio tokyo', 'fly(tokyo) + radio(enable)'],
   ["what's up", "search(what's up)"],
   ["how's it going", "search(how's it going)"],
@@ -202,7 +186,6 @@ const OUTCOMES = [
   ['Track 7', 'search(Track 7)'],
   ['Track 29', 'search(Track 29)'],
   ['Nearest Plane Crash Site', 'search(Nearest Plane Crash Site)'],
-  ['nearest plane', 'nearest'],
   // Lines the mounted Enter table pins too, read through the module.
   ['tokyo traffic', 'search(tokyo traffic)'],
   ['flights near tokyo', 'fly(tokyo) + layer(flights,on)'],
@@ -240,12 +223,28 @@ test('"show flights" with Live Flights on offers Live Flights, not Military Flig
   assert.equal(outcome('show military'), 'layer(military,on)');
 });
 
-test('a layer near a place cannot admit an unrelated bare style step', () => {
-  assert.doesNotMatch(outcome('flights near Austin and noir'), /style\(noir\)/);
+test('a layer near a place cannot admit an unrelated bare camera step', () => {
+  const { rows, defaultIndex } = createOmnibar({ layers: layers() }).rows(
+    'flights near Austin and orbit',
+  );
+  assert.equal(rows[defaultIndex].kind, 'place');
   assert.equal(
     outcome('flights near Austin'),
     'fly(austin) + layer(flights,on)',
   );
+});
+
+test('former style words are ordinary places without a style command', () => {
+  const omnibar = createOmnibar({ layers: [] });
+  for (const text of ['Thermal', 'Normal', 'Thermal, California']) {
+    const { rows, defaultIndex } = omnibar.rows(text);
+    assert.equal(rows[defaultIndex].kind, 'place', text);
+    assert.equal(rows[defaultIndex].place, text);
+    assert.ok(
+      rows.every((row) => row.kind !== 'plan'),
+      text,
+    );
+  }
 });
 
 test('postcodes, street numbers and coordinates are places; callsigns are not', () => {
@@ -313,25 +312,6 @@ test('a callsign or flight number is never flown to as a place, nor a loaded one
   assert.equal(prefix.rows[0].kind, 'entity');
   assert.equal(prefix.rows[0].loose, true);
   assert.equal(prefix.defaultIndex, -1);
-  // The lookup's answer for the code leads, and Enter runs it.
-  const answered = omnibar.rows('BAW42', {
-    entities: loaded,
-    found: [
-      {
-        kind: 'aircraft',
-        id: '400f01',
-        name: 'BAW42',
-        detail: 'Not in the air',
-        lat: null,
-        lon: null,
-        layerId: 'flights',
-        mmsi: null,
-        placed: false,
-      },
-    ],
-  });
-  assert.equal(answered.rows[0].key, 'found:flights:400f01');
-  assert.equal(answered.defaultIndex, 0);
 });
 
 test('a long name can be searched on purpose', () => {
@@ -351,14 +331,13 @@ test('a pasted sentence is never sent to the place service', () => {
     'I went to the store yesterday and it was really great',
     'we saw so many flights over the city and it was loud',
     'Show radio stations',
-    'noir off',
     'can you show me',
   ])
     assert.equal(omnibar.placeQuery(text), null, text);
   assert.equal(omnibar.placeQuery('Tokyo traffic'), 'Tokyo traffic');
   assert.equal(omnibar.placeQuery('flights near Tokyo.'), 'tokyo');
   assert.equal(omnibar.placeQuery('Paris, Texas.'), 'Paris, Texas.');
-  assert.equal(omnibar.placeQuery('go to Paris, noir'), 'paris');
+  assert.equal(omnibar.placeQuery('go to Paris, north up'), 'paris');
   assert.equal(omnibar.placeQuery('turn on radio in tokyo'), 'tokyo');
   assert.equal(omnibar.placeQuery('Sachsenhausen'), 'Sachsenhausen');
 });
@@ -366,11 +345,6 @@ test('a pasted sentence is never sent to the place service', () => {
 // The wording people use reaches each feature's own walk, and Enter starts
 // it.
 const GUIDE_PHRASES = [
-  ['how do i change the map style', 'styles'],
-  ['how to change the visual style', 'styles'],
-  ['show me how to use night vision', 'styles'],
-  ['how do i turn on the hud', 'hud'],
-  ['how do i hide the hud', 'hud'],
   ['how do i tilt', 'tilt'],
   ['how do i tilt the map', 'tilt'],
   ['how to tilt the camera', 'tilt'],
@@ -688,25 +662,6 @@ test('a keyword that begins a name offers no plan to the rest of it', () => {
   }
 });
 
-test('"except" keeps a layer and the one it shows through together', () => {
-  const omnibar = createOmnibar({
-    layers: [
-      { id: 'flights', name: 'Live Flights', enabled: true },
-      { id: 'satellites', name: 'Satellites', enabled: true },
-      { id: 'rocket-launches', name: 'Space Missions', enabled: true },
-    ],
-  });
-  for (const text of [
-    'hide everything except space missions',
-    'hide everything except satellites',
-  ])
-    assert.deepEqual(
-      omnibar.rows(text, { places: [] }).rows[0].steps.map(stepOutcome),
-      ['layer(flights,off)'],
-      text,
-    );
-});
-
 test('"except" leaves Satellites to switch off with Space Missions off', () => {
   const omnibar = createOmnibar({
     layers: [
@@ -800,160 +755,6 @@ test('a kind of place written before its name keeps the plan', () => {
       text,
     );
   }
-});
-
-test("what the host's entity lookup found is listed, one named exactly first", () => {
-  const omnibar = createOmnibar({ layers: layers() });
-  const jal = {
-    kind: 'aircraft',
-    id: '86d3f0',
-    name: 'JAL58',
-    detail: 'Japan Airlines',
-    lat: 50,
-    lon: -120,
-    layerId: 'flights',
-    mmsi: null,
-  };
-  const ship = {
-    kind: 'vessel',
-    id: 'uuid-1',
-    name: 'EVER GIVEN',
-    lat: 30,
-    lon: 32,
-    layerId: 'ais-live-vessels',
-    mmsi: '353136000',
-  };
-  const camera = {
-    kind: 'camera',
-    id: 'tfl:1',
-    name: 'London Rd / Staines Av',
-    lat: 51.4,
-    lon: -0.5,
-    layerId: 'cctv',
-    mmsi: null,
-  };
-  // Named exactly (case, spaces and punctuation aside): first, and Enter
-  // picks it, over a place found by a like name.
-  const places = [
-    {
-      name: 'Ever Given memorial',
-      detail: 'Suez',
-      latitude: 30,
-      longitude: 32.5,
-    },
-  ];
-  for (const [text, found, key] of [
-    ['JAL58', [jal], 'found:flights:86d3f0'],
-    ['ever given', [ship], 'found:ais-live-vessels:uuid-1'],
-    ['london rd staines av', [camera], 'found:cctv:tfl:1'],
-  ]) {
-    const { rows, defaultIndex } = omnibar.rows(text, {
-      found,
-      places,
-      entities: () => [],
-    });
-    assert.equal(rows[0].key, key, text);
-    assert.equal(rows[0].kind, 'found', text);
-    assert.equal(defaultIndex, 0, text);
-    assert.deepEqual(rows[0].match, found[0], text);
-  }
-  assert.equal(
-    omnibar.rows('JAL58', { found: [jal] }).rows[0].hint,
-    'Japan Airlines',
-  );
-  // Not named exactly: after the loaded items, before the places.
-  const loaded = () => [
-    {
-      key: 'l1',
-      icon: 'flight',
-      identity: { layerId: 'flights', id: 'abc123' },
-      title: 'JAL581',
-      layerName: 'Flights',
-    },
-  ];
-  // A flight number: the aircraft the host found for it leads a loaded one
-  // that only starts with it, and Enter runs it.
-  const flightNumber = omnibar.rows('JL58', { found: [jal], entities: loaded });
-  assert.equal(flightNumber.rows[0].key, 'found:flights:86d3f0');
-  assert.equal(flightNumber.defaultIndex, 0);
-  assert.ok(
-    flightNumber.rows.some((row) => row.kind === 'entity' && row.loose),
-  );
-  // Not named exactly, and not a code: ahead of the places, and nothing
-  // loaded is marked loose.
-  const name = omnibar.rows('Hamburg', {
-    found: [{ ...ship, id: 'uuid-3', name: 'HAMBURG EXPRESS', mmsi: null }],
-    entities: () => [
-      {
-        key: 'l2',
-        icon: 'directions_boat',
-        identity: { layerId: 'ais-live-vessels', id: 'v2' },
-        title: 'HAMBURG BAY',
-        layerName: 'Vessels',
-      },
-    ],
-  });
-  const kinds = name.rows.map((row) => row.kind);
-  assert.ok(kinds.includes('place'));
-  assert.ok(kinds.indexOf('found') < kinds.indexOf('place'));
-  assert.ok(!name.rows.some((row) => row.loose));
-  const city = omnibar.rows('Hamburg', {
-    found: [{ ...ship, id: 'uuid-2', name: 'HAMBURG EXPRESS', mmsi: null }],
-    places: [
-      { name: 'Hamburg', detail: 'Germany', latitude: 53.55, longitude: 10 },
-    ],
-  });
-  assert.equal(city.rows[0].kind, 'found');
-  assert.equal(city.rows[1].kind, 'place');
-  // An MMSI is a number the privacy check keeps from the place service, but
-  // the host's answer for it is listed.
-  const mmsi = omnibar.rows('353136000', { found: [ship], entities: () => [] });
-  assert.equal(mmsi.rows[0].key, 'found:ais-live-vessels:uuid-1');
-  assert.equal(mmsi.defaultIndex, 0);
-  // Already loaded in its layer (by id or MMSI): listed once, as loaded.
-  const twice = omnibar.rows('Ever Given', {
-    found: [ship],
-    entities: () => [
-      {
-        key: 'v',
-        icon: 'directions_boat',
-        identity: {
-          layerId: 'ais-live-vessels',
-          id: 'other',
-          record: { mmsi: '353136000' },
-        },
-        title: 'EVER GIVEN',
-        layerName: 'Vessels',
-      },
-    ],
-  });
-  assert.ok(!twice.rows.some((row) => row.kind === 'found'));
-  assert.equal(twice.rows[0].kind, 'entity');
-  // A command, a switch, a question or coordinates is never looked up.
-  for (const text of [
-    'zoom in',
-    'show flights',
-    'where is JAL58?',
-    '30.2672, -97.7431',
-    'go to Hamburg',
-  ]) {
-    assert.equal(omnibar.lookupQuery(text), null, text);
-    assert.ok(
-      !omnibar
-        .rows(text, { found: [jal] })
-        .rows.some((row) => row.kind === 'found'),
-      text,
-    );
-  }
-  for (const text of [
-    'JAL58',
-    'JL58',
-    'Ever Given',
-    '353136000',
-    'ISS',
-    '25544',
-  ])
-    assert.equal(omnibar.lookupQuery(text), text, text);
 });
 
 test('a suggested place row keeps its kind and extent for framing', () => {

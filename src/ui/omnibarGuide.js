@@ -10,12 +10,11 @@
 // ends the walk and no other key is taken.
 //
 // Recipes are data: any data layer gets one from its id, and the main
-// features (styles, HUD, compass, tilt, globe view, share, clear) have their
+// features (compass, tilt, globe view, share, clear) have their
 // own. The walk works the same for all of them.
 
-import { isAircraftLayer } from '../data/aircraftLayerIds.js';
 import { h, render as renderVue } from 'vue';
-import { t } from '../i18n/index.js';
+import { msg, t } from '../i18n/index.js';
 import { exclusiveSurfaceActive } from '../exclusiveSurfaces.js';
 import { LABEL_LAYERS } from './contextLayerTabs.js';
 import OmnibarGuide from './views/panels/OmnibarGuide.vue';
@@ -35,17 +34,9 @@ const GLOBE_ALTITUDE = 2_500_000;
 /**
  * Layers spread wider than a street-level view, and the camera altitude
  * (metres) from which enough of them are in frame. Traffic layers spread over
- * a region: aircraft cruise kilometres up across hundreds of kilometres, so
- * from a low, tilted camera almost none are in view. Global layers read best
- * from the globe view.
+ * a region; global layers read best from the globe view.
  */
 const VIEW_ALTITUDE = Object.freeze({
-  flights: 150_000,
-  military: 400_000,
-  'local-adsb': 60_000,
-  'ais-live-vessels': 120_000,
-  satellites: GLOBE_ALTITUDE,
-  'rocket-launches': GLOBE_ALTITUDE,
   'weather-cyclones': GLOBE_ALTITUDE,
   'telegeography-submarine-cables': GLOBE_ALTITUDE,
   earthquakes: GLOBE_ALTITUDE,
@@ -150,8 +141,7 @@ export function layerSettingsGuide(layer) {
             }),
       skip: () => !$(controls),
     },
-    // Labels and 3D models now sit in Context's Properties while their
-    // layers are on.
+    // Labels sit in Context's Properties while their layers are on.
     ...(LABEL_LAYERS.has(layer.id)
       ? propertiesSteps('labels', () =>
           t(
@@ -159,13 +149,6 @@ export function layerSettingsGuide(layer) {
             {
               layer: layer.shown,
             },
-          ),
-        )
-      : []),
-    ...(isAircraftLayer(layer.id)
-      ? propertiesSteps('aircraft', () =>
-          t(
-            '3D models: Proximity shows them up close only, All shows every aircraft as a model.',
           ),
         )
       : []),
@@ -218,19 +201,9 @@ export function layerGuide(
       done: () => isEnabled(layer.id),
     },
     {
-      // Too close to see them: zoom out (any way) or press the globe view.
-      targets: () => [$('#reset-globe-view')],
+      targets: () => [$('#cesiumContainer')],
       text: () =>
-        VIEW_ALTITUDE[layer.id] >= GLOBE_ALTITUDE
-          ? t('{layer} are easiest to see from the globe view', {
-              layer: layer.shown,
-            })
-          : t(
-              '{layer} spread over a wide area, so few are in view this close. Zoom out, or press the globe view.',
-              {
-                layer: layer.shown,
-              },
-            ),
+        `${t('{layer} are easiest to see from the globe view', { layer: layer.shown })}. ${t('Zoom out to the whole globe')}`,
       skip: () =>
         !VIEW_ALTITUDE[layer.id] || readAltitude() >= VIEW_ALTITUDE[layer.id],
       done: () => readAltitude() >= VIEW_ALTITUDE[layer.id],
@@ -249,18 +222,32 @@ export function layerGuide(
   ];
 }
 
+/** Guide a retained command through search rather than a removed toolbar button. */
+function commandGuide(command, label, description) {
+  const option = () =>
+    [
+      ...(globalThis.document?.querySelectorAll(
+        '#gev-omnibar-list .omnibar-item',
+      ) || []),
+    ].find(
+      (row) =>
+        row.querySelector('.omnibar-item-label')?.textContent === t(label),
+    );
+  return [
+    {
+      targets: () => [$('#gev-omnibar-input')],
+      text: () => t('Type {layer}', { layer: `> ${command}` }),
+      done: () => Boolean(option()),
+    },
+    {
+      targets: () => [option()],
+      text: () => t(description),
+    },
+  ];
+}
+
 /** Walks for features, keyed like the omnibar's commands. */
 export const FEATURE_GUIDES = Object.freeze({
-  styles: () => [
-    ...openVisualSteps(),
-    {
-      prepare: () =>
-        $('.visual-presets__grid')?.scrollIntoView?.({ block: 'center' }),
-      targets: () => [$('.visual-presets__grid')],
-      text: () =>
-        t('Pick a look: Normal, CRT, NVG, FLIR, Anime or Noir (keys 1–6)'),
-    },
-  ],
   'map-source': () => [
     ...openVisualSteps(),
     {
@@ -271,35 +258,6 @@ export const FEATURE_GUIDES = Object.freeze({
         t(
           'Under Map source, pick the map underneath: Google 3D, Bing, Esri or OpenStreetMap',
         ),
-    },
-  ],
-  hud: () => [
-    ...openVisualSteps(),
-    {
-      prepare: () => $('#hud-toggle')?.scrollIntoView?.({ block: 'center' }),
-      targets: () => [$('#hud-toggle')],
-      text: () =>
-        t('Switch the HUD on or off here; Layout picks Tactical or Minimal'),
-    },
-  ],
-  scope: () => [
-    ...openVisualSteps(),
-    {
-      prepare: () => $('#scope-toggle')?.scrollIntoView?.({ block: 'center' }),
-      targets: () => [$('#scope-toggle')?.closest('.pp-toggle-group')],
-      text: () =>
-        t(
-          'Scope frames the view in a circle. Feather softens its edge, Opacity sets how dark it shades outside.',
-        ),
-    },
-  ],
-  clean: () => [
-    ...openVisualSteps(),
-    {
-      prepare: () =>
-        $('#clean-view-toggle')?.scrollIntoView?.({ block: 'center' }),
-      targets: () => [$('#clean-view-toggle')],
-      text: () => t('Clean UI hides the panels and readouts for a clear view'),
     },
   ],
   'find-layer': () => [
@@ -380,24 +338,24 @@ export const FEATURE_GUIDES = Object.freeze({
       text: () => t('Press the compass to face north'),
     },
   ],
-  tilt: () => [
-    {
-      targets: () => [$('#tilt-map-view')],
-      text: () => t('Tilt the camera for a 3D view'),
-    },
-  ],
-  globe: () => [
-    {
-      targets: () => [$('#reset-globe-view')],
-      text: () => t('Zoom out to the whole globe'),
-    },
-  ],
-  share: () => [
-    {
-      targets: () => [$('#share-btn')],
-      text: () => t('Copy a link to exactly this view'),
-    },
-  ],
+  tilt: () =>
+    commandGuide(
+      'tilt',
+      msg('Tilt / 3D view'),
+      msg('Tilt the camera for a 3D view'),
+    ),
+  globe: () =>
+    commandGuide(
+      'globe',
+      msg('Globe view'),
+      msg('Zoom out to the whole globe'),
+    ),
+  share: () =>
+    commandGuide(
+      'share',
+      msg('Share this view'),
+      msg('Copy a link to exactly this view'),
+    ),
   clear: () => [
     {
       targets: () => [$('#clear-selected-layers')],
@@ -427,9 +385,7 @@ export const FEATURE_GUIDES = Object.freeze({
 
 /** The omnibar command ids that have a feature walk. */
 export function featureGuideFor(commandId) {
-  if (commandId.startsWith('style-')) return 'styles';
   if (commandId.startsWith('map-')) return 'map-source';
-  if (commandId.startsWith('hud-')) return 'hud';
   if (commandId === 'reset') return 'globe';
   return FEATURE_GUIDES[commandId] ? commandId : null;
 }

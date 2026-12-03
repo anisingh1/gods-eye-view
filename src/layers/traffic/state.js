@@ -3,7 +3,6 @@ import {
   normalizeRoadMode,
   normalizeRoadModes,
 } from './roadModes.js';
-import { FLOW_BUCKET_COLORS } from './policy.js';
 
 export function createState({ source }) {
   const layerState = {};
@@ -198,10 +197,6 @@ export function createState({ source }) {
 
   layerState._heatJam = [];
 
-  /** @type {number[]} The jam heat-lines' colour, without its alpha. */
-
-  layerState._heatJamRgb = [1, 1, 1];
-
   /** @type {number} Heat-lines in the current render (stats). */
 
   layerState._heatLineCount = 0;
@@ -209,36 +204,6 @@ export function createState({ source }) {
   /** @type {number} Altitude of the last render, for late-flow heat rebuilds. */
 
   layerState._lastRenderAltitude = 0;
-
-  /**
-   * Active post-FX style (StyleManager preset name), synced from
-   * `document.documentElement.dataset.gevStyle` at init and the
-   * `gev:style-change` window event thereafter. Drives the preset-aware dot
-   * styling (`trafficPresetStyle.js`): NVG/FLIR/noir re-encode congestion in
-   * luminance + size (their shaders discard hue), retro/CRT gets saturated
-   * hues + a size boost to survive pixelation. 'normal' → shipped palette.
-   * @type {string}
-   */
-
-  layerState._stylePreset = 'normal';
-
-  /** @type {'on'|'off'} Kill switch for preset-aware dot styling (A/B). */
-
-  layerState._presetDots = 'on';
-
-  /** @type {boolean} gev:style-change listener bound (bind once per page). */
-
-  layerState._styleListenerBound = false;
-
-  /**
-   * Effective per-bucket dot colors: preset override when one applies, else
-   * the shipped FLOW_BUCKET_COLORS. Rebuilt on style/param change only —
-   * spawn/recolor/restyle all read from here, no per-dot allocation.
-   * Renderer colours (`[r, g, b, a]`, 0..1).
-   * @type {{free:number[], slow:number[], jam:number[]}}
-   */
-
-  layerState._activeBucketColors = { ...FLOW_BUCKET_COLORS };
 
   /**
    * Dot fade-out distances, recomputed per render from the camera-to-area

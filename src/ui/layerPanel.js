@@ -9,7 +9,8 @@ import { layerFeedState } from '../data/feedState.js';
 import { FEED_STATE_LABEL_KEYS } from './layerRowState.js';
 export { layerFeedState } from '../data/feedState.js';
 import { GUIDANCE_STATUSES } from '../loadingFeedback.js';
-import { keyGuidanceText, keysRequirementText } from './keyGuidance.js';
+import { layerKeyRequirementTooltip } from './keyGuidance.js';
+export { layerKeyRequirementTooltip } from './keyGuidance.js';
 import {
   LAYER_NAME_KEYS,
   PANEL_LABEL_KEYS as PANEL_LABELS,
@@ -41,26 +42,15 @@ function lifecycleStateLabel(lifecycleState) {
 const PANEL_GROUPS = [
   {
     label: msg('Movement'),
-    ids: [
-      'satellites',
-      'flights',
-      'military',
-      'local-adsb',
-      'ais-live-vessels',
-      'traffic',
-      'transit',
-      'rail',
-      'bikeshare',
-    ],
+    ids: ['traffic', 'transit', 'rail'],
   },
   {
     label: msg('Cameras'),
-    ids: ['cctv', 'recent-imagery', 'street-level'],
+    ids: ['recent-imagery', 'street-level'],
   },
   {
     label: msg('Infrastructure'),
     ids: [
-      'alpr-cameras',
       'military-installations',
       'drone-airspace',
       'local-datacenters',
@@ -73,7 +63,6 @@ const PANEL_GROUPS = [
   {
     label: msg('Events'),
     ids: [
-      'rocket-launches',
       'earthquakes',
       'local-firms',
       'fire-perimeters',
@@ -130,34 +119,6 @@ function panelLabel(layer) {
   if (PANEL_LABELS[layer.id]) return t(PANEL_LABELS[layer.id]);
   const key = LAYER_NAME_KEYS[layer.id];
   return key ? t(key) : layer.name;
-}
-
-/**
- * Guidance for a control a missing provider key is holding back.
- *
- * The key registry already owns what each key is called and which environment
- * variables enable it, so a layer only declares WHICH key it needs
- * (`requiresKeyId`) and reports `stats.keyRequired` while that key is absent.
- * Naming the variable turns an unexplained dead control into a next step. A
- * layer reading several keyed networks may name each key it lacks (an array).
- *
- * An unnamed or unknown key returns '' rather than guessing: guidance naming
- * the wrong variable sends the operator to the wrong provider.
- *
- * @param {object} [layer] Row from the layer manager's getAll().
- * @returns {string} Guidance text, or '' when no key guidance applies.
- */
-export function layerKeyRequirementTooltip(layer = {}) {
-  if (layer?.stats?.keyRequired !== true) return '';
-  const ids = [layer.requiresKeyId]
-    .flat()
-    .map((id) => String(id || '').trim())
-    .filter(Boolean);
-  // A layer with several sources also names the ones it could use instead.
-  return keyGuidanceText(
-    keysRequirementText(ids),
-    layer.stats.keyAlternatives || [],
-  );
 }
 
 function formatCount(n) {
@@ -765,6 +726,7 @@ export class LayerPanel {
       count: row.count ? presentLayerCount(layer.stats) : null,
       toggle,
       meta: this._buildMetaText(layer),
+      keyRequirement: layer.enabled ? layerKeyRequirementTooltip(layer) : '',
       controls: row.controls ? this._presentControls(row, layer) : null,
     };
   }

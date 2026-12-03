@@ -14,19 +14,8 @@ import { formatNumber, msg, t, tn, translateKnown } from '../i18n/index.js';
 
 const STATUS_SEPARATOR = ' · ';
 
-// Live-source failures arrive as English data (src/sources/live/contract.js,
-// standalone.js, flights and military ingestion), some with a source name or a
-// number in them; the row shows them in the UI language. Keep these in step
-// with the producers. Anything else shows its catalog entry, or as it came.
-const FEED_ERRORS = new Set([
-  msg('OpenSky OAuth client missing/invalid'),
-  msg('OpenSky OAuth rejected credentials'),
-  msg('OpenSky username/password rejected'),
-  msg('OpenSky auth missing'),
-  msg('OpenSky auth required'),
-  msg('OpenSky auth invalid'),
-  msg('OpenSky auth failed'),
-]);
+// Provider errors arrive as English data, sometimes with a source or number.
+// Anything not matched below shows its catalog entry, or as it came.
 const FEED_ERROR_PATTERNS = [
   // Street Level provider errors (providers/{kartaview,panoramax}/source.js),
   // ahead of the generic "<source> HTTP <status>".
@@ -57,29 +46,14 @@ const FEED_ERROR_PATTERNS = [
     ([, status]) => t('Vector tiles unavailable (HTTP {status})', { status }),
   ],
   // Layer statuses with a number or a feed name in them: GNSS
-  // (gnss/source.js), CelesTrak groups (satellites/ingestion.js) and transit
-  // feeds (transit/ingestion.js).
+  // (gnss/source.js) and transit feeds (transit/ingestion.js).
   [
     /^GNSS feed unavailable \(HTTP (\d{3})\)$/,
     ([, status]) => t('GNSS feed unavailable (HTTP {status})', { status }),
   ],
   [
-    /^(\d+) CelesTrak groups? unavailable$/,
-    ([, groups]) =>
-      tn(
-        Number(groups),
-        '{count} CelesTrak group unavailable',
-        '{count} CelesTrak groups unavailable',
-        { count: formatNumber(Number(groups)) },
-      ),
-  ],
-  [
     /^(.+) feed unavailable$/,
     ([, feed]) => t('{feed} feed unavailable', { feed: translateKnown(feed) }),
-  ],
-  [
-    /^Source snapshot (\d+) min old$/,
-    ([, minutes]) => t('Source snapshot {minutes} min old', { minutes }),
   ],
   [
     /^(.+) rate limited \(anonymous\)$/,
@@ -99,11 +73,6 @@ const FEED_ERROR_PATTERNS = [
     /^(.+) network error$/,
     ([, source]) =>
       t('{source} network error', { source: sourceLabel(source) }),
-  ],
-  [
-    /^Malformed (.+) aircraft rows$/,
-    ([, source]) =>
-      t('Malformed {source} aircraft rows', { source: sourceLabel(source) }),
   ],
   [
     /^Malformed (.+) response$/,
@@ -148,7 +117,6 @@ const ERROR_PATTERNS = [...ROUTING_ERROR_PATTERNS, ...FEED_ERROR_PATTERNS];
 
 /** One error text in the UI language, or null when nothing matches. */
 function feedErrorText(text) {
-  if (FEED_ERRORS.has(text)) return t(text);
   const known = translateKnown(text);
   if (known !== text) return known;
   for (const [pattern, format] of ERROR_PATTERNS) {
@@ -159,9 +127,8 @@ function feedErrorText(text) {
 }
 
 /**
- * A layer's error text in the UI language (see FEED_ERRORS). An error made of
- * several statuses joined by " · " (Local ADS-B) translates piece by piece,
- * and so does a lone status piece ("feed 1090 unreachable").
+ * A layer's error text in the UI language. Multiple statuses joined by " · "
+ * translate piece by piece.
  */
 export function translateFeedError(text) {
   if (typeof text !== 'string') return text;
@@ -175,64 +142,9 @@ export function translateFeedError(text) {
     .join(STATUS_SEPARATOR);
 }
 
-// A decoder feed with no band is named by the server's "entry N" (its place
-// in LOCAL_RECEIVER_FEEDS, server/providers/local-receivers.js).
-const FEED_ENTRY = /^entry (\d+)$/;
-
-function shownFeedName(name) {
-  const entry = FEED_ENTRY.exec(name);
-  return entry ? t('entry {n}', { n: entry[1] }) : name;
-}
-
-// Feed states named in a Local ADS-B feed problem ("feeds 1090, 978 stale").
-const FEED_PROBLEM_FORMS = Object.freeze({
-  stale: (count, names) =>
-    tn(count, 'feed {names} stale', 'feeds {names} stale', { names }),
-  unreachable: (count, names) =>
-    tn(count, 'feed {names} unreachable', 'feeds {names} unreachable', {
-      names,
-    }),
-  invalid: (count, names) =>
-    tn(count, 'feed {names} invalid', 'feeds {names} invalid', { names }),
-});
-
-// Working texts with a number or a name in them arrive as English data, one
-// piece of a " · " joined line each: transit (transit/queries.js) and Local
-// ADS-B (localAdsb/status.js). The Layers panel and the voice card's analyst
-// notes show them through here. Keep these in step with the producers.
+// Transit coverage arrives as English data, one piece per joined line.
 const STATUS_PIECE_PATTERNS = [
   [/^Loading (.+)$/, ([, feeds]) => t('Loading {feeds}', { feeds })],
-  [
-    /^(\d+) heard$/,
-    ([, heard]) =>
-      tn(Number(heard), '{count} heard', '{count} heard', {
-        count: formatNumber(Number(heard)),
-      }),
-  ],
-  [
-    /^(USB )?(\d+(?:\.\d+)?) msg\/s$/,
-    ([, usb, rate]) =>
-      usb
-        ? t('USB {rate} msg/s', { rate: formatNumber(Number(rate)) })
-        : t('{rate} msg/s', { rate: formatNumber(Number(rate)) }),
-  ],
-  [
-    /^(\d+) feeds? live$/,
-    ([, live]) =>
-      tn(Number(live), '{count} feed live', '{count} feeds live', {
-        count: formatNumber(Number(live)),
-      }),
-  ],
-  [
-    /^feeds? (.+) (stale|unreachable|invalid)$/,
-    ([, names, status]) => {
-      const list = names.split(', ');
-      return FEED_PROBLEM_FORMS[status](
-        list.length,
-        list.map(shownFeedName).join(', '),
-      );
-    },
-  ],
   // A quiet transit feed in the coverage line, "TTC 0 (95s old)"
   // (transit/queries.js); the feed name and the numbers stay as they came.
   [
@@ -317,7 +229,7 @@ export function translateStatusLine(text) {
 /** Thousands separators out of an English number ("3,000" → 3000). */
 const englishNumber = (text) => Number(text.replace(/,/g, ''));
 
-// Coverage notes (transit/queries.js, bikeshare/controls.js). Their " · " is
+// Coverage notes (transit/queries.js). Their " · " is
 // inside one sentence, so they match whole before the line is split.
 const COVERAGE_NOTE_PATTERNS = [
   [
@@ -335,25 +247,6 @@ const COVERAGE_NOTE_PATTERNS = [
         count,
         'No feed here yet · {n} region available',
         'No feed here yet · {n} regions available',
-        { n: formatNumber(count) },
-      );
-    },
-  ],
-  [
-    /^Fly below ([\d,]+) km to a covered city$/,
-    ([, km]) =>
-      t('Fly below {km} km to a covered city', {
-        km: formatNumber(englishNumber(km)),
-      }),
-  ],
-  [
-    /^No bike share here yet · ([\d,]+) systems available$/,
-    ([, systems]) => {
-      const count = englishNumber(systems);
-      return tn(
-        count,
-        'No bike share here yet · {n} system available',
-        'No bike share here yet · {n} systems available',
         { n: formatNumber(count) },
       );
     },

@@ -1,35 +1,26 @@
 <script setup>
 import { storeToRefs } from 'pinia';
 import { t } from '../../i18n/index.js';
-import { useDisplayStore } from '../stores/display.js';
 import { useLocationStore } from '../stores/location.js';
 import { useRecordingStore } from '../stores/recording.js';
 import { useStatusStore } from '../stores/status.js';
 import { useWorldOverlayActionsStore } from '../stores/worldOverlayActions.js';
 import { vClassToggle } from '../rail/classToggle.js';
 import ImagerySplitView from './panels/ImagerySplitView.vue';
-import MissionReplayOverlay from './panels/MissionReplayOverlay.vue';
 import DataPacks from './panels/DataPacks.vue';
 import SceneInteractions from './panels/SceneInteractions.vue';
 import SplitFlapText from './panels/SplitFlapText.vue';
 import WindInspectionMarker from './panels/WindInspectionMarker.vue';
-import CelestialRing from './panels/CelestialRing.vue';
 import ScreenAnnotations from './panels/ScreenAnnotations.vue';
-import AwarenessDirection from './panels/AwarenessDirection.vue';
 import UiButton from '../kit/UiButton.vue';
 import GlobeActions from './panels/GlobeActions.vue';
-import { useGlobeActionsStore } from '../stores/globeActions.js';
 import Omnibar from './panels/Omnibar.vue';
 import RenderFailure from './panels/RenderFailure.vue';
 import WorldTimeline from './panels/WorldTimeline.vue';
 
-// The title's logo goes back to live at the start view, as the shell answers it.
-const globeActions = useGlobeActionsStore();
-// The ACTIVE STYLE corner shows the style VisualSettings publishes.
-const { style } = storeToRefs(useDisplayStore());
 // The status chips, toast and FPS readout show what ShellFeedback,
 // CctvControls, createToast() and createFrameRateMonitor() publish.
-const { loading, traffic, cctv, toast, fps } = storeToRefs(useStatusStore());
+const { loading, traffic, toast, fps } = storeToRefs(useStatusStore());
 // The safe frame a recording composes in, as RecordingControls publishes it.
 const { safeFrame } = storeToRefs(useRecordingStore());
 // The ORBIT indicator LocationControls offers.
@@ -75,21 +66,12 @@ const vToastText = {
     <div id="world-overlay-status" v-overlay-status="targets" role="status" aria-live="polite" aria-atomic="true"></div>
   </div>
 
-  <!-- Title -->
+  <!-- Optional frame-rate readout -->
   <div id="title-bar">
-    <div class="title-glow"></div>
-    <h1 aria-labelledby="title-wordmark"><UiButton class="title-logo brand-logo" data-logo-gaze data-logo-src="/logo.svg" :aria-label="t('Back to live at the starting view')" :title="t('Back to live at the starting view')" @click="globeActions.act('home')"><img src="/logo.svg" alt="" /></UiButton> <span id="title-wordmark" translate="no">GOD'S EYE <span class="title-accent">VIEW</span></span></h1>
-    <p class="subtitle scene-text-holdout">{{ t('NO PLACE LEFT BEHIND') }}</p>
     <div v-if="fps" class="frame-rate-readout scene-text-holdout" :hidden="!fps.visible" :title="t('Rendered globe frames per second · toggle with `')">{{ fps.text }}</div>
   </div>
 
-  <!-- Style indicator -->
-  <div id="style-indicator">
-    <span class="indicator-label scene-text-holdout">{{ t('ACTIVE STYLE') }}</span>
-    <span class="indicator-value scene-text-holdout" id="active-style-name">{{ style ? style.label : t('NORMAL') }}</span>
-  </div>
-
-  <!-- Top-center camera and share actions -->
+  <!-- Top-center layer clear, compass and current location -->
   <GlobeActions />
   <Omnibar />
   <div id="global-loading-status" role="status" aria-live="polite" aria-atomic="true" :hidden="loading ? loading.hidden : true" :data-state="loading?.state ?? undefined">
@@ -99,10 +81,6 @@ const vToastText = {
   <div id="traffic-sync-chip" aria-live="polite" v-class-toggle="{ visible: !!traffic?.visible }">
     <SplitFlapText id="traffic-sync-label" :text="traffic ? traffic.label : t('syncing road network')" :immediate="!!traffic?.immediate" :stopped="!!traffic?.stopped" />
     <span id="traffic-sync-progress">{{ traffic ? traffic.progress : '0%' }}</span>
-  </div>
-  <div id="cctv-sync-chip" aria-live="polite" v-class-toggle="{ visible: !!cctv?.visible }">
-    <SplitFlapText id="cctv-sync-label" :text="cctv ? cctv.label : t('loading frames')" :immediate="!!cctv?.immediate" :stopped="!!cctv?.stopped" />
-    <span id="cctv-sync-progress">{{ cctv ? cctv.progress : '0/0' }}</span>
   </div>
 
   <!-- Toast notification -->
@@ -119,11 +97,8 @@ const vToastText = {
 
   <ImagerySplitView />
   <DataPacks />
-  <CelestialRing />
   <SceneInteractions />
   <WindInspectionMarker />
-  <MissionReplayOverlay />
   <ScreenAnnotations />
-  <AwarenessDirection />
   <WorldTimeline />
 </template>

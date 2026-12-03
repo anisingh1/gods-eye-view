@@ -141,7 +141,15 @@ function fixture(
   });
   stack.children = [first, second];
   first.parentElement = second.parentElement = stack;
-  const documentRef = { activeElement: null };
+  const documentRef = {
+    activeElement: null,
+    documentElement: {
+      computed: {
+        fontSize: '16px',
+        getPropertyValue: () => '0.9rem',
+      },
+    },
+  };
   stack.ownerDocument = documentRef;
   const collapsed = [];
   let retries = 0,
@@ -196,6 +204,36 @@ function fixture(
 test('missing rails are inert without browser globals', () => {
   layoutLeftPanelRail({});
   layoutRightPanelRail({});
+});
+
+test('desktop rails match the corner gap at different viewport and root font sizes and still clear top controls', () => {
+  for (const height of [480, 900, 1080]) {
+    for (const fontSize of [16, 20]) {
+      const f = fixture('left');
+      f.options.documentRef.documentElement.computed.fontSize = `${fontSize}px`;
+      f.options.windowRef.innerHeight = height;
+      f.expand(f.first, 250);
+      f.run();
+      const settledTop = () =>
+        (parseFloat(f.stack.style.getPropertyValue('--left-stack-safe-top')) *
+          height) /
+          100 +
+        parseFloat(f.stack.style.getPropertyValue('--panel-rail-lift'));
+      assert.ok(Math.abs(settledTop() - fontSize * 0.9) < 0.1);
+      f.options.obstacles = [element('top-controls', { top: 0, height: 60 })];
+      f.run();
+      assert.ok(settledTop() >= 60 + height * 0.012 - 0.1);
+
+      const right = fixture('right');
+      right.options.documentRef.documentElement.computed.fontSize = `${fontSize}px`;
+      right.options.windowRef.innerHeight = height;
+      right.options.leftStack = null;
+      right.run();
+      assert.ok(
+        Math.abs(Number(right.stack.dataset.safeTop) - fontSize * 0.9) < 0.1,
+      );
+    }
+  }
 });
 
 test('left layout records collapsed heights and aligns the right rail without changing disclosure', () => {
@@ -333,46 +371,6 @@ test('Data Layers extends to the HUD even if its list is currently short', () =>
     ) > 500,
   );
 });
-
-for (const side of ['left', 'right']) {
-  test(`${side} mobile layout releases desktop height/position styles and labels`, () => {
-    const f = fixture(side, { mobile: true });
-    f.stack.classList.add('layout-focus');
-    f.stack.style.setProperty(`--${side}-stack-safe-top`, '300px');
-    f.first.style.setProperty(`--${side}-panel-allocated-height`, '99px');
-    f.first.setAttribute('aria-hidden', 'true');
-    f.run();
-    assert.equal(f.stack.dataset.layoutMode, 'mobile');
-    assert.equal(
-      f.stack.style.getPropertyValue(`--${side}-stack-safe-top`),
-      '',
-    );
-    assert.equal(
-      f.first.style.getPropertyValue(`--${side}-panel-allocated-height`),
-      '',
-    );
-    assert.equal(f.first.getAttribute('aria-hidden'), undefined);
-  });
-  test(`${side} constrained layout keeps the preferred panel without another pass`, () => {
-    const f = fixture(side);
-    f.expand(f.first, 900);
-    f.expand(f.second, 900);
-    f.options.preferredPanelId = 'second';
-    f.run();
-    assert.equal(f.second.classList.contains('collapsed'), false);
-    assert.equal(f.first.classList.contains('accordion-collapsed'), true);
-    assert.deepEqual(f.collapsed, ['first']);
-    assert.equal(f.retries(), 0);
-  });
-  test(`${side} hidden HUD restores automatic collapse without altering manual collapse`, () => {
-    const f = fixture(side, { hud: { visible: false, variant: 'tactical' } });
-    f.first.classList.add('layout-auto-collapsed');
-    f.run();
-    assert.equal(f.first.classList.contains('collapsed'), false);
-    assert.equal(f.second.classList.contains('collapsed'), true);
-    assert.deepEqual(f.collapsed, ['first']);
-  });
-}
 
 test('right layout uses keyboard focus when there is no preferred panel', () => {
   const f = fixture('right');
@@ -555,7 +553,7 @@ test('natural height includes visible content, margins and wrapper chrome, exclu
 function thrashingRightRail({
   focused = false,
   weatherOpen = false,
-  tallId = 'cctv-panel',
+  tallId = 'global-context-panel',
 } = {}) {
   const f = fixture('right');
   f.options.windowRef.innerHeight = 920;
@@ -567,7 +565,7 @@ function thrashingRightRail({
     height: 444,
     collapsed: !weatherOpen,
   });
-  const context = element('global-context-panel', { collapsed: true });
+  const context = element('recent-imagery-panel', { collapsed: true });
   if (!weatherOpen) weather.classList.add('layout-auto-collapsed');
   f.stack.children = [display, cctv, weather, context];
   f.stack.classList.toggle('layout-focus', focused);
@@ -803,12 +801,7 @@ function flatRules(block) {
 
 test('narrow-screen rails pin every hosted panel glow inside its panel box', () => {
   const css = readStylesheet(new URL('../../style.css', import.meta.url));
-  for (const panel of [
-    'data-panel',
-    'utilities-panel',
-    'scene-panel',
-    'cctv-panel',
-  ]) {
+  for (const panel of ['data-panel', 'utilities-panel', 'scene-panel']) {
     // The glow rule may be shared: `#data-panel .panel-glow, #utilities-panel .panel-glow {`.
     assert.match(
       css,
@@ -867,33 +860,6 @@ test('right layout ignores a CSS-hidden expanded panel when deciding exclusivity
   );
 });
 
-test('right layout still restores panels that exclusive presentation hides', () => {
-  const f = fixture('right');
-  // Model layers.css: an exclusive rail hides its collapsed panels.
-  f.options.windowRef.getComputedStyle = (node) => ({
-    ...node.computed,
-    display:
-      f.stack.classList.contains('layout-exclusive') &&
-      node.classList.contains('collapsed')
-        ? 'none'
-        : node.computed.display,
-  });
-  f.expand(f.first, 250);
-  f.second.classList.add('layout-auto-collapsed');
-  f.stack.classList.add('layout-exclusive');
-
-  f.run();
-  assert.equal(f.stack.classList.contains('layout-exclusive'), true);
-  assert.equal(f.second.getAttribute('aria-hidden'), 'true');
-
-  f.options.hud.visible = false;
-  f.run();
-  // Restored from the space-based collapse, it yields to the accordion owner.
-  assert.equal(f.second.classList.contains('layout-auto-collapsed'), false);
-  assert.equal(f.second.classList.contains('accordion-collapsed'), true);
-  assert.equal(f.first.classList.contains('collapsed'), false);
-});
-
 test('right layout ignores a hidden panel: no lane, no gap, no auto-collapse', () => {
   const f = fixture('right');
   const imagery = element('recent-imagery-panel', { height: 0 });
@@ -936,57 +902,4 @@ test('right layout ignores a hidden panel: no lane, no gap, no auto-collapse', (
       f.first.style.getPropertyValue('--right-panel-allocated-height'),
     ) <= alone,
   );
-});
-
-test('left rail keeps collapsed panels shown beside Cockpit, still one open', () => {
-  const f = fixture('left');
-  f.options.documentRef.body = {
-    classList: { contains: (name) => name === 'cockpit-mode' },
-  };
-  f.expand(f.first, 250);
-  f.expand(f.second, 250);
-  f.options.preferredPanelId = f.second.id;
-  f.run();
-  assert.equal(f.first.classList.contains('accordion-collapsed'), true);
-  assert.equal(f.stack.classList.contains('layout-exclusive'), false);
-  assert.equal(f.first.getAttribute('aria-hidden'), undefined);
-});
-
-test('the right rail is laid out again when the Stories card can appear or go', async () => {
-  const { movesStoriesCard } = await import('./panelLayoutController.js');
-  const node = (id, inner = null) => ({
-    id,
-    querySelector: (selector) =>
-      inner && selector.split(', ').includes(`#${inner}`) ? {} : null,
-  });
-  const childList = (added = [], removed = []) => ({
-    type: 'childList',
-    addedNodes: added,
-    removedNodes: removed,
-  });
-  const bodyClass = (oldValue, now) => ({
-    type: 'attributes',
-    oldValue,
-    target: { classList: { contains: (name) => now.includes(name) } },
-  });
-  // The card itself, or a wrapper holding it, comes or goes.
-  assert.equal(movesStoriesCard(childList([node('hPop')])), true);
-  assert.equal(movesStoriesCard(childList([], [node('', 'hPop')])), true);
-  // The welcome, which hides the card, is removed.
-  assert.equal(
-    movesStoriesCard(childList([], [node('first-run-launcher')])),
-    true,
-  );
-  // Story playback's own changes do not lay the rail out.
-  assert.equal(movesStoriesCard(childList([node('story-frame')])), false);
-  // Only the welcome's loading class coming or going counts.
-  assert.equal(
-    movesStoriesCard(bodyClass('first-run-opening-stories', ['stories-mode'])),
-    true,
-  );
-  assert.equal(
-    movesStoriesCard(bodyClass('', ['first-run-opening-stories'])),
-    true,
-  );
-  assert.equal(movesStoriesCard(bodyClass('a', ['b'])), false);
 });

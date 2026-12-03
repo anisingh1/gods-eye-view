@@ -170,10 +170,13 @@ async function countInspector(t, requestServices, constructControls) {
   };
 }
 
-
 async function openCard(t, requestServices, constructControls) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async () => new Response(null, { status: 503 }),
+  );
   const inspector = await countInspector(t, requestServices, constructControls);
   const advance = async (ms) => {
     t.mock.timers.tick(ms);
@@ -182,7 +185,15 @@ async function openCard(t, requestServices, constructControls) {
   };
   await inspector.show();
   const cards = useEntityCardStore(applicationPinia());
-  assert.ok(cards.select({ layerId: 'local-dams', id: 'host-site-' + Math.random(), label: 'Host site', lat: 12.34567 + Math.random(), lon: 45.6789 }));
+  assert.ok(
+    cards.select({
+      layerId: 'local-dams',
+      id: 'host-site-' + Math.random(),
+      label: 'Host site',
+      lat: 12.34567 + Math.random(),
+      lon: 45.6789,
+    }),
+  );
   await nextTick();
   await advance(400);
   await advance(10);
@@ -197,18 +208,40 @@ test('a documented { signal } weather adapter renders card weather', async (t) =
       return { weather: { temperatureC: 17, weatherCode: 0 } };
     }),
   };
-  const regional = { getBrief: t.mock.fn(async () => ({ weather: { temperatureC: 21, weatherCode: 0 } })) };
+  const regional = {
+    getBrief: t.mock.fn(async () => ({
+      weather: { temperatureC: 21, weatherCode: 0 },
+    })),
+  };
   const text = await openCard(t, { weather, regional });
-  console.log('card text:', JSON.stringify(text.slice(0, 160)), 'weather calls', weather.getConditions.mock.callCount(), 'args', weather.getConditions.mock.calls.map((c) => c.arguments.length));
+  console.log(
+    'card text:',
+    JSON.stringify(text.slice(0, 160)),
+    'weather calls',
+    weather.getConditions.mock.callCount(),
+    'args',
+    weather.getConditions.mock.calls.map((c) => c.arguments.length),
+  );
   assert.match(text, /17°C/);
 });
 
 test('control: adapter with a default options object renders card weather', async (t) => {
   const weather = {
-    getConditions: t.mock.fn(async (_lat, _lon, { signal } = {}) => ({ weather: { temperatureC: 17, weatherCode: 0 } })),
+    getConditions: t.mock.fn(async (_lat, _lon, { signal } = {}) => ({
+      weather: { temperatureC: 17, weatherCode: 0 },
+    })),
   };
-  const regional = { getBrief: t.mock.fn(async () => ({ weather: { temperatureC: 21, weatherCode: 0 } })) };
+  const regional = {
+    getBrief: t.mock.fn(async () => ({
+      weather: { temperatureC: 21, weatherCode: 0 },
+    })),
+  };
   const text = await openCard(t, { weather, regional });
-  console.log('control text:', JSON.stringify(text.slice(0, 60)), 'third arg', weather.getConditions.mock.calls.map((c) => typeof c.arguments[2]));
+  console.log(
+    'control text:',
+    JSON.stringify(text.slice(0, 60)),
+    'third arg',
+    weather.getConditions.mock.calls.map((c) => typeof c.arguments[2]),
+  );
   assert.match(text, /17°C/);
 });

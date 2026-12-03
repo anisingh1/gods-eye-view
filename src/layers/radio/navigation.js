@@ -9,6 +9,37 @@ import {
 } from './policy.js';
 import { cameraOf, canvasOf, findCamera } from '../../render/rendererOf.js';
 
+const RADIO_FRAME_CLEARANCE_PX = 24;
+
+function earthDiscFitsRadioFrame(geometry) {
+  const {
+    earthCenterX,
+    earthCenterY,
+    earthRadius,
+    keyholeCenterX,
+    keyholeCenterY,
+    keyholeRadius,
+  } = geometry || {};
+  if (
+    ![
+      earthCenterX,
+      earthCenterY,
+      earthRadius,
+      keyholeCenterX,
+      keyholeCenterY,
+      keyholeRadius,
+    ].every(Number.isFinite) ||
+    earthRadius <= 0 ||
+    keyholeRadius <= 0
+  )
+    return false;
+  const offset = Math.hypot(
+    earthCenterX - keyholeCenterX,
+    earthCenterY - keyholeCenterY,
+  );
+  return keyholeRadius - offset - earthRadius >= RADIO_FRAME_CLEARANCE_PX;
+}
+
 export function createNavigation({
   state: layerState,
   services,
@@ -16,8 +47,6 @@ export function createNavigation({
   source,
 }) {
   const {
-    isFullGlobeInsideKeyhole,
-    GLOBE_ENTER_CLEARANCE_PX,
     projectEarthDiscToViewport,
     earthDiscScreenRadius,
     getKeyholeGeometry,
@@ -95,13 +124,13 @@ export function createNavigation({
    */
 
   function radioGlobeNeedsRecentering(geometry) {
-    if (!geometry || isFullGlobeInsideKeyhole(geometry, false)) return false;
+    if (!geometry || earthDiscFitsRadioFrame(geometry)) return false;
     const centeredGeometry = {
       ...geometry,
       earthCenterX: geometry.keyholeCenterX,
       earthCenterY: geometry.keyholeCenterY,
     };
-    if (isFullGlobeInsideKeyhole(centeredGeometry, false)) return true;
+    if (earthDiscFitsRadioFrame(centeredGeometry)) return true;
     const values = [
       geometry.earthCenterX,
       geometry.earthCenterY,
@@ -115,7 +144,7 @@ export function createNavigation({
       geometry.earthCenterX - geometry.keyholeCenterX,
       geometry.earthCenterY - geometry.keyholeCenterY,
     );
-    return geometry.earthRadius - centerOffset < GLOBE_ENTER_CLEARANCE_PX;
+    return geometry.earthRadius - centerOffset < RADIO_FRAME_CLEARANCE_PX;
   }
 
   /** Preserve closer zoom while capping an extreme full-globe recovery. */
@@ -162,14 +191,11 @@ export function createNavigation({
     let fullGlobeCapable = false;
     if (geometry) {
       if (!radioGlobeNeedsRecentering(geometry)) return null;
-      fullGlobeCapable = isFullGlobeInsideKeyhole(
-        {
-          ...geometry,
-          earthCenterX: geometry.keyholeCenterX,
-          earthCenterY: geometry.keyholeCenterY,
-        },
-        false,
-      );
+      fullGlobeCapable = earthDiscFitsRadioFrame({
+        ...geometry,
+        earthCenterX: geometry.keyholeCenterX,
+        earthCenterY: geometry.keyholeCenterY,
+      });
     } else {
       const earthRadius = earthDiscScreenRadius(
         magnitude(pose.position),
@@ -181,7 +207,7 @@ export function createNavigation({
       if (!earthRadius || facingEarthCenter) return null;
       const keyhole = getKeyholeGeometry(width, height);
       fullGlobeCapable =
-        earthRadius + GLOBE_ENTER_CLEARANCE_PX <= keyhole.radius;
+        earthRadius + RADIO_FRAME_CLEARANCE_PX <= keyhole.radius;
     }
     const recenterHeight = radioGlobeRecenterHeight(
       pose.height,

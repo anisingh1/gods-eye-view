@@ -14,7 +14,7 @@ import {
   fleetColor,
   fleetModelTilt,
 } from './fleetModelDraw.js';
-import { AIRCRAFT_ENVIRONMENT_MAP_OPTIONS } from './aircraftModelLighting.js';
+import { FLEET_ENVIRONMENT_MAP_OPTIONS } from '../fleet/modelLighting.js';
 import { fleetModelSet, fleetPartTable } from './fleetModels.js';
 import { findCamera, findDraw, rendererOf } from '../render/rendererOf.js';
 import { fromDegrees, toLonLatH } from '../geo/ellipsoid.js';
@@ -33,8 +33,7 @@ import {
 
 /**
  * Models of the procedural fleet set (`fleetModels.js`) drawn through the
- * renderer's draw port, and the icon-to-model handoff the Vessels, Transit
- * and Rail layers share.
+ * renderer's draw port, and the icon-to-model handoff Transit and Rail share.
  */
 
 export {
@@ -46,9 +45,6 @@ export {
 
 /** How long (ms) a model whose load failed waits before it loads again. */
 const RETRY_MS = 5000;
-
-/** A white tint: what a model under the NVG/FLIR styles draws with. */
-const WHITE = Object.freeze([1, 1, 1, 1]);
 
 /**
  * Whether `point` is inside the eye's view cone (`pose`), with `slack` metres
@@ -91,9 +87,8 @@ const quantizeMinPx = (px) => (px > 0 ? Math.round(px * 4) / 4 : 0);
 let instances = 0;
 
 /**
- * 3D models for one layer's vehicles under the DISPLAY rail's 3D toggle (the
- * Flights layer's `models3d`/`models3dMode`), on the same rules the aircraft
- * layers follow: models only below the camera altitude ceiling, for the
+ * 3D models for one layer's vehicles under its `models3d`/`models3dMode`
+ * preferences: models only below the camera altitude ceiling, for the
  * nearest `cap` vehicles in the add/keep band, on-screen first. A vehicle's
  * icon stays the visual until its model is loaded and placed; the layer reads
  * `modelOwnsVisual` back from each item and hides that icon.
@@ -112,15 +107,13 @@ let instances = 0;
  * `pickId` what a pick on the model hands back (the item's `meta`), `show`
  * false to keep it hidden.
  *
- * Under the luminance-mapped NVG/FLIR styles (`irBoost`) models draw unlit
- * flat white, as aircraft models do. With `waterline`, each model is clipped
+ * With `waterline`, each model is clipped
  * at its origin's horizontal plane and only the part above it is drawn: a
  * ship's hull below the waterline would otherwise show through a plain
  * globe, which models are not depth-tested against.
  * @param {object} options
  * @param {object} options.viewer The scene host.
- * @param {() => object|null} [options.display] `{models3d, models3dMode,
- *   irBoost}`.
+ * @param {() => object|null} [options.display] `{models3d, models3dMode}`.
  * @param {object} options.policy `{altitudeCeilingM, cap, capAll, addM,
  *   keepM, intervalMs}`: both 3D modes share the add/keep radii and differ
  *   by their caps. Models are drawn at their true size.
@@ -285,7 +278,7 @@ export function createFleetModelLayer({
         gltf,
         orientation: { heading: 0, pitch: 0, roll: 0 },
         scale: item.spec.scale,
-        environmentMap: AIRCRAFT_ENVIRONMENT_MAP_OPTIONS.enabled,
+        environmentMap: FLEET_ENVIRONMENT_MAP_OPTIONS.enabled,
         shading: 'pbr',
         ...(waterline ? { clip: 'belowOrigin' } : {}),
         show: false,
@@ -473,18 +466,8 @@ export function createFleetModelLayer({
   }
 
   /** The draw item for an admitted model, as the set draws it, at `at`. */
-  function itemOf(
-    id,
-    record,
-    item,
-    show,
-    boost,
-    at,
-    parts,
-    tilt,
-    minPixelSize,
-  ) {
-    const mask = item.spec.tinted && !boost ? fleetColor(item.tint) : null;
+  function itemOf(id, record, item, show, at, parts, tilt, minPixelSize) {
+    const mask = item.spec.tinted ? fleetColor(item.tint) : null;
     return {
       id,
       pos: { x: at.x, y: at.y, z: at.z },
@@ -502,14 +485,8 @@ export function createFleetModelLayer({
       ...(fleetAxisScale(item.spec)
         ? { axisScale: fleetAxisScale(item.spec) }
         : {}),
-      environmentMap: AIRCRAFT_ENVIRONMENT_MAP_OPTIONS.enabled,
-      ...(boost
-        ? {
-            shading: 'unlit',
-            tint: WHITE,
-            colorBlend: { mode: 'mix', amount: 1 },
-          }
-        : { shading: 'pbr' }),
+      environmentMap: FLEET_ENVIRONMENT_MAP_OPTIONS.enabled,
+      shading: 'pbr',
       ...(mask ? { maskColor: mask } : {}),
       ...(waterline ? { clip: 'belowOrigin' } : {}),
       ...(parts ? { parts } : {}),
@@ -524,12 +501,12 @@ export function createFleetModelLayer({
    * is built only when something did (a fleet passes every model each
    * frame, and most of what it draws stays).
    */
-  function changed(id, record, item, show, boost, surface, minPixelSize = 0) {
+  function changed(id, record, item, show, surface, minPixelSize = 0) {
     const wave = waveUnder(item, surface);
     const at = placement(item, wave);
     const heading = item.headingDeg || 0;
     const tilt = fleetModelTilt(heading, wave?.slope);
-    const mask = item.spec.tinted && !boost ? fleetColor(item.tint) : null;
+    const mask = item.spec.tinted ? fleetColor(item.tint) : null;
     const meta = item.pickId ?? id;
     const parts = partsOf(item);
     const partsKey = parts ? JSON.stringify(parts) : '';
@@ -545,7 +522,6 @@ export function createFleetModelLayer({
       sent.specKey === item.spec.key &&
       sent.minPixelSize === minPixelSize &&
       sameColor(sent.mask, mask) &&
-      sent.boost === boost &&
       sent.show === show &&
       sent.meta === meta &&
       sent.partsKey === partsKey
@@ -562,11 +538,10 @@ export function createFleetModelLayer({
     next.minPixelSize = minPixelSize;
     // A colour array is kept as a copy: the layer may change its own.
     next.mask = Array.isArray(mask) ? [...mask] : mask;
-    next.boost = boost;
     next.show = show;
     next.meta = meta;
     next.partsKey = partsKey;
-    return itemOf(id, record, item, show, boost, at, parts, tilt, minPixelSize);
+    return itemOf(id, record, item, show, at, parts, tilt, minPixelSize);
   }
 
   /** Per-frame handoff `minPixelSize` matching smooth-maxed sprites, or 0 at deep zoom / badge layers. */
@@ -630,7 +605,6 @@ export function createFleetModelLayer({
         }
         return false;
       }
-      const boost = prefs.irBoost === true;
       if (nowMs - lastEligibilityAt >= policy.intervalMs) {
         lastEligibilityAt = nowMs;
         refreshEligibility(items, prefs, eye);
@@ -693,14 +667,14 @@ export function createFleetModelLayer({
             continue;
           }
           if (record.sent !== null) {
-            const write = changed(id, record, item, false, boost, surface, 0);
+            const write = changed(id, record, item, false, surface, 0);
             if (write) writes.push(write);
           }
           continue;
         }
         // Pre-warmed models stay hidden while loading/compiling ahead of `addPx`.
         if (prewarmModels.has(id)) {
-          const write = changed(id, record, item, false, boost, surface, 0);
+          const write = changed(id, record, item, false, surface, 0);
           if (write) writes.push(write);
           continue;
         }
@@ -716,15 +690,7 @@ export function createFleetModelLayer({
         // Placed before the readiness test: its first drawn frame is here.
         const wasShown = record.sent?.show === true;
         const show = record.ready;
-        const write = changed(
-          id,
-          record,
-          item,
-          show,
-          boost,
-          surface,
-          minPixelSize,
-        );
+        const write = changed(id, record, item, show, surface, minPixelSize);
         if (write) writes.push(write);
         if (!show) {
           if (!record.failedAt) settling += 1;

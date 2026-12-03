@@ -30,17 +30,20 @@
   --dock-label-font-weight: 500;
   --dock-label-letter-spacing: 0.13rem;
   --transition-smooth: 300ms cubic-bezier(0.4, 0, 0.2, 1);
-  /* The side stacks clear the 52px edge gutter that holds the vertical HUD
-     readout, plus the floating panel rail (42px) and its 6px gap. */
+  --corner-screen-gap: 0.9rem;
+  --panel-screen-gap: calc(
+    var(--corner-screen-gap) + var(--panel-rail-clearance)
+  );
+  --panel-top-gap: var(--corner-screen-gap);
+  --screen-vertical-gap: 2vh;
+  /* The icon rail (42px plus its 6px gap) stays outside the open panel. */
   --panel-rail-clearance: 48px;
-  --left-stack-x: calc(52px + var(--panel-rail-clearance));
-  --right-rail-x: calc(52px + var(--panel-rail-clearance));
-  --left-stack-top: 26vh;
+  --left-stack-x: var(--panel-screen-gap);
+  --right-rail-x: var(--panel-screen-gap);
+  --left-stack-top: var(--panel-top-gap);
   --left-stack-gap: 72px;
   --left-collapsed-width: 176px;
   --display-panel-expanded-width: 272px;
-  --cockpit-radio-collapsed-width: 148px;
-  --cockpit-radio-expanded-width: 232px;
 }
 
 * {
@@ -144,23 +147,6 @@ body {
   pointer-events: none;
 }
 
-/* Scope mask — the explicit circular viewport treatment (see
-   src/scopeMask.js for the emergent-artifact history). z2 keeps it above
-   the WebGL scene but under the z5 detection surface, preserving the old
-   compositing order where detection's blend rode the masked scene. */
-#scope-mask {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  /* z1 like the celestial ring; the ring is appended LATER so DOM order
-     keeps it ABOVE the mask — matching the old stacking, where the DOM
-     ring rode above the in-scene scope artifact. Detection (z5) and the
-     overlay root (z6) stay above both. */
-  z-index: 1;
-  pointer-events: none;
-}
-
 /* The detection surface is host-owned but parented into #cesiumContainer
    (position:absolute, z-index:auto — NOT a stacking context) so its
    `mix-blend-mode: screen` composites against the WebGL scene. z5 keeps it
@@ -184,107 +170,7 @@ body {
   border: 0;
 }
 
-/* ── Source-backed cockpit weather ─────────────
-   Low-resolution GPU cloud pass composited only inside the cockpit keyhole. */
-#cockpit-cloud-effects {
-  position: fixed;
-  inset: 0;
-  z-index: 7;
-  display: none;
-  width: 100vw;
-  height: 100vh;
-  opacity: 0;
-  pointer-events: none;
-  clip-path: circle(min(40vw, 52vh) at 50% 50%);
-  filter: blur(0.7px) saturate(0.72) contrast(1.08);
-  transform: translateZ(0);
-  transition: opacity 900ms ease;
-}
-
-body.cockpit-mode #cockpit-cloud-effects.active {
-  display: block;
-  opacity: 0.86;
-}
-
 /* ── Full-globe celestial keyhole ring ─────── */
-.celestial-ring-overlay {
-  position: absolute;
-  inset: 0;
-  /* Above the z1 scope mask regardless of DOM order (the ring is built by
-     StyleManager before the scope installs) — the ring always rode above
-     the scope treatment. Detection (z5) and the overlay root (z6) stay on
-     top of both. */
-  z-index: 2;
-  overflow: hidden;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity 300ms ease,
-    visibility 300ms ease;
-}
-
-.celestial-ring-overlay.visible {
-  opacity: 1;
-  visibility: visible;
-}
-
-.celestial-ring-overlay.disabled {
-  display: none;
-}
-
-.celestial-ring-canvas {
-  position: absolute;
-  inset: 0;
-  display: block;
-  transform-origin: 50% 50%;
-  will-change: transform, opacity;
-}
-
-.celestial-ring-outline {
-  position: absolute;
-  box-sizing: border-box;
-  border: 0.8px solid rgba(151, 218, 232, 0.095);
-  border-radius: 50%;
-  will-change: width, height;
-}
-
-.celestial-marker {
-  position: absolute;
-  z-index: 2;
-  transform: translate(-50%, -50%);
-  font-family: 'Material Symbols Outlined';
-  font-size: 20px;
-  font-weight: 400;
-  font-style: normal;
-  line-height: 1;
-  font-variation-settings:
-    'FILL' 0,
-    'wght' 400,
-    'GRAD' 0,
-    'opsz' 20;
-  transition: opacity 120ms linear;
-  user-select: none;
-}
-
-.celestial-sun {
-  color: rgba(231, 194, 72, 0.92);
-  text-shadow:
-    0 0 7px rgba(231, 194, 72, 0.72),
-    0 0 18px rgba(231, 194, 72, 0.3);
-}
-
-.celestial-moon {
-  color: rgba(55, 211, 239, 0.84);
-  text-shadow:
-    0 0 7px rgba(55, 211, 239, 0.65),
-    0 0 17px rgba(55, 211, 239, 0.25);
-}
-
-#celestial-toggle:disabled {
-  cursor: not-allowed;
-  opacity: 0.42;
-}
 
 /* Hide Cesium default UI elements */
 .cesium-viewer-toolbar,
@@ -694,24 +580,11 @@ body.cockpit-mode #cockpit-cloud-effects.active {
     margin: 0 !important;
   }
 }
-/* Clean-view / recording: the credit line MUST stay visible. Google Maps
-   Platform's terms require Google's attribution whenever its content is
-   displayed, and these are exactly the modes used to record demos and launch
-   videos, so hiding #cesium-credits here (as it was before) shipped
-   non-compliant footage. The line keeps only what must be on the map
-   (Google's, while its content is shown) and the "Data attribution" link
-   that opens every other credit; it stays on screen, already styled small
-   and unobtrusive above. The GEV chrome (panels/HUD) still fades via its own
-   rules; only the required notice is exempt. (Note: Cesium re-applies inline
-   styles on the credit elements each frame, so the on-screen credit content
-   is owned by Cesium's update loop, not CSS overrides — we deliberately don't
-   fight it here.) */
 
 #gev-voice-control {
   position: fixed;
   right: 36px;
   bottom: 36px;
-  /* Z ladder: panels ~100, voice pill 150, toast 200, clean-view-exit 300 */
   z-index: 150;
   display: flex;
   align-items: center;

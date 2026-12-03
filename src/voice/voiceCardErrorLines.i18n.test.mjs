@@ -10,44 +10,35 @@ import {
   voiceCardView,
 } from './voiceCardPresentation.js';
 
-// Error texts as gevActions.js builds them (frameOverhead, select_nearest_aircraft).
+// Retained tool errors stay English in the result and translate on the card.
 const CASES = [
   {
-    name: 'frame_overhead',
-    args: { target: 'military' },
+    name: 'set_layer_visibility',
+    args: { layerId: 'transit', enabled: true },
     result: {
       ok: false,
-      action: 'frame_overhead',
-      layerId: 'military',
-      error: 'The military layer is not enabled',
+      action: 'set_layer_visibility',
+      layerId: 'transit',
+      error: 'Could not enable the requested layer',
     },
   },
   {
-    name: 'select_nearest_aircraft',
-    args: { locationQuery: 'Madrid' },
+    name: 'fly_to_location',
+    args: { query: 'Madrid' },
     result: {
       ok: false,
-      action: 'select_nearest_aircraft',
-      stage: 'nearest',
-      cancelled: false,
-      error:
-        'Live Flights is enabled, but no airborne aircraft is loaded in the Madrid view yet',
-      location: { label: 'Madrid' },
-      layer: { label: 'Live Flights' },
-      feed: { state: 'nominal', source: 'OpenSky' },
-      count: 0,
+      action: 'fly_to_location',
+      error: 'Could not arrive at Madrid',
+      query: 'Madrid',
     },
   },
   {
-    name: 'frame_overhead',
-    args: { target: 'flights' },
+    name: 'show_street_level',
+    args: { provider: 'google' },
     result: {
       ok: false,
-      action: 'frame_overhead',
-      layerId: 'flights',
-      radiusKm: 150,
-      count: 0,
-      error: 'No flights within 150 km of the current view',
+      action: 'show_street_level',
+      error: 'Street Level is unavailable',
     },
   },
 ];
@@ -85,12 +76,14 @@ for (const locale of ['es', 'ru']) {
         // The error line is translated, not the raw English.
         for (const line of view.result.lines) {
           assert.ok(
-            !/\b(is not enabled|no airborne aircraft|of the current view)\b/.test(
-              line,
-            ),
+            !/\b(Could not|is unavailable)\b/.test(line),
             `English tool error shown under ${locale} title "${view.result.title}" / step "${view.steps[0].label}: ${view.steps[0].statusText}": "${line}"`,
           );
         }
+        assert.ok(
+          view.result.lines.length > 0,
+          'the translated error is shown',
+        );
       } finally {
         setLocale('en');
       }

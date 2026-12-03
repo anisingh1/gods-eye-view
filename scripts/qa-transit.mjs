@@ -7,12 +7,7 @@ import {
   sampleTransitPixels,
   readTransitFleetStyle,
 } from './qa-transit-browser.mjs';
-import {
-  BOSTON,
-  chooseLiveCities,
-  selectStyle,
-  detectOn,
-} from './qa-transit-controls.mjs';
+import { BOSTON, chooseLiveCities, detectOn } from './qa-transit-controls.mjs';
 import {
   runFleetBudgets,
   runBostonMatrix,
@@ -46,7 +41,6 @@ import {
   reduceAnchor,
   reduceTrailHead,
   reduceScenario,
-  reduceSensorContrast,
   reduceScriptedMotion,
 } from '../src/layers/transit/qaMetrics.js';
 
@@ -112,12 +106,12 @@ const palette = {
   unknown: '#D8DDE5',
 };
 check(
-  'all preset bracket themes preserve the six mode colours',
-  Object.values(DETECTION_THEME_MAP).every((theme) =>
-    Object.entries(palette).every(
-      ([mode, color]) =>
-        theme.tiers[transitModeTier(mode)].toUpperCase() === color,
-    ),
+  'normal detection brackets preserve the six mode colours',
+  Object.entries(palette).every(
+    ([mode, color]) =>
+      DETECTION_THEME_MAP._default.tiers[
+        transitModeTier(mode)
+      ].toUpperCase() === color,
   ),
 );
 check(
@@ -668,43 +662,10 @@ try {
         profile === 'DENSE',
         profile,
       );
-      const themeFor = (style) =>
-        DETECTION_THEME_MAP[style] || DETECTION_THEME_MAP._default;
-      const presets = [
-        { name: 'normal', style: 'normal', params: {}, hot: null },
-        {
-          name: 'thermal-whot',
-          style: 'thermal',
-          params: { 'WHOT/BHOT': 0, Ironbow: 0 },
-          hot: 'white',
-        },
-        {
-          name: 'thermal-bhot',
-          style: 'thermal',
-          params: { 'WHOT/BHOT': 1, Ironbow: 0 },
-          hot: 'black',
-        },
-        {
-          name: 'thermal-ironbow',
-          style: 'thermal',
-          params: { 'WHOT/BHOT': 0, Ironbow: 1 },
-          hot: 'white',
-        },
-        {
-          name: 'surveillance',
-          style: 'surveillance',
-          params: {},
-          hot: 'white',
-        },
-        { name: 'noir', style: 'noir', params: {}, hot: 'white' },
-        { name: 'retro', style: 'retro', params: {}, hot: null },
-      ];
-      await selectStyle(page, 'normal');
       const baseline = await page.evaluate(readTransitFleetStyle, {
         resetSelection: true,
       });
-      for (const preset of presets) {
-        const how = await selectStyle(page, preset.style, preset.params);
+      {
         await wait(1_200);
         const styling = await page.evaluate(() =>
           window.__godsEyeView.dataManager.layers
@@ -713,31 +674,13 @@ try {
         );
         const rendered = await sampleRendered(page);
         await shot(
-          `${TAG}-boston-style-${preset.name}.jpg`,
-          `${city.label} at street level under ${preset.name}, DETECT on — ${rendered.length} isolated sprites sampled (style set via ${how})`,
+          `${TAG}-boston-normal.jpg`,
+          `${city.label} at street level, DETECT on — ${rendered.length} isolated sprites sampled`,
         );
         const modes = new Set(rendered.map((r) => r.mode));
-        if (preset.hot) {
-          const contrast = reduceSensorContrast(
-            rendered,
-            preset.hot,
-            preset.style,
-          );
-          check(
-            `${preset.name}: sprite cores have the expected sensor contrast`,
-            contrast.pass,
-            JSON.stringify(contrast),
-            { unexercised: rendered.length < 6 },
-          );
-          check(
-            `${preset.name}: the layer styled its sprites for ${preset.style}`,
-            styling.stylePreset === preset.style,
-            JSON.stringify(styling),
-          );
-        }
         // Brackets: the detection surface paints each contact in its tier
         // colour, which must be the mode's colour for this theme.
-        const theme = themeFor(preset.style);
+        const theme = DETECTION_THEME_MAP._default;
         const matched = rendered.filter(
           (r) =>
             r.bracket &&
@@ -755,7 +698,7 @@ try {
             if (rgbDistance(modeColours[i], modeColours[j]) < 40)
               distinct = false;
         check(
-          `${preset.name}: brackets carry the mode colour (${[...modes].join(', ') || 'no modes'})`,
+          `normal: brackets carry the mode colour (${[...modes].join(', ') || 'no modes'})`,
           rendered.length >= 6 &&
             matched.length >= Math.ceil(rendered.length * 0.75) &&
             (byMode.size < 2 || distinct),
@@ -787,88 +730,24 @@ try {
             };
           }, clickTarget.key);
           check(
-            `${preset.name}: mouse click selects the displayed sprite`,
+            `normal: mouse click selects the displayed sprite`,
             picked.selected,
             JSON.stringify(picked),
           );
           await page.keyboard.press('Escape');
         } else
           check(
-            `${preset.name}: mouse click selects the displayed sprite`,
+            `normal: mouse click selects the displayed sprite`,
             false,
             'No verified unobscured sprite',
             { unexercised: true },
           );
         check(
-          `${preset.name}: the icon raster cache stays bounded`,
+          `normal: the icon raster cache stays bounded`,
           styling.iconCacheSize <= 6 * 2 * 3 * 2,
           `${styling.iconCacheSize} rasters`,
         );
       }
-      // Selection under FLIR keeps the sprite white; leaving FLIR restores it.
-      await selectStyle(page, 'thermal', { 'WHOT/BHOT': 0, Ironbow: 0 });
-      const target = (await sampleRendered(page))[0];
-      if (target) {
-        await page.mouse.click(target.x, target.y);
-        await wait(800);
-        const underFlir = await page.evaluate((key) => {
-          const layer =
-            window.__godsEyeView.dataManager.layers.get('transit').module;
-          const state = layer.testing._transitStateForTest();
-          const scene = window.__godsEyeView.viewer.scene;
-          // The billboard the draw port drew for it, and the set drawing it.
-          const setIds = layer.testing._transitSetIdsForTest();
-          let billboard = null,
-            setId = null;
-          for (let i = 0; !billboard && i < scene.primitives.length; i++) {
-            const host = scene.primitives.get(i);
-            if (!setIds.includes(host?.drawSetId)) continue;
-            for (let j = 0; j < host.length; j++)
-              if (host.get(j)?.id?.id === key) {
-                billboard = host.get(j);
-                setId = host.drawSetId;
-              }
-          }
-          const set = layer.testing
-            ._transitPartsForTest()
-            .rendering.setNameOf(setId);
-          return {
-            selected: state._selectedKey === key,
-            color: billboard?.color.toCssColorString(),
-            width: billboard?.width,
-            pickOwner: (() => {
-              const p = billboard
-                ? scene.pick(billboard.computeScreenSpacePosition(scene))
-                : null;
-              return {
-                id: typeof p?.id?.id === 'string' ? p.id.id : null,
-                set: typeof p?.id?.set === 'string' ? p.id.set : null,
-                collection:
-                  set === 'moving'
-                    ? 'animated'
-                    : set === 'still'
-                      ? 'stationary'
-                      : null,
-              };
-            })(),
-          };
-        }, target.key);
-        check(
-          'clicking a sprite under FLIR selects it and keeps it white-hot',
-          underFlir.selected && underFlir.color === 'rgb(255,255,255)',
-          JSON.stringify(underFlir),
-        );
-        await page.keyboard.press('Escape');
-        await wait(500);
-      } else {
-        check(
-          'clicking a sprite under FLIR selects it and keeps it white-hot',
-          false,
-          'no isolated sprite to click',
-          { unexercised: true },
-        );
-      }
-      await selectStyle(page, 'normal');
       const restored = await page.evaluate(readTransitFleetStyle, {
         key: baseline?.key,
       });
@@ -886,9 +765,6 @@ try {
         { unexercised: !(restored && baseline) },
       );
     }
-
-    // Motion acceptance uses known report-time playback even when live fleets park.
-    await selectStyle(page, 'normal');
     await page.evaluate((city) => {
       const app = window.__godsEyeView,
         camera = app.viewer.camera;
@@ -1850,7 +1726,6 @@ try {
     shots: SHOTS,
     tag: TAG,
     detectOn,
-    selectStyle,
     sampleRendered,
   };
   if (runs('trail-visible'))
@@ -1964,60 +1839,6 @@ try {
   );
   await wait(6_000);
   check('transit is on before entering a Context mode', await isOn());
-
-  // CONTACTS
-  await page.click('#global-context-flights-btn');
-  await wait(18_000);
-  const inContacts = {
-    transit: await isOn(),
-    vehicles: await page.evaluate(
-      () =>
-        window.__godsEyeView.dataManager.layers.get('transit').module.getStats()
-          .count,
-    ),
-  };
-  // Contacts is not a passive overlay: it puts every non-dependency layer away
-  // for the duration, Transit included, and gives it back on exit.
-  check(
-    'Contacts puts Transit away for the duration',
-    inContacts.transit === false && inContacts.vehicles === 0,
-    JSON.stringify(inContacts),
-  );
-  await page.click('#global-context-flights-btn');
-  await wait(12_000);
-  check('leaving Contacts restores Transit', await isOn());
-
-  // SPACE MISSIONS: an ordinary layer. It neither refuses nor puts away
-  // Transit, so a Transit switched on while it runs stays on after it ends.
-  const setMissions = (enabled) =>
-    page.evaluate(
-      (on) =>
-        window.__godsEyeView.dataManager.setEnabled('rocket-launches', on, {
-          origin: 'user',
-        }),
-      enabled,
-    );
-  await setMissions(true);
-  await wait(20_000);
-  const beside = await page.evaluate(async () => {
-    const settled = await window.__godsEyeView.dataManager.setEnabled(
-      'transit',
-      true,
-      { origin: 'user' },
-    );
-    return {
-      settled,
-      enabled: window.__godsEyeView.dataManager.isEnabled('transit'),
-    };
-  });
-  check(
-    'Transit can be switched on while Space Missions runs',
-    beside.settled !== false && beside.enabled === true,
-    JSON.stringify(beside),
-  );
-  await setMissions(false);
-  await wait(12_000);
-  check('switching Space Missions off leaves Transit on', await isOn());
 
   check(
     'no uncaught page errors',

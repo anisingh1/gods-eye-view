@@ -222,51 +222,21 @@ export async function sampleTransitPixels(page, palette) {
               const r = el.getBoundingClientRect();
               return { x: r.left, y: r.top, w: r.width, h: r.height };
             });
-          const skipped = [];
-          const style = state._stylePreset;
-          const uniforms = app.styleManager?.stages?.[style]?.uniforms || {};
-          const intensity = uniforms.intensity ?? 1;
-          const pixelation =
-            uniforms.pixelation ?? (style === 'surveillance' ? 2.5 : 1.5);
-          const sensor = style === 'surveillance' || style === 'thermal';
-          // Invert NVG's barrel transform; thermal only quantizes the source.
-          const screenPoint = (sx, sy) => {
-            let x = sx,
-              y = sy;
-            if (style === 'surveillance') {
-              const tx = (sx / width) * 2 - 1,
-                ty = (sy / height) * 2 - 1;
-              let cx = tx,
-                cy = ty;
-              for (let i = 0; i < 16; i++) {
-                const r2 = cx * cx + cy * cy;
-                const d =
-                  1 + r2 * intensity * 0.25 + r2 * r2 * intensity * 0.075;
-                cx = tx / d;
-                cy = ty / d;
-              }
-              x = ((cx + 1) * width) / 2;
-              y = ((cy + 1) * height) / 2;
-            }
-            const offset = sensor
-              ? ((1 + (pixelation - 1) * intensity) * intensity) /
-                2 /
-                (canvas.width / width)
-              : 0;
-            return { x: x + offset, y: y - offset };
-          };
           const uiBlocked = (x, y) => {
-            const el = document.elementFromPoint?.(x, y);
+            if (
+              panels.some(
+                (r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h,
+              )
+            )
+              return true;
+            const element = document.elementFromPoint?.(x, y);
             return (
-              el &&
-              el !== canvas &&
-              !el.closest?.(
-                '#world-overlay-root, #world-overlay-detection-surface',
-              ) &&
-              el.tagName !== 'BODY' &&
-              el.tagName !== 'HTML'
+              element != null &&
+              element.tagName !== 'CANVAS' &&
+              !element.closest?.('#cesium-container')
             );
           };
+          const skipped = [];
           for (const entry of state._vehicles.values()) {
             if (!entry.marker || entry.marker.show === false) continue;
             const row = drawn.get(entry.key);
@@ -286,7 +256,7 @@ export async function sampleTransitPixels(page, palette) {
               billboard,
               screen,
             ) || { x: screen.x - 16, y: screen.y - 16, width: 32, height: 32 };
-            const { x, y } = screenPoint(screen.x, screen.y);
+            const { x, y } = { x: screen.x, y: screen.y };
             const c = Math.abs(Math.cos(billboard.rotation || 0)),
               sn = Math.abs(Math.sin(billboard.rotation || 0));
             const w = rect.width * c + rect.height * sn,
@@ -313,28 +283,7 @@ export async function sampleTransitPixels(page, palette) {
                   3
               ] < 242
             )
-              reason = 'billboard centre is transparent';
-            if (
-              sensor &&
-              Math.hypot(
-                (((x / width) * 2 - 1) * width) / height,
-                (y / height) * 2 - 1,
-              ) > 0.6
-            )
-              reason = 'outside unmasked sensor lens';
-            if (style === 'noir') {
-              // Noir deliberately darkens the frame edges. Judge the core in
-              // its unmasked field, independently of the measured brightness.
-              const u = x / width,
-                v = y / height;
-              const transmission = Math.pow(
-                16 * u * (1 - u) * v * (1 - v),
-                0.3 + 0.4 * (uniforms.vignetteAmt ?? 0.5) * intensity,
-              );
-              if (1 - intensity + transmission * intensity < 0.9)
-                reason = 'outside unmasked noir field';
-            }
-
+              reason = 'billboard centre is not opaque';
             if (
               [
                 [x, y],
@@ -473,12 +422,10 @@ export async function sampleTransitPixels(page, palette) {
                   const i = (ry * s.raster.width + rx) * 4;
                   if ([0, 1, 2, 3].some((c) => s.raster.data[i + c] < 240))
                     solid = false;
-                  candidates.push(
-                    screenPoint(
-                      s.screenX + dx * cosCore + localY * sinCore,
-                      s.screenY - dx * sinCore + localY * cosCore,
-                    ),
-                  );
+                  candidates.push({
+                    x: s.screenX + dx * cosCore + localY * sinCore,
+                    y: s.screenY - dx * sinCore + localY * cosCore,
+                  });
                 }
               if (solid && bandWidth > widestBand) {
                 corePoints = candidates;
@@ -499,36 +446,9 @@ export async function sampleTransitPixels(page, palette) {
             if (scene.pick) {
               const framebuffer = gl.getParameter?.(gl.FRAMEBUFFER_BINDING);
               for (const core of corePoints) {
-                let u = core.x / width,
-                  v = 1 - core.y / height;
-                if (style === 'surveillance') {
-                  const x = u * 2 - 1,
-                    y = v * 2 - 1,
-                    r2 = x * x + y * y;
-                  const d =
-                    1 + r2 * intensity * 0.25 + r2 * r2 * intensity * 0.075;
-                  u = (x * d + 1) / 2;
-                  v = (y * d + 1) / 2;
-                }
-                if (sensor) {
-                  const grid = 1 + (pixelation - 1) * intensity;
-                  u +=
-                    ((Math.floor((u * canvas.width) / grid) * grid) /
-                      canvas.width -
-                      u) *
-                    intensity;
-                  v +=
-                    ((Math.floor((v * canvas.height) / grid) * grid) /
-                      canvas.height -
-                      v) *
-                    intensity;
-                }
-                const picked = scene.pick(
-                  { x: u * width, y: (1 - v) * height },
-                  1,
-                  1,
-                );
-                if (picked?.id !== s.key && picked?.primitive?.id !== s.key)
+                const picked = scene.pick({ x: core.x, y: core.y });
+                const id = picked?.id?.id ?? picked?.id;
+                if (id !== s.key && picked?.primitive?.id?.id !== s.key)
                   coreOwned = false;
               }
               if (gl.bindFramebuffer)
@@ -564,10 +484,10 @@ export async function sampleTransitPixels(page, palette) {
                   continue;
                 const dx = ((rx + 0.5) / raster.width - 0.5) * s.rect.width;
                 const dy = ((ry + 0.5) / raster.height - 0.5) * s.rect.height;
-                const q = screenPoint(
-                  s.screenX + dx * cos + dy * sin,
-                  s.screenY - dx * sin + dy * cos,
-                );
+                const q = {
+                  x: s.screenX + dx * cos + dy * sin,
+                  y: s.screenY - dx * sin + dy * cos,
+                };
                 const v = readLuma(q.x, q.y);
                 ringMin = Math.min(ringMin, v);
                 ringMax = Math.max(ringMax, v);
@@ -657,7 +577,7 @@ export async function sampleTransitPixels(page, palette) {
           clearTimeout(timer);
           remove();
           console.log(
-            `TRANSIT_SAMPLER ${style}: ${out.length} verified; skipped=${JSON.stringify(skipped)}`,
+            `TRANSIT_SAMPLER normal: ${out.length} verified; skipped=${JSON.stringify(skipped)}`,
           );
           resolve(out);
         });

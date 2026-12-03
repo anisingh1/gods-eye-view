@@ -12,8 +12,6 @@ import {
   isConfiguredValue,
   npmProcessSpec,
   readDoctorDotenvValue,
-  resolveOpenSkyAuthMode,
-  resolveOpenSkyCredentialsFile,
   resolveCredential,
 } from '../../scripts/setup-doctor.mjs';
 
@@ -86,27 +84,6 @@ test('doctor selects a Windows-safe npm process without changing Unix behavior',
     args: ['ci'],
     shell: false,
   });
-});
-
-test('doctor recognizes every OpenSky OAuth keychain alias used by dev-fresh', () => {
-  assert.deepEqual(credential('OPENSKY_CLIENT_ID').keychain, [
-    ['opensky-network', 'client_id'],
-    ['opensky-network', 'client-id'],
-    ['opensky-network', 'client'],
-    ['opensky-network', 'api-key'],
-    ['opensky', 'client_id'],
-    ['opensky', 'client-id'],
-    ['opensky', 'client'],
-    ['opensky', 'api-key'],
-  ]);
-  assert.deepEqual(credential('OPENSKY_CLIENT_SECRET').keychain, [
-    ['opensky-network', 'client_secret'],
-    ['opensky-network', 'client-secret'],
-    ['opensky-network', 'secret'],
-    ['opensky', 'client_secret'],
-    ['opensky', 'client-secret'],
-    ['opensky', 'secret'],
-  ]);
 });
 
 test('Pinokio-scoped diagnosis ignores Keychain items its start path does not import', () => {
@@ -182,100 +159,14 @@ test('doctor reads the dotenv ladder without requiring Vite to be installed', ()
   }
 });
 
-test('doctor resolves OpenSky auth mode with launcher-compatible precedence', () => {
-  const root = mkdtempSync(path.join(tmpdir(), 'gev-doctor-opensky-mode-'));
-  try {
-    writeFileSync(path.join(root, '.env'), 'OPENSKY_AUTH_MODE=anon\n');
-    assert.equal(
-      resolveOpenSkyAuthMode({ environment: {}, rootDir: root }),
-      'anon',
-    );
-    assert.equal(
-      resolveOpenSkyAuthMode({
-        environment: { OPENSKY_AUTH_MODE: 'oauth' },
-        rootDir: root,
-      }),
-      'oauth',
-    );
-    assert.equal(
-      resolveOpenSkyAuthMode({
-        environment: { OPENSKY_AUTH_MODE: '' },
-        rootDir: root,
-      }),
-      'anon',
-    );
-    assert.equal(
-      resolveOpenSkyAuthMode({
-        environment: { OPENSKY_AUTH_MODE: 'invalid' },
-        rootDir: root,
-      }),
-      'oauth',
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('doctor reports keyless anonymous OpenSky access for explicit anon mode', () => {
-  const credentials = {
-    OPENSKY_CLIENT_ID: { configured: true },
-    OPENSKY_CLIENT_SECRET: { configured: true },
-  };
-  assert.equal(
-    buildCapabilitySummary(credentials, { openSkyAuthMode: 'anon' }).flights,
-    'OpenSky keyless anonymous access (rate-limited)',
-  );
-});
-
-test('doctor retains OAuth capability wording for a complete client pair', () => {
-  const credentials = {
-    OPENSKY_CLIENT_ID: { configured: true },
-    OPENSKY_CLIENT_SECRET: { configured: true },
-  };
-  assert.equal(
-    buildCapabilitySummary(credentials, { openSkyAuthMode: 'oauth' }).flights,
-    'OpenSky OAuth credentials present (runtime mode and validity not verified)',
-  );
-});
-
-test('doctor reports retired Basic mode as anonymous, whatever OAuth credentials exist', () => {
-  const oauthCredentials = {
-    OPENSKY_CLIENT_ID: { configured: true },
-    OPENSKY_CLIENT_SECRET: { configured: true },
-  };
-  for (const credentials of [{}, oauthCredentials]) {
-    assert.equal(
-      buildCapabilitySummary(credentials, { openSkyAuthMode: 'basic' }).flights,
-      'OpenSky Basic mode selected: OpenSky retired username/password sign-in, so flights load anonymously (rate-limited)',
-    );
-  }
-});
-
-test('doctor reports auto mode without assuming its eventual credential choice', () => {
-  const oauthCredentials = {
-    OPENSKY_CLIENT_ID: { configured: true },
-    OPENSKY_CLIENT_SECRET: { configured: true },
-  };
-  for (const credentials of [{}, oauthCredentials]) {
-    assert.equal(
-      buildCapabilitySummary(credentials, { openSkyAuthMode: 'auto' }).flights,
-      'OpenSky auto mode selected (runtime credential choice and validity not verified)',
-    );
-  }
-});
-
 test('doctor describes the credential ladder without exposing values', () => {
   const credentials = {
     GOOGLE_MAPS_API_KEY: { configured: false },
     GOOGLE_MAPS_SERVER_API_KEY: { configured: false },
     CESIUM_ION_TOKEN: { configured: true, source: 'environment' },
     OPENAI_API_KEY: { configured: true, source: 'dotenv files' },
-    AISSTREAM_API_KEY: { configured: false },
     FIRMS_MAP_KEY: { configured: false },
     TOMTOM_API_KEY: { configured: false },
-    OPENSKY_CLIENT_ID: { configured: false },
-    OPENSKY_CLIENT_SECRET: { configured: false },
-    LL2_API_TOKEN: { configured: true, source: 'environment' },
     MAPILLARY_CLIENT_TOKEN: { configured: false },
   };
   const capabilities = buildCapabilitySummary(credentials);
@@ -292,11 +183,6 @@ test('doctor describes the credential ladder without exposing values', () => {
     }).voice,
     'off until an OpenAI key is added, or a Codex ChatGPT sign-in is selected in Provider Settings (experimental)',
   );
-  assert.match(capabilities.missions, /token allowance/);
-  assert.equal(
-    capabilities.flights,
-    'OpenSky keyless anonymous access (rate-limited)',
-  );
 
   const report = formatSetupReport({
     ready: true,
@@ -308,7 +194,6 @@ test('doctor describes the credential ladder without exposing values', () => {
   });
   assert.doesNotMatch(report, /configured-value/);
   assert.match(report, /Cesium ion \(environment\)/);
-  assert.match(report, /Launch Library 2 \(environment\)/);
 
   const pinokioReport = formatSetupReport(
     {
@@ -325,30 +210,21 @@ test('doctor describes the credential ladder without exposing values', () => {
   assert.doesNotMatch(pinokioReport, /npm run dev/);
 });
 
-test('doctor sends Keychain-backed reports to dev-fresh and describes OpenSky as presence only', () => {
+test('doctor sends Keychain-backed reports to dev-fresh', () => {
   const credentials = Object.fromEntries(
     [
       'GOOGLE_MAPS_API_KEY',
       'GOOGLE_MAPS_SERVER_API_KEY',
       'CESIUM_ION_TOKEN',
       'OPENAI_API_KEY',
-      'AISSTREAM_API_KEY',
       'FIRMS_MAP_KEY',
       'TOMTOM_API_KEY',
-      'OPENSKY_CLIENT_ID',
-      'OPENSKY_CLIENT_SECRET',
-      'LL2_API_TOKEN',
       'MAPILLARY_CLIENT_TOKEN',
     ].map((name) => [name, { configured: false }]),
   );
   credentials.GOOGLE_MAPS_API_KEY = {
     configured: true,
     source: 'macOS Keychain',
-  };
-  credentials.OPENSKY_CLIENT_ID = { configured: true, source: 'environment' };
-  credentials.OPENSKY_CLIENT_SECRET = {
-    configured: true,
-    source: 'environment',
   };
   const capabilities = buildCapabilitySummary(credentials);
   const output = formatSetupReport({
@@ -361,9 +237,6 @@ test('doctor sends Keychain-backed reports to dev-fresh and describes OpenSky as
   });
   assert.match(output, /Run \.\/scripts\/dev-fresh\.sh/);
   assert.doesNotMatch(output, /Run npm run dev/);
-  assert.match(capabilities.flights, /credentials present/);
-  assert.match(capabilities.flights, /runtime mode and validity not verified/);
-  assert.doesNotMatch(capabilities.flights, /polling/);
 });
 
 test('doctor never calls a dependency-missing setup ready', () => {
@@ -373,12 +246,8 @@ test('doctor never calls a dependency-missing setup ready', () => {
       'GOOGLE_MAPS_SERVER_API_KEY',
       'CESIUM_ION_TOKEN',
       'OPENAI_API_KEY',
-      'AISSTREAM_API_KEY',
       'FIRMS_MAP_KEY',
       'TOMTOM_API_KEY',
-      'OPENSKY_CLIENT_ID',
-      'OPENSKY_CLIENT_SECRET',
-      'LL2_API_TOKEN',
       'MAPILLARY_CLIENT_TOKEN',
     ].map((name) => [name, { configured: false }]),
   );
@@ -393,40 +262,4 @@ test('doctor never calls a dependency-missing setup ready', () => {
   assert.match(output, /dependencies missing; run npm install/);
   assert.match(output, /Setup needs attention/);
   assert.doesNotMatch(output, /Ready\. Run/);
-});
-
-test('doctor counts OPENSKY_CREDENTIALS_FILE as OAuth credentials, from the environment or .env', () => {
-  assert.equal(
-    buildCapabilitySummary({}, { openSkyCredentialsFile: true }).flights,
-    'OpenSky OAuth credentials file set (OPENSKY_CREDENTIALS_FILE; file contents and validity not verified)',
-  );
-  assert.equal(
-    buildCapabilitySummary({}, { openSkyCredentialsFile: false }).flights,
-    'OpenSky keyless anonymous access (rate-limited)',
-  );
-  const root = mkdtempSync(path.join(tmpdir(), 'gev-doctor-opensky-file-'));
-  try {
-    assert.equal(
-      resolveOpenSkyCredentialsFile({ environment: {}, rootDir: root }),
-      false,
-    );
-    writeFileSync(
-      path.join(root, '.env'),
-      'OPENSKY_CREDENTIALS_FILE=~/Downloads/credentials.json\n',
-    );
-    assert.equal(
-      resolveOpenSkyCredentialsFile({ environment: {}, rootDir: root }),
-      true,
-    );
-    assert.equal(
-      resolveOpenSkyCredentialsFile({
-        authoritativeEnvironment: true,
-        environment: { OPENSKY_CREDENTIALS_FILE: '' },
-        rootDir: root,
-      }),
-      false,
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
 });

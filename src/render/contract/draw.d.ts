@@ -575,7 +575,7 @@ export interface ModelItem extends Placed {
   maxPixelSize?: number;
   maxScale?: number;
   /** Can change live. */
-  shading?: 'pbr' | 'unlit' | 'thermal';
+  shading?: 'pbr' | 'unlit';
   tint?: Color;
   colorBlend?: { mode: 'highlight' | 'replace' | 'mix'; amount?: number };
   environmentMap?: boolean;
@@ -598,8 +598,8 @@ export interface ModelItem extends Placed {
    * For a model whose meshes carry a `_TINT` vertex attribute (0..1): a
    * colour painted where it marks the model, drawn colour = colour ×
    * mix(1, maskColor, _TINT), `maskColor` read as sRGB (its alpha unused).
-   * Applied under `pbr` and `unlit` shading, not under `thermal`. Never sent
-   * for a model without the attribute. Can change live.
+   * Applied under both shading modes. Never sent for a model without the
+   * attribute. Can change live.
    */
   maskColor?: Color;
   /**

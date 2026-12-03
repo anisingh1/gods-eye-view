@@ -1,8 +1,4 @@
-/* ── Visual panel: sections and one card style for every control ───────
-   Look · Map source · Overlay (HUD, detection, 3D, Scope, Clean UI) ·
-   Effects (Celestial, Bloom, Sharpen) · Reset. Each control is a card: a
-   header row with its icon, name and an on/off pill, and its settings
-   underneath. */
+/* ── Visual panel: map sources, detection and retained controls ─────── */
 
 /* ── Presets and map source at the top of the panel ─────────────────── */
 .visual-presets {
@@ -37,7 +33,7 @@
 
 .visual-presets__grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -161,7 +157,7 @@
   border-radius: 10px;
 }
 
-/* The header row of a card, and the lone Clean UI button. */
+/* The header row of a card and standalone actions. */
 :root #pp-toggles .pp-toggle-group > .pp-toggle-btn,
 :root #pp-toggles .pp-panel-body > .pp-toggle-btn {
   position: relative;
@@ -199,8 +195,7 @@
   text-transform: uppercase;
 }
 
-/* An on/off pill at the right of every button header (Scope keeps its
-   checkbox, which already says it). */
+/* An on/off pill at the right of every button header. */
 :root #pp-toggles .pp-toggle-group > button.pp-toggle-btn::after,
 :root #pp-toggles .pp-panel-body > button.pp-toggle-btn::after {
   /* The state is the button's own (aria-pressed); the pill only shows it. */
@@ -239,7 +234,7 @@
   background: rgba(255, 255, 255, 0.04) !important;
 }
 
-:root #pp-toggles .pp-scope-toggle input[type='checkbox'] {
+:root #pp-toggles .pp-group-toggle input[type='checkbox'] {
   margin-inline-start: auto;
 }
 
@@ -291,11 +286,6 @@
   color: #fff;
   border-color: rgba(54, 220, 255, 0.5);
   background: rgba(54, 220, 255, 0.06);
-}
-
-/* Clean UI is an action, not a setting, so it has no on/off pill. */
-#pp-toggles #clean-view-toggle::after {
-  content: none;
 }
 
 /* A map layer row under Map Source (`publishMapLayer`). */

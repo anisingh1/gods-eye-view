@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import { aircraftIcon } from '../../data/aircraftIcons.js';
 import { ICONIC_TINTS, WILDLIFE_SPRITE_PX } from './policy.js';
 import {
   WILDLIFE_SPRITE_GROUPS,
@@ -161,14 +160,3 @@ async function visiblePixels(texture, size) {
       pixels += 1;
   return pixels;
 }
-
-test('compact badge fill remains legible at its near and far footprints', async () => {
-  for (const size of [12, 16, WILDLIFE_SPRITE_PX, 22]) {
-    const flightPixels = await visiblePixels(aircraftIcon('airliner'), size);
-    for (const group of WILDLIFE_SPRITE_GROUPS)
-      assert.ok(
-        (await visiblePixels(sprites.get(group), size)) >= flightPixels,
-        `${group} at ${size}px`,
-      );
-  }
-});

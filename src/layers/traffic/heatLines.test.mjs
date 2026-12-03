@@ -22,14 +22,12 @@ const road = (level, length = 100, x = 0) => ({
   ],
 });
 
-function setup({ live = true, heatline = true, preset = 'normal' } = {}) {
+function setup({ live = true, heatline = true } = {}) {
   const draw = fakeDrawPort();
   const demand = [];
   const state = {
     _viewer: {},
     _liveMode: live,
-    _presetDots: 'on',
-    _stylePreset: preset,
     _heatJam: [],
     _heatLineCount: 0,
     _heatSet: draw.lines({ id: 'traffic:1:heat', clampTo: 'tiles' }),
@@ -110,14 +108,6 @@ test('heat-lines are capped jam first, longest first', () => {
   assert.equal(lines[0].style.kind, 'glow', 'the jam line kept first');
   assert.equal(lines[1].widthPx, HEAT_LINE_SLOW_WIDTH);
   assert.equal(lines[1].positions[1].x, 10 + HEAT_LINE_CAP - 1);
-});
-
-test('mono presets draw heat-lines in luminance', () => {
-  const { rendering, items } = setup({ preset: 'surveillance' });
-  rendering.rebuildHeatLines([road(0.2), road(0.6)]);
-  const [jam, slow] = items();
-  assert.deepEqual(jam.style.color, [1, 1, 1, HEAT_JAM_BASE_ALPHA]);
-  assert.deepEqual(slow.style.color, [0.7, 0.7, 0.7, HEAT_SLOW_COLOR[3]]);
 });
 
 test('no heat-lines in simulation or with the mode off, and removal empties the set', () => {

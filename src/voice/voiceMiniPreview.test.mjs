@@ -5,8 +5,8 @@ import { createTestVoiceUi } from '../testSupport/voiceUi.mjs';
 
 test('lastSentence keeps only the final sentence across scripts', () => {
   assert.equal(
-    lastSentence('Flying to Tokyo. Showing flights now.', 'en'),
-    'Showing flights now.',
+    lastSentence('Flying to Tokyo. Showing buses now.', 'en'),
+    'Showing buses now.',
   );
   assert.equal(
     lastSentence('  One   sentence only  ', 'en'),
@@ -41,13 +41,13 @@ test('voice preview shows the last user and assistant sentence', () => {
   const mini = () => f.ui.state.mini;
   assert.deepEqual(mini(), { user: '', assistant: '' });
   assert.equal(f.ui.state.root.voiceExchange, false);
-  f.emit({ type: 'transcript', role: 'user', text: 'Hi. Show live flights.' });
-  assert.equal(mini().user, 'Show live flights.');
+  f.emit({ type: 'transcript', role: 'user', text: 'Hi. Show buses.' });
+  assert.equal(mini().user, 'Show buses.');
   assert.equal(f.ui.state.root.voiceExchange, true);
   f.emit({
     type: 'transcript',
     role: 'assistant',
-    text: 'Showing flights. ',
+    text: 'Showing buses. ',
     responseId: 'r1',
   });
   f.emit({
@@ -60,11 +60,11 @@ test('voice preview shows the last user and assistant sentence', () => {
   f.emit({
     type: 'transcript',
     role: 'assistant',
-    text: 'Showing flights. There are 214 aircraft.',
+    text: 'Showing buses. There are 214 buses.',
     responseId: 'r1',
     final: true,
   });
-  assert.equal(mini().assistant, 'There are 214 aircraft.');
+  assert.equal(mini().assistant, 'There are 214 buses.');
   f.emit({
     type: 'transcript',
     role: 'assistant',
@@ -94,8 +94,8 @@ test('typed chat turns do not reach the voice preview', () => {
 
 test('a new session clears the preview even while the adapter still reports chat', () => {
   const f = fixture();
-  f.emit({ type: 'transcript', role: 'user', text: 'Show live flights.' });
-  assert.equal(f.ui.state.mini.user, 'Show live flights.');
+  f.emit({ type: 'transcript', role: 'user', text: 'Show buses.' });
+  assert.equal(f.ui.state.mini.user, 'Show buses.');
   // Voice -> chat -> voice: the next start's connecting can arrive before
   // the adapter has left typed mode.
   f.mode.textOnly = true;

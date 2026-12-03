@@ -67,14 +67,6 @@ test('weather status line keeps its fixed English height', () => {
   assert.equal(declaration(rule, 'height'), '1.45em');
 });
 
-test('cockpit number separators keep the English cell width', () => {
-  assert.equal(
-    unguardedRules(css('cockpit.css'), '.cockpit-roll-token.is-separator')
-      .length,
-    0,
-  );
-});
-
 test('Bhote Koshi callout keeps its English footer layout', () => {
   const source = css('bhote-koshi.css');
   const [strong] = unguardedRules(
@@ -115,13 +107,6 @@ test('weather setting rows keep the 56px English label column', () => {
     declaration(row, 'grid-template-columns'),
     '56px minmax(0, 1fr)',
   );
-});
-
-test('cockpit brief controls keep their English sizes', () => {
-  const source = css('cockpit.css');
-  const [auto] = unguardedRules(source, '#cockpit-brief-auto');
-  assert.equal(declaration(auto, 'width'), '50px');
-  assert.equal(unguardedRules(source, '.cockpit-brief-actions > *').length, 0);
 });
 
 test('the count-line class is set only outside English', async () => {
@@ -195,11 +180,4 @@ test('Recent Imagery readout keeps its English layout', () => {
   const swap = one('.recent-imagery-readout .ri-swap');
   assert.equal(declaration(swap, 'width'), '40px');
   assert.equal(declaration(swap, 'min-width'), undefined);
-});
-
-test('CCTV control buttons stay on one line in English', () => {
-  assert.equal(
-    unguardedRules(css('cctv.css'), '.cctv-controls .scene-btn').length,
-    0,
-  );
 });

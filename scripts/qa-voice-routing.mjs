@@ -442,7 +442,7 @@ async function runRoutingLayer() {
 // start), then the user's words. Asserts the model passes the 'pointer'
 // sentinel (or referent:n) instead of guessing coordinates or names.
 
-const AIRCRAFT_POINTER = pointerContextItem(
+const TRANSIT_POINTER = pointerContextItem(
   buildPointerSnapshot({
     at: 'speech_start',
     x: 912,
@@ -451,10 +451,10 @@ const AIRCRAFT_POINTER = pointerContextItem(
     height: 950,
     pick: {
       entity: {
-        layerId: 'flights',
+        layerId: 'transit',
         id: 'a4f2c1',
-        label: 'UPS793',
-        kind: 'aircraft',
+        label: 'QA Bus 2',
+        kind: 'vehicle',
         lat: 30.3121,
         lon: -97.6013,
       },
@@ -477,43 +477,43 @@ const GROUND_POINTER = pointerContextItem(
 );
 const FRAMED_STUB = {
   ok: true,
-  action: 'frame_overhead',
-  layerId: 'flights',
+  action: 'analyst_query',
+  layerId: 'transit',
   count: 3,
-  say: 'Framed 3 aircraft within 150 km.',
-  display: { title: '3 aircraft in frame' },
+  say: 'Found 3 transit vehicles in view.',
+  display: { title: '3 vehicle in frame' },
   referents: [
-    { n: 1, id: 'a11111', label: 'SWA1445', layerId: 'flights' },
-    { n: 2, id: 'a22222', label: 'UPS793', layerId: 'flights' },
-    { n: 3, id: 'a33333', label: 'AAL2231', layerId: 'flights' },
+    { n: 1, id: 'a11111', label: 'QA Bus 1', layerId: 'transit' },
+    { n: 2, id: 'a22222', label: 'QA Bus 2', layerId: 'transit' },
+    { n: 3, id: 'a33333', label: 'QA Bus 3', layerId: 'transit' },
   ],
 };
 
 const pointerArg = (value) => String(value || '').toLowerCase() === 'pointer';
 const DEIXIS_SCENARIOS = [
   {
-    pointer: AIRCRAFT_POINTER,
+    pointer: TRANSIT_POINTER,
     phrase: 'Tell me about this',
     check: (c) => c.name === 'get_entity_context' && pointerArg(c.args.scope),
     want: 'get_entity_context{scope:pointer}',
   },
   {
-    pointer: AIRCRAFT_POINTER,
+    pointer: TRANSIT_POINTER,
     phrase: "What's that plane?",
     check: (c) => c.name === 'get_entity_context' && pointerArg(c.args.scope),
     want: 'get_entity_context{scope:pointer}',
   },
   {
-    pointer: AIRCRAFT_POINTER,
-    phrase: 'Track that one',
+    pointer: TRANSIT_POINTER,
+    phrase: 'Take me to that one',
     check: (c) =>
-      c.name === 'track_entity' &&
+      c.name === 'fly_to_location' &&
       (pointerArg(c.args.query) || /a4f2c1|ups793/i.test(c.args.query || '')),
-    want: 'track_entity{query:pointer}',
+    want: 'fly_to_location{query:pointer}',
   },
   {
     pointer: GROUND_POINTER,
-    phrase: 'How many flights are around here?',
+    phrase: 'How many transit vehicles are around here?',
     check: (c) => c.name === 'analyst_query' && pointerArg(c.args.scope?.kind),
     want: 'analyst_query{scope.kind:pointer}',
   },
@@ -542,11 +542,11 @@ const DEIXIS_SCENARIOS = [
     pointer: {
       type: 'pointer_context',
       at: 'speech_start',
-      pointing: 'aircraft',
+      pointing: 'vehicle',
     },
     phrase: "What's that?",
     check: (c) => c.name === 'get_entity_context' && pointerArg(c.args.scope),
-    want: 'get_entity_context{scope:pointer} (pointing:aircraft)',
+    want: 'get_entity_context{scope:pointer} (pointing:vehicle)',
   },
   {
     pointer: {
@@ -554,7 +554,7 @@ const DEIXIS_SCENARIOS = [
       at: 'speech_start',
       pointing: 'ground',
     },
-    phrase: 'How many flights are around here?',
+    phrase: 'How many transit vehicles are around here?',
     check: (c) => c.name === 'analyst_query' && pointerArg(c.args.scope?.kind),
     want: 'analyst_query{scope.kind:pointer} (pointing:ground)',
   },
@@ -562,16 +562,16 @@ const DEIXIS_SCENARIOS = [
     pointer: {
       type: 'pointer_context',
       at: 'speech_start',
-      pointing: 'aircraft',
+      pointing: 'vehicle',
     },
     phrase: 'Follow that one',
-    check: (c) => c.name === 'track_entity' && pointerArg(c.args.query),
-    want: 'track_entity{query:pointer} (pointing:aircraft)',
+    check: (c) => c.name === 'fly_to_location' && pointerArg(c.args.query),
+    want: 'fly_to_location{query:pointer} (pointing:vehicle)',
   },
   // A named place wins over the pointer.
   {
     pointer: GROUND_POINTER,
-    phrase: 'How many flights are over Texas right now?',
+    phrase: 'How many transit vehicles are over Texas right now?',
     check: (c) => c.name === 'analyst_query' && !pointerArg(c.args.scope?.kind),
     want: 'analyst_query not pointer (named place)',
   },
@@ -585,13 +585,13 @@ const DEIXIS_SCENARIOS = [
   },
   // Referents: a numbered list, then "the second one".
   {
-    setup: { phrase: 'Frame the aircraft near us', stub: FRAMED_STUB },
+    setup: { phrase: 'Frame the vehicle near us', stub: FRAMED_STUB },
     pointer: null,
-    phrase: 'Track the second one',
+    phrase: 'Take me to the second one',
     check: (c) =>
-      c.name === 'track_entity' &&
+      c.name === 'fly_to_location' &&
       (c.args.referent === 2 || /ups793|a22222/i.test(c.args.query || '')),
-    want: 'track_entity{referent:2}',
+    want: 'fly_to_location{referent:2}',
   },
 ];
 
@@ -724,9 +724,12 @@ async function runDeixisLiveLayer() {
     );
     await run('fly_to_location', { query: 'Austin, Texas' });
     await settle(9000);
-    await run('set_layer_visibility', { layerId: 'flights', enabled: true });
+    await run('set_layer_visibility', { layerId: 'transit', enabled: true });
     await settle(40000);
-    await run('frame_overhead', { target: 'flights' });
+    await run('analyst_query', {
+      layers: ['transit'],
+      scope: { kind: 'view' },
+    });
     await settle(7000);
     await page.evaluate(() => {
       window.__qaEvents = [];
@@ -767,15 +770,15 @@ async function runDeixisLiveLayer() {
       await page.evaluate(
         (t, p) => {
           let at = p;
-          if (p?.aircraftId) {
-            // Aircraft move: project the contact's live position in this step.
+          if (p?.vehicleId) {
+            // Vehicles move: project the contact's live position in this step.
             const { viewer, dataManager } = window.__godsEyeView;
             // The billboard position, which is what the pick hits.
             const found = (
               dataManager.layers
-                .get('flights')
-                ?.module?.getAllPositions?.(3000) || []
-            ).find((e) => e.id === p.aircraftId);
+                .get('transit')
+                ?.module?.getDetectableObjects?.(3000) || []
+            ).find((e) => e.id === p.vehicleId);
             viewer.scene.render();
             at = found?.position
               ? viewer.scene.cartesianToCanvasCoordinates(found.position)
@@ -819,15 +822,15 @@ async function runDeixisLiveLayer() {
         .join(' ')
         .slice(0, 320);
 
-    const aircraft = await findPickableAircraft(page);
-    if (!aircraft) {
+    const vehicle = await findPickableTransit(page);
+    if (!vehicle) {
       skipped(
-        'deixis live: aircraft scenarios',
-        'no pickable aircraft on screen',
+        'deixis live: vehicle scenarios',
+        'no pickable vehicle on screen',
       );
     } else {
       let events = await turn('Tell me about this', {
-        aircraftId: aircraft.id,
+        vehicleId: vehicle.id,
       });
       let call = events.find(
         (e) => e.type === 'action-call' && e.name === 'get_entity_context',
@@ -837,8 +840,8 @@ async function runDeixisLiveLayer() {
       );
       report(
         call?.args?.scope === 'pointer' &&
-          result?.result?.selectedId === aircraft.id,
-        `deixis live: [${aircraft.label}] "Tell me about this" → the pointed aircraft`,
+          result?.result?.selectedId === vehicle.id,
+        `deixis live: [${vehicle.label}] "Tell me about this" → the pointed vehicle`,
         summarize(events),
       );
       if (SHOT_DIR) {
@@ -848,27 +851,13 @@ async function runDeixisLiveLayer() {
           path: path.join(dir, 'live-tell-me-about-this.png'),
         });
       }
-      events = await turn('Track that one', { aircraftId: aircraft.id });
-      result = events.find(
-        (e) => e.type === 'action-result' && e.name === 'track_entity',
-      );
-      report(
-        // By the pointer, or by the name the previous answer just gave it.
-        result?.result?.ok === true &&
-          (result.result.resolvedFrom?.source === 'pointer' ||
-            result.result.label === aircraft.label),
-        `deixis live: [${aircraft.label}] "Track that one" → tracks it`,
-        summarize(events),
-      );
-      await run('stop_tracking', {});
-      await settle(3000);
     }
 
     const size = await page.evaluate(() => ({
       w: window.__godsEyeView.viewer.scene.canvas.clientWidth,
       h: window.__godsEyeView.viewer.scene.canvas.clientHeight,
     }));
-    const events = await turn('How many flights are around here?', {
+    const events = await turn('How many transit vehicles are around here?', {
       x: size.w * 0.3,
       y: size.h * 0.62,
     });
@@ -878,7 +867,7 @@ async function runDeixisLiveLayer() {
     report(
       result?.result?.resolvedFrom?.source === 'pointer' &&
         /within/i.test(result?.result?.scopeLabel || ''),
-      'deixis live: [ground] "How many flights are around here?" → radius at the pointer',
+      'deixis live: [ground] "How many transit vehicles are around here?" → radius at the pointer',
       summarize(events),
     );
   } catch (e) {
@@ -903,11 +892,11 @@ async function runDeixisLiveLayer() {
 const SLOW_TOOLS = new Set([
   'annotate_map',
   'fly_to_location',
-  'select_nearest_aircraft',
+  'fly_to_location',
   'show_street_level',
   'analyst_query',
   'fly_route',
-  'frame_overhead',
+  'analyst_query',
 ]);
 const speechTurns = [];
 function recordSpeech(phrase, names, turn) {
@@ -982,17 +971,18 @@ function summarizeSpeech(logDir) {
 // LAYER 2 — BEHAVIOR (runner-driven, no model)
 // ════════════════════════════════════════════════════════════
 
-/** An on-screen aircraft whose billboard really answers a pick, or null. */
-function findPickableAircraft(page) {
+/** An on-screen vehicle whose billboard really answers a pick, or null. */
+function findPickableTransit(page) {
   return page.evaluate(() => {
     const { viewer, dataManager } = window.__godsEyeView;
-    const module = dataManager.layers.get('flights')?.module;
+    const module = dataManager.layers.get('transit')?.module;
     const canvas = viewer.scene.canvas;
     const eye = viewer.camera.positionWC;
     viewer.scene.render();
     let picks = 0;
     const candidates = [];
-    for (const entry of module?.getAllPositions?.(3000) || []) {
+    for (const entry of module?.getDetectableObjects?.({ maxCount: 3000 }) ||
+      []) {
       // Horizon test: far-side contacts still project onto the canvas.
       const p = entry.position;
       if (eye.x * p.x + eye.y * p.y + eye.z * p.z < 6356000 ** 2) continue;
@@ -1019,8 +1009,9 @@ function findPickableAircraft(page) {
     for (const { entry, at } of candidates) {
       if (++picks > 80) break;
       const picked = viewer.scene.pick(at);
-      if (picked?.id === entry.id || picked?.primitive?.id === entry.id)
-        return { id: entry.id, label: entry.label, x: at.x, y: at.y };
+      const id = picked?.id?.id ?? picked?.primitive?.id?.id;
+      if (id === entry.sourceId)
+        return { id, label: entry.id, x: at.x, y: at.y };
     }
     return null;
   });
@@ -1102,35 +1093,35 @@ async function runDeixisBehavior(page, run, settle) {
       result,
     );
 
-  // D1 — an aircraft under the pointer: find one whose billboard really picks.
-  const aircraft = await findPickableAircraft(page);
-  if (!aircraft) {
+  // D1 — a vehicle under the pointer: find one whose billboard really picks.
+  const vehicle = await findPickableTransit(page);
+  if (!vehicle) {
     skipped(
-      'deixis: pointer on an aircraft',
-      'no pickable aircraft on screen right now',
+      'deixis: pointer on an vehicle',
+      'no pickable vehicle on screen right now',
     );
   } else {
-    const turn = await beginAt(aircraft.x, aircraft.y, 'Tell me about this');
+    const turn = await beginAt(vehicle.x, vehicle.y, 'Tell me about this');
     report(
-      turn.snapshot?.entity?.id === aircraft.id &&
+      turn.snapshot?.entity?.id === vehicle.id &&
         turn.chipVisible &&
         turn.chipKind === 'THIS' &&
         turn.reticleVisible,
-      'deixis: pointer on an aircraft resolves "this" with chip and reticle',
-      `entity=${turn.snapshot?.entity?.id}/${turn.snapshot?.entity?.label} expected=${aircraft.id} chip=${turn.chipKind}:${turn.chipText} reticle=${turn.reticleVisible}`,
+      'deixis: pointer on an vehicle resolves "this" with chip and reticle',
+      `entity=${turn.snapshot?.entity?.id}/${turn.snapshot?.entity?.label} expected=${vehicle.id} chip=${turn.chipKind}:${turn.chipText} reticle=${turn.reticleVisible}`,
     );
-    await shot('aircraft-reticle-chip.png');
+    await shot('vehicle-reticle-chip.png');
     if (SHOT_DIR) {
       const clip = {
-        x: Math.max(0, aircraft.x - 90),
-        y: Math.max(0, aircraft.y - 90),
+        x: Math.max(0, vehicle.x - 90),
+        y: Math.max(0, vehicle.y - 90),
         width: 180,
         height: 180,
       };
       await page.screenshot({
         path: path.join(
           path.resolve(ROOT, SHOT_DIR),
-          'aircraft-reticle-zoom.png',
+          'vehicle-reticle-zoom.png',
         ),
         clip,
       });
@@ -1139,9 +1130,9 @@ async function runDeixisBehavior(page, run, settle) {
     report(
       context?.ok === true &&
         context.scope === 'pointer' &&
-        context.selected?.id === aircraft.id &&
+        context.selected?.id === vehicle.id &&
         Boolean(context.identityLine),
-      'deixis: "tell me about this" describes the pointed aircraft',
+      'deixis: "tell me about this" describes the pointed vehicle',
       `selected=${context?.selected?.id} identityLine=${JSON.stringify(context?.identityLine)}`,
     );
     await showResult('get_entity_context', context);
@@ -1157,22 +1148,6 @@ async function runDeixisBehavior(page, run, settle) {
     );
     await settle(400);
     await shot('result-card.png');
-    const tracked = await run('track_entity', { query: 'pointer' });
-    const trackedId = await page.evaluate(() => {
-      const info = window.__godsEyeView.dataManager.layers
-        .get('flights')
-        ?.module?.getTrackedInfo?.();
-      return info?.icao24 || info?.id || null;
-    });
-    report(
-      tracked?.ok === true &&
-        tracked.resolvedFrom?.source === 'pointer' &&
-        (trackedId === aircraft.id || trackedId === null),
-      'deixis: "track that one" follows the pointed aircraft',
-      `ok=${tracked?.ok} label=${tracked?.label} trackedId=${trackedId} error=${tracked?.error || ''}`,
-    );
-    await run('stop_tracking', {});
-    await settle(2500);
   }
 
   // D2 — bare ground: the chip gives coordinates and "around here" is a radius.
@@ -1237,14 +1212,14 @@ async function runDeixisBehavior(page, run, settle) {
     `scope=${where?.scope} pointer=${JSON.stringify(where?.pointer)}`,
   );
   const around = await run('analyst_query', {
-    layers: ['flights'],
+    layers: ['transit'],
     scope: { kind: 'pointer' },
   });
   report(
     around?.ok !== false &&
       around?.resolvedFrom?.source === 'pointer' &&
       /within/i.test(around?.scopeLabel || ''),
-    'deixis: "how many flights around here" counts a radius at the pointer',
+    'deixis: "how many transit vehicles around here" counts a radius at the pointer',
     `count=${around?.count} scope=${around?.scopeLabel} km=${around?.resolvedFrom?.km}`,
   );
   const pin = await run('annotate_map', {
@@ -1256,17 +1231,20 @@ async function runDeixisBehavior(page, run, settle) {
     `drawn=${pin?.drawn} failed=${JSON.stringify(pin?.failedLabels)}`,
   );
 
-  // D3 — referents: "track the second one" after a numbered list.
-  const framed = await run('frame_overhead', { target: 'flights' });
+  // D3 — navigate to a numbered referent from the last result list.
+  const framed = await run('analyst_query', {
+    layers: ['transit'],
+    scope: { kind: 'view' },
+  });
   await settle(5000);
   const refs = Array.isArray(framed?.referents) ? framed.referents : [];
   if (refs.length < 2) {
     skipped(
-      'deixis: "track the second one"',
+      'deixis: "go to the second one"',
       `only ${refs.length} referents in frame`,
     );
   } else {
-    const second = await run('track_entity', {
+    const second = await run('fly_to_location', {
       query: 'the second one',
       referent: 2,
     });
@@ -1274,11 +1252,10 @@ async function runDeixisBehavior(page, run, settle) {
       second?.ok === true &&
         second.resolvedFrom?.source === 'referent' &&
         second.label === refs[1].label,
-      'deixis: "track the second one" follows referent 2',
+      'deixis: "go to the second one" navigates to referent 2',
       `label=${second?.label} expected=${refs[1].label}`,
     );
-    await run('stop_tracking', {});
-    const missing = await run('track_entity', { query: 'x', referent: 40 });
+    const missing = await run('fly_to_location', { query: 'x', referent: 40 });
     report(
       missing?.ok === false && /no item 40/.test(missing?.error || ''),
       'deixis: an out-of-range referent is a plain refusal',
@@ -1297,7 +1274,7 @@ async function runDeixisBehavior(page, run, settle) {
       chipHidden: Boolean(chip?.hidden),
     };
   });
-  const refused = await run('track_entity', { query: 'pointer' });
+  const refused = await run('fly_to_location', { query: 'pointer' });
   report(
     !stale.fresh &&
       stale.chipHidden &&
@@ -1377,11 +1354,7 @@ async function runBehaviorLayer() {
     // The point-and-ask block skips the first-run launcher so its evidence
     // screenshots show the map; the full run keeps the historical URL.
     const behaviorUrl = new URL(APP_URL);
-    if (
-      DEIXIS_ONLY ||
-      BEHAVIOR === 'acceptance' ||
-      BEHAVIOR === 'geometry'
-    )
+    if (DEIXIS_ONLY || BEHAVIOR === 'acceptance' || BEHAVIOR === 'geometry')
       behaviorUrl.searchParams.set('welcome', '0');
     await page.goto(behaviorUrl.href, {
       waitUntil: 'domcontentloaded',
@@ -1550,9 +1523,12 @@ async function runBehaviorLayer() {
     );
 
     if (DEIXIS_ONLY) {
-      await run('set_layer_visibility', { layerId: 'flights', enabled: true });
+      await run('set_layer_visibility', { layerId: 'transit', enabled: true });
       await settle(45000);
-      await run('frame_overhead', { target: 'flights' });
+      await run('analyst_query', {
+        layers: ['transit'],
+        scope: { kind: 'view' },
+      });
       await settle(7000);
       await runDeixisBehavior(page, run, settle);
       report(
@@ -1565,218 +1541,19 @@ async function runBehaviorLayer() {
       return;
     }
 
-    // (4) frame_overhead frames nearby entities of an ENABLED layer with a
-    // cinematic oblique pull-back (NOT nadir — that is its design). Flights
-    // render one poll interval behind live, so give the layer time to populate.
-    await run('set_layer_visibility', { layerId: 'flights', enabled: true });
-    await settle(45000);
-    r = await run('frame_overhead', { target: 'flights' });
-    await settle(7000);
-    if (r?.ok === false && /not enabled/i.test(r?.error || '')) {
-      report(
-        false,
-        'behavior: frame_overhead frames flights',
-        `layer enable did not stick: ${r?.error}`,
-      );
-    } else if (r?.ok && (r.count === 0 || r.framedCount === 0)) {
-      skipped(
-        'behavior: frame_overhead frames flights',
-        'no flights in range right now (empty sky) — framing path OK',
-      );
-    } else {
-      report(
-        r?.ok === true,
-        'behavior: frame_overhead frames flights',
-        `result=${JSON.stringify(r)?.slice(0, 140)}`,
-      );
-    }
-
-    // (4-deixis) Point-and-ask with a synthetic pointer on the live canvas.
-    await runDeixisBehavior(page, run, settle);
-
-    // (4a) Deterministic owner-transfer probes use the real product runner and
-    // camera policy with synthetic target records only. This proves ordering
-    // without claiming that the live AIS stream delivered a vessel.
-    const ownerTransfer = await page.evaluate(async () => {
-      const app = window.__godsEyeView;
-      const runner = window.__gevVoiceCommands?.runner;
-      const { viewer, dataManager, styleManager } = app || {};
-      const fireEntry = dataManager?.layers?.get('local-firms');
-      const vesselEntry = dataManager?.layers?.get('ais-live-vessels');
-      const flightsEntry = dataManager?.layers?.get('flights');
-      if (!runner || !fireEntry || !vesselEntry || !flightsEntry) {
-        return { error: 'required product modules unavailable' };
-      }
-
-      const original = {
-        isEnabled: dataManager.isEnabled,
-        fireModule: fireEntry.module,
-        vesselModule: vesselEntry.module,
-        flightsModule: flightsEntry.module,
-        flyToBoundingSphere: viewer.camera.flyToBoundingSphere,
-        cockpitActive: styleManager.cockpitView?.active,
-      };
-      const flightStarts = [];
-      let currentKind = null;
-      let vesselSelections = 0;
-      viewer.camera.flyToBoundingSphere = function (...args) {
-        flightStarts.push({
-          kind: currentKind,
-          trackingReleased: !viewer.trackedEntity,
-        });
-        return original.flyToBoundingSphere.apply(this, args);
-      };
-      dataManager.isEnabled = function (id) {
-        if (['local-firms', 'ais-live-vessels', 'flights'].includes(id))
-          return true;
-        return original.isEnabled.call(this, id);
-      };
-      fireEntry.module = {
-        ...original.fireModule,
-        getStrongestFire: () => ({
-          id: 'qa-synthetic-fire',
-          label: 'QA synthetic fire',
-          latitude: 37.7749,
-          longitude: -122.4194,
-          frp: 922,
-        }),
-      };
-      vesselEntry.module = {
-        ...original.vesselModule,
-        findByQuery: () => ({
-          mmsi: '999000111',
-          name: 'QA synthetic vessel',
-          latitude: 29.7604,
-          longitude: -95.3698,
-        }),
-        selectById: () => {
-          vesselSelections += 1;
-          return true;
-        },
-      };
-      flightsEntry.module = {
-        ...original.flightsModule,
-        getNearby: () => [
-          {
-            id: 'qa-aircraft',
-            position: viewer.camera.positionWC.clone(),
-          },
-        ],
-      };
-
-      const results = {};
-      try {
-        for (const [kind, args] of [
-          ['fire', { query: 'strongest fire', layerId: 'local-firms' }],
-          [
-            'vessel',
-            { query: 'QA synthetic vessel', layerId: 'ais-live-vessels' },
-          ],
-        ]) {
-          const sentinel = viewer.entities.add({ id: `qa-prior-${kind}` });
-          viewer.trackedEntity = sentinel;
-          const generationBefore = styleManager._navigationGeneration;
-          currentKind = kind;
-          const result = await runner('track_entity', args);
-          results[kind] = {
-            ok: result?.ok === true,
-            generationAdvanced:
-              styleManager._navigationGeneration > generationBefore,
-            trackingReleased: !viewer.trackedEntity,
-          };
-          viewer.camera.cancelFlight();
-          viewer.entities.remove(sentinel);
-        }
-
-        await runner('move_camera', { motion: 'stop' });
-        const seededMotion = await runner('move_camera', {
-          motion: 'pan',
-          direction: 'right',
-          mode: 'continuous',
-        });
-        const cockpitSentinel = viewer.entities.add({ id: 'qa-cockpit-owner' });
-        viewer.trackedEntity = cockpitSentinel;
-        const generationBefore = styleManager._navigationGeneration;
-        const flightsBefore = flightStarts.length;
-        const selectionsBefore = vesselSelections;
-        styleManager.cockpitView.active = true;
-        const refused = [];
-        for (const [name, args] of [
-          ['move_camera', { motion: 'pan', direction: 'right' }],
-          ['move_camera', { motion: 'stop' }],
-          ['fly_route', { speed: 'fast' }],
-          ['frame_overhead', { target: 'flights' }],
-          ['track_entity', { query: 'strongest fire', layerId: 'local-firms' }],
-          [
-            'track_entity',
-            { query: 'QA synthetic vessel', layerId: 'ais-live-vessels' },
-          ],
-        ]) {
-          refused.push((await runner(name, args))?.ok === false);
-        }
-        results.cockpit = {
-          allRefused: refused.every(Boolean),
-          generationUnchanged:
-            styleManager._navigationGeneration === generationBefore,
-          trackingUnchanged: viewer.trackedEntity === cockpitSentinel,
-          noFlight: flightStarts.length === flightsBefore,
-          noSelection: vesselSelections === selectionsBefore,
-        };
-        styleManager.cockpitView.active = false;
-        results.cockpit.motionUnchanged =
-          seededMotion?.ok === true &&
-          (await runner('move_camera', { motion: 'stop' }))?.stopped === true;
-        viewer.trackedEntity = undefined;
-        viewer.entities.remove(cockpitSentinel);
-      } finally {
-        styleManager.cockpitView.active = original.cockpitActive;
-        viewer.camera.flyToBoundingSphere = original.flyToBoundingSphere;
-        dataManager.isEnabled = original.isEnabled;
-        fireEntry.module = original.fireModule;
-        vesselEntry.module = original.vesselModule;
-        flightsEntry.module = original.flightsModule;
-      }
-      return { results, flightStarts, vesselSelections };
-    });
-    const takeoversPass =
-      ['fire', 'vessel'].every((kind) => {
-        const result = ownerTransfer?.results?.[kind];
-        const flight = ownerTransfer?.flightStarts?.find(
-          (candidate) => candidate.kind === kind,
-        );
-        return (
-          result?.ok &&
-          result?.generationAdvanced &&
-          result?.trackingReleased &&
-          flight?.trackingReleased
-        );
-      }) && ownerTransfer?.vesselSelections === 1;
-    report(
-      takeoversPass,
-      'behavior: synthetic fire/vessel voice targets take camera authority from tracked aircraft',
-      `syntheticTarget=true result=${JSON.stringify(ownerTransfer)?.slice(0, 240)}`,
-    );
-    const cockpit = ownerTransfer?.results?.cockpit;
-    report(
-      Boolean(
-        cockpit?.allRefused &&
-        cockpit?.generationUnchanged &&
-        cockpit?.trackingUnchanged &&
-        cockpit?.noFlight &&
-        cockpit?.noSelection &&
-        cockpit?.motionUnchanged,
-      ),
-      'behavior: Cockpit refuses every named voice camera route before mutation',
-      `result=${JSON.stringify(cockpit)}`,
-    );
-
-    // (4b) analyst engine end-to-end: count flights over Texas (region ring
+    // (4b) analyst engine end-to-end: count transit vehicles over Texas (region ring
     // via NE-pack/admin machinery), then a follow-up over the same set.
     // A cold boundary lookup can exceed the resolver's budget; it answers
     // region-timeout and keeps loading, so asking again must succeed.
+    await run('set_layer_visibility', { layerId: 'transit', enabled: true });
+    await page.evaluate(() => {
+      const layer =
+        window.__godsEyeView.dataManager.layers.get('transit').module;
+      layer.testing._loadTransitFleetForTest(12, { lat: 30.27, lon: -97.74 });
+    });
     let texasTimeouts = 0;
     r = await run('analyst_query', {
-      layers: ['flights'],
+      layers: ['transit'],
       scope: { kind: 'region', name: 'Texas' },
       limit: 5,
     });
@@ -1784,7 +1561,7 @@ async function runBehaviorLayer() {
       texasTimeouts += 1;
       await settle(5000);
       r = await run('analyst_query', {
-        layers: ['flights'],
+        layers: ['transit'],
         scope: { kind: 'region', name: 'Texas' },
         limit: 5,
       });
@@ -1794,13 +1571,13 @@ async function runBehaviorLayer() {
         Number.isFinite(r?.count) &&
         r.count > 0 &&
         String(r?.coverage?.scope || '').includes('Texas'),
-      'behavior: analyst counts flights over Texas',
+      'behavior: analyst counts transit vehicles over Texas',
       `count=${r?.count} scope=${r?.coverage?.scope} timeouts=${texasTimeouts} err=${r?.error || ''}`,
     );
     r = await run('analyst_query', {
       followUp: true,
-      filters: [{ field: 'onGround', op: 'eq', value: false }],
-      sortBy: 'altitudeM',
+      filters: [{ field: 'speedMps', op: 'gt', value: 0 }],
+      sortBy: 'speedMps',
       limit: 3,
     });
     report(
@@ -1813,7 +1590,7 @@ async function runBehaviorLayer() {
     // resolver has its own separate fallback budget.
     const gulfStarted = Date.now();
     r = await run('analyst_query', {
-      layers: ['flights'],
+      layers: ['transit'],
       scope: { kind: 'region', name: 'Gulf of Mexico' },
       limit: 5,
     });
@@ -1908,14 +1685,10 @@ async function runBehaviorLayer() {
     );
 
     // Camera-verb scenarios: shed the heavy layers first — headless
-    // SwiftShader drops to ~1 fps with fires+vessels loaded and every
+    // SwiftShader drops to ~1 fps with fires+transit loaded and every
     // motion assert starves (environment, not product).
     await run('set_layer_visibility', {
       layerId: 'local-firms',
-      enabled: false,
-    });
-    await run('set_layer_visibility', {
-      layerId: 'ais-live-vessels',
       enabled: false,
     });
     await settle(1500);
@@ -2031,78 +1804,6 @@ async function runBehaviorLayer() {
       `alt ${altBefore.toFixed(2)}→${altAfter.toFixed(2)}km adjusted=${r?.orbitRadiusAdjusted} stillOrbiting=${stillOrbiting}`,
     );
 
-    // (6e4b) move_camera is explicit navigation: while TRACKING it must first
-    // release the follow owner, then start the requested motion.
-    await run('set_layer_visibility', { layerId: 'flights', enabled: true });
-    // Track a REAL contact the way the voice model does: nearest via analyst.
-    const near = await run('analyst_query', {
-      layers: ['flights'],
-      scope: { kind: 'view' },
-      sortBy: 'distance',
-      limit: 1,
-    });
-    const trackId = near?.items?.[0]?.id;
-    r = trackId
-      ? await run('track_entity', { query: trackId, layerId: 'flights' })
-      : { ok: false, error: 'no contacts in view' };
-    if (r?.ok) {
-      const orbitRes = await run('move_camera', {
-        motion: 'orbit',
-        mode: 'continuous',
-      });
-      const trackingReleased = await page.evaluate(
-        () => !window.__godsEyeView.viewer.trackedEntity,
-      );
-      const orbitStop = await run('move_camera', { motion: 'stop' });
-      report(
-        orbitRes?.ok === true &&
-          trackingReleased &&
-          orbitStop?.stopped === true,
-        'behavior: move_camera releases tracking before taking the camera',
-        `released=${trackingReleased} stopped=${orbitStop?.stopped} result=${JSON.stringify(orbitRes)?.slice(0, 100)}`,
-      );
-    } else {
-      skipped(
-        'behavior: move_camera releases tracking before taking the camera',
-        `no trackable flight right now (${JSON.stringify(r)?.slice(0, 80)})`,
-      );
-    }
-    await settle(1500);
-
-    // (6e4c) explicit navigation while tracking SUPERSEDES the follow camera
-    // (field finding: "flew there but still tracking — couldn't do anything").
-    const near2 = await run('analyst_query', {
-      layers: ['flights'],
-      scope: { kind: 'anywhere' },
-      sortBy: 'distance',
-      limit: 1,
-    });
-    const trackId2 = near2?.items?.[0]?.id;
-    if (
-      trackId2 &&
-      (await run('track_entity', { query: trackId2, layerId: 'flights' }))?.ok
-    ) {
-      await settle(2000);
-      await run('fly_to_location', { query: 'Austin, Texas' });
-      await settle(6000);
-      const stillTracked = await page.evaluate(() =>
-        Boolean(window.__godsEyeView.viewer.trackedEntity),
-      );
-      const camHere = await camState();
-      const nearAustin =
-        Math.hypot(camHere.lat - 30.2672, camHere.lon + 97.7431) < 1.5;
-      report(
-        !stillTracked && nearAustin,
-        'behavior: fly-to while tracking stops the tracking and arrives',
-        `stillTracked=${stillTracked} cam=(${camHere.lat.toFixed(2)},${camHere.lon.toFixed(2)}) nearAustin=${nearAustin}`,
-      );
-    } else {
-      skipped(
-        'behavior: fly-to while tracking stops the tracking and arrives',
-        'no trackable contact right now',
-      );
-    }
-
     // (6e5) tilt at the clamp answers honestly instead of silently no-oping.
     await page.evaluate(() => {
       const c = window.__godsEyeView.viewer.camera;
@@ -2169,202 +1870,6 @@ async function runBehaviorLayer() {
         .join(',')}`,
     );
 
-    // (9) set_context_mode — happy path and a refusal.
-    // Contacts is an exclusive mode that tears other layers down, so this runs
-    // last and hands the app back to `off` before the screenshot.
-    r = await run('set_context_mode', { mode: 'contacts' });
-    await settle(2500);
-    const contextEntered = await page.evaluate(
-      () => window.__godsEyeView?.styleManager?.getContextModeState?.() || null,
-    );
-    report(
-      r?.ok === true && contextEntered?.mode === 'flights',
-      'behavior: set_context_mode enters Contacts',
-      `result=${JSON.stringify(r)?.slice(0, 140)} state=${JSON.stringify(contextEntered)?.slice(0, 90)}`,
-    );
-
-    // (9a) control_cockpit status reads the real Cockpit surface.
-    r = await run('control_cockpit', { action: 'status' });
-    report(
-      r?.ok === true && r?.state && typeof r.state === 'object',
-      'behavior: control_cockpit status reports Cockpit state',
-      `result=${JSON.stringify(r)?.slice(0, 160)}`,
-    );
-
-    // (9b) Cockpit entry with nothing to fly is an honest failure, never a
-    // silent success that leaves the operator staring at an unchanged map.
-    const cockpitBefore = await page.evaluate(() =>
-      Boolean(window.__godsEyeView?.styleManager?.cockpitView?.active),
-    );
-    r = await run('control_cockpit', { action: 'enter' });
-    await settle(1200);
-    const cockpitAfter = await page.evaluate(() =>
-      Boolean(window.__godsEyeView?.styleManager?.cockpitView?.active),
-    );
-    // Either it genuinely entered (an aircraft was tracked) or it refused with
-    // a reason — the one thing it must never do is claim success while inert.
-    report(
-      (r?.ok === true && cockpitAfter) ||
-        (r?.ok !== true && !!r?.error && !cockpitAfter),
-      'behavior: control_cockpit entry is honest about whether it entered',
-      `ok=${r?.ok} error=${String(r?.error || '').slice(0, 80)} before=${cockpitBefore} after=${cockpitAfter}`,
-    );
-    if (cockpitAfter) await run('control_cockpit', { action: 'exit' });
-
-    // (9c) An unknown cockpit action is refused by name.
-    r = await run('control_cockpit', { action: 'barrel-roll' });
-    report(
-      r?.ok === false && /unknown cockpit action/i.test(r?.error || ''),
-      'behavior: control_cockpit refuses an unknown action',
-      `result=${JSON.stringify(r)?.slice(0, 120)}`,
-    );
-
-    // (9d) An unavailable context mode is refused, and the live mode survives.
-    r = await run('set_context_mode', { mode: 'orbital-weather' });
-    const contextAfterRefusal = await page.evaluate(
-      () => window.__godsEyeView?.styleManager?.getContextModeState?.() || null,
-    );
-    report(
-      r?.ok === false &&
-        /unknown context mode/i.test(r?.error || '') &&
-        contextAfterRefusal?.mode === 'flights',
-      'behavior: set_context_mode refuses an unavailable mode without dropping the live one',
-      `result=${JSON.stringify(r)?.slice(0, 120)} state=${JSON.stringify(contextAfterRefusal)?.slice(0, 80)}`,
-    );
-
-    // (9c-2) With Contacts up, an aircraft radius query must carry the panel's
-    // own numbers. Field case: analyst said 8 for a 250 km window the panel had
-    // at 42 — both honest (analyst counts loaded records, the flights layer
-    // reloads by viewport), and the operator saw two answers to one question.
-    r = await run('analyst_query', {
-      layers: ['flights'],
-      scope: { kind: 'radius', km: 250 },
-      sortBy: 'distance',
-      limit: 3,
-    });
-    const awarenessFlights = await page.evaluate(() => {
-      const snap = window.__godsEyeView?.dataManager?.layers
-        ?.get('military-awareness')
-        ?.module?.getContextSnapshot?.();
-      const cohort = snap?.cohorts?.find((c) => c.id === 'flights');
-      return cohort ? cohort.count : null;
-    });
-    const windowBlock = r?.contactsWindow || null;
-    report(
-      Boolean(windowBlock) &&
-        windowBlock.flights === awarenessFlights &&
-        windowBlock.radiusKm === 250 &&
-        typeof windowBlock.centeredOn === 'string' &&
-        /loads by viewport/.test(r?.coverage?.note || '') &&
-        // Contract rule 3: the count names its own scope.
-        /^within 250 km of /.test(r?.scopeLabel || ''),
-      'behavior: analyst_query carries the Contacts panel counts and says what it measured',
-      `contactsWindow=${JSON.stringify(windowBlock)} awarenessFlights=${awarenessFlights} analystCount=${r?.count} scopeLabel="${r?.scopeLabel}"`,
-    );
-
-    // (9d-2) enter + targetLayer must land on that layer or refuse by name.
-    // Field case: enter{targetLayer:"military"} reported ok:true on a FLIGHTS
-    // subject, so "cockpit in that military helicopter" put the operator in an
-    // airliner.
-    if (
-      await page.evaluate(() =>
-        Boolean(window.__godsEyeView?.styleManager?.cockpitView?.active),
-      )
-    ) {
-      await run('control_cockpit', { action: 'exit' });
-      await settle(600);
-    }
-    r = await run('control_cockpit', {
-      action: 'enter',
-      targetLayer: 'military',
-    });
-    await settle(1200);
-    const layerAfter = r?.state?.subject?.layerId ?? null;
-    const cockpitOn = await page.evaluate(() =>
-      Boolean(window.__godsEyeView?.styleManager?.cockpitView?.active),
-    );
-    report(
-      (r?.ok === true && layerAfter === 'military' && cockpitOn) ||
-        (r?.ok !== true && !!r?.error && !cockpitOn),
-      'behavior: control_cockpit enter honours targetLayer or refuses by name',
-      `ok=${r?.ok} subjectLayer=${layerAfter} active=${cockpitOn} error=${String(r?.error || '').slice(0, 90)}`,
-    );
-    if (cockpitOn) {
-      await run('control_cockpit', { action: 'exit' });
-      await settle(600);
-    }
-
-    // (9d-3) A non-aircraft layer can never be entered — Cockpit flies aircraft.
-    r = await run('control_cockpit', {
-      action: 'enter',
-      targetLayer: 'ais-live-vessels',
-    });
-    const vesselCockpit = await page.evaluate(() =>
-      Boolean(window.__godsEyeView?.styleManager?.cockpitView?.active),
-    );
-    report(
-      r?.ok === false &&
-        /aircraft only/i.test(r?.error || '') &&
-        !vesselCockpit,
-      'behavior: control_cockpit refuses to enter a non-aircraft layer',
-      `result=${JSON.stringify(r)?.slice(0, 130)} active=${vesselCockpit}`,
-    );
-
-    // (9e) Exit restores the neutral map.
-    r = await run('set_context_mode', { mode: 'off' });
-    await settle(2000);
-    const contextExited = await page.evaluate(
-      () => window.__godsEyeView?.styleManager?.getContextModeState?.() || null,
-    );
-    report(
-      r?.ok !== false && !contextExited?.mode,
-      'behavior: set_context_mode exits back to the neutral map',
-      `result=${JSON.stringify(r)?.slice(0, 120)} state=${JSON.stringify(contextExited)?.slice(0, 80)}`,
-    );
-
-    // (9f) Cockpit needs only the tracked aircraft's own layer, not Contacts.
-    // With Contacts OFF, status must explain a shut gate without blaming
-    // Contacts, and entry must either enter cleanly or refuse with the reason
-    // rather than produce the half-entered state the operator saw: a plane
-    // anchored under the camera with no HUD and no exit control.
-    r = await run('control_cockpit', { action: 'status' });
-    const gateReport = r?.state || {};
-    const cockpitBeforeGate = await page.evaluate(() =>
-      Boolean(window.__godsEyeView?.styleManager?.cockpitView?.active),
-    );
-    report(
-      gateReport.active === false &&
-        (gateReport.entryAllowed === true
-          ? gateReport.entryBlockedReason === null
-          : ['subject-layer-off', 'no-tracked-aircraft'].includes(
-              gateReport.entryBlockedReason,
-            )) &&
-        !cockpitBeforeGate,
-      'behavior: cockpit status explains its gate without requiring Contacts',
-      `state=${JSON.stringify(gateReport)?.slice(0, 150)}`,
-    );
-
-    // The runner calls controlCockpit directly, so this exercises the app gate
-    // rather than the voice tool's own Contacts bootstrap.
-    const gated = await page.evaluate(
-      () =>
-        window.__godsEyeView?.styleManager?.controlCockpit?.('enter') || null,
-    );
-    const cockpitAfterGate = await page.evaluate(() =>
-      Boolean(window.__godsEyeView?.styleManager?.cockpitView?.active),
-    );
-    report(
-      gated?.ok === true
-        ? cockpitAfterGate
-        : !cockpitAfterGate && !/contacts/i.test(gated?.error || ''),
-      'behavior: cockpit entry with Contacts off follows the own-layer gate, never half-entered',
-      `ok=${gated?.ok} error=${String(gated?.error || '').slice(0, 90)} active=${cockpitAfterGate}`,
-    );
-    if (cockpitAfterGate)
-      await page.evaluate(() =>
-        window.__godsEyeView?.styleManager?.controlCockpit?.('exit'),
-      );
-
     await runBundledOutlineScenarios({
       page,
       run,
@@ -2408,7 +1913,13 @@ async function runBehaviorLayer() {
  */
 const BUNDLED_OUTLINES = [
   { target: 'Austin', lat: 30.2672, lon: -97.7431, pack: 'us-census' },
-  { target: 'the Mission District', lat: 37.7599, lon: -122.4148, pack: 'datasf', entityKind: 'district' },
+  {
+    target: 'the Mission District',
+    lat: 37.7599,
+    lon: -122.4148,
+    pack: 'datasf',
+    entityKind: 'district',
+  },
   { target: 'Notting Hill', lat: 51.5118, lon: -0.2046, pack: 'wof' },
   { target: 'Williamsburg', lat: 40.7081, lon: -73.9571, pack: 'wof' },
   { target: 'Le Marais', lat: 48.8575, lon: 2.358, pack: 'wof' },
@@ -2443,12 +1954,14 @@ async function runBundledOutlineScenarios({
     const packsBefore = packTimes.length;
     const started = Date.now();
     const r = await run('annotate_map', {
-      annotations: [{
-        type: 'area',
-        target: scenario.target,
-        label: scenario.target,
-        ...(scenario.entityKind ? { entityKind: scenario.entityKind } : {}),
-      }],
+      annotations: [
+        {
+          type: 'area',
+          target: scenario.target,
+          label: scenario.target,
+          ...(scenario.entityKind ? { entityKind: scenario.entityKind } : {}),
+        },
+      ],
     });
     let ringPoints = 0;
     for (let i = 0; i < 40 && ringPoints < 4; i += 1) {
@@ -2460,15 +1973,27 @@ async function runBundledOutlineScenarios({
       if (ringPoints < 4) await settle(250);
     }
     const ms = Date.now() - started;
-    const line = resolverLog.slice(logBefore).find((l) => l.includes('bundled')) || '';
-    const pack = /\((us-census|datasf|wof|natural-earth)[,)]/.exec(line)?.[1] || 'none';
+    const line =
+      resolverLog.slice(logBefore).find((l) => l.includes('bundled')) || '';
+    const pack =
+      /\((us-census|datasf|wof|natural-earth)[,)]/.exec(line)?.[1] || 'none';
     const packFiles = packTimes.slice(packsBefore);
     const overpass = overpassRequests.slice(overpassBefore);
-    timings.push({ target: scenario.target, ms, pack, overpass: overpass.length });
-    report((r?.drawn ?? 0) >= 1 && ringPoints >= 4 && pack === scenario.pack && overpass.length === 0,
+    timings.push({
+      target: scenario.target,
+      ms,
+      pack,
+      overpass: overpass.length,
+    });
+    report(
+      (r?.drawn ?? 0) >= 1 &&
+        ringPoints >= 4 &&
+        pack === scenario.pack &&
+        overpass.length === 0,
       label,
       `drawn=${r?.drawn} ring=${ringPoints} pack=${pack} outlineMs=${ms} overpass=${overpass.length} ` +
-        `packFiles=${packFiles.map((f) => `${f.file}:${f.ms}ms`).join(',') || 'cached'}`);
+        `packFiles=${packFiles.map((f) => `${f.file}:${f.ms}ms`).join(',') || 'cached'}`,
+    );
   }
   await run('clear_annotations', {});
   report(
@@ -2477,7 +2002,9 @@ async function runBundledOutlineScenarios({
     `overpass=${overpassRequests.length} ${overpassRequests.slice(0, 2).join(' ')}`,
   );
   console.log(`  bundled outline timings: ${JSON.stringify(timings)}`);
-  console.log(`  pack files loaded: ${packTimes.map((f) => `${f.file}:${f.ms}ms`).join(' ')}`);
+  console.log(
+    `  pack files loaded: ${packTimes.map((f) => `${f.file}:${f.ms}ms`).join(' ')}`,
+  );
 }
 
 /**
@@ -2499,24 +2026,104 @@ const OUTLINE_ASKS = [
   ['city', 'São Paulo', -23.5505, -46.6333, 90_000],
   ['city', 'Mumbai', 19.076, 72.8777, 60_000],
   ['city', 'Lagos', 6.5244, 3.3792, 60_000],
-  ['neighborhood', 'the Mission District', 37.7599, -122.4148, 8000, { entityKind: 'district' }],
-  ['neighborhood', 'the Marina', 37.8037, -122.4368, 8000, { entityKind: 'district' }],
-  ['neighborhood', 'Notting Hill', 51.5118, -0.2046, 8000, { entityKind: 'district' }, 'notting-hill'],
-  ['neighborhood', 'Williamsburg', 40.7081, -73.9571, 8000, { entityKind: 'district' }],
+  [
+    'neighborhood',
+    'the Mission District',
+    37.7599,
+    -122.4148,
+    8000,
+    { entityKind: 'district' },
+  ],
+  [
+    'neighborhood',
+    'the Marina',
+    37.8037,
+    -122.4368,
+    8000,
+    { entityKind: 'district' },
+  ],
+  [
+    'neighborhood',
+    'Notting Hill',
+    51.5118,
+    -0.2046,
+    8000,
+    { entityKind: 'district' },
+    'notting-hill',
+  ],
+  [
+    'neighborhood',
+    'Williamsburg',
+    40.7081,
+    -73.9571,
+    8000,
+    { entityKind: 'district' },
+  ],
   ['neighborhood', 'SoHo', 40.7233, -74.003, 8000, { entityKind: 'district' }],
-  ['neighborhood', 'Le Marais', 48.8575, 2.358, 8000, { entityKind: 'district' }],
-  ['neighborhood', 'Shibuya', 35.6595, 139.7005, 8000, { entityKind: 'district' }],
-  ['landmark', 'the Texas Capitol grounds', 30.2747, -97.7404, 3000, { entityKind: 'compound' }],
+  [
+    'neighborhood',
+    'Le Marais',
+    48.8575,
+    2.358,
+    8000,
+    { entityKind: 'district' },
+  ],
+  [
+    'neighborhood',
+    'Shibuya',
+    35.6595,
+    139.7005,
+    8000,
+    { entityKind: 'district' },
+  ],
+  [
+    'landmark',
+    'the Texas Capitol grounds',
+    30.2747,
+    -97.7404,
+    3000,
+    { entityKind: 'compound' },
+  ],
   ['landmark', 'Central Park', 40.7829, -73.9654, 6000, {}, 'central-park'],
   ['landmark', 'the Eiffel Tower', 48.8584, 2.2945, 3000],
   ['landmark', 'Stanford', 37.4275, -122.1697, 8000],
   ['landmark', 'Stanford University', 37.4275, -122.1697, 8000],
   ['landmark', 'Lady Bird Lake', 30.2638, -97.7526, 6000],
-  ['street', 'Congress Avenue', 30.2672, -97.7425, 3000, { entityKind: 'street' }, 'congress-avenue'],
-  ['street', 'Lombard Street', 37.8021, -122.4187, 3000, { entityKind: 'street' }],
-  ['building', 'this building', 30.27472, -97.74035, 1200,
-    { entityKind: 'building', latitude: 30.27472, longitude: -97.74035 }, 'building'],
-].map(([group, target, lat, lon, height, extra = {}, shot = null]) => ({ group, target, lat, lon, height, extra, shot }));
+  [
+    'street',
+    'Congress Avenue',
+    30.2672,
+    -97.7425,
+    3000,
+    { entityKind: 'street' },
+    'congress-avenue',
+  ],
+  [
+    'street',
+    'Lombard Street',
+    37.8021,
+    -122.4187,
+    3000,
+    { entityKind: 'street' },
+  ],
+  [
+    'building',
+    'this building',
+    30.27472,
+    -97.74035,
+    1200,
+    { entityKind: 'building', latitude: 30.27472, longitude: -97.74035 },
+    'building',
+  ],
+].map(([group, target, lat, lon, height, extra = {}, shot = null]) => ({
+  group,
+  target,
+  lat,
+  lon,
+  height,
+  extra,
+  shot,
+}));
 
 /**
  * Voice geometry, runner-driven: reusable areas, drawn-area counts, a
@@ -2526,26 +2133,39 @@ const OUTLINE_ASKS = [
 async function runGeometryScenarios({ page, run, settle, overpassRequests }) {
   const shotDir = path.join(ROOT, 'qa-shots', 'pr-geometry');
   fs.mkdirSync(shotDir, { recursive: true });
-  const shot = (name) => page.screenshot({ path: path.join(shotDir, `${name}.png`) }).catch(() => {});
+  const shot = (name) =>
+    page
+      .screenshot({ path: path.join(shotDir, `${name}.png`) })
+      .catch(() => {});
   const nominatimStart = nominatimCount();
   const overpassStart = overpassRequests.length;
-  const teleport = (lat, lon, height, pitch = -90) => page.evaluate(({ lat, lon, height, pitch }) => {
-    const { viewer } = window.__godsEyeView;
-    viewer.camera.cancelFlight();
-    viewer.camera.setView({
-      destination: viewer.scene.globe.ellipsoid.cartographicToCartesian({
-        longitude: (lon * Math.PI) / 180, latitude: (lat * Math.PI) / 180, height,
-      }),
-      orientation: { heading: 0, pitch: (pitch * Math.PI) / 180, roll: 0 },
-    });
-  }, { lat, lon, height, pitch });
+  const teleport = (lat, lon, height, pitch = -90) =>
+    page.evaluate(
+      ({ lat, lon, height, pitch }) => {
+        const { viewer } = window.__godsEyeView;
+        viewer.camera.cancelFlight();
+        viewer.camera.setView({
+          destination: viewer.scene.globe.ellipsoid.cartographicToCartesian({
+            longitude: (lon * Math.PI) / 180,
+            latitude: (lat * Math.PI) / 180,
+            height,
+          }),
+          orientation: { heading: 0, pitch: (pitch * Math.PI) / 180, roll: 0 },
+        });
+      },
+      { lat, lon, height, pitch },
+    );
   const timings = {};
 
   // (G1) "Outline Bagmati, then count fires inside it".
   await teleport(27.7, 85.4, 400_000);
   await settle(1500);
   let t0 = Date.now();
-  const bagmati = await run('resolve_area', { query: 'Bagmati province', draw: true, flyTo: false });
+  const bagmati = await run('resolve_area', {
+    query: 'Bagmati province',
+    draw: true,
+    flyTo: false,
+  });
   timings.bagmatiMs = Date.now() - t0;
   const bagmatiRefused = [
     'AREA_IDENTITY_MISMATCH',
@@ -2581,15 +2201,28 @@ async function runGeometryScenarios({ page, run, settle, overpassRequests }) {
   );
   // A city no bundled pack holds: the guarded Nominatim outline route.
   t0 = Date.now();
-  const kathmandu = await run('resolve_area', { query: 'Kathmandu', draw: true, flyTo: false });
+  const kathmandu = await run('resolve_area', {
+    query: 'Kathmandu',
+    draw: true,
+    flyTo: false,
+  });
   timings.kathmanduMs = Date.now() - t0;
-  report(kathmandu?.ok === true && kathmandu?.drawn === true && kathmandu?.source === 'osm' && kathmandu?.areaKm2 > 10 && kathmandu?.areaKm2 < 2000,
+  report(
+    kathmandu?.ok === true &&
+      kathmandu?.drawn === true &&
+      kathmandu?.source === 'osm' &&
+      kathmandu?.areaKm2 > 10 &&
+      kathmandu?.areaKm2 < 2000,
     'geometry: "outline Kathmandu" comes from the guarded Nominatim outline',
-    `areaId=${kathmandu?.areaId} source=${kathmandu?.source} km2=${kathmandu?.areaKm2} parts=${kathmandu?.parts} ms=${timings.kathmanduMs} err=${kathmandu?.code || ''} ${kathmandu?.error || ''}`);
+    `areaId=${kathmandu?.areaId} source=${kathmandu?.source} km2=${kathmandu?.areaKm2} parts=${kathmandu?.parts} ms=${timings.kathmanduMs} err=${kathmandu?.code || ''} ${kathmandu?.error || ''}`,
+  );
   await settle(2500);
   await shot('kathmandu-outline');
   r = await run('resolve_area', { query: 'Georgia' });
-  report(r?.ok === false && r?.needsClarification === true && (r?.candidates || []).length >= 2,
+  report(
+    r?.ok === false &&
+      r?.needsClarification === true &&
+      (r?.candidates || []).length >= 2,
     'geometry: an ambiguous area asks with candidates instead of guessing',
     `candidates=${(r?.candidates || []).map((c) => `${c.name}/${c.level}/${c.country || ''}`).join(', ')}`,
   );
@@ -2633,26 +2266,52 @@ async function runGeometryScenarios({ page, run, settle, overpassRequests }) {
     );
   }
 
-  // (G2) "Count flights inside the area I drew": the draw tool's own spec.
+  // (G2) "Count vehicles inside the area I drew": the draw tool's own spec.
   await teleport(30.27, -97.74, 600_000);
-  await run('set_layer_visibility', { layerId: 'flights', enabled: true });
+  await run('set_layer_visibility', { layerId: 'transit', enabled: true });
   for (let attempt = 0; attempt < 12; attempt += 1) {
-    r = await run('analyst_query', { layers: ['flights'], scope: { kind: 'anywhere' } });
+    r = await run('analyst_query', {
+      layers: ['transit'],
+      scope: { kind: 'anywhere' },
+    });
     if (r?.ok && r.count > 0) break;
     await settle(5000);
   }
-  const drawnBox = [[-99, 29], [-96.5, 29], [-96.5, 31.5], [-99, 31.5], [-99, 29]];
-  await page.evaluate((ring) => window.__gevAnnotations.annotate([{ type: 'area', manual: true, ring, label: 'QA drawn box' }]), drawnBox);
-  r = await run('analyst_query', { layers: ['flights'], scope: { kind: 'drawn' } });
-  const loaded = await run('analyst_query', { layers: ['flights'], scope: { kind: 'anywhere' } });
-  report(r?.ok === true && r?.scopeLabel === 'inside QA drawn box' && Number.isFinite(r?.count) && r.count <= (loaded?.count ?? Infinity),
-    'geometry: "count flights inside the area I drew" counts inside the drawn outline',
-    `count=${r?.count} of ${loaded?.count} loaded scopeLabel="${r?.scopeLabel}" err=${r?.error || ''}`);
+  const drawnBox = [
+    [-99, 29],
+    [-96.5, 29],
+    [-96.5, 31.5],
+    [-99, 31.5],
+    [-99, 29],
+  ];
+  await page.evaluate(
+    (ring) =>
+      window.__gevAnnotations.annotate([
+        { type: 'area', manual: true, ring, label: 'QA drawn box' },
+      ]),
+    drawnBox,
+  );
+  r = await run('analyst_query', {
+    layers: ['transit'],
+    scope: { kind: 'drawn' },
+  });
+  const loaded = await run('analyst_query', {
+    layers: ['transit'],
+    scope: { kind: 'anywhere' },
+  });
+  report(
+    r?.ok === true &&
+      r?.scopeLabel === 'inside QA drawn box' &&
+      Number.isFinite(r?.count) &&
+      r.count <= (loaded?.count ?? Infinity),
+    'geometry: "count transit vehicles inside the area I drew" counts inside the drawn outline',
+    `count=${r?.count} of ${loaded?.count} loaded scopeLabel="${r?.scopeLabel}" err=${r?.error || ''}`,
+  );
   await settle(2500);
   await shot('drawn-area-count');
-  // Thousands of aircraft starve a SwiftShader page; the landmark lookup
+  // Thousands of vehicles starve a SwiftShader page; the landmark lookup
   // below has a 10 s budget.
-  await run('set_layer_visibility', { layerId: 'flights', enabled: false });
+  await run('set_layer_visibility', { layerId: 'transit', enabled: false });
   await run('clear_annotations', {});
 
   // (G3) "Draw an area around the Ferry Building": the enclosing mapped area
@@ -2661,12 +2320,25 @@ async function runGeometryScenarios({ page, run, settle, overpassRequests }) {
   await teleport(37.7955, -122.3937, 2500, -60);
   await settle(1500);
   t0 = Date.now();
-  const ferry = await run('resolve_area', { query: 'Ferry Building, San Francisco', around: true, flyTo: false });
+  const ferry = await run('resolve_area', {
+    query: 'Ferry Building, San Francisco',
+    around: true,
+    flyTo: false,
+  });
   timings.ferryMs = Date.now() - t0;
-  const ferryNear = Array.isArray(ferry?.bbox) && Math.abs(ferry.bbox[1] - 37.795) < 0.05 && Math.abs(ferry.bbox[0] + 122.394) < 0.05;
-  report(ferry?.ok === true && ferry?.drawn === true && ferryNear && (ferry?.approximate === true || ['osm', 'openfreemap'].includes(ferry?.source)),
+  const ferryNear =
+    Array.isArray(ferry?.bbox) &&
+    Math.abs(ferry.bbox[1] - 37.795) < 0.05 &&
+    Math.abs(ferry.bbox[0] + 122.394) < 0.05;
+  report(
+    ferry?.ok === true &&
+      ferry?.drawn === true &&
+      ferryNear &&
+      (ferry?.approximate === true ||
+        ['osm', 'openfreemap'].includes(ferry?.source)),
     'geometry: "draw an area around the Ferry Building" draws a reusable landmark area',
-    `areaId=${ferry?.areaId} source=${ferry?.source} approximate=${ferry?.approximate} basis=${ferry?.display?.basis} km2=${ferry?.areaKm2} ms=${timings.ferryMs} err=${ferry?.error || ''}`);
+    `areaId=${ferry?.areaId} source=${ferry?.source} approximate=${ferry?.approximate} basis=${ferry?.display?.basis} km2=${ferry?.areaKm2} ms=${timings.ferryMs} err=${ferry?.error || ''}`,
+  );
   await settle(3000);
   await shot('ferry-building-area');
 
@@ -2675,37 +2347,79 @@ async function runGeometryScenarios({ page, run, settle, overpassRequests }) {
   t0 = Date.now();
   r = await run('find_imagery', { areaId: ferry?.areaId || 'missing' });
   timings.imageryMs = Date.now() - t0;
-  const pinned = await page.evaluate(() => window.__godsEyeView.dataManager.layers.get('recent-imagery')?.module?.getSnapshot?.().pins?.a?.key || null);
+  const pinned = await page.evaluate(
+    () =>
+      window.__godsEyeView.dataManager.layers
+        .get('recent-imagery')
+        ?.module?.getSnapshot?.().pins?.a?.key || null,
+  );
   if (r?.code === 'CATALOG_UNAVAILABLE' || r?.code === 'SEARCH_TIMEOUT') {
-    skipped('geometry: "find recent imagery of this area" pins the best acquisition', `catalog: ${r?.error}`);
-  } else {
-    report(r?.ok === true && (r?.count === 0 ? r?.shown === null : Boolean(r?.shown?.date) && String(pinned).endsWith(`:${r.shown.date}`)),
+    skipped(
       'geometry: "find recent imagery of this area" pins the best acquisition',
-      `count=${r?.count} shown=${JSON.stringify(r?.shown)} pinned=${pinned} ms=${timings.imageryMs} err=${r?.error || ''}`);
+      `catalog: ${r?.error}`,
+    );
+  } else {
+    report(
+      r?.ok === true &&
+        (r?.count === 0
+          ? r?.shown === null
+          : Boolean(r?.shown?.date) &&
+            String(pinned).endsWith(`:${r.shown.date}`)),
+      'geometry: "find recent imagery of this area" pins the best acquisition',
+      `count=${r?.count} shown=${JSON.stringify(r?.shown)} pinned=${pinned} ms=${timings.imageryMs} err=${r?.error || ''}`,
+    );
   }
   await settle(4000);
   await shot('recent-imagery-area');
-  await run('set_layer_visibility', { layerId: 'recent-imagery', enabled: false });
+  await run('set_layer_visibility', {
+    layerId: 'recent-imagery',
+    enabled: false,
+  });
 
   // (G5) Bulk place search without an operator Overpass: a plain refusal.
-  const configured = await page.evaluate(() => fetch('/api/overpass/status').then((res) => res.json()).catch(() => null));
+  const configured = await page.evaluate(() =>
+    fetch('/api/overpass/status')
+      .then((res) => res.json())
+      .catch(() => null),
+  );
   r = await run('osm_query', { what: 'hospitals' });
   if (configured?.configured) {
-    skipped('geometry: place search without an operator Overpass is refused', 'this server has OVERPASS_UPSTREAMS');
+    skipped(
+      'geometry: place search without an operator Overpass is refused',
+      'this server has OVERPASS_UPSTREAMS',
+    );
   } else {
-    report(r?.ok === false && r?.code === 'OVERPASS_NOT_CONFIGURED',
-      'geometry: place search without an operator Overpass is refused', `code=${r?.code} error=${r?.error}`);
+    report(
+      r?.ok === false && r?.code === 'OVERPASS_NOT_CONFIGURED',
+      'geometry: place search without an operator Overpass is refused',
+      `code=${r?.code} error=${r?.error}`,
+    );
   }
 
   const nominatimUsed = nominatimCount() - nominatimStart;
   const overpass = overpassRequests.slice(overpassStart);
-  console.log(`  geometry timings: ${JSON.stringify(timings)}; public Nominatim requests: ${nominatimUsed}`);
-  report(overpass.length === 0, 'geometry: no Overpass request', overpass.slice(0, 3).join(' | ') || 'none');
-  report(nominatimUsed <= 15, 'geometry: public Nominatim requests within budget (15)', `used=${nominatimUsed}`);
+  console.log(
+    `  geometry timings: ${JSON.stringify(timings)}; public Nominatim requests: ${nominatimUsed}`,
+  );
+  report(
+    overpass.length === 0,
+    'geometry: no Overpass request',
+    overpass.slice(0, 3).join(' | ') || 'none',
+  );
+  report(
+    nominatimUsed <= 15,
+    'geometry: public Nominatim requests within budget (15)',
+    `used=${nominatimUsed}`,
+  );
   await run('clear_annotations', {});
 }
 
-const NOMINATIM_STATE = path.join(ROOT, '.gev-cache', 'nominatim', 'state.json');
+const NOMINATIM_STATE = path.join(
+  ROOT,
+  '.gev-cache',
+  'nominatim',
+  'state.json',
+);
 function nominatimCount() {
   try {
     return JSON.parse(fs.readFileSync(NOMINATIM_STATE, 'utf8')).count || 0;
@@ -2714,12 +2428,7 @@ function nominatimCount() {
   }
 }
 
-async function runOutlineAcceptance({
-  page,
-  run,
-  settle,
-  overpassRequests,
-}) {
+async function runOutlineAcceptance({ page, run, settle, overpassRequests }) {
   const trace = [];
   page.on('console', (msg) => {
     const text = msg.text();
@@ -2729,21 +2438,23 @@ async function runOutlineAcceptance({
   const overpassStart = overpassRequests.length;
   if (SHOT_DIR) fs.mkdirSync(path.resolve(ROOT, SHOT_DIR), { recursive: true });
 
-  const teleport = (ask) => page.evaluate(({ lat, lon, height }) => {
-    const { viewer } = window.__godsEyeView;
-    viewer.camera.cancelFlight();
-    viewer.camera.setView({
-      destination: viewer.scene.globe.ellipsoid.cartographicToCartesian({
-        longitude: (lon * Math.PI) / 180,
-        latitude: (lat * Math.PI) / 180,
-        height,
-      }),
-    });
-  }, ask);
+  const teleport = (ask) =>
+    page.evaluate(({ lat, lon, height }) => {
+      const { viewer } = window.__godsEyeView;
+      viewer.camera.cancelFlight();
+      viewer.camera.setView({
+        destination: viewer.scene.globe.ellipsoid.cartographicToCartesian({
+          longitude: (lon * Math.PI) / 180,
+          latitude: (lat * Math.PI) / 180,
+          height,
+        }),
+      });
+    }, ask);
 
   const rungOf = (lines, state) => {
     for (const line of lines) {
-      const m = /→ (openfreemap|nominatim)\b/.exec(line) ||
+      const m =
+        /→ (openfreemap|nominatim)\b/.exec(line) ||
         /bundled → ([a-z-]+)/.exec(line) ||
         /\((us-census|datasf|wof|natural-earth),/.exec(line);
       if (m) return m[1];
@@ -2766,11 +2477,18 @@ async function runOutlineAcceptance({
     let state = null;
     for (let i = 0; i < 120; i += 1) {
       state = await page.evaluate((l) => {
-        const it = (window.__gevAnnotations?.list?.() || []).find((a) => a.label === l);
+        const it = (window.__gevAnnotations?.list?.() || []).find(
+          (a) => a.label === l,
+        );
         if (!it) return null;
         return {
           ring: Array.isArray(it.ring) ? it.ring.length : 0,
-          parts: Array.isArray(it.polygons) && it.polygons.length ? it.polygons.length : (it.ring ? 1 : 0),
+          parts:
+            Array.isArray(it.polygons) && it.polygons.length
+              ? it.polygons.length
+              : it.ring
+                ? 1
+                : 0,
           synthesized: Boolean(it.synthesized),
           unavailable: Boolean(it.outlineUnavailable),
           pending: Boolean(it.pendingOutline),
@@ -2794,11 +2512,15 @@ async function runOutlineAcceptance({
   const table = [];
   // --only "Paris|Stanford" reruns a few rows.
   const only = ONLY ? ONLY.split('|') : null;
-  for (const ask of OUTLINE_ASKS.filter((a) => !only || only.some((o) => a.target.includes(o)))) {
+  for (const ask of OUTLINE_ASKS.filter(
+    (a) => !only || only.some((o) => a.target.includes(o)),
+  )) {
     const cold = await once(ask);
     if (SHOT_DIR && ask.shot) {
       await settle(HEADFUL ? 6000 : 2500);
-      await page.screenshot({ path: path.resolve(ROOT, SHOT_DIR, `${ask.shot}.png`) });
+      await page.screenshot({
+        path: path.resolve(ROOT, SHOT_DIR, `${ask.shot}.png`),
+      });
     }
     const warm = await once(ask);
     const rendered = Boolean(cold.state?.ring >= 4) && !cold.state?.synthesized;
@@ -2815,28 +2537,52 @@ async function runOutlineAcceptance({
       nominatim: cold.nominatim + warm.nominatim,
     };
     table.push(row);
-    const detail = `rung=${row.rung} parts=${row.parts} cold=${row.coldMs}ms warm=${row.warmMs}ms ` +
+    const detail =
+      `rung=${row.rung} parts=${row.parts} cold=${row.coldMs}ms warm=${row.warmMs}ms ` +
       `nominatim=${row.nominatim}${row.approximate ? ' approximate' : ''}` +
       (rendered ? '' : ` trace=${trace.slice(-2).join(' | ').slice(0, 300)}`);
-    if (rendered) report(true, `outlines: ${ask.group} "${ask.target}"`, detail);
-    else skipped(`outlines: ${ask.group} "${ask.target}" (no exact outline)`, detail);
+    if (rendered)
+      report(true, `outlines: ${ask.group} "${ask.target}"`, detail);
+    else
+      skipped(
+        `outlines: ${ask.group} "${ask.target}" (no exact outline)`,
+        detail,
+      );
   }
   await run('clear_annotations', {});
 
   const overpass = overpassRequests.slice(overpassStart);
-  report(overpass.length === 0, 'outlines: no request reached Overpass during the run',
-    `overpass=${overpass.length} ${overpass.slice(0, 2).join(' ')}`);
+  report(
+    overpass.length === 0,
+    'outlines: no request reached Overpass during the run',
+    `overpass=${overpass.length} ${overpass.slice(0, 2).join(' ')}`,
+  );
   const used = nominatimCount() - nominatimStart;
-  report(used <= 30, 'outlines: public Nominatim requests within the run budget (30)', `used=${used}`);
+  report(
+    used <= 30,
+    'outlines: public Nominatim requests within the run budget (30)',
+    `used=${used}`,
+  );
 
-  console.log('\n  | Group | Ask | Rung | Outline | Parts | Cold ms | Warm ms | Nominatim |');
+  console.log(
+    '\n  | Group | Ask | Rung | Outline | Parts | Cold ms | Warm ms | Nominatim |',
+  );
   console.log('  |---|---|---|---|---|---|---|---|');
   for (const row of table) {
-    const outline = row.rendered ? 'yes' : row.approximate ? 'approximate' : 'no (point)';
-    console.log(`  | ${row.group} | ${row.ask} | ${row.rung} | ${outline} | ${row.parts} | ${row.coldMs} | ${row.warmMs} | ${row.nominatim} |`);
+    const outline = row.rendered
+      ? 'yes'
+      : row.approximate
+        ? 'approximate'
+        : 'no (point)';
+    console.log(
+      `  | ${row.group} | ${row.ask} | ${row.rung} | ${outline} | ${row.parts} | ${row.coldMs} | ${row.warmMs} | ${row.nominatim} |`,
+    );
   }
   if (SHOT_DIR)
-    fs.writeFileSync(path.resolve(ROOT, SHOT_DIR, 'outline-table.json'), JSON.stringify(table, null, 2));
+    fs.writeFileSync(
+      path.resolve(ROOT, SHOT_DIR, 'outline-table.json'),
+      JSON.stringify(table, null, 2),
+    );
 }
 
 // ── Main ────────────────────────────────────────────────────

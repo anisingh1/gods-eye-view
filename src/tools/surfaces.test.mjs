@@ -23,15 +23,15 @@ test('each surface offers the tools the table does not turn off', () => {
   for (const name of [
     'show_in_gods_eye_view',
     'situation_brief',
-    'aircraft_in_area',
+    'get_earthquakes',
   ])
     assert.ok(mcp.includes(name), name);
   for (const name of ['search_places', 'plan_route', 'get_weather'])
     assert.ok(!mcp.includes(name), name);
   const voice = names(toolsForSurface(coreTools, 'voice'));
   assert.ok(voice.includes('get_weather'));
-  assert.ok(voice.includes('military_awareness'));
-  assert.ok(!voice.includes('aircraft_in_area'));
+  assert.ok(voice.includes('get_transit_vehicles'));
+  assert.ok(!voice.includes('get_earthquakes'));
 });
 
 test('overrides turn a tool on or off for one surface', () => {

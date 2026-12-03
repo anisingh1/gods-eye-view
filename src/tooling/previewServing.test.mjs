@@ -46,7 +46,6 @@ test('real dev and built-preview servers serve provider JSON and terminate unkno
     '<!doctype html><title>Preview fixture</title><p>Built application</p>',
   );
   for (const [name, value] of Object.entries({
-    AISSTREAM_API_KEY: '',
     FIRMS_MAP_KEY: '',
     OPENAQ_API_KEY: '',
     FIRMS_API_KEY: '',
@@ -55,14 +54,6 @@ test('real dev and built-preview servers serve provider JSON and terminate unkno
     GOOGLE_MAPS_SERVER_API_KEY: '',
     MAPILLARY_CLIENT_TOKEN: '',
     OPENAI_API_KEY: '',
-    OPENSKY_AUTH_MODE: 'anon',
-    OPENSKY_CLIENT_ID: '',
-    OPENSKY_CLIENT_SECRET: '',
-    CCTV_FORCE_AUSTIN: '0',
-    CCTV_SOURCES_FILE: path.join(root, 'absent.json'),
-    CCTV_SOURCES_JSON: JSON.stringify([
-      { id: 'fixture', lat: 30.27, lon: -97.74 },
-    ]),
   })) {
     const before = process.env[name];
     process.env[name] = value;
@@ -75,15 +66,7 @@ test('real dev and built-preview servers serve provider JSON and terminate unkno
   t.mock.method(globalThis, 'fetch', async (raw, options) => {
     const url = new URL(raw);
     if (url.hostname === '127.0.0.1') return nativeFetch(raw, options);
-    assert.ok(
-      ['opensky-network.org', 'api.adsb.lol'].includes(url.hostname),
-      url.origin,
-    );
-    return Response.json({
-      time: Math.floor(Date.now() / 1000),
-      states: [],
-      ac: [],
-    });
+    assert.fail(`Unexpected upstream request: ${url.origin}`);
   });
   const base = {
     root,
@@ -110,9 +93,9 @@ test('real dev and built-preview servers serve provider JSON and terminate unkno
     const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
     try {
       for (const [route, status] of [
-        ['/api/flights', 200],
-        ['/api/military', 200],
-        ['/api/adsbdb/type/invalid', 400],
+        ['/api/flights', 404],
+        ['/api/military', 404],
+        ['/api/adsbdb/type/invalid', 404],
         ['/api/firms/status', 200],
         ['/api/air-quality/openaq', 428],
         ['/api/fire-perimeters/inciweb/publication/invalid', 400],
@@ -123,9 +106,10 @@ test('real dev and built-preview servers serve provider JSON and terminate unkno
         ['/api/terrain/heights?points=invalid', 400],
         ['/api/overpass', 405],
         ['/api/overpass/status', 200],
-        ['/api/cctv/sources', 200],
+        ['/api/cctv/sources', 404],
         ['/api/layer-counts', 200],
-        ['/api/gbfs/', 400],
+        ['/api/gbfs/', 404],
+        ['/api/celestrak/invalid!', 404],
         ['/api/tomtom/status', 200],
         // The Street Level QA gate intercepts these in the browser; this is
         // the check that the real servers register them.
@@ -152,8 +136,6 @@ test('real dev and built-preview servers serve provider JSON and terminate unkno
           route,
         );
         const body = await response.json();
-        if (route === '/api/cctv/sources')
-          assert.equal(body.sources[0].id, 'fixture');
         if (route === '/api/layer-counts') {
           assert.ok(Array.isArray(body.counts), route);
           assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -170,9 +152,6 @@ test('real dev and built-preview servers serve provider JSON and terminate unkno
           assert.equal(response.headers.get('cache-control'), 'no-store');
         }
       }
-      const tle = await fetch(origin + '/api/celestrak/invalid!');
-      assert.equal(tle.status, 400);
-      assert.equal(await tle.text(), 'invalid group');
       if (isPreview) {
         const write = await fetch(origin + '/api/setup/keys', {
           method: 'POST',

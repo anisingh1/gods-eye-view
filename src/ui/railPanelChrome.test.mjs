@@ -165,10 +165,10 @@ test('the default theme geometry change leaves the base gutters alone', () => {
   assert.match(display?.body || '', /font-size:\s*12px/);
 });
 
-test('Data Layers, Context and Space Missions share the 14px side gutters', () => {
+test('Data Layers and Context share the 14px side gutters', () => {
   const gutters = rules.find(
     ({ selector, body }) =>
-      /:is\(\s*\.data-panel-inner,\s*\.global-context-panel-inner,\s*\.space-missions-panel-inner\s*\)$/.test(
+      /:is\(\s*\.data-panel-inner,\s*\.global-context-panel-inner\s*\)$/.test(
         selector,
       ) && /padding-left:\s*14px/.test(body),
   );

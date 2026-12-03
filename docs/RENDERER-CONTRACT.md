@@ -30,11 +30,7 @@ own `.d.ts`:
   fades its items toward the limb;
 - `gods-eye-view/render/windStreamlines`: the wind field's streamlines;
 - `gods-eye-view/geo/screenCluster`: screen-space clustering;
-- `gods-eye-view/fleet`: fleet contacts as the Flights and Vessels layers
-  draw them: the fleet model set and its loader, which model and size an
-  aircraft or a vessel takes, the distances a contact's icon hands over to
-  its model at, how a model is lit, tinted and posed, and the vessel hull
-  sprites.
+- `gods-eye-view/fleet`: procedural transit, rail and ferry models, their loader, type selection, sizing, lighting, tint and pose.
 
 `src/render/neutralExports.test.mjs` checks that each is declared, that its
 names match what it exports, that it type-checks under strict TypeScript and
@@ -51,17 +47,17 @@ and what it gives back (the camera port and its two frame steps).
 A renderer is created by a `RendererPlugin` (`{ id, create(options) }`). It
 exposes nine ports, each typed in its own file in `src/render/contract/`:
 
-| Port      | File           | Covers                                                                  |
-| --------- | -------------- | ----------------------------------------------------------------------- |
-| `frame`   | `frame.d.ts`   | The render-on-demand loop, frame phases, continuous holds, scene time   |
-| `globe`   | `globe.d.ts`   | Base (photoreal, terrain, vector, imagery), imagery layers, split, sky  |
-| `draw`    | `draw.d.ts`    | Draw sets: icons, points, lines, shapes, models, quads, meshes, fields  |
-| `camera`  | `camera.d.ts`  | Pose, views, flights, `lookAt`, follow, user controls, events, matrices |
-| `query`   | `query.d.ts`   | Picks, projection, rays, heights                                        |
-| `input`   | `input.d.ts`   | Pointer events with their pick made, leases, stock behaviours           |
-| `effects` | `effects.d.ts` | Screen styles, bloom, sharpen, screen modulation                        |
-| `credits` | `credits.d.ts` | Data credits owed                                                       |
-| `quality` | `quality.d.ts` | Quality knobs, device facts, frame signals                              |
+| Port      | File           | Covers                                                                     |
+| --------- | -------------- | -------------------------------------------------------------------------- |
+| `frame`   | `frame.d.ts`   | The render-on-demand loop, frame phases, continuous holds, scene time      |
+| `globe`   | `globe.d.ts`   | Base (photoreal, terrain, vector, imagery), imagery layers, split, sky     |
+| `draw`    | `draw.d.ts`    | Draw sets: icons, points, lines, shapes, models, quads, meshes, fields     |
+| `camera`  | `camera.d.ts`  | Pose, views, flights, `lookAt`, follow, user controls, events, matrices    |
+| `query`   | `query.d.ts`   | Picks, projection, rays, heights                                           |
+| `input`   | `input.d.ts`   | Pointer events with their pick made, leases, stock behaviours              |
+| `effects` | `effects.d.ts` | Renderer effect primitives; application fixes bloom off and sharpen at 0.8 |
+| `credits` | `credits.d.ts` | Data credits owed                                                          |
+| `quality` | `quality.d.ts` | Quality knobs, device facts, frame signals                                 |
 
 Version `0` is still being shaped, and not only by additions. Members
 were removed or replaced (among them `camera.move`, `look`,
@@ -80,8 +76,7 @@ optional:
   is placed in, as a column-major 4×4 matrix to ECEF: a follow's own frame
   (east-north-up, or the orbit frame `autodetect` chose), a `lookAt`
   target's east-north-up frame, or the identity. `setView` keeps that frame
-  while it places a world pose. A share link's follow offset is
-  re-expressed in it, satellites included.
+  while it places a world pose. A controller can express its camera offset in that frame.
 - `camera.visiblePoints(points, horizonMarginM)` (capability `pointVisibility`)
   is whether any of the points may be on screen: `false` only when their
   bounding sphere is outside the view or all of them are below the horizon
@@ -260,7 +255,7 @@ optional:
   its part's matrix, read from a small texture written in place when the
   parts change and each frame a part of a model in view spins (a model out
   of view or under 4 pixels across is not turned and asks for no frame),
-  composed with `maskColor`, `unlit` and `thermal`. A moved part's material
+  composed with `maskColor` and `unlit`. A moved part's material
   normal (its normal map and back-face flip kept) turns by the inverse
   transpose of its matrix, exact under `axisScale`; a hidden part draws
   nothing and a highlighted one is mixed toward its colour. A model at rest
@@ -333,8 +328,7 @@ jump: from its first frame the eye is in the target's frame, and over
 `viewFrom`, by the one rule in `src/render/camera/followTransition.js`
 (its offset and its view each turned and eased with smoothstep, the view
 ending on the target with no roll). The Cesium port, the stub and a camera
-controller import that rule rather than restating it. The tracked aircraft
-and followed trains use it with a `viewFrom` taken from the camera
+controller import that rule rather than restating it. Followed trains use it with a `viewFrom` taken from the camera
 at the click: the eye's own view direction at its own range from the target,
 so neither changes and only the eye's place moves, sliding the target to the
 centre. The check `camera.follow.transition` pins it.
@@ -447,7 +441,7 @@ plane through its position (a hull above its waterline). Each changes live.
 The Cesium port passes the bytes as the model's `gltf` with its url as the
 base path, scales its model matrix along the axes Cesium's glTF axis
 correction turns them to, paints the mask in a custom shader per colour
-(unlit under `unlit` shading, left out under `thermal`), and clips with a
+(unlit under `unlit` shading), and clips with a
 clipping plane through the model's origin. The checks `draw.models.bytes`
 and `draw.models.fleet` cover them.
 
@@ -525,7 +519,7 @@ colours and shows on lines of every mode and style (a draped solid line as
 ground instances, any other as a primitive a segment with a material of its
 own, recoloured and shown in place; an arrow's head on its last segment, a
 pattern keeping its image; the check `draw.lines.segmentStyles`), and image
-fills on clamped ellipses, cut finely so a round image (the launch pad zone's
+fills on clamped ellipses, cut finely so a round image (a geographic
 rim) runs round. A clamped colour fill whose geometry alone changes is drawn
 alone where it now is, in the same frame. A hidden line that cannot settle
 into a static batch leaves its polyline collection until it shows again, since
@@ -730,8 +724,7 @@ on (no `renderer.id`, no engine type, no engine object's presence).
   application on the stub with no capability at all. It fails when the page
   requests any Cesium module or asset, when the credits line is not shown
   with its data credits, on a page or console error, or when a
-  data layer (flights, military aircraft, transit, traffic, CCTV, vessels,
-  weather, wind, satellites, FIRMS, wildlife, shipwrecks, news) fails to
+  data layer (transit, traffic, weather, wind, FIRMS, wildlife, shipwrecks, news) fails to
   turn on or off; `--strict` also fails
   a layer that draws nothing on the stub (it needs the live feeds).
   `src/app/scene.test.mjs` runs the scene itself on the stub in Node.

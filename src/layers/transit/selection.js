@@ -30,8 +30,7 @@ export function createSelection({ state, services, parts }) {
 
   /**
    * The card's anchor: the selected marker's CURRENT position, read by the
-   * overlay host on every paint. A getter, not a clone — the host accepts one
-   * (the tracked-aircraft readout uses the same), so the anchor moves with the
+   * overlay host on every paint. A getter, not a clone, so the anchor moves with the
    * sprite at frame rate, through poll arrivals, settling, a late floor and a
    * reset alike, with no per-frame work here. Null when there is nothing to
    * anchor to: a hidden or removed marker draws no card, unless the vehicle's
@@ -58,12 +57,6 @@ export function createSelection({ state, services, parts }) {
       ? state._vehicles.get(state._selectedKey)
       : null;
     if (!entry) return;
-    // A vehicle a first-person view rides shows no card.
-    if (entry.key === state._cockpitSubjectKey) {
-      state._selectedCardText = null;
-      state._overlayHost.clearSource(TRANSIT_SELECTED_OVERLAY_SOURCE_ID);
-      return;
-    }
     const now = Date.now();
     if (!force && now - state._selectedCardAt < SELECTED_CARD_REFRESH_MS)
       return;
@@ -121,8 +114,7 @@ export function createSelection({ state, services, parts }) {
   /**
    * Select a vehicle. `byUser` marks a selection the user made (a click, or
    * focusVehicle), even of the selected vehicle again: its time is the
-   * snapshot's `selectedAtMs` (cockpitSubject.js). A first-person view's hold
-   * selects without it.
+   * snapshot's `selectedAtMs` (selectedVehicle.js).
    */
   function selectVehicle(key, { byUser = false } = {}) {
     clearSelection();
@@ -140,18 +132,13 @@ export function createSelection({ state, services, parts }) {
   }
 
   function onKeyDown(event) {
-    // While a first-person view rides the vehicle, Escape is the view's.
-    if (state._cockpitSubjectKey) return;
     if (event.key === 'Escape' && state._selectedKey) clearSelection();
   }
 
   function installClickHandler(viewer) {
     if (state._clickSubscription) return;
-    // The dispatcher maps a sensor-style click back into the pick buffer
-    // (src/input/sensorPick.js) and skips it while a tool holds the pointer.
+    // The dispatcher skips layer selection while a tool holds the pointer.
     state._clickSubscription = inputFor(viewer).onClick((event) => {
-      // A held vehicle keeps the selection until its view lets it go.
-      if (state._cockpitSubjectKey) return;
       const position = event.position;
       // A marker is an item of one of this layer's two sets, by its key.
       const hit = event.drawHit;
@@ -179,11 +166,10 @@ export function createSelection({ state, services, parts }) {
       if (state._selectedKey) clearSelection();
     });
     document.addEventListener('keydown', onKeyDown);
-    // Another layer selected something: let our vehicle go, unless a
-    // first-person view holds it.
+    // Another layer selected something: let our vehicle go.
     offSelectionYield ??= yieldSelectionToOthers(
       'transit',
-      () => Boolean(state._selectedKey) && !state._cockpitSubjectKey,
+      () => Boolean(state._selectedKey),
       () => clearSelection(),
     );
   }

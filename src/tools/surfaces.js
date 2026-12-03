@@ -16,23 +16,14 @@ const mcpOff = Object.freeze({ mcp: false });
 export const TOOL_SURFACES = Object.freeze({
   // Voice runs inside the app, so a link to it adds nothing.
   show_in_gods_eye_view: voiceOff,
-  // Only the God's Eye View panel calls this, to load the app.
+  // Only the Locus panel calls this, to load the app.
   panel_request: voiceOff,
-  // Voice has an app action of the same name.
-  next_satellite_pass: voiceOff,
   // Voice receives text only, so tools that answer with an image are off.
   get_weather_map: voiceOff,
   get_recent_imagery: voiceOff,
-  get_cctv_snapshot: voiceOff,
-  // Voice answers these from the loaded layers with analyst_query.
-  aircraft_in_area: voiceOff,
-  vessels_in_area: voiceOff,
-  find_aircraft: voiceOff,
-  find_vessel: voiceOff,
   get_earthquakes: voiceOff,
   get_active_fires: voiceOff,
   find_infrastructure: voiceOff,
-  satellites_overhead: voiceOff,
   // MCP leads with what the globe shows; assistants already search places,
   // plan routes and report weather, and these layers add little in a chat.
   search_places: mcpOff,
@@ -42,7 +33,6 @@ export const TOOL_SURFACES = Object.freeze({
   get_wind: mcpOff,
   get_regional_brief: mcpOff,
   find_radio_stations: mcpOff,
-  get_bike_share: mcpOff,
   get_transit_vehicles: mcpOff,
 });
 
@@ -73,7 +63,7 @@ export function toolsForSurface(tools, surface, overrides = {}) {
 /**
  * A view of a composed catalog that lists and calls only the tools a surface
  * offers. Tools that combine others still reach the whole catalog, so a
- * composite such as military_awareness keeps its sections on every surface.
+ * composite such as situation_brief keeps its sections on every surface.
  */
 export function catalogForSurface(catalog, surface, overrides = {}) {
   const offered = new Set(

@@ -204,7 +204,7 @@ const CELL_ORIGIN = 8192;
  * duplicate-visit set the original kept is unnecessary — `overlaps` is pure, so
  * re-testing the same rectangle in a second cell returns the same answer.
  */
-class SpatialHash {
+export class SpatialHash {
   constructor(cellSize = CELL_SIZE_PX) {
     this.cellSize = cellSize;
     this.cells = new Map();

@@ -3,12 +3,11 @@
  * @description Pre-loads the globe imagery a narrow, nadir-looking, moving
  * camera is about to pass over.
  *
- * A view 10 to 40 km wide carried along an orbit (about 7 km/s over the
- * ground) outruns the imagery under it. The renderer watches its own
- * camera: once the vertical field of view is as narrow as an orbital view
- * at 16x (`ORBITAL_PREFETCH_MIN_ZOOM`) for the camera's height, the camera
+ * A narrow view moving quickly over the ground can outrun its imagery.
+ * The renderer watches its own camera: once the vertical field of view
+ * reaches the narrow-view threshold (`PREFETCH_MIN_ZOOM`) for its height, the camera
  * looks straight down and it moves over the ground, it asks the globe's
- * base imagery every ORBITAL_PREFETCH_INTERVAL_MS for the tiles the view
+ * base imagery every PREFETCH_INTERVAL_MS for the tiles the view
  * will need 5 to 20 s ahead (`groundTrackAhead`), at the level Cesium will
  * draw there (`imageryLevelForView`), so the browser has them cached when
  * the view gets there.
@@ -16,7 +15,7 @@
  * The requests are throttled at the lowest priority: Cesium's request
  * scheduler declines one while the imagery server's slots are taken by the
  * tiles on screen or the scheduler is full, and a declined tile is asked
- * again on a later look-ahead. At most ORBITAL_PREFETCH_MAX_TILES a time;
+ * again on a later look-ahead. At most PREFETCH_MAX_TILES a time;
  * the last PREFETCH_MEMORY tiles asked for are not asked again unless their
  * request was dropped, and a new base map starts the memory over. When the
  * view widens again the requests still pending are cancelled and the memory
@@ -26,18 +25,18 @@
  */
 import * as Cesium from 'cesium';
 import {
-  ORBITAL_EARTH_RADIUS_M,
-  ORBITAL_PREFETCH_INTERVAL_MS,
-  ORBITAL_PREFETCH_MAX_TILES,
-  ORBITAL_PREFETCH_MIN_ZOOM,
+  MEAN_EARTH_RADIUS_M,
+  PREFETCH_INTERVAL_MS,
+  PREFETCH_MAX_TILES,
+  PREFETCH_MIN_ZOOM,
   centreLinesFirst,
   footprintWidthKm,
   fovForZoom,
   groundTrackAhead,
   imageryLevelForView,
-  orbitalBaseFovRad,
+  baseViewFovRad,
   tilesForPoints,
-} from '../../cockpitOrbital.js';
+} from './imageryLookAheadMath.js';
 
 /** Tiles remembered as asked for while the view stays narrow. */
 const PREFETCH_MEMORY = 512;
@@ -55,7 +54,7 @@ const MIN_GROUND_SPEED_MPS = 100;
 const MOTION_SAMPLE_MS = 250;
 
 /** A motion measured longer ago than this is no longer trusted, ms. */
-const MOTION_MAX_AGE_MS = 2 * ORBITAL_PREFETCH_INTERVAL_MS;
+const MOTION_MAX_AGE_MS = 2 * PREFETCH_INTERVAL_MS;
 
 const toRadians = (deg) => (deg * Math.PI) / 180;
 const toDegrees = (rad) => (rad * 180) / Math.PI;
@@ -91,7 +90,7 @@ function groundMove(from, to) {
     Math.sin(dLat / 2) ** 2 +
     Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
   const distanceM =
-    2 * ORBITAL_EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(a)));
+    2 * MEAN_EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(a)));
   const bearingDeg = toDegrees(
     Math.atan2(
       Math.sin(dLon) * Math.cos(lat2),
@@ -191,8 +190,8 @@ export function preloadImageryAhead(viewer, { now = () => Date.now() } = {}) {
       }
       sampleMotion(cartographic, nowMs);
       const threshold = fovForZoom(
-        orbitalBaseFovRad(altitudeM),
-        ORBITAL_PREFETCH_MIN_ZOOM,
+        baseViewFovRad(altitudeM),
+        PREFETCH_MIN_ZOOM,
       );
       if (!(fovy <= threshold * (1 + 1e-6))) {
         deactivate();
@@ -201,7 +200,7 @@ export function preloadImageryAhead(viewer, { now = () => Date.now() } = {}) {
       active = true;
       // Tilted, the view looks off the track the pre-load follows.
       if (!looksAtNadir(camera)) return 0;
-      if (nowMs - lastAskMs < ORBITAL_PREFETCH_INTERVAL_MS) return 0;
+      if (nowMs - lastAskMs < PREFETCH_INTERVAL_MS) return 0;
       // The look-ahead runs at live speed: with the scene clock paused,
       // played back or moved, the view will not pass where it points.
       const sceneTime = viewer.clock?.currentTime;
@@ -255,12 +254,12 @@ export function preloadImageryAhead(viewer, { now = () => Date.now() } = {}) {
             : undefined,
       });
       if (level === null) return 0;
-      const R = ORBITAL_EARTH_RADIUS_M;
+      const R = MEAN_EARTH_RADIUS_M;
       const track = {
         latitude: toDegrees(cartographic.latitude),
         longitude: toDegrees(cartographic.longitude),
         groundTrackDeg: motion.bearingDeg,
-        // groundTrackAhead scales an orbital speed down to the ground.
+        // groundTrackAhead projects camera-height speed onto the ground.
         velocityMps: (motion.groundMps * (R + altitudeM)) / R,
         altitudeM,
       };
@@ -271,7 +270,7 @@ export function preloadImageryAhead(viewer, { now = () => Date.now() } = {}) {
         centreLinesFirst(groundTrackAhead(track, viewKm)),
         level,
         {
-          maxTiles: ORBITAL_PREFETCH_MAX_TILES,
+          maxTiles: PREFETCH_MAX_TILES,
           skip: (key) => remembered.has(key),
         },
       );

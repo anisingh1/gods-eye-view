@@ -3,7 +3,7 @@ import {
   GNSS_WINDOW_MS,
   normalizeGnssAircraft,
 } from '../../src/layers/gnss/records.js';
-import { adsbLolFallbackAnchor } from './aircraft/opensky.js';
+import { queryAnchor } from './common/anchor.js';
 import { coalesceProxyRequest, readResponseJsonCapped } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
 
@@ -28,7 +28,7 @@ const TIMEOUT_MS = 10_000;
 
 /** Snap a view anchor to a whole degree so nearby views share one upstream read. */
 export function gnssIntegrityAnchor(url) {
-  const anchor = adsbLolFallbackAnchor({ url });
+  const anchor = queryAnchor({ url });
   if (!anchor) return null;
   return {
     lat: Math.round(anchor.latitude),

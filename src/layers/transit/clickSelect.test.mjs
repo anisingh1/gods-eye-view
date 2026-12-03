@@ -13,6 +13,12 @@ import {
 import { distance, fromDegrees, normalize, sub } from '../../geo/index.js';
 import { bindClickCamera, dragOnMap } from '../../testSupport/clickCamera.mjs';
 import { createSelection } from './selection.js';
+import {
+  followedOf,
+  followedPosition,
+  resumeFollowing,
+  stopFollowing,
+} from '../../data/followed.js';
 
 const part = (named = {}) =>
   new Proxy(named, {
@@ -41,7 +47,6 @@ function transitLayer(t) {
     _overlayHost: part(),
     _selectedKey: null,
     _detectRevision: 0,
-    _cockpitSubjectKey: null,
   };
   const selection = createSelection({
     state,
@@ -102,15 +107,38 @@ test('a drag after the click keeps the vehicle selected and the camera free', (t
   assert.equal(app.camera.flights.length, 1);
 });
 
-test('another layer’s selection lets the vehicle go, unless a view rides it', (t) => {
+test('generic following reads the moving transit target and a click resumes normal selection', (t) => {
+  const app = transitLayer(t);
+  const target = {
+    key: `transit:${app.bus.key}`,
+    position: () => app.bus.marker.position,
+  };
+  resumeFollowing(app.viewer, target);
+  assert.equal(followedOf(app.viewer), target);
+  assert.equal(followedPosition(app.viewer, target), app.bus.marker.position);
+  app.bus.marker.position = fromDegrees(-97.71, 30.29, 150);
+  assert.equal(followedPosition(app.viewer, target), app.bus.marker.position);
+  stopFollowing(app.viewer);
+  assert.equal(followedOf(app.viewer), null);
+  resumeFollowing(app.viewer, target);
+  app.click(app.bus.key);
+  assert.equal(
+    followedOf(app.viewer),
+    null,
+    'centring stops the explicit follow',
+  );
+  assert.equal(app.state._selectedKey, app.bus.key);
+  assert.equal(app.camera.flights.length, 1);
+});
+
+test('another layer’s selection always lets the vehicle go', (t) => {
   const app = transitLayer(t);
   app.click(app.bus.key);
-  claimSelection('satellites', '25544');
+  claimSelection('rail', 'feed:train1');
   assert.equal(app.state._selectedKey, null);
   app.click(app.bus.key);
-  app.state._cockpitSubjectKey = app.bus.key;
-  claimSelection('flights', 'abc123');
-  assert.equal(app.state._selectedKey, app.bus.key, 'held by its view');
+  claimSelection('earthquakes', 'event1');
+  assert.equal(app.state._selectedKey, null);
 });
 
 test('a pick selects the vehicle its card names; a label two vehicles share names neither', (t) => {

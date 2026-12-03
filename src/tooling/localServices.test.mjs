@@ -729,15 +729,10 @@ test('Realtime sessions carry supplied tools, and the standalone voice adds the 
     GEV_REALTIME_TOOLS,
   );
   assert.ok(names.includes('get_weather'));
-  assert.ok(names.includes('military_awareness'));
+  assert.ok(names.includes('get_transit_vehicles'));
   assert.ok(!names.includes('show_in_gods_eye_view'));
   assert.ok(!names.includes('aircraft_in_area'));
   assert.ok(!names.includes('get_weather_map'));
-  // The action of the same name answers satellite passes.
-  assert.equal(
-    tools.findLast((tool) => tool.name === 'next_satellite_pass'),
-    GEV_REALTIME_TOOLS.find((tool) => tool.name === 'next_satellite_pass'),
-  );
 });
 
 test('debug logging resolves each supplied application directory independently', async (t) => {
@@ -1346,10 +1341,4 @@ test('the voice instructions name only tools the voice session offers', async ()
     (name) => known.has(name) && !tools.has(name),
   );
   assert.deepEqual(missing, []);
-});
-
-test('the voice instructions send vessels, however heard, to the ships layer', () => {
-  const text = realtimeInstructions();
-  assert.match(text, /"vessels" is easily heard as "visuals"/);
-  assert.match(text, /set_layer_visibility\{layerId:"ais-live-vessels"\}/);
 });

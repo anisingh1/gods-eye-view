@@ -113,7 +113,7 @@ try {
   };
   await sleep(1600);
   await shot('nothing', false, false);
-  await toggle('alpr-cameras', true);
+  await toggle('military-installations', true);
   await page.waitForFunction(
     () =>
       document
@@ -121,9 +121,9 @@ try {
         .innerText.includes('© OpenStreetMap'),
     { timeout: 60000 },
   );
-  await shot('alpr', true, false);
+  await shot('installations', true, false);
   await sleep(6000);
-  await shot('alpr-persistent', true, false);
+  await shot('installations-persistent', true, false);
   await toggle('traffic', true);
   await page.waitForFunction(
     () =>
@@ -132,8 +132,8 @@ try {
         .innerText.includes('© OpenMapTiles'),
     { timeout: 60000 },
   );
-  await shot('alpr-and-traffic', true, true);
-  await toggle('alpr-cameras', false);
+  await shot('installations-and-traffic', true, true);
+  await toggle('military-installations', false);
   await shot('traffic', true, true);
   for (const width of [1280, 1920]) {
     await page.setViewport({ width, height: 900 });
@@ -141,13 +141,7 @@ try {
     await shot(`traffic-${width}`, true, true);
   }
   await page.setViewport({ width: 1440, height: 900 });
-  await page.evaluate(() =>
-    window.__godsEyeView.styleManager.setCleanView(true),
-  );
-  await shot('traffic-clean-ui', true, true);
-  await page.evaluate(() =>
-    window.__godsEyeView.styleManager.setCleanView(false),
-  );
+  await shot('traffic-fixed-view', true, true);
   await toggle('traffic', false);
   await shot('nothing-restored', false, false);
   assert.deepEqual(result.errors, []);

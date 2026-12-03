@@ -10,17 +10,17 @@ const { setLocale } = await import('./i18n/index.js');
 const { hudSummaryHasEnglish, hudSummaryInput } =
   await import('./hudSummaryResponse.js');
 
-const PARTIAL_FLIGHTS = {
-  id: 'flights',
-  name: 'Live Flights',
+const PARTIAL_TRANSIT = {
+  id: 'transit',
+  name: 'Transit',
   enabled: true,
-  stats: { count: 4, partial: true, source: 'opensky' },
+  stats: { count: 4, partial: true, source: 'GTFS-RT' },
 };
 
 function createHud(
   t,
   reply,
-  { places = ['Остин'], locale = 'ru', layers = () => [PARTIAL_FLIGHTS] } = {},
+  { places = ['Остин'], locale = 'ru', layers = () => [PARTIAL_TRANSIT] } = {},
 ) {
   const { elements, publish } = hudReadouts();
   const previous = { document: globalThis.document, window: globalThis.window };
@@ -90,9 +90,9 @@ test('a ru HUD request carries no English layer name', async (t) => {
   const { hud } = createHud(t, {});
   const context = await hud._summaryContext();
   assert.equal(context.locale, 'ru');
-  assert.deepEqual(context.enabledLayerLabels, ['Рейсы онлайн']);
+  assert.deepEqual(context.enabledLayerLabels, ['Общественный транспорт']);
   const input = hudSummaryInput(context);
-  assert.doesNotMatch(input, /Live Flights/, input);
+  assert.doesNotMatch(input, /Transit/, input);
   // The locale signs the dedupe signature; the English names stay local.
   assert.match(JSON.stringify(context), /"locale":"ru"/);
   assert.doesNotMatch(JSON.stringify(context), /englishLayerWords|warning/);
@@ -104,14 +104,17 @@ test('a ru summary shows the state word first and the layer names last', async (
     feedState: 'partial',
   });
   await hud._updateSummary(false, true);
-  assert.equal(shown(), 'ЧАСТИЧНО | Аэропорт задерживает рейсы | РЕЙСЫ ОНЛАЙН');
+  assert.equal(
+    shown(),
+    'ЧАСТИЧНО | Аэропорт задерживает рейсы | ОБЩЕСТВЕННЫЙ ТРАНСПОРТ',
+  );
 });
 
 for (const words of [
-  'Live Flights частично онлайн',
-  'Рейсы онлайн stale данные',
-  'Остин flights частично онлайн',
-  'Austin flights partially online',
+  'Transit частично онлайн',
+  'Общественный транспорт stale данные',
+  'Остин transit частично онлайн',
+  'Austin transit partially online',
 ]) {
   test(`a ru reply echoing English falls back: ${words}`, async (t) => {
     const { hud, shown } = createHud(t, {
@@ -127,7 +130,7 @@ for (const words of [
 test('a view with layers but no place label does not ask the model', async (t) => {
   const { hud, sent, shown } = createHud(
     t,
-    { summary: 'Москва Рейсы онлайн частично', feedState: 'partial' },
+    { summary: 'Москва Общественный транспорт частично', feedState: 'partial' },
     { places: [] },
   );
   await hud._updateSummary(false, true);
@@ -145,13 +148,13 @@ test('a ja request leaves the layer state ids to `overall`', async (t) => {
 
 for (const [locale, summary] of [
   ['ja', '東京上空のstale航空情報'],
-  ['ja', '東京上空のLive Flights'],
+  ['ja', '東京上空のTransit'],
   ['zh-CN', '北京航班stale数据'],
-  ['ru', 'Остин Live-Flights частично'],
+  ['ru', 'Остин Transit частично'],
   ['he', 'תל אביב stale טיסות'],
 ]) {
   test(`English flush against other text is an echo: ${summary}`, () => {
-    assert.ok(hudSummaryHasEnglish(summary, locale, ['stale', 'Live Flights']));
+    assert.ok(hudSummaryHasEnglish(summary, locale, ['stale', 'Transit']));
   });
 }
 
@@ -162,7 +165,7 @@ test('English inside a longer Latin word is not an echo', () => {
 for (const [locale, summary, places] of [
   ['es', 'Tráfico aéreo nominal sobre Madrid', ['Madrid']],
   ['de', 'Fallback Daten über Berlin', ['Berlin']],
-  ['ja', 'Live Flights Plaza周辺', ['Live Flights Plaza']],
+  ['ja', 'Transit Plaza周辺', ['Transit Plaza']],
   ['es', 'Estación Loading Dock Madrid', ['Estación Loading Dock']],
 ]) {
   test(`a ${locale} word that is not an echo is shown: ${summary}`, async (t) => {
@@ -224,16 +227,16 @@ test('a language switch drops the reply in flight and asks again', async (t) => 
 
 test('a reused ru reply carries the current warning, not the cached one', async (t) => {
   // Both layers load an empty view: no count, no lastUpdate yet.
-  let flights = { loading: true, count: 0 };
+  let transit = { loading: true, count: 0 };
   const { hud, shown } = createHud(
     t,
     { summary: 'Остин небо над городом', feedState: 'loading' },
     {
       layers: () => [
-        { id: 'flights', name: 'Live Flights', enabled: true, stats: flights },
+        { id: 'transit', name: 'Transit', enabled: true, stats: transit },
         {
-          id: 'ais',
-          name: 'Live AIS Vessels',
+          id: 'rail',
+          name: 'Rail',
           enabled: true,
           stats: { loading: true, count: 0 },
         },
@@ -241,17 +244,17 @@ test('a reused ru reply carries the current warning, not the cached one', async 
     },
   );
   await hud._updateSummary(false, true);
-  assert.match(shown(), /РЕЙСЫ ОНЛАЙН/, shown());
-  // Live Flights finishes with nothing to show; AIS is still loading.
-  flights = { count: 0 };
+  assert.match(shown(), /ОБЩЕСТВЕННЫЙ ТРАНСПОРТ/, shown());
+  // Transit finishes with nothing to show; Rail is still loading.
+  transit = { count: 0 };
   hud._markSummaryDirty();
   await hud._updateSummary(false);
   assert.match(
     shown(),
-    /^ЗАГРУЗКА \| Остин небо над городом \| СУДА AIS/,
+    /^ЗАГРУЗКА \| Остин небо над городом \| ЖЕЛЕЗНАЯ ДОРОГА/,
     shown(),
   );
-  assert.doesNotMatch(shown(), /РЕЙСЫ ОНЛАЙН/, shown());
+  assert.doesNotMatch(shown(), /ОБЩЕСТВЕННЫЙ ТРАНСПОРТ/, shown());
 });
 
 test('with every feed healthy a reply calling one unavailable falls back', async (t) => {

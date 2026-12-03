@@ -39,7 +39,7 @@ test('every acquisition source can be omitted without losing catalog membership'
 
 test('all acquisition sources may be absent, and enable fails before initializing or fetching', async (t) => {
   const actual = catalog({}, t);
-  assert.equal(actual.layers.length, 41);
+  assert.equal(actual.layers.length, 31);
   const manager = new LayerLifecycle(
     {},
     { getSourceAvailability: actual.getSourceAvailability },
@@ -76,12 +76,12 @@ test('configured sources retain identity; invalid implementations never become u
 test('standalone defaults allow exact replacements and explicit removal, and reject typos', () => {
   const source = { getSnapshot: async () => [] };
   const sources = createStandaloneLayerSources({
-    flights: source,
-    military: null,
+    earthquakes: source,
+    news: null,
   });
-  assert.equal(sources.flights, source);
-  assert.equal(sources.military, null);
-  assert.equal(typeof sources.cctv.getCatalog, 'function');
+  assert.equal(sources.earthquakes, source);
+  assert.equal(sources.news, null);
+  assert.equal(typeof sources.radio.getDirectory, 'function');
   assert.throws(
     () => createStandaloneLayerSources({ fligts: source }),
     /Unknown source/,
@@ -223,31 +223,6 @@ test('availability lookup accepts frozen layers and uses their display names', (
     manager.getAll()[0].stats.error,
     'Fire perimeters: data source not configured',
   );
-});
-
-test('absent military acquisition does not poll, suppress flights, or erase supplied classification', async (t) => {
-  let fetches = 0;
-  t.mock.method(globalThis, 'fetch', async () => {
-    fetches++;
-    throw new Error('Unexpected fallback acquisition');
-  });
-  const actual = catalog(createStandaloneLayerSources({ military: null }), t);
-  const registry = actual.militaryRegistry;
-  assert.equal(actual.getSourceAvailability('flights').available, true);
-  assert.equal(registry.isMilitaryLayerActive(), false);
-  assert.equal(registry.isMilitaryIcao('abc123'), false);
-  registry.registerMilitaryIcaos([' ABC123 ']);
-  await registry.refreshMilitaryRegistryIfStale();
-  assert.equal(registry.isMilitaryIcao('abc123'), true);
-  assert.equal(registry.isMilitaryIcao('def456'), false);
-  const manager = new LayerLifecycle(
-    {},
-    { getSourceAvailability: actual.getSourceAvailability },
-  );
-  manager.register(actual.get('military'));
-  assert.equal(await manager.setEnabled('military', true), false);
-  assert.equal(registry.isMilitaryLayerActive(), false);
-  assert.equal(fetches, 0);
 });
 
 test('a rail source must carry the feed catalog that keeps unbuilt packs out', () => {

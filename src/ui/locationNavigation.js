@@ -12,13 +12,13 @@ export class LocationNavigation {
     placeSearch,
     services,
     navigation,
-    readCockpit,
     operations,
     homeView = null,
+    geolocation = globalThis.navigator?.geolocation,
   }) {
     Object.assign(
       this,
-      { viewer, placeSearch, services, navigation, readCockpit, homeView },
+      { viewer, placeSearch, services, navigation, homeView, geolocation },
       operations,
     );
     this._disposed = false;
@@ -39,9 +39,6 @@ export class LocationNavigation {
       ({ state, change }) => this._handleLocationSearchState(state, change),
       { emitCurrent: false },
     );
-  }
-  get cockpitView() {
-    return this.readCockpit();
   }
   get _navigationGeneration() {
     return this.navigation._navigationGeneration;
@@ -75,6 +72,75 @@ export class LocationNavigation {
 
   subscribeLocationSearch(listener, options) {
     return this._locationState.subscribe(listener, options);
+  }
+
+  async goToCurrentLocation() {
+    if (this._disposed || this._locating) return;
+    if (!this.geolocation?.getCurrentPosition) {
+      this._showToast(
+        t(
+          'Location requires HTTPS or localhost and a browser that supports geolocation.',
+        ),
+      );
+      return;
+    }
+    const generation = this._beginDeferredNavigation('location');
+    if (generation === false) return;
+    this._locating = true;
+    this._publishLocateBusy?.(true);
+    try {
+      let position;
+      try {
+        position = await new Promise((resolve, reject) =>
+          this.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: true,
+            maximumAge: 0,
+            timeout: 15000,
+          }),
+        );
+      } catch (error) {
+        if (this._disposed || generation !== this._navigationGeneration) return;
+        this._showToast(
+          error?.code === 1 || error?.name === 'SecurityError'
+            ? t(
+                'Location access denied. Allow location access in your browser and try again.',
+              )
+            : error?.code === 3
+              ? t('Location request timed out. Please try again.')
+              : t('Unable to determine your location. Please try again.'),
+        );
+        return;
+      }
+      if (this._disposed || generation !== this._navigationGeneration) return;
+      const { latitude, longitude } = position?.coords || {};
+      if (
+        !Number.isFinite(latitude) ||
+        Math.abs(latitude) > 90 ||
+        !Number.isFinite(longitude) ||
+        Math.abs(longitude) > 180
+      ) {
+        this._showToast(
+          t('Unable to determine your location. Please try again.'),
+        );
+        return;
+      }
+      const result = this._flyWithTransition(true, (hooks) =>
+        this.services.flyToLandmark(this.viewer, latitude, longitude, {
+          ...hooks,
+          range: 1500,
+          pitch: -90,
+          buildingHeight: 0,
+        }),
+      );
+      if (result === false) return;
+      this._setActiveLocation(null);
+      this._collapsePOIRow();
+      this._currentPoi = null;
+      this._currentTarget = result.targetPosition;
+    } finally {
+      this._locating = false;
+      if (!this._disposed) this._publishLocateBusy?.(false);
+    }
   }
 
   _handleLocationSearchState(state, change) {
@@ -291,17 +357,7 @@ export class LocationNavigation {
    * view's shape: `{ lon, lat, height, heading?, pitch? }`, degrees).
    */
   resetToGlobeView({ view = null } = {}) {
-    const {
-      GLOBE_VIEW,
-      flyToGlobeView,
-      interruptCameraMotion,
-      flightsLayer,
-      militaryFlightsLayer,
-      satellitesLayer,
-      aisLiveVesselsLayer,
-      militaryAwarenessLayer,
-      rocketLaunchesLayer,
-    } = this.services;
+    const { GLOBE_VIEW, flyToGlobeView, interruptCameraMotion } = this.services;
     if (this._disposed)
       return Promise.resolve({
         ok: false,
@@ -312,37 +368,6 @@ export class LocationNavigation {
     this._stampNavigation();
     interruptCameraMotion('reset-globe');
     this._stopOrbit();
-    this.cockpitView?.exit({ restoreTracking: false });
-    try {
-      militaryAwarenessLayer.releaseCameraOwnership?.({ origin: 'tool' });
-    } catch {
-      // Keep reset available if Context has not initialized completely.
-      try {
-        flightsLayer.stopTracking?.({ origin: 'tool' });
-      } catch {
-        /* best-effort release */
-      }
-      try {
-        militaryFlightsLayer.stopTracking?.({ origin: 'tool' });
-      } catch {
-        /* best-effort release */
-      }
-      try {
-        aisLiveVesselsLayer.clearSelection?.();
-      } catch {
-        /* best-effort release */
-      }
-    }
-    try {
-      satellitesLayer.stopTracking?.({ origin: 'tool' });
-    } catch {
-      /* best-effort release */
-    }
-    try {
-      rocketLaunchesLayer.releaseCameraOwnership?.();
-    } catch {
-      /* best-effort release */
-    }
     stopFollowing(this.viewer);
     const camera = findCamera(this.viewer);
     camera?.cancelFlight();

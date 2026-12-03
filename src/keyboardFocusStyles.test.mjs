@@ -32,12 +32,7 @@ test('the global keyboard ring survives local active and outline-reset rules', (
   ]) assert.ok(rule.includes(selector), `${selector} receives the global ring`);
 });
 
-test('Cockpit Display and Radio launcher glyphs have a complete inset ring', () => {
-  const body = ruleBody('.cockpit-utility-glyph:focus-visible');
-  assert.match(body, /outline:\s*2px solid var\(--text-primary\)/);
-  assert.match(body, /outline-offset:\s*-3px/);
-  assert.doesNotMatch(body, /outline:\s*none/);
-});
+
 
 test('focusable controls do not animate the global outline', () => {
   for (const selector of [

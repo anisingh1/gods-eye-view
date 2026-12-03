@@ -23,16 +23,14 @@
  * so a listener may change the set), and is tried again when its item is
  * next updated, once `MODEL_RETRY_MS` has passed.
  *
- * `shading: 'thermal'` draws the model unlit and white-hot (its texture
- * left out), then tinted as asked: a hot target, as the thermal views draw
- * them. Heights are absolute: models clamp nothing.
+ * Heights are absolute: models clamp nothing.
  *
  * An item's `parts` (with `modelParts`) poses the moving parts of a model
  * whose mesh carries `_PART` and whose root node carries a part table
  * (`render/modelParts.js`): its model then draws with a custom shader of
  * its own whose vertex stage moves each vertex by its part's matrix, read
  * from a small float texture (`PARTS_VERTEX` says its layout), with the
- * item's mask, unlit or thermal look in the same shader; a moved part's
+ * item's mask and shading in the same shader; a moved part's
  * material normal turns with it. The texture is written again in place
  * when the part state changes, and each frame while a part of a model in
  * view spins (frames are asked for while one does). Spins keep their angle
@@ -138,7 +136,6 @@ function sameMatrix(a, b) {
 const DEFAULT_MIX = 0.5;
 
 let unlitShader = null;
-let thermalShader = null;
 
 /** Mask shaders by shading and colour: one per pair, shared by its models. */
 const maskShaders = new Map();
@@ -175,8 +172,8 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
 }
 
 /**
- * The custom shader an entry's item draws with: its mask colour's (but under
- * `thermal`), else its `shading`'s.
+ * The custom shader an entry's item draws with: its mask colour's, else its
+ * `shading`'s.
  */
 function entryShader(entry) {
   const shading = entry.item.shading;
@@ -184,10 +181,9 @@ function entryShader(entry) {
   // frame with the same look.
   if (entry.shaderShading === shading && entry.shaderMask === entry.mask)
     return entry.shader;
-  entry.shader =
-    entry.mask && shading !== 'thermal'
-      ? maskShaderOf(shading, entry.mask)
-      : shaderOf(shading);
+  entry.shader = entry.mask
+    ? maskShaderOf(shading, entry.mask)
+    : shaderOf(shading);
   entry.shaderShading = shading;
   entry.shaderMask = entry.mask;
   return entry.shader;
@@ -211,14 +207,6 @@ function shaderOf(shading) {
   if (shading === 'unlit')
     return (unlitShader ??= new Cesium.CustomShader({
       lightingModel: Cesium.LightingModel.UNLIT,
-    }));
-  if (shading === 'thermal')
-    return (thermalShader ??= new Cesium.CustomShader({
-      lightingModel: Cesium.LightingModel.UNLIT,
-      fragmentShaderText: `
-void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
-  material.diffuse = vec3(1.0);
-}`,
     }));
   return undefined;
 }
@@ -271,15 +259,15 @@ void vertexMain(VertexInput vsInput, inout czm_modelVertexOutput vsOutput) {
 
 /**
  * A posed model's custom shader: its parts moved (`PARTS_VERTEX`), drawn in
- * `shading` with `mask` painted where `_TINT` marks the model (not under
- * `thermal`), and its highlighted parts in their colour. Lit, a moved
+ * `shading` with `mask` painted where `_TINT` marks the model, and its
+ * highlighted parts in their colour. Lit, a moved
  * part's material normal is turned with it; the body and parts at rest keep
  * theirs as the material made them. `data` is the part texture's first
  * contents, `rows` its parts.
  */
 function partShaderOf(shading, mask, data, rows) {
-  const lit = shading !== 'unlit' && shading !== 'thermal';
-  const masked = Boolean(mask) && shading !== 'thermal';
+  const lit = shading !== 'unlit';
+  const masked = Boolean(mask);
   return new Cesium.CustomShader({
     mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
     ...(lit ? {} : { lightingModel: Cesium.LightingModel.UNLIT }),
@@ -312,7 +300,6 @@ ${
     material.normalEC = normalize(v_partNormalEC * material.normalEC);`
     : ''
 }
-${shading === 'thermal' ? '  material.diffuse = vec3(1.0);' : ''}
 ${
   masked
     ? `  vec3 mask = czm_srgbToLinear(u_maskColor);

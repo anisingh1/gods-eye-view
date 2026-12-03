@@ -11,7 +11,11 @@
   align-items: center;
   gap: 0.3rem 0.65rem;
   padding: 0.6rem 0.7rem;
-  background: linear-gradient(135deg, rgba(54, 220, 255, 0.09), rgba(255, 255, 255, 0.025));
+  background: linear-gradient(
+    135deg,
+    rgba(54, 220, 255, 0.09),
+    rgba(255, 255, 255, 0.025)
+  );
   border: 1px solid rgba(54, 220, 255, 0.16);
   border-radius: 10px;
 }
@@ -142,11 +146,19 @@
   font-size: 1.05rem;
 }
 
-.spot-conditions__hazard--quake { --hazard-tone: #ffd166; }
-.spot-conditions__hazard--storm { --hazard-tone: #c792ff; }
+.spot-conditions__hazard--quake {
+  --hazard-tone: #ffd166;
+}
+.spot-conditions__hazard--storm {
+  --hazard-tone: #c792ff;
+}
 .spot-conditions__hazard--wildfire,
-.spot-conditions__hazard--hotspots { --hazard-tone: #ff7a45; }
-.spot-conditions__hazard--alert { --hazard-tone: #ff5c6c; }
+.spot-conditions__hazard--hotspots {
+  --hazard-tone: #ff7a45;
+}
+.spot-conditions__hazard--alert {
+  --hazard-tone: #ff5c6c;
+}
 
 .spot-conditions__row-main {
   display: grid;

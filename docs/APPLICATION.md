@@ -104,13 +104,13 @@ off();
 ```
 
 `onClick` runs while no tool holds the pointer (the draw tool, the imagery
-box), so a vertex placed on an aircraft is not also a click on it. Its event
+box), so a vertex placed on a transit marker is not also a click on it. Its event
 reads lazily; a subscriber that reads nothing costs no pick:
 
 | Member               | What it is                                                                |
 | -------------------- | ------------------------------------------------------------------------- |
 | `screenPosition`     | Where the user clicked, in CSS pixels; for DOM and overlay hit-tests      |
-| `position`           | Where that lands in the pick buffer (corrected under sensor styles)       |
+| `position`           | Where that lands in the pick buffer                                       |
 | `gesture`            | `{ travelPx, durationMs }` of the press, to tell a click from a drag      |
 | `topHit`             | The renderer's `Hit` on top at `position`, or `null` for the map itself   |
 | `drawHit`            | `topHit` when it is an item of a draw set, else `null`                    |
@@ -215,7 +215,7 @@ the lifecycle controller itself has no shared instance state.
 
 Later component extractions can replace a constructor's internals without
 changing the startup contract or moving standalone imports into the package.
-Run the unit suite, package boundary gate, build, tracking and first-run browser
+Run the unit suite, package boundary gate, build, camera and first-run browser
 checks when changing this wiring.
 
 ## Geospatial services
@@ -284,9 +284,7 @@ rejects delayed responses; a new start requests a fresh secret. Secret expiry
 limits connection creation and does not describe the connected session lifetime.
 
 `createStandaloneApplication({ voice })` passes these construction options to
-the controls. An app can supply `voice.openStories({ isCurrent })` for what the
-`open_stories` action does, spoken or typed; it answers true when it opened,
-`'already-open'`, or false. Without it the action opens the Stories page.
+the controls.
 An incompatible protocol needs a separate controller adapter;
 changing an endpoint alone does not translate protocol messages. No alternate
 model is bundled by this extraction. The Node Realtime provider accepts
@@ -321,7 +319,7 @@ drawn as ticks the timeline's arrow keys step to and a tap on or within 6 px of
 snaps to. Each mark is a number, or `{ time, label?, id?, kind? }`: `label` is
 short text (cut to 60 characters, ending in `…`) shown when the pointer is on
 the tick and told with the time while the handle is on the mark, `id` the layer's own key for the event and `kind`
-what sort of event it is (`'launch'`, `'earthquake'`). The two forms may be
+what sort of event it is (for example, `'earthquake'`). The two forms may be
 mixed; a mark without a finite time, and a `label`, `id` or `kind` that is not
 a non-empty string, are ignored. `worldClock.coverage()` returns the union of
 the registered layers, `{ start, end, marks, markDetails }`, or null: `marks`
@@ -344,7 +342,7 @@ manifest's `display.source`. The map credit still comes from each manifest's
 `display.credit`, so a source that is not nowCOAST sets that too.
 
 `createApplicationScene({ requestServices })` supplies local conditions to the
-Cockpit and to the Context Inspector when no card is selected. Its
+Context Inspector when no card is selected. Its
 `weather.getConditions(latitude, longitude, { signal })` resolves to an object
 with a normalized `weather` observation and optional `retrievedAt` and `status`
 fields. Return `null` for a missing reading and honor the request's abort signal.
@@ -391,13 +389,12 @@ such as `provider-settings`, and their hosts are removed. Leaving out
 supplies its own Data Layers markup, Context opens it without applying the
 stock Suggestions filter. Omitting `scene-chrome` removes the before/after
 imagery dividers (the imagery still splits, with no line or handle to move
-it), the status chips, the toast, the ORBIT indicator, the FPS readout, the
+it), the status chips, the toast, the ORBIT indicator, the
 Scene actions panel, the data-pack attribution cards, the wind inspection
-marker, the Space Missions replay vehicle, the full-globe celestial ring,
-the screen-space map annotations, the visible map target list and the Global
-Context compass. Omitting `command-dock` removes the voice control and its
+marker, the screen-space map annotations and the visible map target list.
+Omitting `command-dock` removes the voice control and its
 pointer reticle. Omitting `context` removes the right-side Context rail and
-the Space Missions and Bhote Koshi reconstruction panels. Omitting `intel-hud`
+the Bhote Koshi reconstruction panel. Omitting `intel-hud`
 removes the Intel HUD overlay (`#intel-hud`), whose readouts the HUD
 implementation publishes to the `gev-hud` store. An unknown view name is an
 error. An application that offers its own language choice starts and switches
@@ -407,127 +404,3 @@ before `createApplication`, which renders the views; `followPageLocale`,
 `createApplicationControls` instead of editing the markup. Node tests that
 import application modules register the component loader with
 `node --import=<core package>/build/register-vue`.
-
-### Cockpit subjects
-
-Core's Cockpit rides a tracked aircraft, the tracked satellite and the
-selected AIS vessel. An application adds kinds of its own with
-`services.cockpitSubjects` on `createApplicationControls`: a list of
-providers, checked once when the controls are built
-(`src/cockpitSubjectProviders.js`). A malformed provider, or one with a member
-that throws when read (a getter), is left out with a warning and the rest are
-kept. A provider's subject takes entry when it was selected after every
-built-in subject present (a tracked aircraft or satellite, a selected vessel),
-whose own fixed order is unchanged, and needs the provider's `layerId` on; the
-provider then holds its subject, hands the camera a frame and the generic HUD
-a view model on every update, and releases it on exit. Provider methods are
-synchronous and are called on the provider, so a class instance's methods keep
-their `this`; one that throws or returns a promise is treated as having
-failed. What a method returns may carry getters: one that throws when read
-makes a candidate none, a frame malformed (the view ends) and a HUD view keep
-the last; a worded member (labels, entry face, look) that throws keeps its
-last good words. An entry face's `icon` is a Material Symbols name whose glyph
-the application's page must load (GEV's own `index.html` loads a subset, its
-`icon_names`); a glyph the page does not load renders as its name.
-
-```js
-import { getLocale, onLocaleChange } from 'gods-eye-view/i18n';
-import { pointAtS } from 'gods-eye-view/layers/rail/paths';
-
-const words = {
-  en: { view: 'Ride view', exit: 'Exit ride view', exitText: 'EXIT RIDE' },
-  de: {
-    view: 'Fahrtansicht',
-    exit: 'Fahrtansicht verlassen',
-    exitText: 'VERLASSEN',
-  },
-};
-
-/** Ride the Rail layer's selected train; `rail` is its layer instance. */
-const ride = {
-  kind: 'example-ride',
-  layerId: 'rail',
-  entryFace: { icon: 'train', label: 'RIDE' },
-  // A function is read again when the page's language changes.
-  labels: () => words[getLocale()] ?? words.en,
-  candidate() {
-    const train = rail.getSelectedTrain();
-    return (
-      train && {
-        id: train.key,
-        name: train.label,
-        selectedAt: train.selectedAtMs,
-      }
-    );
-  },
-  // Only a train bound to its line can be ridden: read() needs its path.
-  isEntryAllowed: () => Boolean(rail.getSelectedTrain()?.path),
-  hold: (id) => rail.setCockpitSubject(id),
-  read(nowMs, ctx) {
-    const train = rail.getCockpitSubject();
-    if (!train?.path) return null; // ends the view
-    const point = pointAtS(train.path.line, train.path.s);
-    return {
-      id: train.key,
-      latitude: point.lat,
-      longitude: point.lon,
-      heightM: train.position.railHeightM, // null stands it on the shared floor
-      name: train.label,
-      headingDeg:
-        train.path.direction < 0 ? point.bearingDeg + 180 : point.bearingDeg,
-      speedMps: train.motion.reportedSpeedMps ?? train.motion.derivedSpeedMps,
-      // The layer already moves the train smoothly: sit on it.
-      anchor: 'exact',
-      eye: { upM: 3.5 },
-    };
-  },
-  hud: (frame) => ({ title: frame.name }),
-  release(id, { restore }) {
-    rail.setCockpitSubject(null);
-    if (restore) rail.focusTrain(id);
-  },
-};
-
-createApplicationControls({ /* ... */ services: { cockpitSubjects: [ride] } });
-```
-
-The `./i18n` entry gives `getLocale()` and `onLocaleChange()`:
-Core translates only its own strings, so a provider words its labels, entry
-face and HUD for the page's language (labels may be functions, as above; the
-HUD is read again on a change). `gods-eye-view/layers/rail/paths` is the
-Rail layer's pure path module (`createRailPath`, `pointAtS`, `projectOnPath`)
-for a provider placing a train along its line. The frame, HUD view and
-candidate fields are documented in `src/cockpitSubjectProviders.js`; the Rail
-and Transit read APIs in `src/layers/rail/cockpitSubject.js` and
-`src/layers/transit/cockpitSubject.js`. A snapshot read again while nothing in
-it changed is the one read before, so `read` may take one on every update; a
-train's `path.line` is a frozen copy of its line, for `pointAtS` and
-`projectOnPath`. The `layers/rail/paths` export and the
-Rail and Transit read APIs (`getSelectedTrain`, `getSelectedVehicle`,
-`getCockpitSubject` and the snapshots they return, `path.line` among them)
-are experimental and may change without notice.
-
-A candidate's `selectedAt` is a token that changes each time the user selects
-the subject, even the same one again, so entry counts it as selected then; a
-new `id` under the same token is the same selection (a train's selection
-moving to another feed's copy of it). The Rail and Transit snapshots give one,
-`selectedAtMs`: when the user last selected the train or vehicle by a click or
-`focusTrain`/`focusVehicle`. It is null after a deselection and for one
-selected only by a hold, since a hold is not the user's selection.
-
-A frame with `heightM: null` stands on the shared floor, or where it last
-stood while that floor is cold. If no height has been known since entry, the
-view waits, showing ACQUIRING SURFACE, for at most five seconds
-(`COCKPIT_GROUND_WAIT_TIMEOUT_MS`), then ends and releases the subject.
-
-`hold(id)` returns `true` once it holds the subject, or `false` to refuse
-entry; any other answer, `undefined` included, refuses entry too, with one
-warning. A refused hold, and one that throws or returns a promise, is followed
-by `release(id, { restore: false })`, again once a returned promise settles,
-so `release` must be harmless for a subject it does not hold and when called
-more than once.
-
-Leaving the view does not track again an aircraft that was tracked before
-entry, as with the bridge and orbital views: when the user leaves by the exit
-control, the map goes back to the ridden subject through
-`release(id, { restore: true })`.

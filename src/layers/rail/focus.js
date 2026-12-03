@@ -8,8 +8,7 @@ const RAIL_FOCUS_KIND = 'train';
  * (src/data/clickSelect.js): one fly-to through the shared world-focus
  * request that keeps the camera's distance and angle, the train sliding to
  * the centre. The camera does not follow it, moving or not: a drag, pan or
- * zoom afterwards moves the map and the train stays selected. Inside the
- * Cockpit that request is refused with its toast. Without a view to keep (no
+ * zoom afterwards moves the map and the train stays selected. Without a view to keep (no
  * camera pose), the shared world-focus framing for a train frames it.
  *
  * Services (optional; without them a selection has no camera):

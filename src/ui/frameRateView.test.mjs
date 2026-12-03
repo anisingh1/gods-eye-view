@@ -31,7 +31,7 @@ test('the FPS readout sits in the title bar, hidden until the backquote key', as
   t.after(() => monitor.destroy());
   await nextTick();
   const element = readout();
-  assert.ok(element.previousElementSibling.classList.contains('subtitle'));
+  assert.equal(element.previousElementSibling, null);
   assert.ok(element.classList.contains('scene-text-holdout'));
   assert.equal(element.hidden, true);
   assert.equal(element.textContent, 'FPS —');
@@ -49,34 +49,18 @@ test('the FPS readout sits in the title bar, hidden until the backquote key', as
   assert.equal(readout(), null);
 });
 
-test('the title logo is a button that asks for the way back to live at the start view', async (t) => {
-  document.body.replaceChildren();
-  const pinia = createPinia();
-  const app = createApp(SceneChromeView).use(pinia);
-  app.mount(document.body.appendChild(document.createElement('div')));
-  t.after(() => app.unmount());
-  const { useGlobeActionsStore } = await import('./stores/globeActions.js');
-  const calls = [];
-  useGlobeActionsStore(pinia).connect({ home: () => calls.push('home') });
-  const logo = document.querySelector('#title-bar h1 > button.title-logo');
-  assert.ok(logo, 'the logo is the title heading’s button');
-  assert.equal(
-    logo.getAttribute('aria-label'),
-    'Back to live at the starting view',
-  );
-  assert.ok(logo.hasAttribute('data-logo-gaze'));
-  logo.click();
-  assert.deepEqual(calls, ['home']);
-});
-
-test('the title heading keeps its own name beside the logo button', async (t) => {
+test('scene chrome omits the title, icon and LIVE header so it reserves no panel space', async (t) => {
   document.body.replaceChildren();
   const app = createApp(SceneChromeView).use(createPinia());
   app.mount(document.body.appendChild(document.createElement('div')));
   t.after(() => app.unmount());
-  const heading = document.querySelector('#title-bar h1');
-  const named = document.getElementById(
-    heading.getAttribute('aria-labelledby'),
+  assert.equal(document.querySelector('#title-bar h1'), null);
+  assert.equal(document.getElementById('gev-title-name'), null);
+  assert.equal(document.querySelector('#title-bar .title-logo'), null);
+  assert.equal(document.querySelector('#title-bar .subtitle'), null);
+  assert.equal(document.getElementById('title-bar').children.length, 0);
+  assert.equal(
+    document.getElementById('title-bar').textContent.includes('LOCUS'),
+    false,
   );
-  assert.equal(named.textContent.replace(/\s+/g, ' ').trim(), "GOD'S EYE VIEW");
 });

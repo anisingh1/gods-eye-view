@@ -49,7 +49,7 @@ function stripTagFilters(text) {
  * every `[timeout:]` directive. Comments + quoted literals are stripped first so
  * a fake bound inside a tag value can't satisfy the check.
  *
- * Every real app caller passes (annotations/locations/cctv use `around:`/`is_in`/
+ * Every real app caller passes (annotations/locations use `around:`/`is_in`/
  * `area.`/`pivot`; traffic uses a small `(s,w,n,e)` bbox); a mixed query that
  * pairs one bounded selector with a global one is rejected.
  *

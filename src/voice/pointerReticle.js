@@ -20,15 +20,11 @@ export const RETICLE_LINGER_MS = 1500;
 /** Tools that move the camera away from the pointed spot. */
 const CAMERA_TOOLS = new Set([
   'fly_to_location',
-  'track_entity',
   'zoom_to_globe',
   'adjust_camera_zoom',
   'move_camera',
   'fly_route',
-  'frame_overhead',
-  'select_nearest_aircraft',
   'show_street_level',
-  'control_cockpit',
 ]);
 
 // Keys each reticle's element in the view.

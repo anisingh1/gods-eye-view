@@ -104,21 +104,6 @@ function clarification(result, subject) {
 function shownCount(count, noun) {
   const values = { n: formatNumber(count) };
   switch (noun) {
-    case 'aircraft':
-      return tn(count, '{n} aircraft', '{n} aircraft', values);
-    case 'military aircraft':
-      return tn(
-        count,
-        '{n} military aircraft',
-        '{n} military aircraft',
-        values,
-      );
-    case 'ships':
-      return tn(count, '{n} ships', '{n} ships', values);
-    case 'satellites':
-      return tn(count, '{n} satellites', '{n} satellites', values);
-    case 'launches':
-      return tn(count, '{n} launches', '{n} launches', values);
     case 'earthquakes':
       return tn(count, '{n} earthquakes', '{n} earthquakes', values);
     case 'fires':

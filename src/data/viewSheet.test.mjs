@@ -7,31 +7,27 @@ import {
   viewUniforms,
   VIEW_RINGS_MAX,
 } from './viewSheet.js';
-import { AIRCRAFT_VIEWS } from './aircraftViews.js';
 import { TRANSIT_VIEWS } from './transitViews.js';
-import { VESSEL_VIEWS } from './vesselViews.js';
 
-const layout = viewLayout(AIRCRAFT_VIEWS.sheet);
+const layout = viewLayout(TRANSIT_VIEWS.sheet);
 const RAD = Math.PI / 180;
-/** The pinned layout: rings 7.5° apart, 302 frames a subject. */
-const RINGS = [1, 4, 7, 10, 13, 16, 18, 20, 22, 23, 24, 25, 25, 25, 24, 23, 22];
-const FIRSTS = [
-  0, 1, 5, 12, 22, 35, 51, 69, 89, 111, 134, 158, 183, 208, 233, 257, 280,
-];
+/** The pinned layout: rings 7.5 degrees apart, 208 frames a subject. */
+const RINGS = [1, 4, 7, 10, 13, 16, 18, 20, 22, 23, 24, 25, 25];
+const FIRSTS = [0, 1, 5, 12, 22, 35, 51, 69, 89, 111, 134, 158, 183];
 
-test('viewLayout gives the aircraft sheet each ring’s first frame', () => {
+test('viewLayout gives the transit sheet each ring’s first frame', () => {
   assert.deepEqual(layout.rings, RINGS);
   assert.deepEqual(layout.firsts, FIRSTS);
-  assert.equal(layout.frames, 302);
+  assert.equal(layout.frames, 208);
   assert.equal(layout.cellPx, 64);
   assert.equal(layout.columns, 64);
-  assert.equal(layout.rows, 62);
+  assert.equal(layout.rows, TRANSIT_VIEWS.sheet.rows);
   assert.equal(layout.ringStepRad, 7.5 * RAD);
-  assert.notEqual(layout.rings, AIRCRAFT_VIEWS.sheet.rings, 'a copy');
+  assert.notEqual(layout.rings, TRANSIT_VIEWS.sheet.rings, 'a copy');
 });
 
 test('viewLayout refuses a sheet it cannot draw', () => {
-  const sheet = AIRCRAFT_VIEWS.sheet;
+  const sheet = TRANSIT_VIEWS.sheet;
   const bad = [
     null,
     { ...sheet, image: '' },
@@ -73,7 +69,7 @@ test('viewLayout refuses a sheet it cannot draw', () => {
 
 test('viewUniforms packs the layout as the shader reads it', () => {
   const { grid, rings } = viewUniforms(layout);
-  assert.deepEqual(grid, [64, 62, 7.5 * RAD, 17]);
+  assert.deepEqual(grid, [64, TRANSIT_VIEWS.sheet.rows, 7.5 * RAD, 13]);
   // Two rings a vector: each ring's frames and its first frame.
   assert.equal(rings.length, VIEW_RINGS_MAX / 2);
   const pairs = [];
@@ -84,20 +80,20 @@ test('viewUniforms packs the layout as the shader reads it', () => {
     assert.deepEqual(pair, [1, 0, 1, 0], 'padding');
 });
 
-test('AIRCRAFT_VIEWS is consistent: a block a subject, every block on the sheet', () => {
-  const { sheet, frames, subjects } = AIRCRAFT_VIEWS;
-  assert.equal(frames, 302);
+test('TRANSIT_VIEWS is consistent: a block a subject, every block on the sheet', () => {
+  const { sheet, frames, subjects } = TRANSIT_VIEWS;
+  assert.equal(frames, 208);
   assert.equal(sheet.cellPx * sheet.columns, 4096);
-  assert.equal(sheet.cellPx * sheet.rows, 3968);
+  assert.ok(sheet.rows > 0);
   for (const first of Object.values(subjects))
     assert.ok(first + frames <= sheet.columns * sheet.rows, 'on the sheet');
-  assert.ok(Object.isFrozen(AIRCRAFT_VIEWS));
+  assert.ok(Object.isFrozen(TRANSIT_VIEWS));
   assert.ok(Object.isFrozen(sheet));
   assert.ok(Object.isFrozen(sheet.rings));
   assert.ok(Object.isFrozen(subjects));
 });
 
-for (const VIEWS of [AIRCRAFT_VIEWS, TRANSIT_VIEWS, VESSEL_VIEWS])
+for (const VIEWS of [TRANSIT_VIEWS])
   test(`the shipped ${VIEWS.id} sheet is the size the layout says, grey, lit in every used cell and clear at its edge`, async () => {
     const { default: sharp } = await import('sharp');
     const { sheet, frames, subjects } = VIEWS;

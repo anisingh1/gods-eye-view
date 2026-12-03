@@ -1,5 +1,5 @@
 <script setup>
-import { formatCockpitCoordinatePair } from '../../cockpitPresentation.js';
+import { formatCoordinatePair } from '../../coordinateText.js';
 import { computed, onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, ref, shallowRef, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { contextNeedle, contextSearchText } from '../../contextSearch.js';
@@ -25,10 +25,10 @@ import NearbyLists from './NearbyLists.vue';
 import AltitudeGraph from './AltitudeGraph.vue';
 import SuggestedLayers from './SuggestedLayers.vue';
 import { layerFeedState } from '../../../data/feedState.js';
+import { layerKeyRequirementTooltip } from '../../keyGuidance.js';
 import { FEED_STATE_LABEL_KEYS, inspectorHasLayers } from '../../layerRowState.js';
 import { COUNT_TILE_LAYERS } from '../../layerCounts.js';
 import { useLayerCountsStore } from '../../stores/layerCounts.js';
-import { useSpaceMissionsStore } from '../../stores/spaceMissions.js';
 
 // The Inspector refreshes after the camera settles and while it is visible.
 // Data Layers owns layer switches.
@@ -95,7 +95,7 @@ const placeName = computed(() => {
 const centerCoordinates = computed(() => {
   const at = view.value?.center;
   if (!at) return '';
-  return formatCockpitCoordinatePair(at.lat, at.lon);
+  return formatCoordinatePair(at.lat, at.lon);
 });
 const weather = computed(() => viewWeather.value?.reading ?? null);
 const weatherFailed = computed(() => Boolean(viewWeather.value?.failed && !viewWeather.value.pending));
@@ -119,12 +119,7 @@ const cameraText = computed(() => {
 
 // At globe view these scenes show their state on their tile, not a count.
 const INCIDENT_SCENES = new Set(['bhote-koshi-2026', 'bhote-koshi-locator']);
-// Space Missions keeps its own list (the roster), not the layer manager's:
-// while it is on, its one tile counts that list, and the Space Missions
-// layer's own row (rocket-launches) gets no second tile or Nearby group.
-const missions = useSpaceMissionsStore();
 const TILE_ICONS = {
-  cctv: 'videocam',
   traffic: 'traffic',
   // Field layers have no item kind of their own.
   wind: 'air',
@@ -146,7 +141,6 @@ function inspectorFeedLabel(tone) {
 }
 
 const CONTEXT_EXEMPT = Object.freeze(['radio', 'directions']);
-const MISSIONS_LAYER = 'rocket-launches';
 
 function inspectorLayerRows(rows) {
   return rows.filter((row) => row.enabled && !CONTEXT_EXEMPT.includes(row.id));
@@ -169,7 +163,7 @@ function presentLayerRow(row) {
   };
 }
 
-// Every layer that is on, with its feed state, Space Missions' row included.
+// Every enabled layer and its feed state.
 const layerRows = computed(() =>
   inspectorLayerRows(store.inspectorRows).map((row) => {
     const presentation = presentLayerRow(row);
@@ -185,19 +179,19 @@ const layerRows = computed(() =>
       name: shownLayerName(row.name, row.id),
       icon: tileIcon(row.id),
       toneText: words,
-      problem: ['nominal', 'loading'].includes(tone)
+      problem: layerKeyRequirementTooltip(row) || (['nominal', 'loading'].includes(tone)
         ? ''
-        : [...new Set([source, words, status, error].filter(Boolean))].join(' · '),
+        : [...new Set([source, words, status, error].filter(Boolean))].join(' · ')),
       statusText: typeof stats.status === 'string' && stats.status !== 'ok' ? status : '',
     };
   }),
 );
 // The layers that get a tile or block of their own.
-const liveLayers = computed(() => layerRows.value.filter((layer) => !(missions.enabled && layer.id === MISSIONS_LAYER)));
+const liveLayers = layerRows;
 const layerById = computed(() => Object.fromEntries(liveLayers.value.map((layer) => [layer.id, layer])));
-// A feed in trouble keeps its line, Space Missions' index included.
+// A feed in trouble keeps its line.
 const problems = computed(() => layerRows.value.filter((layer) => layer.problem));
-const anyOn = computed(() => inspectorHasLayers(store.inspectorRows, missions.enabled));
+const anyOn = computed(() => inspectorHasLayers(store.inspectorRows));
 
 // Layers with a point reading show its value at the centre of the view.
 // Air Quality also has station records that belong in Nearby.
@@ -274,7 +268,7 @@ const lists = computed(() => {
     radiusKm: contextRadiusKm.value,
     limit: contextNeedle.value ? 12 : 3,
     query: contextNeedle.value,
-    excludeLayers: [...CONTEXT_EXEMPT, ...(missions.enabled ? [MISSIONS_LAYER] : []), ...nonItemIds.value],
+    excludeLayers: [...CONTEXT_EXEMPT, ...nonItemIds.value],
   });
 });
 // A count tile per layer: what it has within the radius, or, at globe view,
@@ -294,32 +288,11 @@ watch([onIds, () => store.managerVersion], ([ids, manager], [, previousManager])
     for (const id of cache.keys())
       if (!enabled.has(id)) cache.delete(id);
 });
-// The Space Missions tile counts the roster, worldwide at every zoom, with
-// the feed state of the layer's mission index: a failed index reads its
-// state, never "0 · Live".
-const missionTile = computed(() => {
-  if (!missions.enabled) return null;
-  const count = missions.roster?.entries?.length;
-  const feed = layerRows.value.find((layer) => layer.id === MISSIONS_LAYER);
-  const troubled = feed && !['nominal', 'loading'].includes(feed.tone);
-  return {
-    id: 'space-missions',
-    name: t('Space Missions'),
-    icon: 'rocket_launch',
-    tone: troubled ? feed.tone : Number.isFinite(count) ? 'nominal' : 'loading',
-    toneText: troubled ? feed.toneText : Number.isFinite(count) ? t('Live') : t('Loading'),
-    count: Number.isFinite(count) ? count : null,
-    statusText: troubled && !count ? feed.toneText : '',
-    worldwide: true,
-  };
-});
 const tiles = computed(() => {
   if (!store.inspector.shown) return [];
   if (globeView.value)
     return [
       ...liveLayers.value.map((layer) => {
-        // CCTV reports a loaded camera count without providing analyst rows.
-        if (layer.id === 'cctv' && layer.total !== null) return { ...layer, count: layer.total };
         // Fields, overlays and incident scenes use their state here.
         if (INCIDENT_SCENES.has(layer.id) || layerKind(layer.id) !== 'items') return { ...layer, count: null, state: stateText(layer) };
         // The density grid loads separately, so the tile counts only selectable observations.
@@ -332,7 +305,6 @@ const tiles = computed(() => {
         const count = lastCounts.get(layer.id) ?? null;
         return { ...layer, count, bar: kindBar(layer.id, count) };
       }),
-      ...(missionTile.value ? [missionTile.value] : []),
     ].sort((a, b) => (b.count ?? -1) - (a.count ?? -1));
   // Every layer with items gets a tile, also with none of them within the
   // radius (0, or why it holds none), so a layer that is on never goes
@@ -352,7 +324,7 @@ const tiles = computed(() => {
     readFailed: list.readFailed,
     // Still loading with nothing in: … rather than 0.
     count: list.count === 0 && layerById.value[list.layerId]?.total === null ? null : list.count,
-  })), ...quiet, ...(missionTile.value ? [missionTile.value] : [])];
+  })), ...quiet];
 });
 const countStatus = (tile) => {
   if (tile.readFailed) return inspectorFeedLabel('unavailable');
@@ -372,7 +344,7 @@ function kindBar(layerId, count) {
   const kept = bars.get(layerId);
   if (kept && kept.count === count && Date.now() - kept.at < BAR_KEEP_MS) return kept.bar;
   const found = store.breakdown(layerId);
-  const bar = found && (found.total === count || (layerId === 'satellites' && found.total < count))
+  const bar = found && found.total === count
     ? splitBar(found)
     : null;
   bars.set(layerId, { at: Date.now(), bar, count });
@@ -551,7 +523,7 @@ function openDataLayers() {
 const suggestions = computed(() => {
   if (!finder.controlsMounted) return [];
   const rows = store.inspectorRows;
-  const ids = suggestLayers(rows, { globe: globeView.value });
+  const ids = suggestLayers(rows);
   return ids.map((id) => {
     const row = rows.find((layer) => layer.id === id);
     const panelName = PANEL_LABEL_KEYS[id];
@@ -657,9 +629,6 @@ function openSuggested() {
             </div>
             <p class="view-context__bar-key">
               <span v-for="part in tile.bar.parts" :key="part.label" :data-tone="part.tone">{{ partLabel(part) }} {{ formatNumber(part.count) }}</span>
-            </p>
-            <p v-if="tile.id === 'satellites' && tile.bar.total !== tile.count" class="view-context__bar-key">
-              {{ t('Breakdown covers {n} of {total} loaded', { n: formatNumber(tile.bar.total), total: formatNumber(tile.count) }) }}
             </p>
           </template>
           <div v-if="globeGroups[tile.id]?.items.length" class="nearby-lists view-context__block-rows">

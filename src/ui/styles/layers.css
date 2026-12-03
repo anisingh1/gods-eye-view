@@ -129,7 +129,7 @@
   --right-context-collapsed-width: var(--left-collapsed-width);
   position: fixed;
   z-index: 110;
-  top: var(--right-stack-safe-top, 26vh);
+  top: var(--right-stack-safe-top, var(--panel-top-gap));
   right: var(--right-rail-x);
   width: 330px;
   max-height: var(--right-stack-max-height, 70vh);
@@ -143,7 +143,6 @@
     max-height var(--transition-fast);
 }
 #right-context-rail > #pp-toggles,
-#right-context-rail > #cctv-panel,
 #right-context-rail > #street-level-panel,
 #right-context-rail > #weather-panel,
 #right-context-rail > #recent-imagery-panel,
@@ -158,7 +157,6 @@
   max-height: 100%;
   pointer-events: auto;
 }
-#right-context-rail #cctv-panel,
 #right-context-rail #street-level-panel,
 #right-context-rail #weather-panel,
 #right-context-rail #recent-imagery-panel {
@@ -174,7 +172,6 @@
   flex-shrink: 1;
   min-height: 0;
 }
-#right-context-rail #cctv-panel.collapsed,
 #right-context-rail #street-level-panel.collapsed,
 #right-context-rail #weather-panel.collapsed,
 #right-context-rail #recent-imagery-panel.collapsed {
@@ -189,7 +186,6 @@
   width: 100%;
 }
 #right-context-rail > #pp-toggles.collapsed .pp-header-row,
-#right-context-rail #cctv-panel.collapsed .cctv-panel-inner,
 #right-context-rail #street-level-panel.collapsed .street-level-panel-inner,
 #right-context-rail #weather-panel.collapsed .weather-panel-inner,
 #right-context-rail #recent-imagery-panel.collapsed .recent-imagery-panel-inner,
@@ -200,7 +196,6 @@
   min-height: 50px;
   box-sizing: border-box;
 }
-#right-context-rail #cctv-panel:not(.collapsed) .cctv-panel-inner,
 #right-context-rail
   #street-level-panel:not(.collapsed)
   .street-level-panel-inner {
@@ -267,12 +262,10 @@
   inset-inline-end: calc(-1 * var(--panel-rail-clearance));
 }
 body.mobile-shell #left-panel-stack > .gev-panel-rail,
-body.mobile-shell #right-context-rail > .gev-panel-rail,
-body.cockpit-mode .gev-panel-rail {
+body.mobile-shell #right-context-rail > .gev-panel-rail {
   display: none;
 }
 /* Clean view and recording hide the panels one by one, not their stacks. */
-body.ui-clean-view .gev-panel-rail,
 body.recording-mode .gev-panel-rail {
   opacity: 0 !important;
   visibility: hidden !important;
@@ -286,7 +279,6 @@ body.recording-mode .gev-panel-rail {
   display: none;
 }
 #right-context-rail.layout-focus > #pp-toggles:not(.collapsed),
-#right-context-rail.layout-focus > #cctv-panel:not(.collapsed),
 #right-context-rail.layout-focus > #street-level-panel:not(.collapsed),
 #right-context-rail.layout-focus > #weather-panel:not(.collapsed),
 #right-context-rail.layout-focus > #recent-imagery-panel:not(.collapsed),
@@ -303,9 +295,6 @@ body.recording-mode .gev-panel-rail {
 #right-context-rail.layout-focus
   > #weather-panel:not(.collapsed)
   .weather-panel-inner,
-#right-context-rail.layout-focus
-  > #cctv-panel:not(.collapsed)
-  .cctv-panel-inner,
 #right-context-rail.layout-focus
   > #street-level-panel:not(.collapsed)
   .street-level-panel-inner,
@@ -346,27 +335,6 @@ body.recording-mode .gev-panel-rail {
   .material-symbols-outlined {
   transform: scaleX(-1);
 }
-
-#space-missions-panel {
-  width: min(100%, 330px);
-  min-height: 0;
-  max-height: var(--right-panel-allocated-height, 100%);
-  pointer-events: auto;
-}
-
-#space-missions-panel[hidden] {
-  display: none;
-}
-
-.space-missions-panel-inner {
-  max-height: inherit;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-}
-
-#space-missions-panel.collapsed #space-mission-panel-host {
-  display: none;
-}
 /* Synchronous intrinsic measurement, independent of focus and allocation.
    This attribute is not observed by the rail's layout scheduler. */
 #right-context-rail[data-rail-measuring] {
@@ -385,9 +353,6 @@ body.recording-mode .gev-panel-rail {
   > [data-panel-id].collapsed:not([hidden]) {
   display: block !important;
 }
-#right-context-rail[data-rail-measuring]
-  > [data-panel-id]:not(.collapsed)
-  > .cctv-panel-inner,
 #right-context-rail[data-rail-measuring]
   > [data-panel-id]:not(.collapsed)
   > .street-level-panel-inner,
@@ -676,51 +641,12 @@ body.recording-mode .gev-panel-rail {
   color: rgba(190, 230, 230, 0.56);
   text-align: center;
 }
-#space-mission-panel .mission-replay-speed-control {
-  display: grid;
-  gap: 5px;
-  margin: 1px 0 10px;
-  padding: 8px 10px 6px;
-  border: 1px solid rgba(34, 230, 230, 0.2);
-  border-radius: 5px;
-  background: rgba(3, 21, 31, 0.36);
-}
-#space-mission-panel .mission-replay-speed-control[hidden] {
-  display: none;
-}
-#space-mission-panel .mission-replay-speed-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: rgba(190, 230, 230, 0.68);
-  font:
-    8px 'JetBrains Mono',
-    monospace;
-  letter-spacing: 0.16em;
-}
-#space-mission-panel .mission-replay-speed-header output {
-  min-width: 42px;
-  text-align: right;
-}
-#space-mission-panel [data-mission-replay-speed] {
-  width: 100%;
-}
-#space-mission-panel .mission-replay-speed-scale {
-  display: flex;
-  justify-content: space-between;
-  color: rgba(190, 230, 230, 0.42);
-  font:
-    7px 'JetBrains Mono',
-    monospace;
-  letter-spacing: 0.08em;
-}
 
 #space-mission-panel .mission-action-row {
   display: flex;
   gap: 8px;
   margin: 1px 0 10px;
 }
-#space-mission-panel .mission-replay-button,
 #space-mission-panel .mission-focus-button {
   flex: 1;
   min-width: 0;
@@ -749,8 +675,6 @@ body.recording-mode .gev-panel-rail {
   color: #22e6e6;
   background: rgba(34, 230, 230, 0.07);
 }
-#space-mission-panel .mission-replay-button:hover,
-#space-mission-panel .mission-replay-button:focus-visible,
 #space-mission-panel .mission-focus-button:hover,
 #space-mission-panel .mission-focus-button:focus-visible {
   border-color: #ffb45f;
@@ -762,66 +686,6 @@ body.recording-mode .gev-panel-rail {
 #space-mission-panel .mission-focus-button:focus-visible {
   border-color: #22e6e6;
   box-shadow: 0 0 14px rgba(34, 230, 230, 0.14);
-}
-#space-mission-panel .mission-replay-button.active {
-  border-color: #22e6e6;
-  color: #d8ffff;
-  background: rgba(34, 230, 230, 0.13);
-  box-shadow: inset 0 0 16px rgba(34, 230, 230, 0.08);
-}
-#space-mission-panel .mission-replay-transport {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
-}
-#space-mission-panel .mission-replay-transport[hidden] {
-  display: none;
-}
-#space-mission-panel .mission-replay-transport button {
-  min-width: 0;
-  min-height: 34px;
-  padding: 0;
-  border: 1px solid rgba(34, 230, 230, 0.5);
-  border-radius: 4px;
-  color: #22e6e6;
-  background: rgba(34, 230, 230, 0.08);
-  font:
-    15px/1 'JetBrains Mono',
-    monospace;
-  cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    color 0.15s ease,
-    background 0.15s ease,
-    box-shadow 0.15s ease,
-    opacity 0.15s ease;
-}
-#space-mission-panel .mission-replay-transport button:hover:not(:disabled),
-#space-mission-panel .mission-replay-transport button:focus-visible {
-  border-color: #d8ffff;
-  color: #fff;
-  outline: none;
-  background: rgba(34, 230, 230, 0.16);
-  box-shadow: 0 0 12px rgba(34, 230, 230, 0.14);
-}
-#space-mission-panel .mission-replay-transport button:disabled {
-  opacity: 0.28;
-  cursor: default;
-}
-#space-mission-panel .mission-replay-transport button.cancel {
-  border-color: rgba(255, 159, 67, 0.58);
-  color: #ffb15c;
-  background: rgba(255, 159, 67, 0.08);
-}
-#space-mission-panel
-  .mission-replay-transport.is-paused
-  [data-mission-replay-play] {
-  border-color: #22e6e6;
-  color: #d8ffff;
-  background: rgba(34, 230, 230, 0.18);
-  box-shadow: inset 0 0 12px rgba(34, 230, 230, 0.1);
 }
 #space-mission-panel .space-mission-nav {
   display: flex;
@@ -872,141 +736,6 @@ body.recording-mode .gev-panel-rail {
   cursor: pointer;
 }
 
-.mission-replay-vehicle-overlay {
-  --mission-replay-vehicle-scale: 0.5;
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 86;
-  width: 92px;
-  height: 138px;
-  pointer-events: none;
-  will-change: transform;
-}
-
-.mission-replay-flight-symbol {
-  position: absolute;
-  inset: 0;
-  transform: rotate(var(--mission-replay-rotation, 0deg))
-    scale(var(--mission-replay-vehicle-scale));
-  transform-origin: 46px 69px;
-  will-change: transform;
-}
-
-.mission-replay-orbit-dot {
-  display: none;
-  position: absolute;
-  top: 65px;
-  left: 42px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #22e6e6;
-  box-shadow: 0 0 7px rgba(34, 230, 230, 0.78);
-}
-
-.mission-replay-vehicle-overlay[data-mode='orbit']
-  .mission-replay-flight-symbol {
-  display: none;
-}
-
-.mission-replay-vehicle-overlay[data-mode='orbit'] .mission-replay-orbit-dot {
-  display: block;
-}
-
-.mission-replay-rocket {
-  position: absolute;
-  top: 0;
-  left: 22px;
-  width: 48px;
-  height: 72px;
-  overflow: visible;
-  filter: drop-shadow(0 0 6px rgba(34, 230, 230, 0.66));
-}
-
-.mission-replay-rocket-body {
-  fill: #22e6e6;
-  stroke: #22e6e6;
-  stroke-width: 2;
-  stroke-linejoin: round;
-}
-
-.mission-replay-rocket-port {
-  fill: #22e6e6;
-  stroke: none;
-}
-
-.mission-replay-thrust {
-  display: none;
-  position: absolute;
-  top: 57px;
-  left: 10px;
-  width: 72px;
-  height: 72px;
-  overflow: visible;
-  filter: drop-shadow(0 0 4px rgba(34, 230, 230, 0.9));
-}
-
-.mission-replay-vehicle-overlay.is-thrusting .mission-replay-thrust {
-  display: block;
-}
-
-.mission-replay-thrust ellipse {
-  fill: none;
-  stroke: rgba(34, 230, 230, 0.98);
-  stroke-width: 2;
-  opacity: 0;
-  vector-effect: non-scaling-stroke;
-  animation: mission-thrust-wave 0.9s ease-in-out infinite;
-  animation-delay: calc(var(--thrust-index) * 0.15s);
-}
-
-.mission-replay-thrust ellipse:nth-child(2n) {
-  stroke: rgba(216, 255, 255, 0.78);
-}
-
-.mission-replay-vehicle-overlay.is-paused .mission-replay-thrust ellipse {
-  animation-play-state: paused;
-}
-
-.mission-replay-overlay-callout {
-  position: absolute;
-  top: 18px;
-  left: 70px;
-  min-width: 188px;
-  color: #fff;
-  font:
-    9px/1.38 'JetBrains Mono',
-    monospace;
-  letter-spacing: 0.075em;
-  text-shadow:
-    0 1px 2px #001018,
-    0 0 6px #001018;
-  white-space: nowrap;
-}
-
-.mission-replay-overlay-callout strong,
-.mission-replay-overlay-callout span {
-  display: block;
-}
-
-.mission-replay-overlay-callout strong {
-  color: #22e6e6;
-  font-size: 10px;
-  font-weight: 500;
-}
-
-.mission-replay-overlay-callout span {
-  color: rgba(255, 255, 255, 0.92);
-  white-space: pre-line;
-}
-
-.mission-replay-vehicle-overlay[data-mode='orbit']
-  .mission-replay-overlay-callout {
-  top: 55px;
-  left: 58px;
-}
-
 @keyframes mission-thrust-wave {
   0%,
   18% {
@@ -1020,18 +749,11 @@ body.recording-mode .gev-panel-rail {
     opacity: 0;
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .mission-replay-thrust ellipse {
-    animation: none;
-  }
-}
 /* Context is read for longer than other panels; it carries no halo. */
 #global-context-panel .panel-glow {
   display: none;
 }
-.global-context-panel-inner,
-.space-missions-panel-inner {
+.global-context-panel-inner {
   position: relative;
   display: flex;
   min-height: 0;
@@ -1047,15 +769,10 @@ body.recording-mode .gev-panel-rail {
   -webkit-backdrop-filter: blur(24px) saturate(1.4);
 }
 
-/* Data Layers, Context and Space Missions share the 14px side padding of the
+/* Data Layers and Context share the 14px side padding of the
    other default theme panels, so every title and toggle sits 19px from its
    edge. */
-:root
-  :is(
-    .data-panel-inner,
-    .global-context-panel-inner,
-    .space-missions-panel-inner
-  ) {
+:root :is(.data-panel-inner, .global-context-panel-inner) {
   padding-right: 14px;
   padding-left: 14px;
 }
@@ -1068,21 +785,8 @@ body.recording-mode .gev-panel-rail {
 .global-context-actions:has(#installations-search-btn) {
   grid-template-columns: minmax(0, 1fr);
 }
-.global-context-actions:has(#cockpit-entry:not([hidden])) {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.global-context-actions:has(#cockpit-entry[hidden]) {
-  grid-template-columns: 1fr;
-}
-/* TR-3B reclassify toggle rides an `auto` trailing column so the chip never
-   resizes the COCKPIT / SEARCH buttons beside it. */
 .global-context-actions:has(#tr3b-toggle:not([hidden])) {
   grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
-}
-.global-context-actions:has(#cockpit-entry[hidden]):has(
-    #tr3b-toggle:not([hidden])
-  ) {
-  grid-template-columns: minmax(0, 1fr) auto;
 }
 .tr3b-toggle {
   width: 26px;
@@ -1242,45 +946,8 @@ body.recording-mode .gev-panel-rail {
   font-size: 10px;
   letter-spacing: 0.06em;
 }
-#global-context-panel #cockpit-entry {
-  position: static;
-  z-index: auto;
-  width: 100%;
-  min-height: 32px;
-  padding: 5px 8px;
-  border-radius: 5px;
-  justify-content: center;
-  font-size: 10px;
-  box-shadow: none;
-}
-#global-context-panel #cockpit-entry .material-symbols-outlined {
-  font-size: 15px;
-}
-#global-context-panel #cockpit-entry kbd {
-  padding: 2px 4px;
-}
 
-/* ALPR keeps its nearby count in the legend while a wider status chip
-   (including ENABLING / DISABLING) is shown. */
-.data-toggle-row[data-layer-id='alpr-cameras']
-  .data-toggle-right:has(
-    .data-toggle-btn:is(
-      .transitioning,
-      .feed-loading,
-      .feed-degraded,
-      .feed-stale,
-      .feed-partial,
-      .feed-fallback,
-      .feed-unavailable
-    )
-  )
-  .data-count {
-  display: none;
-}
-
-body.ui-clean-view #right-context-rail,
 body.recording-mode #right-context-rail,
-body.ui-clean-view #right-context-rail > [data-panel-id],
 body.recording-mode #right-context-rail > [data-panel-id] {
   opacity: 0 !important;
   visibility: hidden !important;

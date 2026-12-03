@@ -4,7 +4,7 @@ import { setLocale } from '../../i18n/index.js';
 import { createGhostMapsLayer, GHOSTMAPS_OVERLAY_SOURCE_ID } from './index.js';
 import { bindFakeDraw } from '../../testSupport/fakeDrawPort.mjs';
 import { inputFor } from '../../input/dispatcher.js';
-import { MISSION_LABEL } from '../../input/testDoubles.mjs';
+import { OVERLAY_LABEL } from '../../input/testDoubles.mjs';
 import { clickCard, setClickCardHitTest } from '../../data/pickRegistry.js';
 import { GHOSTMAPS_PRODUCTS, GHOSTMAPS_LATEST_DROP } from './catalog.js';
 import { makeZip } from '../../testSupport/zip.mjs';
@@ -680,7 +680,7 @@ test("a click on a mission label over the open card never opens the card's link,
   let labelOver = false;
   setClickCardHitTest(() =>
     labelOver
-      ? MISSION_LABEL
+      ? OVERLAY_LABEL
       : cardUnder
         ? { sourceId: GHOSTMAPS_OVERLAY_SOURCE_ID, entryId: cardUnder }
         : null,

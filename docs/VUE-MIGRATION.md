@@ -14,7 +14,7 @@ before. The one intended change is the panel rail described below.
   responsibilities. A component replaces DOM construction; it does not add a
   second owner of the same state.
 - Public methods used by layers, scene playback, voice and host applications
-  (`setPanelCollapsed`, `setContextMode`, `setStyle`, share and location
+  (`setPanelCollapsed`, `setDetection`, share and location
   subscriptions) keep their signatures.
 - Ids and classes used by browser QA and host applications stay stable until a
   host can use an explicit extension point instead.
@@ -27,7 +27,7 @@ One panel is open per side at a time, so the rail replaces the accordion
 stacking. Panels that are not available in the current mode (for example
 Weather before a weather layer is active) are shown disabled or omitted as the
 panel's own availability rule dictates. The rail hides with the rest of the
-chrome in Cockpit, scene playback, recording and the clean view.
+chrome during scene playback and recording.
 
 Phones keep the existing bottom tab bar and sheets; the rail is desktop only.
 
@@ -104,8 +104,6 @@ its type from its caller, which passes text-like types only.
 `active`); its pressed classes toggle through `classList`, so a class other
 code adds (a voice highlight) survives a press. Every pressed toggle (a
 control with `aria-pressed`) in the views is a `UiButton` with `pressed`
-except Explore's story cards, which keep their own `aria-pressed` since
-they are `role="button"` elements, not buttons
 (`src/ui/kit/viewControls.test.mjs` pins it). Where the
 converted buttons draw Material symbols (the tilt-map button, the Context
 header's search and expand, the imported files' row actions and the rail
@@ -123,45 +121,14 @@ day chips, SWAP and ZOOM IN, map sources, cities and places, and the view
 context's place and layer chips) are `UiButton`s too; the key setup chip
 is still a plain button. `UiChip`
 is a non-interactive label chip, used by the voice card.
-The welcome card's buttons (SKIP, the three start tiles, BROWSE STORIES,
+The welcome card's buttons (SKIP, the retained start tiles,
 BACK and the main NEXT / ENTER KEYHOLE action) are ghost `UiButton`s:
 the start tiles are pressed toggles, and all but SKIP keep `aria-disabled`
 rather than `disabled`, so they stay focusable while the card is busy. Its
-tile, tip, Stories and arrow glyphs are `UiIcon`s with `:size="null"`, so
+tile, tip and arrow glyphs are `UiIcon`s with `:size="null"`, so
 first-run.css still sizes them.
 Default mode's preview globe and callouts stay inline SVG drawings, and
 its outbound links stay links.
-Every button in the Stories views (the Stories entry and its popup and
-toast, Explore, the Story screen, its header, rail, timeline and context
-panel) is a ghost `UiButton`. Explore's topic chips and map pins, the
-Story screen's Context button and the timeline's Expand map are pressed
-toggles, with no pressed class since their skins read `aria-pressed`;
-Explore's story cards are `role="button"` elements and keep their own
-`aria-pressed`. Their glyphs are inline SVG drawn for Stories, which no
-Material symbol the page loads draws the same, so they stay SVG; the three
-search fields (Explore's two and the Story context sheet's story search, a
-combobox) keep their own markup, since `UiSearchField`'s Material
-magnifier would replace their SVG one, and Explore's two clear buttons,
-which draw an SVG cross, are ghost `UiButton`s rather than
-`UiCloseButton`s.
-Explore's sort is a `UiSelect`.
-Every button in the Cockpit HUD (`CockpitView` and its panels: the vision
-selector, Look ahead, the view switcher's Reset and Exit, the utility
-strip's launchers, collapse buttons, Radio transport and desktop rail, the
-briefing card's paging, Auto, collapse and page tabs, the Contact card's
-navigation, collapse and Weather, a signal row's target, the orbital
-view's TLE, Nadir, zoom and Sensor, and the bridge radar's range) is a
-ghost `UiButton` that keeps its id and classes, so the Cockpit
-controller's listeners and the cockpit stylesheets still find it. Radio's
-Enable (with `active`), Auto and Weather are pressed toggles; the
-disclosures keep `aria-expanded` and the page tabs `aria-current`. Its
-glyphs (the rim pointers, the reticle, the heading caret, the chevrons and
-panel glyphs, the contact and route arrows) are `UiIcon`s with
-`:size="null"`; the heading caret's rule reads
-`.cockpit-compass .cockpit-heading-caret`, so it still outranks the kit's
-`.ui-icon`, which loads after cockpit.css.
-The −, ◀ ▶ and + glyphs
-are text characters and stay text, and the Radio volume is a `UiSlider`.
 The Omnibar's mic (a pressed toggle with `active`) and its suggestion
 strip's chips (options, so `aria-current` rather than `pressed`) are
 ghost `UiButton`s, and its search, row and chip glyphs are `UiIcon`s with
@@ -170,31 +137,17 @@ The mic's and the chat
 row's glyphs stay inline SVG, since no Material symbol the page loads
 draws them, and its field is its own combobox rather than a
 `UiSearchField`.
-The Visual panel's buttons (its presets and map sources, HUD, Sonar,
-Detection, 3D, Clean UI, Celestial, Bloom, Sharpen and Reset to default) are
-ghost `UiButton`s. HUD, Sonar, 3D, Celestial, Bloom and Sharpen are
-pressed toggles with `active` as their pressed class; Detection sets its own
-`active` and `panoptic` classes, and Clean UI is not a pressed toggle (its
-owner marks it `active`). The panel's Scope, Celestial,
-sky, application-row and Reset glyphs are `UiIcon`s with `:size="null"`, so
-the panel's rules still size them.
-The toggles' other glyphs (◎ ▣ ✈ □ ✨ 🔍) and the presets' style glyphs
-are text characters, not Material symbols, and stay plain spans.
-The entity card's buttons are ghost `UiButton`s: its four preview buttons
-(Photos, Route, 3D, Cockpit view) are pressed toggles with `active`, Follow
-is one with `entity-card__action--on`, and the cockpit entry, Fly to and
-Ask GEV are plain buttons; so are the camera preview's bigger-view and More
-info buttons and the nearby lists' rows (`SpotConditions`, which the
-context view shows too). Their glyphs are `UiIcon`s with `:size="null"`,
-so entity-card.css and spot-conditions.css still size them.
+The Visual panel's map, detection and Reset to default buttons are ghost
+`UiButton`s. Their glyphs use `UiIcon` with `:size="null"` so the
+panel's rules retain sizing. Fixed presentation has no control groups.
+The entity card's Fly to and Ask GEV actions and nearby-list rows are
+ghost `UiButton`s. Their glyphs use `UiIcon` with `:size="null"`, so
+entity-card.css and spot-conditions.css retain sizing.
 Ask GEV's chat bubble
 stays inline SVG, since no Material symbol the page loads draws it.
 The command dock holds only the voice control, whose buttons are its own.
-The Context panel's buttons (its two tabs, Contacts, the
-cockpit entry and SEARCH NEARBY SITES, beside the header's search and
-expand and the TR-3B chip) are ghost `UiButton`s; the tabs and Contacts
-are `role="tab"` controls, chosen through `aria-selected` with their own
-`active` class rather than `pressed`. The view context it shows while
+The Context panel's nearby-installation search and header controls are
+ghost `UiButton`s. The view context it shows while
 nothing is picked (a worldwide tile that turns a layer on, an item's row,
 the place and layer chips and Ask GEV) is on the kit too, and the glyphs of
 all three are `UiIcon`s with `:size="null"`, so their site rules still size
@@ -210,14 +163,11 @@ while a query is typed. The Filter button opens a disclosure and carries
 a `UiIcon` with `:size="null"`, so `layer-finder.css` still sizes them;
 the search field's
 magnifier is `UiSearchField`'s own span.
-The Space Missions panel's buttons (a mission's roster row, FOCUS,
-REPLAY ASCENT, the replay's pause, PREV, NEXT and SHOW ALL / DESELECT),
-the Contacts panel's (PREV, FOCUS, NEXT and a contact's row), the Radio
-panel's (Enable, PREV, PLAY, NEXT and STOP), the RTL-SDR card's (Connect,
-Locate, Change device, FM, ADS-B, Tune and the two seeks) and the key
+The Radio panel's buttons (Enable, PREV, PLAY, NEXT and STOP), the RTL-SDR
+card's (Connect, Change device, Tune and the two seeks) and the key
 setup's (the POWER UP chip, a key's REMOVE, the voice auth toggle and
-SAVE KEYS) are ghost `UiButton`s. Radio's Enable and the card's Connect,
-FM and ADS-B are pressed toggles with `active`; PLAY and Locate keep
+SAVE KEYS) are ghost `UiButton`s. Radio's Enable and the card's Connect
+are pressed toggles with `active`; PLAY keeps
 their own `active` class without `aria-pressed`, since their words say
 what they will do or have done. The chip's bolt is a `UiIcon` with
 `:size="null"`, so provider-settings.css still sizes it.
@@ -257,12 +207,12 @@ the kit has none of. The voice modules build no controls in script.
 The small surfaces' buttons are ghost `UiButton`s: the locale picker's
 button, the phone tab bar's tabs, the globe actions' Clear, Share, Reset
 and north-up compass, the imagery divider's handle, the scene sharing
-dialog's buttons, the layer group index's ticks, the title logo, Exit
-clean view, the HUD's cockpit entry, a News card's face, a rail card's
+dialog's buttons, the layer group index's ticks, the title logo,
+a News card's face, a rail card's
 header, a layer row's toggle, the credits line's Data attribution and the
-camera calibration chips. None is a pressed toggle; the disclosures keep
+retained map action chips. None is a pressed toggle; the disclosures keep
 `aria-expanded`. Their Material glyphs (the tabs', the globe actions', the
-compass needle, the cockpit entry's and the celestial ring's sun and moon)
+compass needle)
 are `UiIcon`s with `:size="null"`, so the site rules still size them. The
 locale picker's globe, caret and check and a News card's category icon stay
 inline SVG. The Omnibar guide draws the extra rings of a step with several
@@ -312,25 +262,20 @@ publishes a different value, which shows at once, focused or not
 (`src/ui/layerPanel/rowRange.test.mjs`). Every select in the views is a
 `UiSelect` (`src/ui/kit/viewControls.test.mjs` pins it).
 `UiBadge` takes a `tone` and carries Core's `gev-status-badge`; its
-density variants and colours stay caller classes, and it renders the CCTV
-source and calibration badges and the rail card badges. `UiEmpty` takes
+density variants and colours stay caller classes, and it renders source and rail card badges. `UiEmpty` takes
 a `title` and `hint`, but Core's empty states are one line, so the title
 is the text itself rather than a bold heading; the News feed, Scene shot
-list, mission roster and imagery strip use it. The locale picker's and the mission tables'
-empty rows stay a paragraph and table cells.
+list and imagery strip use it. The locale picker's empty row stays a paragraph.
 `UiCloseButton` is a `UiButton` with a fixed glyph, a required `label` and
 no tip unless the site passes a `title`; attributes and classes pass through,
 so each site keeps its id, feature class and look. Every close, dismiss and
 clear button in the views that draws a cross is one
 (`src/ui/kit/viewControls.test.mjs` pins it,
-for a bare × or one in a span) except Story Explore's two search clears,
-whose SVG cross is neither of its glyphs, and an imported file's
+for a bare × or one in a span) except an imported file's
 Remove, one of the row's icon `UiButton`s (show or hide, fly to, remove)
-that draw the icon the file import names for each. The Story context
-sheet's Close is a text button, a plain `UiButton`. Street Level's and the
-space mission's (its deselect and the replay's Cancel) keep `bare`, since
-their skins set their own padding and border, and so does the credits
-list's. The Quebec CCTV overlay's close is one too, and so is the Omnibar
+that draw the icon the file import names for each. Street Level's close
+keeps `bare`, since its skin sets its own padding and border, and so does
+the credits list's. So is the Omnibar
 guide's, which keeps its feature class and tip.
 `UiSearchField` takes `v-model`, a required `label` (the input's
 accessible name), `placeholder` and `tag` (`div`, given `role="search"` by
@@ -353,13 +298,9 @@ owner puts a refused save back itself. `restore` puts the box back to
 `modelValue` once a change has rendered without the owner taking it, so the
 voice panel's quick commands and Voice Preview show the applied value after
 a refused change. Attributes and classes go to the label; `inputId` and
-`inputAttrs` (such as `aria-describedby` or a data hook) to the box. The
-Visual panel's Scope, sky and application toggles, the voice and chat
-preferences, the Data Library's filter and the welcome card's box are
-`UiCheckbox`es, and so are Story Explore's filter options, whose label
-keeps its `fopt` class. Its kit
-rule holds the centred row the checkbox-only labels drew, moved rather than
-copied.
+`inputAttrs` (such as `aria-describedby` or a data hook) to the box. The voice and chat preferences, the Data Library's filter and the welcome
+card's box are `UiCheckbox`es. The kit rule holds the centred row the
+checkbox-only labels drew, moved rather than copied.
 `UiSwitch` is a `role="switch"` button whose `aria-checked` shows
 `modelValue` (`v-model`) or `checked`, and `label` is its accessible name.
 A click emits `update:modelValue` and `change` with the state asked for,
@@ -384,8 +325,8 @@ without `showModal()` leaves it closed rather than failing. Attributes,
 classes, styles and listeners go to the dialog, and `element` is exposed.
 The Data Library and the scene sharing dialogs are `UiDialog`s
 (`src/ui/kit/dialogs.test.mjs` pins it); the panels drawn as
-`role="dialog"` (key setup, the welcome launcher, the CCTV popup, Story
-Explore's filter, the credits, the Omnibar guide's callout) and the render
+`role="dialog"` (key setup and the welcome launcher,
+the credits, the Omnibar guide's callout) and the render
 failure's `alertdialog` are
 other controls. The two dialogs share no declarations, so it has no kit
 rules.
@@ -407,7 +348,7 @@ handle itself.
 
 Controls share one skin, so every panel reads the same. Every scrolling
 surface carries the kit's `.ui-scroll`, which draws the thin
-themed scrollbar from `--scroll-thumb` and `--scroll-track`, and Cockpit's HUD windows keep their accent tint. A
+themed scrollbar from `--scroll-thumb` and `--scroll-track`. A
 surface without it would draw the platform's light scrollbar, because the
 page declares no dark `color-scheme`. Selects and number fields are
 `.gev-field`, which draws its own chevron in place of the platform's arrow
@@ -498,31 +439,14 @@ slot whenever its view is drawn.
    is drawn while the earlier one's mount closes; with no view
    subscribed, as when the layer runs without the application shell, a
    KartaView or Panoramax photo cannot mount),
-   CCTV (done: `CctvPanel` renders
-   the whole panel from the `gev-cctv` store, including the camera picker,
-   the inline pose editor, the frame preview, source badge and typed
-   summary; `CctvControls` keeps its listeners, the frame requests and the
-   live video surface; `QuebecCctvOverlay` teleports the Québec 511 player
-   and its map preview to the end of the body, rendered synchronously by
-   `createQuebecCctvOverlay()` from the view it computes, as the rail cards
-   are; the owner keeps every decision and the parts the template never
-   binds: each video's source, playback and refresh timer, the window's drag
-   and the marker's per-frame visibility and place), Layers (done:
+   Layers (done:
    `LayerPanel` presents each row and renders `LayerRows` synchronously; keyed chips and list items keep focus
    through the refresh their own click triggers, and clicks re-read the live
-   descriptor before acting), Display (in progress: `DisplayPanel` renders
-   the HUD, Sonar, Scope, Celestial, detection, bloom, sharpen and the
-   active style's parameter sliders from the `gev-display` store, which
-   VisualSettings publishes to and answers the sliders through, and the 3D
-   aircraft group, the Draw controls and the imported file list, which
-   AircraftDisplay, the draw tool and the file import publish beside it;
-   the controls call DisplayBindings, the draw tool and the file import
-   through the store's `connect`/`act`, the newest owner of an action
-   answering it; `GeoImport` hands keyboard focus on before a focused row
-   goes, with `v-focus-safe-children`; the
-   style parameter rows render through Vue behind `createStyleParameters()`,
-   as a render function so the portable `./ui/input` entry needs no
-   component compiler; the other groups follow one owner at a time),
+   descriptor before acting), Display (in progress: `DisplayPanel` renders map and detection
+   settings from the `gev-display` store. VisualSettings publishes settings
+   and answers controls through DisplayBindings. The Draw controls and imported
+   files use the same store's `connect`/`act`; `GeoImport` hands keyboard
+   focus on before a focused row goes, through `v-focus-safe-children`),
    Context and Radio (in progress: `RadioPanel` renders the directory row,
    station card, transport, volume and playback line from the `gev-radio`
    store that RadioControls publishes to and whose controls it answers
@@ -536,15 +460,10 @@ slot whenever its view is drawn.
    through the store and publishes the band, readouts, slider and needle,
    and the component lays out the tick tape against the dial's measured
    width and lays out the snapped needle before it drops the drag class;
-   `ContextView` renders the mode switch and the nearby sites
+   `ContextView` renders the nearby sites
    search from the `gev-context` store, which ContextControls reaches only
    through its `publish` option, so `./ui/context` needs no Vue;
-   `AwarenessPanel` renders the Contacts panel that the awareness layer
-   publishes through `subscribePanel()`, the first layer to hand its rail
-   content to a view, and `MissionRoster` and `MissionDetail` the Space
-   Missions roster and selected mission that the launches layer publishes
-   the same way), the command dock (the ACTIVE STYLE corner renders the
-   style VisualSettings publishes to the `gev-display` store; Visual's map
+   the command dock (Visual's map
    source chips and status badge render what `createMapSourceControls()`
    publishes beside it, so `./ui/maps` needs no Vue; the Omnibar's city and
    landmark chips and search error render what `LocationControls` publishes
@@ -562,15 +481,14 @@ slot whenever its view is drawn.
    before/after divider that `createImagerySplit` publishes to the
    `gev-imagery-split` store to the body; the split keeps the
    drag, keyboard, CSS position and scene split), the status chips
-   (the top-center loading status and the road network and camera grid
-   chips render what ShellFeedback and CctvControls publish to the
+   (the top-center loading status and the road network
+   chip render what ShellFeedback publishes to the
    `gev-status` store; `SplitFlapText` plays the departure-board flip that
    `splitFlap.js` plans, writing only the label's one text node; the toast
    renders what each owner's `createToast()` publishes there, on that
-   owner's own timer, and the title bar's FPS readout what
-   `createFrameRateMonitor()` publishes), the globe actions
+   owner's own timer), the globe actions
    (`GlobeActions` renders the top-center bar; its clear, share, tilt,
-   north-up and reset buttons, and the cockpit's reset, call the shell
+   north-up and reset buttons call the shell
    through the `gev-globe-actions` store, which also carries a clear or a
    reset under way and the camera's tilt and heading
    that `bindCameraOrientationControls` publishes each drawn frame it
@@ -589,22 +507,13 @@ slot whenever its view is drawn.
    container where `createWindInspectionMarker()`, now in
    `src/layers/wind/inspectionMarker.js` so the portable `./tools` entry
    needs no Vue, places it after each rendered frame; an unchanged frame
-   publishes nothing), the Space Missions replay vehicle
-   (`MissionReplayOverlay` teleports into the globe container what the
-   launches layer presents through `subscribeReplayOverlay()`, which the
-   application shell publishes to the `gev-mission-replay` store, so the
-   portable `./layers/launches` entry needs no Vue), the Bhote Koshi
+   publishes nothing), the Bhote Koshi
    reconstruction panel (`BhoteKoshiPanel`, last in the context rail,
    renders what the event layer publishes to the `gev-bhote-koshi-panel`
    store: each control's text, hidden, disabled, value and attributes as
    the layer writes them, and the cinematic button's pressed state,
    unchanged frames sending nothing; the rail takes
-   `bhote-event-active` while it shows), the full-globe celestial ring
-   (`CelestialRing` teleports into the globe container what `CelestialRing`
-   in `src/celestialRing.js` publishes to the `gev-celestial-ring` store and
-   hands its two canvases back for the owner to paint; the application shell
-   passes the store in, so the keyhole helpers other packages import need no
-   Vue), the screen-space map annotations (`ScreenAnnotations` teleports to
+   `bhote-event-active` while it shows), the screen-space map annotations (`ScreenAnnotations` teleports to
    the body the board the screen annotation renderer publishes to the
    `gev-screen-annotations` store after each rendered frame: each mark's SVG
    parts as attribute records, the fading marks until they leave; the view
@@ -616,22 +525,9 @@ slot whenever its view is drawn.
    the application shell publishes to the `gev-world-overlay-actions` store
    and answers with `activateWorldOverlayAction()`; the module needs no Vue
    for the portable transit entry, and its card and detection canvases stay
-   painting surfaces it draws on, like the Cesium canvas), the Global
-   Context compass and contact bearings (`AwarenessDirection` teleports into
-   the globe container what the awareness layer presents through
-   `subscribeDirectionOverlay()`, which the application shell publishes to
-   the `gev-awareness-direction` store, so the portable `./layers/awareness`
-   entry needs no Vue), the Intel HUD (the `intel-hud` view renders
-   `#intel-hud`, its corners, edges and bottom bar from the `gev-hud`
-   store, which IntelHUD publishes to through its `publish` option: the
-   readouts, the typing summary, the REC blink, visibility, layout variant
-   and style colors; the vessel layer presents the selected vessel's
-   readout through `src/hudReadouts.js` instead of writing into the HUD;
-   the view reports through the store whether `#intel-hud` is displayed
-   (not displayed once it is unmounted), and while it is not IntelHUD runs
-   no timers and publishes only the root's `active`, variant and colors,
-   then shows current readouts as soon as it is; the readouts that change many times a
-   second keep their text node through `v-text-data`),
+   painting surfaces it draws on, like the Cesium canvas), the Intel HUD (the `intel-hud` view renders the fixed visible Minimal HUD
+   from the `gev-hud` store. Fast-changing readouts keep their text node
+   through `v-text-data`),
    the first-run mission launcher (the welcome view renders the card's
    visibility, busy state, status line, copy and scroll fade from the
    `gev-first-run` store that `initFirstRunExperience` publishes to, and its
@@ -645,45 +541,7 @@ slot whenever its view is drawn.
    body, where the page's rules select them; the owner keeps the credits
    shown, the list's open state and its focus, and words the view again
    when the locale changes; the list's close button is a bare
-   `UiCloseButton`), then
-   Cockpit (in progress: `CockpitBriefing` renders the briefing card's
-   pages, cycle toggle, regional news and local conditions, and
-   `CockpitContext` the Contact card's scope, navigation, counts, nearest
-   contact and weather toggle, `CockpitView` the instruments, destination
-   arrow and vision selector, and `CockpitRoute` the flight plan card, from
-   the `gev-cockpit` store that the Cockpit controller publishes to,
-   starting from `cockpitBriefPages.js`, `cockpitContextState.js` and
-   `cockpitInstrumentState.js`, which both read; the odometer readouts
-   (`CockpitRollingValue`) keep their throttle and roll in
-   `cockpitRollingValue.js`. `CockpitSignalList` renders the live signal
-   rows; `v-focus-safe-children` turns Vue's move of the focused row into
-   moves of the rows around it, and hands focus to the shown briefing tab
-   before the focused row is removed, so a keyed list reorders several times
-   a second without dropping keyboard focus. The instruments publish on
-   every HUD update (about 10 Hz); in a dev build their Vue patch costs
-   about 0.5 ms, close to the DOM writes it replaced. The controller also
-   publishes which surfaces are shown: the entry button and TR-3B chip in
-   the Context panel, the HUD with its exit and reset buttons and briefing
-   card, and the Contact card. Focus moves to the exit button, and back to
-   the entry, only after Vue renders them. The cards' collapse is part of
-   that presence too: each card's `data-collapsed` and its toggle's words
-   and icon render from it. The controls keep the controller's listeners,
-   and the cards' layout stays with the controller, which reads their
-   visibility when it lays them out. Its layout pass publishes the utility
-   strip's measured fit (the HUD's anchor and height limits, whether only the
-   expanded control fits and which control is hidden from assistive
-   technology), which `CockpitView` and `CockpitUtilityControls` render; the
-   briefing and Contact cards' positions stay imperative, because the same
-   pass measures them straight after writing them.
-   `CockpitUtilityControls` renders the Display
-   and Radio launchers, which popover is open and the compact Radio
-   controls from the `gev-radio` store that RadioControls publishes to and
-   answers through. The Cockpit display portal publishes the Display
-   popover's slots to the `gev-display` store while Cockpit is on, and
-   `DisplayPanel` teleports its HUD, Detection, Parameters and 3D groups into
-   them and back; the portal keeps each surface's scroll position and puts
-   back focus the move dropped).
-   Layers that write into the right rail directly gain a slot instead.
+   `UiCloseButton`),    Layers that write into the right rail directly gain a slot instead.
 
 4. **Cleanup.** The build-time template expansion is retired: `index.html`
    lists the view hosts and the loading screen itself. Every owner that
@@ -704,8 +562,7 @@ slot whenever its view is drawn.
 ## Page-root state classes
 
 A stylesheet that styles one surface by the state of another, in a different
-view (the dock and credits while the Omnibar is on the page, the Stories
-entry while the loading screen shows), selects a class on `<html>` rather
+view (the dock and credits while the Omnibar is on the page), selects a class on `<html>` rather
 than `body:has(...)`. Chrome checks a `:has()` on body again after every node
 added or removed anywhere on the page and restyles the whole page when it
 does; a class changes only with the state it names. `src/ui/rail/rootClass.js`
@@ -713,8 +570,7 @@ holds them: `v-root-class` on the element whose presence or state it names
 (the Omnibar, the voice control in the dock, `#intel-hud`, the first-run
 launcher, the World Timeline, the language picker), its hooks running inside
 Vue's patch so the class changes with the element; `followSelectorRootClass()`
-for markup Vue does not render (the loading screen, followed by the Stories
-view wherever in body it is added, removed or shown, as `:has()` would); and
+for markup Vue does not render (the loading screen); and
 `followRootClass()` for nodes that move at run time (the left panel stack's
 own panels, followed by the layer panels view). They live on `<html>`, not
 `<body>`, whose class changes several owners follow to lay the page out

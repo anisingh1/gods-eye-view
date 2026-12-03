@@ -26,12 +26,6 @@ import {
   transitIcon,
 } from '../../data/transitIcons.js';
 import {
-  presetSpriteOutlinePx,
-  presetSpriteRgba,
-  presetSpriteScale,
-  transitStyleProfile,
-} from '../../data/transitPresetStyle.js';
-import {
   MARKER_PIXEL_SIZE,
   ROTATION_REFRESH_MS,
   VISIBILITY_REFRESH_MS,
@@ -537,7 +531,6 @@ export function createRendering({ state, services, parts }) {
     );
     entry.surfaceReady = !!known;
     entry.heightPending = !known;
-    // A vehicle a first-person view rides keeps moving, unseen.
     setShown(entry, Boolean(known) && markerShown(entry));
     if (known) {
       const p = entry.marker.position;
@@ -633,46 +626,23 @@ export function createRendering({ state, services, parts }) {
    * @returns {boolean}
    */
   function vehicleInView(entry) {
-    return state._visible.has(entry) || entry.key === state._cockpitSubjectKey;
-  }
-
-  /** A preset tuple as a colour (0..1 channels), cached per profile+mode. */
-  const _presetColors = new Map();
-  function presetColor(style, mode) {
-    const rgba = presetSpriteRgba(style, mode);
-    if (!rgba) return null;
-    const key = `${transitStyleProfile(style)}:${mode}`;
-    let color = _presetColors.get(key);
-    if (!color) {
-      color = Object.freeze([
-        rgba[0] / 255,
-        rgba[1] / 255,
-        rgba[2] / 255,
-        rgba[3],
-      ]);
-      _presetColors.set(key, color);
-    }
-    return color;
+    return state._visible.has(entry);
   }
 
   /**
    * The ONE place a sprite's look is decided: creation, a mode change, select,
-   * deselect and a preset change all come here, so no path can undo another.
-   * Under a mono preset (NVG, FLIR, noir) the sprite is white-hot with a dark
-   * halo sized in screen pixels; under CRT a saturated mode colour with a
-   * thinner halo; otherwise the shipped mode colour and hairline. Selection
+   * deselect all come here, so no path can undo another. Selection
    * keeps the glyph's size and mode colour, widening only its halo and
-   * drawing from a crisper raster; sensors use opaque white.
+   * drawing from a crisper raster.
    * @param {object} entry
    */
   function applySpriteStyle(entry) {
     const marker = entry.marker;
     if (!marker) return;
-    const style = state._stylePreset;
     const selected = state._selectedKey === entry.key;
     const basePx = MARKER_PIXEL_SIZE;
-    const halo = presetSpriteOutlinePx(style, selected);
-    const displayPx = basePx * presetSpriteScale(style, selected);
+    const halo = selected ? 1.5 : 1;
+    const displayPx = basePx;
     const frame = haloFrame(halo, displayPx);
     const px = displayPx * frame.ratio;
     // A glyph with a front only when there is a course to point it along:
@@ -683,7 +653,6 @@ export function createRendering({ state, services, parts }) {
       entry.mode,
       selected ? SELECTED_ICON_PX : undefined,
       {
-        style,
         heading,
       },
     );
@@ -703,9 +672,7 @@ export function createRendering({ state, services, parts }) {
       entry.detectContact.bracketHalfHeight = Math.ceil(px / 2) + 2;
     }
     marker.color =
-      presetColor(style, entry.mode) ||
-      TRANSIT_MODE_COLORS[entry.mode] ||
-      TRANSIT_MODE_COLORS.unknown;
+      TRANSIT_MODE_COLORS[entry.mode] || TRANSIT_MODE_COLORS.unknown;
     dirty.add(entry);
   }
 
@@ -772,21 +739,6 @@ export function createRendering({ state, services, parts }) {
     }
     state._detectRevision += 1;
     applySpriteStyle(entry);
-  }
-
-  /**
-   * Adopt a post-FX style. One pass over the fleet, on the event, never per
-   * frame; a style already applied is a no-op.
-   * @param {string|null|undefined} styleName
-   */
-  function setStylePreset(styleName) {
-    const next = styleName || 'normal';
-    if (next === state._stylePreset) return;
-    state._stylePreset = next;
-    for (const entry of state._vehicles.values()) applySpriteStyle(entry);
-    flushMarkers();
-    parts.trails.style();
-    governorRequestRender('transit-style');
   }
 
   /**
@@ -1029,12 +981,11 @@ export function createRendering({ state, services, parts }) {
       vehicleInView(entry) &&
       !entry.heightPending &&
       entry.surfaceReady !== false &&
-      entry.key !== state._cockpitSubjectKey &&
       (!entry.modelOwnsVisual || Boolean(entry.dissolve)),
     );
   }
 
-  /** Hand an entry's visual back to its icon, unless a view rides it. */
+  /** Hand an entry's visual back to its icon. */
   function handBack(entry) {
     if (!entry.modelOwnsVisual && !entry.dissolve) return;
     entry.modelOwnsVisual = false;
@@ -1086,15 +1037,10 @@ export function createRendering({ state, services, parts }) {
       }
       item.position = entry.marker.position;
       item.headingDeg = Number.isFinite(entry.courseDeg) ? entry.courseDeg : 0;
-      // The icon's drawn size: the preset's scale and halo frame included,
+      // The icon's drawn size, including its halo frame,
       // so the model matches the sprite it dissolves from.
       setTransitModelHandoff(item, entry.marker.trueSizeM, entry.marker.width);
-      // A vehicle a first-person view rides draws no model: the camera is
-      // inside it (cockpitSubject.js).
-      item.show =
-        !entry.heightPending &&
-        entry.surfaceReady !== false &&
-        entry.key !== state._cockpitSubjectKey;
+      item.show = !entry.heightPending && entry.surfaceReady !== false;
       next.set(entry.key, item);
     }
     for (const [key, item] of modelItems)
@@ -1204,10 +1150,7 @@ export function createRendering({ state, services, parts }) {
           }
         }
       }
-      // A held vehicle (cockpitSubject.js) is the camera's own: it stays in
-      // play wherever the view looks.
-      const held = entry.key === state._cockpitSubjectKey;
-      const visible = held || ((planes || bounds) && horizon && inFrustum);
+      const visible = (planes || bounds) && horizon && inFrustum;
       const visibility = (entry.visibility ||= {});
       visibility.bounds = bounds;
       visibility.boundsApplied = !planes;
@@ -1216,18 +1159,13 @@ export function createRendering({ state, services, parts }) {
       visibility.noSample = noSample;
       const wasShown = entry.marker.show;
       const wasVisible = state._visible.has(entry);
-      // Just let go of a hold (cockpitSubject.js): it played on, so keep
-      // its clock.
-      const playedOn = entry.releasedFromHold === true;
-      entry.releasedFromHold = false;
       if (visible) state._visible.add(entry);
       else state._visible.delete(entry);
       // Turned afresh once back in view: the camera may have moved while it
       // was out, after the pass that would have turned it.
       if (visible && !wasVisible) entry.rotationCourse = undefined;
       if (visible && entry.track?.count) {
-        if (!wasVisible && !playedOn && !entry.qaFixture)
-          syncPlayback(entry, now);
+        if (!wasVisible && !entry.qaFixture) syncPlayback(entry, now);
         // Re-entry can advance into an unprepared corridor; loaded tiles can
         // also resolve a cold path without a poll or a render-loop wakeup.
         if (!wasVisible || entry.surfaceReady === false || entry.heightPending)
@@ -1239,7 +1177,7 @@ export function createRendering({ state, services, parts }) {
           placeSample(entry);
         }
       }
-      setShown(entry, Boolean(!held && visible) && markerShown(entry));
+      setShown(entry, Boolean(visible) && markerShown(entry));
       visibility.heightPending = !!entry.heightPending;
       visibility.surfaceReady = entry.surfaceReady ?? null;
       schedulePlayback(entry);
@@ -1324,7 +1262,6 @@ export function createRendering({ state, services, parts }) {
     paintMode,
     paintSelected,
     applySpriteStyle,
-    setStylePreset,
     onPreRender,
     syncRenderHold,
     startModels,

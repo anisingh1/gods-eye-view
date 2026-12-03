@@ -55,7 +55,7 @@ as `structuredContent`, for clients that read only one of them.
 `src/tools/surfaces.js` lists which tools MCP and voice offer. A tool is on
 both unless `TOOL_SURFACES` turns it off; edit an entry to turn a tool on or
 off for one surface. MCP leaves out place search, routing, plain
-weather and wind, the regional brief, radio, bike share and
+weather and wind, the regional brief, radio and
 transit, which assistants already cover or which add little without the
 globe. `catalogForSurface(catalog, surface, overrides)` is the
 view a surface exposes: it lists and calls only the tools it offers, while
@@ -72,15 +72,14 @@ reported to clients without details.
 
 `gods-eye-view/tools/services` builds the default set with
 `createToolServices({ fetchImpl, appUrl })`. Services are the portable source factories the layers already use, such as
-`createUsgsEarthquakeSource`, `createFirmsSource` and `createLaunchSource`,
+`createUsgsEarthquakeSource` and `createFirmsSource`,
 plus a `places` service with `resolve(name, { signal })`. Sources request
 relative `/api/...` paths through an injected `fetchImpl`, so the same tool
 code runs wherever an application routes those paths.
 The `weather`, `regional`, `terrain`, `summary` and `features` services are the
 application request services from `gods-eye-view/application/requests`.
-`situation_brief` and `military_awareness` run each section whose services are supplied and mark the
-others unavailable. `app` is `{ baseUrl }`, the address links open. The `bikeshare` service is `{ systems, getStations }`: the system registry and
-the GBFS source. `createGeocodePlaceService` resolves place names through `/api/geocode`;
+`situation_brief` runs each section whose services are supplied and mark the
+others unavailable. `app` is `{ baseUrl }`, the address links open. `createGeocodePlaceService` resolves place names through `/api/geocode`;
 `createPlaceSearchService` searches `/api/google/*` and reports when no search key
 is configured; `createRouteService` plans routes through `/api/route`.
 
@@ -88,14 +87,10 @@ is configured; `createRouteService` plans routes through `/api/route`.
 
 `gods-eye-view/view` (`src/view/index.js`) describes what the app shows,
 independent of how it is shown: a camera (lat, lon, altitude, heading,
-pitch), data layers, visual style, map imagery, and an aircraft, military
-aircraft or satellite to follow. `createView` builds and bounds one,
-`viewToParams` and `viewFromParams` write and read it in the share-link
-format the app restores, and `viewUrl` gives the address that opens it. The
-style names are the ones share links use; a retired style (`snow`) is read
-as `normal`. Ships cannot be followed from a
-link yet. An aircraft's `follow` may ask for its cockpit view
-(`cockpit: true`); links cannot carry that and open the app following it.
+pitch), retained data layers and map imagery. `createView` builds and bounds
+one, `viewToParams` and `viewFromParams` write and read its share-link
+representation, and `viewUrl` gives the address that opens it. Views do not
+offer visual styles, entity following or ride modes.
 
 A view can also carry `annotations`, the marks the app's `annotate_map`
 action draws (pins, highlights, areas, arrows, routes and labels at a place
@@ -106,19 +101,17 @@ A view can open street-level photos too: `street_level` names a source
 (`google` for Street View, `mapillary`, `kartaview`, `panoramax`, or none for
 the lit one) and a point, by default the spot the camera looks at. Street View
 shows only on the Google 3D map, so a `google` source sets `map` to
-`photoreal` and refuses another; a view cannot both follow an entity and open
-photos. Links carry it as `sl=<source>,<lat>,<lon>`: once restored, the app
+`photoreal` and refuses another. Links carry it as `sl=<source>,<lat>,<lon>`: once restored, the app
 runs `show_street_level`, which flies there and opens the nearest photo. A
 plain link with a `google` source only arms the panel for OPEN GOOGLE STREET
 VIEW; a view posted into the embedded app opens it, and so does the panel
 page's own opening link, but only for a tool result issued in the last five
 minutes (an older one, such as a host remounting the panel, only arms);
 `?embed=1` on a published link does not. Mapillary,
-KartaView and Panoramax, which do not bill per image, open at once. A link
-that follows an entity ignores `sl`.
+KartaView and Panoramax, which do not bill per image, open at once.
 
 Tools take a view as `VIEW_ARGUMENTS`: an `area` to frame from above, or a
-`camera`, plus `layers`, `style`, `map`, `follow`, `annotations` and
+`camera`, plus `layers`, `map`, `annotations` and
 `street_level`. A tilted camera over an area looks at its center from behind;
 camera fields given with an area override its framing. A passed-through
 view's `street_level` point moves with a new `area` or camera position (a
@@ -181,13 +174,10 @@ an app-only tool with `ui: { visibility: ['app'] }`;
 
 ### Embed mode
 
-`?embed=1` shows only the globe: clean view, with the HUD, panels, welcome
-and setup prompts hidden; provider attribution stays. A page that frames it
-changes the view by posting `{ type: 'gev:view', id, view }` to the frame.
-The app applies it through its own actions (style, map, exactly the view's
-layers, annotations, then the followed entity, retried until its layer has
-it, or the camera when nothing is followed or the entity is not there yet,
-since a camera flight would end the follow; then cockpit view when asked) and
+`?embed=1` presents the globe without ordinary panels, welcome or setup
+prompts; required provider attribution stays visible. A framing page changes
+the view by posting `{ type: 'gev:view', id, view }` to the frame. The app
+applies map, layers, annotations and camera through its actions, and
 answers `{ type: 'gev:view-applied', id, ok, steps }` to the origin that
 sent the view. It posts `{ type: 'gev:ready' }` once it can take views, and
 only its parent page can send them. See `src/app/embed.js`.
@@ -199,8 +189,7 @@ sources, or `*` for any page) frame embed-mode documents only. The MCP Apps
 panel loads the app into its own page and needs no framing.
 
 Answers that have something to show include `data.view`: the view that
-shows them, with the matching layers on, an area framed from above, and a
-single aircraft or satellite followed, plus `url` to open it (null when the
+shows them, with the matching layers on and an area framed from above, plus `url` to open it (null when the
 app's address is not configured). `suggestView` in `src/tools/views.js`
 builds one.
 
@@ -233,12 +222,9 @@ sending them.
 
 The voice session token endpoint takes its tool list as `realtime.tools`.
 `realtimeSessionTools(additional)` appends function tools to the app actions,
-skipping names an action already uses, so `next_satellite_pass` stays the
-action. The standalone server supplies the core queries that
-`src/tools/surfaces.js` offers on voice, which leaves out tools that answer
-with images, link to the app, or repeat what voice's app actions answer
-(aircraft, ships, earthquakes, fires, datacenters, dams and satellites
-overhead, which `analyst_query` covers).
+skipping names an action already uses. The standalone server supplies the
+core queries that `src/tools/surfaces.js` offers on voice, excluding image
+answers, app links and queries already covered by `analyst_query`.
 
 In the browser, `initGevVoiceCommands({ toolCatalog })` takes a function that
 resolves a catalog. App action names go to the action runner; other names the
@@ -281,24 +267,10 @@ and the development server's internal routes. See SECURITY.md.
 | --------------------- | ------------- | ------------------------------------------------------------- |
 | `get_earthquakes`     | `earthquakes` | USGS M2.5+ events in the last 24 hours, strongest first        |
 | `get_active_fires`    | `fires`       | NASA FIRMS detections in an area, highest radiative power first |
-| `get_recent_launches` | `launches`    | Launch Library 2 launches in the last 30 days, newest first    |
-| `aircraft_in_area`    | `aircraft`    | Aircraft in an area, nearest first; `military: true` reads the `military` feed; `group_by` and `stats` count and summarize every match |
-| `find_aircraft`       | `aircraft`    | Aircraft anywhere by callsign, ICAO address or registration    |
-| `get_aircraft_track`  | `aircraft`    | Recent positions of one aircraft, thinned to 200 points        |
-| `get_aircraft_info`   | `aircraft`    | Aircraft type and registration, and flight route, from adsbdb  |
-| `vessels_in_area` | `vessels` | Ships reported by AIS in an area, nearest first, optionally by type; `group_by` and `stats` count and summarize every match |
-| `find_vessel` | `vessels` | Ships anywhere by MMSI, IMO number or name |
-| `get_vessel_track` | `vessels` | Recent positions of one ship by vessel id or MMSI, thinned to 200 points |
-| `next_satellite_pass` | `satellites` | Next pass over a place or point (default the ISS), with naked-eye visibility |
-| `satellites_overhead` | `satellites` | Satellites in a CelesTrak group above a place or point now, highest first |
-| `find_cctv_cameras` | `cctv` | Public cameras in an area, nearest first |
-| `get_cctv_snapshot` | `cctv` | An image from one camera, returned as image content; Street View fallbacks are labelled historical |
-| `find_alpr_cameras` | `alpr` | OpenStreetMap-mapped license plate readers in a US/Canadian area up to 3° |
 | `find_radio_stations` | `radio` | Radio Browser stations by area and/or search terms, with stream URLs |
 | `search_places` | `placeSearch` | Points of interest matching a query within an area (Google Places) |
 | `places_nearby` | `placeSearch` | Notable places around a place or point (Google Places) |
 | `plan_route` | `routing` | Walking, driving or cycling route over OpenStreetMap, with a simplified path |
-| `get_bike_share` | `bikeshare` | Live GBFS stations in an area, with bikes and docks available |
 | `get_transit_vehicles` | `transit` | Live GTFS-Realtime vehicle positions in an area, optionally one route |
 | `get_traffic_flow` | `traffic` | TomTom flow in a city-sized area: speed vs free flow, congested and closed road |
 | `get_weather` | `weather` | Current conditions at a place or point |
@@ -314,7 +286,6 @@ and the development server's internal routes. See SECURITY.md.
 | `get_terrain_height` | `terrain` | Ground, geoid and ellipsoid heights at up to 20 points |
 | `find_military_installations` | `installations` | OpenStreetMap military sites in an area of at most 10° per side |
 | `get_map_features` | `features` | Administrative areas, named places or monuments at a location (needs Overpass) |
-| `situation_brief` | `weather` | Weather, earthquakes, fires, aircraft, ships and cyclones for an area, by section |
-| `military_awareness` | `military` | Military and other aircraft, ships and military installations within 250 km of a point, by section |
-| `show_in_gods_eye_view` | `app` | A view in God's Eye View: the live panel in clients with MCP Apps, and a link everywhere; takes another answer's view or an area or camera, layers, style, map, marks, something to follow, or street-level photos (Street View or Mapillary) at a place |
+| `situation_brief` | `weather` | Weather, earthquakes, fires and cyclones for an area, by section |
+| `show_in_gods_eye_view` | `app` | A view in God's Eye View: the live panel in clients with MCP Apps, and a link everywhere; takes another answer's view or an area or camera, layers, map, marks or street-level photos (Street View or Mapillary) at a place |
 | `panel_request` | `app` | Panel only: loads a path from the app's server for the God's Eye View panel |

@@ -5,13 +5,10 @@ import { readFileSync } from 'node:fs';
 import { getTransitFeed } from '../data/transitFeeds.js';
 import {
   chooseLiveCities,
-  selectStyle,
   detectOn,
 } from '../../scripts/qa-transit-controls.mjs';
-import { createStyleParameters } from '../ui/styleParameters.js';
 import { createPinia } from 'pinia';
 import { useDisplayStore } from '../ui/stores/display.js';
-import { thermalShader } from '../styles/thermal.js';
 import {
   cycleMode,
   setMode,
@@ -20,9 +17,6 @@ import {
 } from '../data/detection.js';
 
 const pause = async () => {};
-// The page fixture swaps the globals for stand-ins; generated rows render
-// into a real element, so keep the registered document.
-const realDocument = globalThis.document;
 class Element extends EventTarget {
   constructor() {
     super();
@@ -54,7 +48,6 @@ function pageFixture(t) {
   const prior = { document: globalThis.document, window: globalThis.window };
   const elements = new Map();
   const document = {
-    documentElement: { dataset: { gevStyle: 'normal' } },
     createElement: () => new Element(),
     getElementById: (id) => elements.get(id),
     querySelector: () => null,
@@ -68,12 +61,6 @@ function pageFixture(t) {
     }
   });
   const find = (selector) => {
-    if (selector.startsWith('#param-sliders ')) {
-      const label = selector.match(/aria-label="([^"]+)"/)[1];
-      return elements
-        .get('param-sliders')
-        .querySelector(`input.param-slider[aria-label="${label}"]`);
-    }
     return elements.get(selector.slice(1));
   };
   const page = {
@@ -128,54 +115,6 @@ test('live visual cities follow local operating hours in summer and winter', () 
       assert.ok(local >= 6 && local < 22);
     }
   }
-});
-
-test('thermal controls wait for activation and use the real generated parameter rows', async (t) => {
-  const { page, document, elements } = pageFixture(t);
-  const container = realDocument.createElement('div');
-  elements.set('param-sliders', container);
-  const parameters = createStyleParameters({ container });
-  t.after(() => parameters.destroy());
-  const values = Object.fromEntries(
-    Object.entries(thermalShader.uniforms).map(([key, meta]) => [
-      key,
-      meta.default,
-    ]),
-  );
-  window.__godsEyeView = {
-    styleManager: {
-      setPanelCollapsed() {},
-      setStyle(name) {
-        document.documentElement.dataset.gevStyle = name;
-        parameters.render({
-          uniforms: thermalShader.uniforms,
-          readValue: (key) => values[key],
-          writeValue: (key, value) => {
-            values[key] = value;
-          },
-          onChange() {},
-        });
-      },
-    },
-  };
-  // A swallowed click resolves normally; the helper must notice no activation.
-  page.$eval = async (selector, fn, ...args) => {
-    if (selector.startsWith('.visual-presets__style'))
-      return fn(new Element(), ...args);
-    const label = selector.match(/aria-label="([^"]+)"/)[1];
-    const slider = container.querySelector(`[aria-label="${label}"]`);
-    assert.ok(slider);
-    return fn(slider, ...args);
-  };
-  const how = await selectStyle(
-    page,
-    'thermal',
-    { 'WHOT/BHOT': 1, Ironbow: 1 },
-    pause,
-  );
-  assert.match(how, /button did not activate/);
-  assert.equal(values.mode, 1);
-  assert.equal(values.palette, 1);
 });
 
 test('DETECT uses the real OFF/restore button and density input to reach DENSE', async (t) => {
@@ -341,7 +280,7 @@ test('reload picks a surviving primed vehicle and reports unavailable snapshots 
   assert.equal((await restoreRetainedTransit([])).unexercised, true);
 });
 
-test('sensor sampler waits for postRender and reads framebuffer pixels; stopped rendering rejects and removes listener', async (t) => {
+test('framebuffer sampler waits for postRender and reads framebuffer pixels; stopped rendering rejects and removes listener', async (t) => {
   const previousWindow = globalThis.window,
     previousDocument = globalThis.document,
     previousImage = globalThis.Image;
@@ -534,20 +473,6 @@ test('sensor sampler waits for postRender and reads framebuffer pixels; stopped 
     'a clear centre cannot qualify a partially obscured core',
   );
   delete scene.pick;
-  const module = window.__godsEyeView.dataManager.layers.get('transit').module;
-  const getState = module.testing._transitStateForTest;
-  module.testing._transitStateForTest = () => {
-    const state = getState();
-    state._stylePreset = 'noir';
-    state._vehicles.get('bus').marker.position.x = 0.65;
-    return state;
-  };
-  assert.equal(
-    (await sampleTransitPixels(page, {})).length,
-    0,
-    'the intentional noir edge vignette is outside unobscured-core acceptance',
-  );
-  module.testing._transitStateForTest = getState;
   // The fixture returns fresh wrapper objects, so exercise raster and DOM
   // eligibility independently of framebuffer brightness.
   raster.fill(0);
@@ -610,7 +535,7 @@ test('sensor sampler waits for postRender and reads framebuffer pixels; stopped 
   assert.equal(listener, null);
 });
 
-test('preset baseline clears a previous city selection before comparing fleet sizes', async (t) => {
+test('fleet baseline clears a previous city selection before comparing fleet sizes', async (t) => {
   const { readTransitFleetStyle } =
     await import('../../scripts/qa-transit-browser.mjs');
   const prior = globalThis.window;

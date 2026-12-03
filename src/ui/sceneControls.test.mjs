@@ -49,8 +49,6 @@ function fixture() {
     import: byId('scene-import-btn'),
     file: byId('scene-import-file'),
     download: byId('scene-download-btn'),
-    stories: byId('scene-stories-btn'),
-    thumb: byId('scene-thumb-btn'),
     status: byId('scene-status'),
     progress: byId('scene-progress-fill'),
     runtime: byId('scene-runtime'),
@@ -67,7 +65,7 @@ function fixture() {
             title: '<Shot A>',
             durationSec: 4,
             holdSec: 0.9,
-            visual: { style: 'normal' },
+            visual: { mapStack: 'photoreal' },
           },
         ],
       },
@@ -85,9 +83,6 @@ function fixture() {
       'renameShot',
       'create',
       'deleteScene',
-      'stories',
-      'thumb',
-      'tag',
       'capture',
       'update',
       'start',
@@ -116,8 +111,6 @@ function fixture() {
     document,
     /** The first shot row's label, once the view has rendered. */
     label: () => elements.shots.children[0]?.children[0].children[0],
-    /** The Stories tag chips, in STORY_TAGS order. */
-    chips: () => [...document.querySelectorAll('.scene-tag-chip')],
     restore() {
       owner.destroy();
       view.unmount();
@@ -135,7 +128,7 @@ test('Scene controls render the supplied selection and running/download states',
     assert.equal(f.label().textContent, '<Shot A>');
     assert.equal(
       f.elements.shots.children[0].children[1].textContent,
-      'NORMAL · OFF · 4.0s + 0.9s',
+      'OFF · 4.0s + 0.9s',
     );
     await nextTick();
     assert.equal(f.elements.stop.disabled, true);
@@ -205,9 +198,7 @@ test('Authoring disables idle actions that would do nothing', async () => {
     assert.equal(f.elements.start.disabled, true);
     assert.equal(f.elements.next.disabled, true);
     assert.equal(f.elements.update.disabled, true);
-    assert.equal(f.elements.stories.disabled, true);
-    assert.equal(f.elements.thumb.disabled, true);
-    assert.ok(f.chips().every((chip) => chip.disabled));
+
     assert.equal(f.elements.export.disabled, false);
   } finally {
     f.restore();
@@ -480,7 +471,7 @@ test('the real director preserves a selected shot label for the following double
       configurable: true,
       writable: true,
       value: {
-        getItem: () => JSON.stringify({ version: 3, scenes: f.state.scenes }),
+        getItem: () => JSON.stringify({ version: 4, scenes: f.state.scenes }),
         setItem() {},
       },
     });
@@ -495,64 +486,6 @@ test('the real director preserves a selected shot label for the following double
     label.children[0].value = 'Renamed';
     label.children[0].dispatchEvent(new Event('blur'));
     assert.equal(director._getSelectedScene().shots[0].title, 'Renamed');
-  } finally {
-    await director?.destroy();
-    Object.defineProperty(globalThis, 'localStorage', {
-      configurable: true,
-      writable: true,
-      value: previousStorage,
-    });
-    f.restore();
-  }
-});
-
-test('the real director shows the scene it selects and saves it to Stories', async () => {
-  const f = fixture();
-  const previousStorage = globalThis.localStorage;
-  let saved = null;
-  let director;
-  try {
-    f.owner.destroy();
-    f.state.scenes.push({ id: 'scene-b', title: 'Scene B', shots: [] });
-    Object.defineProperty(globalThis, 'localStorage', {
-      configurable: true,
-      writable: true,
-      value: {
-        getItem: () => JSON.stringify({ version: 3, scenes: f.state.scenes }),
-        setItem: (_key, value) => {
-          saved = JSON.parse(value);
-        },
-      },
-    });
-    director = new SceneDirector({ camera: { cancelFlight() {} } }, {}, {});
-    await nextTick();
-    // The first scene is selected on load, as before Stories.
-    assert.equal(f.elements.select.value, 'scene-a');
-    assert.equal(
-      f.elements.shots.querySelectorAll('.scene-shot-row').length,
-      1,
-    );
-    assert.equal(f.elements.stories.textContent, 'SAVE TO STORIES');
-    f.elements.stories.click();
-    await nextTick();
-    assert.equal(saved.scenes[0].stories, true);
-    assert.equal(f.elements.status.textContent, 'Saved to Stories');
-    assert.equal(f.elements.stories.textContent, 'REMOVE FROM STORIES');
-
-    // Stories' "Open in GEV" selects programmatically; the select follows.
-    assert.equal(director.selectShot('scene-b'), true);
-    await nextTick();
-    assert.equal(f.elements.select.value, 'scene-b');
-    assert.equal(f.elements.stories.textContent, 'SAVE TO STORIES');
-    assert.equal(f.elements.stories.disabled, true);
-
-    director.selectShot('scene-a');
-    await nextTick();
-    f.elements.stories.click();
-    await nextTick();
-    assert.equal(Object.hasOwn(saved.scenes[0], 'stories'), false);
-    assert.equal(f.elements.status.textContent, 'Removed from Stories');
-    assert.equal(f.elements.stories.textContent, 'SAVE TO STORIES');
   } finally {
     await director?.destroy();
     Object.defineProperty(globalThis, 'localStorage', {
@@ -665,47 +598,6 @@ test('an option render restores the published scene after a local pick', async (
   }
 });
 
-test('SAVE TO STORIES follows the scene flag and needs a shot', async () => {
-  const f = fixture();
-  try {
-    f.owner.destroy();
-    const channel = createStateChannel(() => f.state);
-    const owner = new SceneControls({
-      read: () => f.state,
-      actions: f.actions,
-      subscribe: (listener) => channel.subscribe(listener),
-    });
-    await nextTick();
-    assert.equal(f.elements.stories.textContent, 'SAVE TO STORIES');
-    assert.equal(f.elements.stories.disabled, false);
-    f.elements.stories.click();
-    assert.deepEqual(f.calls, [['stories']]);
-
-    f.state.scenes[0].stories = true;
-    channel.publish({ type: 'stories-changed' });
-    await nextTick();
-    assert.equal(f.elements.stories.textContent, 'REMOVE FROM STORIES');
-    assert.equal(useSceneStore(applicationPinia()).panel.inStories, true);
-
-    delete f.state.scenes[0].stories;
-    f.state.scenes[0].shots = [];
-    channel.publish({ type: 'shot-deleted' });
-    await nextTick();
-    assert.equal(f.elements.stories.textContent, 'SAVE TO STORIES');
-    assert.equal(f.elements.stories.disabled, true);
-
-    f.state.scenes[0].shots = [{ id: 'shot-a' }];
-    f.state.running = true;
-    channel.publish({ type: 'buttons-changed' });
-    await nextTick();
-    assert.equal(f.elements.stories.disabled, true, 'off while playing');
-    owner.destroy();
-    channel.destroy();
-  } finally {
-    f.restore();
-  }
-});
-
 test('Scene controls consume current state, preserve rows on progress, and unsubscribe on destruction', async () => {
   const f = fixture();
   try {
@@ -792,7 +684,7 @@ test('Authoring refreshes idle buttons from published changes', async () => {
     await nextTick();
     assert.equal(disabled('delete'), true);
     assert.equal(disabled('capture'), false);
-    assert.equal(disabled('thumb'), true);
+
     assert.equal(disabled('new'), false);
 
     f.state.scenes = [{ id: 'scene-b', title: 'B', shots: [{ id: 's' }] }];
@@ -884,72 +776,6 @@ test('CAPTURE SHOT with no scene asks for a name, creates the scene, then captur
   }
 });
 
-test('Stories tag chips and THUMBNAIL follow the current scene', async () => {
-  const f = fixture();
-  try {
-    await nextTick();
-    const chips = f.chips();
-    assert.deepEqual(
-      chips.map((chip) => chip.textContent),
-      [
-        'Floods',
-        'Wildfires',
-        'Storms',
-        'Earthquakes',
-        'Flights',
-        'Maritime',
-        'Space',
-        'Conflict',
-        'Infrastructure',
-        'Climate',
-      ],
-    );
-    assert.ok(
-      chips.every((chip) => chip.getAttribute('aria-pressed') === 'false'),
-    );
-    assert.ok(chips.every((chip) => !chip.disabled));
-    assert.equal(f.elements.thumb.disabled, false);
-    assert.equal(document.getElementById('scene-thumb-preview'), null);
-
-    chips[2].click();
-    f.elements.thumb.click();
-    assert.deepEqual(f.calls, [['tag', 'Storms'], ['thumb']]);
-
-    // The owner publishes fresh scene copies, as the director's read() does.
-    f.state.scenes[0] = {
-      ...f.state.scenes[0],
-      storyTags: ['Storms'],
-      storyThumb: 'data:image/jpeg;base64,AAAA',
-    };
-    f.owner.renderSceneSelect();
-    await nextTick();
-    assert.equal(f.chips()[2].getAttribute('aria-pressed'), 'true');
-    assert.equal(f.chips()[2].classList.contains('active'), true);
-    const preview = document.getElementById('scene-thumb-preview');
-    assert.equal(preview.getAttribute('src'), 'data:image/jpeg;base64,AAAA');
-
-    // At five tags, only the chips already on stay available.
-    f.state.scenes[0] = {
-      ...f.state.scenes[0],
-      storyTags: ['Floods', 'Wildfires', 'Storms', 'Earthquakes', 'Flights'],
-    };
-    f.owner.renderSceneSelect();
-    await nextTick();
-    assert.deepEqual(
-      f.chips().map((chip) => chip.disabled),
-      [false, false, false, false, false, true, true, true, true, true],
-    );
-
-    // A run turns them off with the other authoring actions.
-    f.owner.setButtons(true);
-    await nextTick();
-    assert.equal(f.elements.thumb.disabled, true);
-    assert.ok(f.chips().every((chip) => chip.disabled));
-  } finally {
-    f.restore();
-  }
-});
-
 test('after a reload, authoring picks any scene, and PLAY and NEXT work', async () => {
   const f = fixture();
   const previousStorage = globalThis.localStorage;
@@ -963,7 +789,7 @@ test('after a reload, authoring picks any scene, and PLAY and NEXT work', async 
       value: {
         getItem: () =>
           JSON.stringify({
-            version: 3,
+            version: 4,
             scenes: [
               ...f.state.scenes,
               { id: 'empty-draft', title: 'Empty draft', shots: [] },
@@ -990,7 +816,7 @@ test('after a reload, authoring picks any scene, and PLAY and NEXT work', async 
           pitch: -40,
           roll: 0,
         }),
-        getVisualState: () => ({ style: 'normal' }),
+        getVisualState: () => ({ mapStack: 'photoreal' }),
       },
       { getAll: () => [], getLayerParams: () => null },
     );
@@ -1026,10 +852,6 @@ test('after a reload, authoring picks any scene, and PLAY and NEXT work', async 
     f.elements.select.dispatchEvent(new Event('change'));
     await nextTick();
     assert.equal(director.selection().sceneId, 'empty-draft');
-    assert.equal(
-      director.draftScenes().some(({ id }) => id === 'empty-draft'),
-      false,
-    );
     // CAPTURE SHOT adds to the picked scene without asking for a name.
     window.prompt = () => {
       throw new Error('no name is asked for');
@@ -1038,14 +860,6 @@ test('after a reload, authoring picks any scene, and PLAY and NEXT work', async 
     await nextTick();
     const draft = saved.scenes.find(({ id }) => id === 'empty-draft');
     assert.equal(draft.shots.length, 1);
-    assert.equal(f.elements.thumb.disabled, false);
-    f.chips()[0].click();
-    await nextTick();
-    assert.deepEqual(
-      saved.scenes.find(({ id }) => id === 'empty-draft').storyTags,
-      ['Floods'],
-    );
-
     // Deleting it selects the first scene again.
     window.confirm = () => true;
     f.elements.delete.click();

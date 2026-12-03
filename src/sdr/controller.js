@@ -1,23 +1,18 @@
 import { RTL2832U_Provider } from '@jtarrio/webrtlsdr/rtlsdr.js';
 import { findDirectionalFmPeak } from './spectrum.js';
 import {
-  SDR_GAIN_DEFAULTS,
   normalizeSdrGain,
   readSdrGainSettings,
   tunerGainValue,
   writeSdrGainSettings,
 } from './gain.js';
 import {
-  RTL_SDR_USB_FILTERS,
   createRememberingWebUsb,
   createSdrDeviceMemory,
-  sameSdrDevice,
   sdrDeviceIdentity,
   sdrDeviceLabel,
-  selectAuthorizedSdrDevice,
 } from './usbDevices.js';
 import { browserStorage } from '../browserStorage.js';
-import { summarizeLocalAdsb } from '../sources/adsbRecords.js';
 import {
   formatNumber,
   msg,
@@ -67,7 +62,7 @@ const FM_LEVEL_STATE_MS = 250;
 // twice this even when `USBDevice.close()` itself never settles.
 const SDR_CLOSE_TIMEOUT_MS = 2_000;
 
-/** Tuning presets per receiver mode; gain is a separate per-mode setting. */
+/** Broadcast FM tuning preset; tuner gain is remembered separately. */
 export const SDR_RECEIVER_PRESETS = Object.freeze({
   fm: Object.freeze({
     frequencyHz: 98_500_000,
@@ -75,22 +70,10 @@ export const SDR_RECEIVER_PRESETS = Object.freeze({
     ppm: 0,
     rtlAgc: false,
   }),
-  adsb: Object.freeze({
-    frequencyHz: 1_090_000_000,
-    sampleRate: 2_000_000,
-    ppm: 0,
-    rtlAgc: false,
-  }),
 });
 
 const FM_DEFAULT_HZ = SDR_RECEIVER_PRESETS.fm.frequencyHz;
 const FM_SAMPLE_RATE = SDR_RECEIVER_PRESETS.fm.sampleRate;
-const ADSB_FREQUENCY_HZ = SDR_RECEIVER_PRESETS.adsb.frequencyHz;
-const ADSB_SAMPLE_RATE = SDR_RECEIVER_PRESETS.adsb.sampleRate;
-
-function normalizeMode(mode) {
-  return mode === 'adsb' ? 'adsb' : 'fm';
-}
 
 async function setRtlAgc(device, enabled) {
   const method = device?._enableRtlAgc;
@@ -235,10 +218,6 @@ function withDeadline(promise, ms, message) {
   return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
 }
 
-function publicAircraft(aircraft) {
-  return Array.isArray(aircraft) ? aircraft.map((entry) => ({ ...entry })) : [];
-}
-
 function clampFmFrequency(value) {
   return Math.max(
     FM_MIN_HZ,
@@ -269,9 +248,8 @@ function describeConnectionError(error) {
 const WORDED_FIELDS = ['message', 'seekMessage'];
 
 /**
- * State fields for a receiver error: `message` in the UI language for the
- * Radio card, `errorText` as English data for the Local ADS-B layer's stats.
- * A new connection, a mode switch and stop() clear `errorText` again.
+ * State fields for a receiver error: translated display text and its
+ * original English description. A new connection and stop() clear it.
  * @param {string} text English error text (ours or the browser's).
  */
 
@@ -283,17 +261,12 @@ function errorState(text) {
   };
 }
 
-function streamingMessage(mode) {
-  return () =>
-    mode === 'adsb'
-      ? t('Receiving 1090 MHz ADS-B')
-      : t('Receiving broadcast FM');
+function streamingMessage() {
+  return () => t('Receiving broadcast FM');
 }
 
 /**
- * Browser-local RTL-SDR session shared by the FM controls and the Local ADS-B
- * layer. `state.aircraft` holds source-agnostic records from
- * `src/sources/adsbRecords.js`.
+ * Browser-local RTL-SDR session for broadcast FM reception.
  */
 export class SdrController {
   /**
@@ -316,31 +289,22 @@ export class SdrController {
     const webUsbSupported = Boolean(webUsb);
     this._webUsb = webUsb || null;
     this._storage = storage;
-    this._gainByMode = readSdrGainSettings(storage);
+    this._gainSettings = readSdrGainSettings(storage);
     this._deviceMemory = createSdrDeviceMemory(storage);
     this.state = {
       webUsbSupported,
       connected: false,
       status: webUsbSupported ? 'idle' : 'unsupported',
       message: '',
-      mode: 'fm',
       frequencyHz: FM_DEFAULT_HZ,
       sampleRate: FM_SAMPLE_RATE,
       volume: 0.8,
-      gain: this._gainByMode.fm,
+      gain: this._gainSettings.fm,
       seeking: false,
       seekMessage: '',
       errorText: null,
       snr: null,
-      aircraft: [],
-      decodedMessages: 0,
-      messagesPerSecond: null,
-      aircraftHeard: 0,
-      aircraftPositioned: 0,
-      positionsRejected: 0,
       deviceLabel: null,
-      receiverLocation: null,
-      locationStatus: 'unknown',
       audioState: 'idle',
       samplesPerSecond: 0,
       workerBlocks: 0,
@@ -388,7 +352,7 @@ export class SdrController {
     this._audioSessionId = 0;
     this._audioSessionActive = false;
     this._readGeneration = 0;
-    // Bumped by every connect() and stop(); a connect, mode change or
+    // Bumped by every connect() and stop(); a connect or
     // configuration whose token is stale after an await has been superseded
     // (stopped, destroyed or restarted) and must not publish its result.
     this._sessionToken = 0;
@@ -419,7 +383,6 @@ export class SdrController {
       createProvider(
         captureRequestedUsb(
           createRememberingWebUsb(this._webUsb, {
-            getMode: () => this.state.mode,
             memory: this._deviceMemory,
             consumeForcePicker: () => {
               const force = this._forcePicker;
@@ -435,12 +398,10 @@ export class SdrController {
       );
     this._sampleWindowStartedAt = 0;
     this._sampleWindowSamples = 0;
-    this._messageWindowStartedAt = 0;
-    this._messageWindowCount = 0;
   }
 
   getState() {
-    return { ...this.state, aircraft: publicAircraft(this.state.aircraft) };
+    return { ...this.state };
   }
 
   subscribe(listener) {
@@ -719,14 +680,12 @@ export class SdrController {
   _configureWorker() {
     const worker = this._ensureWorker();
     // Every configuration starts a new decoder epoch, so output of blocks
-    // queued before it (another mode, or a failed retune) is never current.
+    // queued before it (including a failed retune) is never current.
     const tune = ++this._fmTune;
     worker.postMessage({
       type: 'configure',
       tune,
-      mode: this.state.mode,
       sampleRate: this.state.sampleRate,
-      location: this.state.receiverLocation,
     });
   }
 
@@ -758,8 +717,7 @@ export class SdrController {
         if (
           this._audioNode !== audioNode ||
           event.data?.type !== 'audioStats' ||
-          !this._device ||
-          this.state.mode !== 'fm'
+          !this._device
         )
           return;
         const { underruns, waiting, empty, dropped, queued } = event.data;
@@ -787,7 +745,7 @@ export class SdrController {
   _handleWorkerMessage(message) {
     // Output of an earlier decoder epoch (before a retune or reconfiguration)
     // is stale in every field, not only its audio.
-    if (message.tune !== this._fmTune) return;
+    if (message.type !== 'fm' || message.tune !== this._fmTune) return;
     const diagnostics = message.diagnostics;
     const levels =
       diagnostics && Number.isFinite(diagnostics.workerBlocks)
@@ -801,97 +759,49 @@ export class SdrController {
               : this.state.audioLevelDbfs,
           }
         : null;
-    if (message.type === 'fm') {
-      // Display values only: merged and published at most every 250 ms, so
-      // every subscriber is not run for each 16 ms block.
-      const patch = {
-        ...(levels || {}),
-        ...(Number.isFinite(message.snr) ? { snr: message.snr } : {}),
-      };
-      if (Object.keys(patch).length)
-        this._fmLevelPatch = { ...(this._fmLevelPatch || {}), ...patch };
-      const now = monotonicNow();
-      if (
-        this._fmLevelPatch &&
-        now - this._fmLevelStateAt >= FM_LEVEL_STATE_MS
-      ) {
-        this._fmLevelStateAt = now;
-        const pending = this._fmLevelPatch;
-        this._fmLevelPatch = null;
-        this._setState(pending);
-      }
-    } else if (levels) {
-      this._setState(levels);
-    }
-    if (message.type === 'fm') {
-      // Audio from before the latest retune, from another mode, or from a
-      // session that has ended never reaches the player.
-      if (
-        message.samples instanceof Float32Array &&
-        message.samples.length > 0 &&
-        this._audioNode &&
-        this._device &&
-        this._audioSessionActive &&
-        this.state.mode === 'fm' &&
-        message.tune === this._fmTune &&
-        !this.state.seeking
-      ) {
-        this._audioNode.port.postMessage(
-          {
-            type: 'samples',
-            sessionId: this._audioSessionId,
-            samples: message.samples,
-          },
-          [message.samples.buffer],
-        );
-      }
-      // A spectrum of samples from before the latest retune is dropped.
-      if (
-        message.bins instanceof Float32Array &&
-        message.tune === this._fmTune
-      ) {
-        this._spectrum = message.bins;
-        this._spectrumSequence += 1;
-        for (const waiter of this._spectrumWaiters)
-          waiter(this._spectrumSequence);
-        this._spectrumWaiters.clear();
-      }
-      return;
-    }
-    if (message.type === 'adsb') {
-      this._applyAdsbUpdate(message, Date.now());
-    }
-  }
-
-  /** Merge one decoder update: records, cumulative and per-second counts. */
-  _applyAdsbUpdate(message, now) {
-    const decodedCount = Math.max(0, Number(message.decodedCount) || 0);
-    if (!this._messageWindowStartedAt) this._messageWindowStartedAt = now;
-    this._messageWindowCount += decodedCount;
-    const elapsed = now - this._messageWindowStartedAt;
+    // Display values only: merged and published at most every 250 ms, so
+    // every subscriber is not run for each 16 ms block.
     const patch = {
-      aircraft: publicAircraft(message.aircraft),
-      decodedMessages: this.state.decodedMessages + decodedCount,
+      ...(levels || {}),
+      ...(Number.isFinite(message.snr) ? { snr: message.snr } : {}),
     };
-    // Cumulative count of fixes the decoder's speed check refused.
-    if (Number.isFinite(message.positionsRejected))
-      patch.positionsRejected = Math.max(0, message.positionsRejected);
-    if (elapsed >= RATE_WINDOW_MS) {
-      patch.messagesPerSecond =
-        Math.round(((this._messageWindowCount * 1_000) / elapsed) * 10) / 10;
-      this._messageWindowStartedAt = now;
-      this._messageWindowCount = 0;
+    if (Object.keys(patch).length)
+      this._fmLevelPatch = { ...(this._fmLevelPatch || {}), ...patch };
+    const now = monotonicNow();
+    if (this._fmLevelPatch && now - this._fmLevelStateAt >= FM_LEVEL_STATE_MS) {
+      this._fmLevelStateAt = now;
+      const pending = this._fmLevelPatch;
+      this._fmLevelPatch = null;
+      this._setState(pending);
     }
-    const { heard, positioned } = summarizeLocalAdsb(patch.aircraft, now);
-    patch.aircraftHeard = heard;
-    patch.aircraftPositioned = positioned;
-    this._setState(patch);
-  }
-
-  _resetAdsbCounters() {
-    this._messageWindowStartedAt = 0;
-    this._messageWindowCount = 0;
-    return { messagesPerSecond: null };
+    // Audio from before the latest retune or from a
+    // session that has ended never reaches the player.
+    if (
+      message.samples instanceof Float32Array &&
+      message.samples.length > 0 &&
+      this._audioNode &&
+      this._device &&
+      this._audioSessionActive &&
+      message.tune === this._fmTune &&
+      !this.state.seeking
+    ) {
+      this._audioNode.port.postMessage(
+        {
+          type: 'samples',
+          sessionId: this._audioSessionId,
+          samples: message.samples,
+        },
+        [message.samples.buffer],
+      );
+    }
+    // A spectrum of samples from before the latest retune is dropped.
+    if (message.bins instanceof Float32Array && message.tune === this._fmTune) {
+      this._spectrum = message.bins;
+      this._spectrumSequence += 1;
+      for (const waiter of this._spectrumWaiters)
+        waiter(this._spectrumSequence);
+      this._spectrumWaiters.clear();
+    }
   }
 
   /**
@@ -909,18 +819,16 @@ export class SdrController {
   }
 
   /**
-   * Tune the open device for a mode and configure the decoder worker.
+   * Tune the open FM device and configure the decoder worker.
    * @returns {Promise<boolean>} False when the session was superseded (stopped,
    *   torn down after a stall, or replaced) during configuration; nothing is
    *   published then.
    */
-  async _configureDevice(mode, frequencyHz, token = this._sessionToken) {
-    const preset =
-      mode === 'adsb' ? SDR_RECEIVER_PRESETS.adsb : SDR_RECEIVER_PRESETS.fm;
+  async _configureDevice(frequencyHz, token = this._sessionToken) {
+    const preset = SDR_RECEIVER_PRESETS.fm;
     const sampleRate = preset.sampleRate;
-    const tunedFrequency =
-      mode === 'adsb' ? preset.frequencyHz : clampFmFrequency(frequencyHz);
-    const gain = this._gainByMode[mode];
+    const tunedFrequency = clampFmFrequency(frequencyHz);
+    const gain = this._gainSettings.fm;
     const device = this._device;
     if (!this._owns(token, device)) return false;
     const owned = await this._queueUsb(async () => {
@@ -951,12 +859,11 @@ export class SdrController {
     if (!owned || !this._owns(token, device)) return false;
     this._configureWorker();
     this._audioNode?.port.postMessage({ type: 'clear' });
-    if (mode === 'fm') this._beginAudioSession();
-    else this._endAudioSession();
+    this._beginAudioSession();
     return true;
   }
 
-  async connect(mode = this.state.mode) {
+  async connect() {
     if (this._destroyed) return false;
     if (!this.state.webUsbSupported) {
       this._setState({
@@ -965,7 +872,7 @@ export class SdrController {
       });
       return false;
     }
-    if (this._device) return this.setMode(mode);
+    if (this._device) return true;
     const token = ++this._sessionToken;
     const superseded = () => this._destroyed || token !== this._sessionToken;
     this._setState({
@@ -975,12 +882,10 @@ export class SdrController {
     });
     let acquisition = null;
     try {
-      const nextMode = normalizeMode(mode);
-      this._setState({ mode: nextMode, gain: this._gainByMode[nextMode] });
       // Resume audio completely before opening the USB chooser. A context that
       // has only been constructed can still be suspended after the chooser
       // consumes the click activation.
-      if (nextMode === 'fm' && !(await this._ensureAudio())) {
+      if (!(await this._ensureAudio())) {
         throw new Error(
           msg('Browser audio is suspended; press Connect again to resume it'),
         );
@@ -1006,7 +911,6 @@ export class SdrController {
       this._endAcquisition(acquisition);
       acquisition = null;
       const configured = await this._configureDevice(
-        this.state.mode,
         this._fmFrequencyHz,
         token,
       );
@@ -1018,14 +922,13 @@ export class SdrController {
       this._setState({
         connected: true,
         status: 'streaming',
-        message: streamingMessage(this.state.mode),
+        message: streamingMessage(),
         deviceLabel: this._deviceIdentity
           ? sdrDeviceLabel(this._deviceIdentity)
           : null,
         workerBlocks: 0,
         iqLevelDbfs: null,
         audioLevelDbfs: null,
-        ...this._resetAdsbCounters(),
       });
       this._startWatchdog();
       void this._readLoop(this._readGeneration);
@@ -1285,7 +1188,7 @@ export class SdrController {
     const usbDevice = rawUsbDevice(device, provider);
     try {
       // Graceful close waits behind queued USB work, but only so long: a
-      // stalled bulk read would otherwise wedge stop, mode and device
+      // stalled bulk read would otherwise wedge stop, tuning and device
       // changes behind it.
       const graceful = queued
         ? this._queueUsb(() => device.close())
@@ -1324,7 +1227,7 @@ export class SdrController {
     if (!this.state.webUsbSupported) return this.connect();
     this._forcePicker = true;
     if (this._device) await this.stop({ preserveMessage: true });
-    const connected = await this.connect(this.state.mode);
+    const connected = await this.connect();
     this._forcePicker = false;
     return connected;
   }
@@ -1411,109 +1314,22 @@ export class SdrController {
     }
   }
 
-  async setMode(mode) {
-    const nextMode = normalizeMode(mode);
-    this.cancelSeek();
-    const token = this._sessionToken;
-    const device = this._device;
-    if (!device) {
-      this._setState({
-        mode: nextMode,
-        gain: this._gainByMode[nextMode],
-        frequencyHz:
-          nextMode === 'adsb' ? ADSB_FREQUENCY_HZ : this._fmFrequencyHz,
-        sampleRate: nextMode === 'adsb' ? ADSB_SAMPLE_RATE : FM_SAMPLE_RATE,
-      });
-      return true;
-    }
-    // A different authorized receiver preferred for this mode (the 1090 MHz
-    // channel of a dual-channel board, or a device remembered for the mode)
-    // takes over: reopen through selection instead of retuning this one.
-    if (nextMode !== this.state.mode && this._deviceIdentity) {
-      const preferred = await this._preferredDevice(nextMode);
-      if (!this._owns(token, device)) return false;
-      if (preferred && !sameSdrDevice(preferred, this._deviceIdentity)) {
-        await this.stop({ preserveMessage: true });
-        return this.connect(nextMode);
-      }
-    }
-    this._setState({
-      status: 'tuning',
-      mode: nextMode,
-      gain: this._gainByMode[nextMode],
-      message: () =>
-        t('Switching to {mode}…', {
-          mode: nextMode === 'adsb' ? 'ADS-B' : 'FM',
-        }),
-      errorText: null,
-    });
-    try {
-      if (nextMode === 'fm' && !(await this._ensureAudio())) {
-        throw new Error(
-          msg('Browser audio is suspended; select FM again to resume it'),
-        );
-      }
-      // A stall teardown, stop() or reconnect during the switch supersedes
-      // it: that path owns the published state, never "streaming" from here.
-      if (!this._owns(token, device)) return false;
-      const configured = await this._configureDevice(
-        nextMode,
-        this._fmFrequencyHz,
-        token,
-      );
-      if (!configured || !this._owns(token, device)) return false;
-      this._setState({
-        status: 'streaming',
-        message: streamingMessage(nextMode),
-        snr: null,
-        workerBlocks: 0,
-        iqLevelDbfs: null,
-        audioLevelDbfs: null,
-        ...this._resetAdsbCounters(),
-      });
-      return true;
-    } catch (error) {
-      if (!this._owns(token, device)) return false;
-      console.warn('[SDR] Mode switch failed:', error);
-      this._setState(errorState(describeConnectionError(error)));
-      return false;
-    }
-  }
-
-  /** The authorized receiver selection would open for a mode, if any. */
-  async _preferredDevice(mode) {
-    try {
-      return selectAuthorizedSdrDevice(await this._webUsb?.getDevices?.(), {
-        filters: RTL_SDR_USB_FILTERS,
-        mode,
-        remembered: this._deviceMemory.get(mode),
-      });
-    } catch {
-      return null;
-    }
-  }
-
   /**
-   * Set the tuner gain for a mode and apply it live when that mode is active.
+   * Set the FM tuner gain and apply it live when connected.
    * @param {'auto'|number|string} value `'auto'` or a gain in dB.
-   * @param {object} [options]
-   * @param {'fm'|'adsb'} [options.mode] Mode to configure; defaults to current.
    * @returns {Promise<'auto'|number|null>} Applied setting, or null if invalid.
    */
-  async setGain(value, { mode = this.state.mode } = {}) {
-    const targetMode = normalizeMode(mode);
+  async setGain(value) {
     const setting = normalizeSdrGain(value);
     if (setting === null) return null;
-    this._gainByMode = { ...this._gainByMode, [targetMode]: setting };
-    writeSdrGainSettings(this._storage, this._gainByMode);
-    if (targetMode !== this.state.mode) return setting;
+    this._gainSettings = { fm: setting };
+    writeSdrGainSettings(this._storage, this._gainSettings);
     this._setState({ gain: setting });
     if (!this._device) return setting;
     try {
       await this._queueUsb(() =>
         this._device?.setGain(tunerGainValue(setting)),
       );
-      if (targetMode === 'adsb') this._setState(this._resetAdsbCounters());
     } catch (error) {
       console.warn('[SDR] Gain change failed:', error);
       this._setState(errorState(msg('RTL-SDR gain change failed')));
@@ -1523,13 +1339,11 @@ export class SdrController {
   }
 
   /**
-   * Current gain setting for a mode.
-   * @param {'fm'|'adsb'} [mode]
+   * Current FM gain setting.
    * @returns {'auto'|number}
    */
-  getGain(mode = this.state.mode) {
-    const target = normalizeMode(mode);
-    return this._gainByMode[target] ?? SDR_GAIN_DEFAULTS[target];
+  getGain() {
+    return this._gainSettings.fm;
   }
 
   async tuneFm(frequencyHz, { quiet = false } = {}) {
@@ -1537,24 +1351,28 @@ export class SdrController {
     this._fmFrequencyHz = frequency;
     if (!this._device) {
       this._setState({
-        mode: 'fm',
-        gain: this._gainByMode.fm,
+        gain: this._gainSettings.fm,
         frequencyHz: frequency,
         sampleRate: FM_SAMPLE_RATE,
       });
       return true;
     }
-    if (this.state.mode !== 'fm') await this.setMode('fm');
+    const token = this._sessionToken;
+    const device = this._device;
     // Spectra are dropped from here until the worker takes this tag, so a
     // retune that fails part-way never has them read at the wrong frequency.
     const tune = ++this._fmTune;
     try {
       let actualFrequency = frequency;
-      await this._queueUsb(async () => {
-        const tuned = await this._device.setCenterFrequency(frequency);
+      const configured = await this._queueUsb(async () => {
+        if (!this._owns(token, device)) return false;
+        const tuned = await device.setCenterFrequency(frequency);
+        if (!this._owns(token, device)) return false;
         if (Number.isFinite(tuned)) actualFrequency = tuned;
-        await this._device.resetBuffer();
+        await device.resetBuffer();
+        return this._owns(token, device);
       });
+      if (!configured || !this._owns(token, device)) return false;
       this._worker?.postMessage({ type: 'reset', tune });
       this._audioNode?.port.postMessage({ type: 'clear' });
       this._setState({
@@ -1571,6 +1389,7 @@ export class SdrController {
       });
       return true;
     } catch (error) {
+      if (!this._owns(token, device)) return false;
       this._setState(errorState(describeConnectionError(error)));
       return false;
     }
@@ -1591,8 +1410,7 @@ export class SdrController {
   }
 
   async seekFm(direction = 1) {
-    if (!this._device || this.state.mode !== 'fm' || this.state.seeking)
-      return null;
+    if (!this._device || this.state.seeking) return null;
     const seekDirection = direction < 0 ? -1 : 1;
     const origin = this.state.frequencyHz;
     const token = ++this._seekToken;
@@ -1695,43 +1513,6 @@ export class SdrController {
     return volume;
   }
 
-  async requestReceiverLocation() {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      this._setState({
-        locationStatus: 'unavailable',
-        message: () => t('Browser location is unavailable'),
-      });
-      return false;
-    }
-    this._setState({ locationStatus: 'requesting' });
-    try {
-      const position = await new Promise((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: false,
-          timeout: 10_000,
-          maximumAge: 300_000,
-        });
-      });
-      const receiverLocation = {
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
-      };
-      this._setState({ receiverLocation, locationStatus: 'ready' });
-      this._worker?.postMessage({
-        type: 'location',
-        location: receiverLocation,
-      });
-      return true;
-    } catch (error) {
-      console.warn('[SDR] Receiver location failed:', error);
-      this._setState({
-        locationStatus: 'denied',
-        message: () => t('Receiver location was not granted'),
-      });
-      return false;
-    }
-  }
-
   /**
    * Close the receiver.
    * @param {object} [options]
@@ -1778,7 +1559,6 @@ export class SdrController {
       workerBlocks: 0,
       iqLevelDbfs: null,
       audioLevelDbfs: null,
-      ...this._resetAdsbCounters(),
     });
     return true;
   }

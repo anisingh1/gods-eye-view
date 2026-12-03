@@ -5,12 +5,11 @@ import { createOwners } from './owners.js';
 
 /**
  * The Display panel as its view renders it. VisualSettings presents its
- * groups (`_presentDisplay()`), AircraftDisplay the 3D aircraft group, the
+ * groups (`_presentDisplay()`), the
  * draw tool its controls and the file import its list, and each publishes
  * here. The controls' changes reach their owners (DisplayBindings, the draw
- * tool and the file import) through act(). VisualSettings also
- * publishes the active style, which the dock and the scene chrome show, and
- * the map source controls publish their chip row beside it.
+ * tool and the file import) through act(). The map source controls publish
+ * their chip row alongside them.
  */
 export const useDisplayStore = defineStore('gev-display', () => {
   /** The presented panel; null until VisualSettings first renders. */
@@ -19,14 +18,6 @@ export const useDisplayStore = defineStore('gev-display', () => {
   /** @param {object} next A fresh presentation; every publish re-renders. */
   function publish(next) {
     view.value = markRaw(next);
-  }
-
-  /** The 3D aircraft group; null until AircraftDisplay first renders. */
-  const models3d = shallowRef(null);
-
-  /** @param {object} next A fresh presentation of the 3D aircraft group. */
-  function publishModels3d(next) {
-    models3d.value = markRaw(next);
   }
 
   /**
@@ -59,17 +50,9 @@ export const useDisplayStore = defineStore('gev-display', () => {
   }
 
   /**
-   * The Sky group, `{switches, milkyWay}` (switches by name, the Milky Way
-   * in percent); null where the renderer has no sky to set.
+   * The Day & Night lighting switch; null where the renderer has no sky.
    */
   const [sky, publishSky] = presented();
-
-  /**
-   * The Frame rate row, `{fps, stop, min, max, step}`: the rate (0 for
-   * unlimited) and the slider's stop for it, the last stop being unlimited;
-   * null until the controls first present it.
-   */
-  const [frameRate, publishFrameRate] = presented();
 
   /** The Draw controls; null until the draw tool first renders. */
   const draw = shallowRef(null);
@@ -85,14 +68,6 @@ export const useDisplayStore = defineStore('gev-display', () => {
   /** @param {object} next A fresh presentation of the imported files. */
   function publishGeoImport(next) {
     geoImport.value = markRaw(next);
-  }
-
-  /** The active visual style; null until VisualSettings first presents it. */
-  const style = shallowRef(null);
-
-  /** @param {{name: string, label: string}} next The active style and its label. */
-  function publishStyle(next) {
-    style.value = markRaw(next);
   }
 
   /** The map source chips and status; null until the controls first render. */
@@ -115,22 +90,8 @@ export const useDisplayStore = defineStore('gev-display', () => {
   /** The map source controls whose `select(id)` a chip calls; null to disconnect. */
   const [mapSourceControls, connectMapSource] = presented();
 
-  // DisplayBindings answers the Display controls and the dock's style
-  // buttons, the draw tool and the file import their own.
+  // The draw tool and file import own their controls independently.
   const { connect, detach, act } = createOwners();
-
-  /**
-   * The active style's parameter rows, `{style, rows}`; null while the style
-   * has none. Each row's change calls act('setStyleParameter', name, value).
-   */
-  const [parameters, publishParameters] = presented();
-
-  /**
-   * The Cockpit's Display popover slots while Cockpit shows the Display
-   * controls, `{hud, detection, parameters, models3d}` (elements); null while
-   * they stay in the Display panel. The panel teleports its groups there.
-   */
-  const [cockpitPortal, publishCockpitPortal] = presented();
 
   /** The phone shell's tab bar; null until the shell first presents it. */
   const [phoneShell, publishPhoneShell] = presented();
@@ -138,24 +99,14 @@ export const useDisplayStore = defineStore('gev-display', () => {
   return {
     view,
     publish,
-    models3d,
-    publishModels3d,
     groups,
     publishGroup,
     sky,
     publishSky,
-    frameRate,
-    publishFrameRate,
     draw,
     publishDraw,
     geoImport,
     publishGeoImport,
-    style,
-    publishStyle,
-    parameters,
-    publishParameters,
-    cockpitPortal,
-    publishCockpitPortal,
     phoneShell,
     publishPhoneShell,
     mapSource,

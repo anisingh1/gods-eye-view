@@ -619,7 +619,7 @@ try {
     Boolean(target),
     target
       ? `${target.layer} at ${target.x},${target.y}`
-      : 'no CCTV camera or bundled site could be reached — the ownership case cannot be proved',
+      : 'no bundled site could be reached — the ownership case cannot be proved',
   );
   if (target) {
     // The camera pose the target was found at: a selecting click flies the
@@ -642,10 +642,7 @@ try {
     const normal = await page.evaluate(readSelectionCount, target.key);
     check(
       `clicking a ${target.layer} selects it when nothing owns the pointer`,
-      // The CCTV branch looks for `CAM-` Cesium entities and reads the
-      // viewer's selection; neither build draws cameras that way any more, so
-      // it is not reached and the bundled data centre is the target.
-      normal.item > 0 || (target.layerId === 'cctv' && normal.entity),
+      normal.item > 0,
       `${normal.item} selection(s) of ${target.key}, ${normal.all} in all, entity ${normal.entity}`,
     );
     await page.evaluate(clearSelection);
@@ -934,61 +931,12 @@ process.exitCode = failures ? 1 : 0;
 /**
  * Find something on screen that a layer would select on click, so the ownership
  * guard can be proved against a real selection rather than a stub. Bundled
- * infrastructure first (no network, works keyless); CCTV cameras if they are up.
+ * bundled infrastructure (no network, works keyless).
  */
 async function findClickableTarget() {
-  // CCTV first: it is the layer the brief names, and it goes through the shared
-  // tracking click gesture that flights and military use too.
-  const camera = await page
-    .evaluate(async () => {
-      const manager = window.__godsEyeView.dataManager;
-      await manager.setEnabled('cctv', true, { origin: 'user' });
-      const module = manager.layers.get('cctv')?.module;
-      if (!module?.getUIState) return null;
-      for (let attempt = 0; attempt < 40; attempt += 1) {
-        const cameras = module.getUIState()?.cameras || [];
-        const found = cameras.find((entry) => {
-          const lat = entry.lat ?? entry.latitude;
-          const lon = entry.lon ?? entry.longitude;
-          return Number.isFinite(lat) && Number.isFinite(lon);
-        });
-        if (found)
-          return {
-            id: found.id,
-            lat: found.lat ?? found.latitude,
-            lon: found.lon ?? found.longitude,
-          };
-        await new Promise((resolve) => setTimeout(resolve, 500));
-      }
-      return null;
-    })
-    .catch(() => null);
-
-  if (camera) {
-    await page.evaluate((spot) => {
-      const viewer = window.__godsEyeView.viewer;
-      viewer.camera.cancelFlight?.();
-      viewer.camera.setView({
-        destination: viewer.scene.globe.ellipsoid.cartographicToCartesian({
-          longitude: (spot.lon * Math.PI) / 180,
-          latitude: (spot.lat * Math.PI) / 180,
-          height: 600,
-        }),
-        orientation: { heading: 0, pitch: (-80 * Math.PI) / 180, roll: 0 },
-      });
-      viewer.scene.requestRender();
-    }, camera);
-    await wait(4000);
-    const spot = await onScreen(cameraEntity);
-    if (spot)
-      return {
-        ...spot,
-        layer: 'CCTV camera',
-        layerId: 'cctv',
-        belongs: cameraEntity,
-        contextPrefix: null,
-      };
-  }
+  // Bundled infrastructure goes through the shared
+  // picking path used by other retained features.
+  const camera = await page.evaluate(async () => {}).catch(() => null);
 
   // Bundled infrastructure as the keyless fallback: a different guarded handler,
   // the same shared claim, and always present without a key.
@@ -1045,11 +993,6 @@ async function findClickableTarget() {
         contextPrefix: 'local-datacenters:',
       }
     : null;
-}
-
-/** A CCTV camera entity (runs in the page through `onScreen`). */
-function cameraEntity(entity) {
-  return typeof entity.id === 'string' && entity.id.startsWith('CAM-');
 }
 
 /**

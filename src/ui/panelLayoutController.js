@@ -3,24 +3,16 @@ import { layoutLeftPanelRail, layoutRightPanelRail } from './panelRails.js';
 import { syncRadioPanelPlacement } from './radioPanelPlacement.js';
 import { isPanelRailMutation } from './panelRailCatalog.js';
 import { flushDisplayedPanelContent } from './rail/panelContent.js';
-const COCKPIT_LAYOUT_SETTLE_MS = 240;
+const PANEL_LAYOUT_SETTLE_MS = 240;
 /** The fixed UI regions either accordion's lane can meet. */
 const SHARED_STACK_OBSTACLES = [
-  '#cockpit-hud .cockpit-topline',
-  '#cockpit-hud .cockpit-topline > div',
   '#title-bar',
-  '#style-indicator',
   '#top-center-actions',
   '#traffic-sync-chip',
-  '#cctv-sync-chip',
-  '#intel-hud .hud-top-left',
   '#intel-hud .hud-top-right',
-  '#intel-hud .hud-bottom-left',
   '#intel-hud .hud-bottom-right',
-  '#intel-hud .hud-bottom-bar',
   '#intel-hud .hud-left-edge',
   '#intel-hud .hud-right-edge',
-  '#cockpit-context',
   '#cesium-credits .cesium-credit-logoContainer',
   '#cesium-credits .cesium-credit-textContainer',
   '#gev-credits',
@@ -36,7 +28,6 @@ const SHARED_STACK_OBSTACLES = [
 const LEFT_STACK_OBSTACLE_SELECTOR = [
   ...SHARED_STACK_OBSTACLES,
   '#pp-toggles',
-  '#param-slider-panel',
 ].join(', ');
 /**
  * Fixed UI regions that can occupy the right control lane. Runtime rectangle
@@ -45,49 +36,15 @@ const LEFT_STACK_OBSTACLE_SELECTOR = [
  */
 const RIGHT_STACK_OBSTACLE_SELECTOR = [
   ...SHARED_STACK_OBSTACLES,
-  '#cockpit-signal-stream',
-  // The "NEW: GEV Stories" card under the Stories button: panels start below
-  // it while it is up, so its buttons never sit over a panel's controls.
-  '#hPop',
   '#command-dock',
 ].join(', ');
-/** The body class the welcome sets while BROWSE STORIES loads. */
-const OPENING_STORIES = 'first-run-opening-stories';
-/**
- * True when a mutation can show or hide the Stories card (`#hPop`): the card
- * itself coming or going, or the welcome that hides it (`#first-run-launcher`,
- * and the body class it sets while BROWSE STORIES loads) ending.
- */
-export function movesStoriesCard(record) {
-  if (record.type === 'attributes')
-    return (
-      (record.oldValue || '').split(/\s+/).includes(OPENING_STORIES) !==
-      record.target.classList.contains(OPENING_STORIES)
-    );
-  for (const list of [record.addedNodes, record.removedNodes])
-    for (const node of list)
-      if (
-        ['hPop', 'first-run-launcher'].includes(node.id) ||
-        node.querySelector?.('#hPop, #first-run-launcher')
-      )
-        return true;
-  return false;
-}
 
 export class PanelLayoutController {
-  constructor({
-    readHud,
-    scheduleCockpitLayout,
-    presentPanel,
-    readDisplayScrollTop,
-  }) {
-    this.readHud = readHud;
-    this.scheduleCockpitLayout = scheduleCockpitLayout;
+  constructor({ presentPanel, readDisplayScrollTop }) {
     this._presentPanel = presentPanel;
     this.readDisplayScrollTop = readDisplayScrollTop;
     this.destroyed = false;
     this._adaptivePanelSettleTimer = null;
-    this._leftStackCockpitModeHandler = null;
     this._leftStackCollapsedHeights = new Map();
     this._leftStackHudTransitionHandler = null;
     this._leftStackLayoutFrame = null;
@@ -99,17 +56,10 @@ export class PanelLayoutController {
     this._rightStackLayoutFrame = null;
     this._rightStackMutationObserver = null;
     this._rightStackPreferredPanelId = null;
-    this._rightStackReconsiderAutoCollapse = false;
     this._rightStackResizeObserver = null;
-    this._storiesCardObserver = null;
-    this._storiesCardShownHandler = null;
-    this._storiesHost = null;
-    this._cockpitLayoutFrame = null;
-    this._cockpitLayoutTimer = null;
     this._leftPanelStack = document.getElementById('left-panel-stack');
     this._rightPanelStack = document.getElementById('right-context-rail');
     this._ppToggles = document.getElementById('pp-toggles');
-    this._cctvPanel = document.getElementById('cctv-panel');
     this._weatherPanel = document.getElementById('weather-panel');
     this._newsPanel = document.getElementById('news-panel');
     this._recentImageryPanel = document.getElementById('recent-imagery-panel');
@@ -118,17 +68,15 @@ export class PanelLayoutController {
   _scheduleAdaptivePanelLayout({ settle = false } = {}) {
     if (this.destroyed) return;
     this._scheduleLeftPanelLayout({ reconsiderAutoCollapse: true });
-    this._scheduleRightPanelLayout({ reconsiderAutoCollapse: true });
-    this.scheduleCockpitLayout();
+    this._scheduleRightPanelLayout();
     if (!settle) return;
     clearTimeout(this._adaptivePanelSettleTimer);
     this._adaptivePanelSettleTimer = setTimeout(() => {
       if (this.destroyed) return;
       this._adaptivePanelSettleTimer = null;
       this._scheduleLeftPanelLayout({ reconsiderAutoCollapse: true });
-      this._scheduleRightPanelLayout({ reconsiderAutoCollapse: true });
-      this.scheduleCockpitLayout();
-    }, COCKPIT_LAYOUT_SETTLE_MS);
+      this._scheduleRightPanelLayout();
+    }, PANEL_LAYOUT_SETTLE_MS);
   }
 
   _initRightPanelAdaptiveLayout() {
@@ -143,7 +91,6 @@ export class PanelLayoutController {
     else stack.prepend(this._ppToggles);
     const globalContextPanel = document.getElementById('global-context-panel');
     for (const panel of [
-      this._cctvPanel,
       this._weatherPanel,
       this._newsPanel,
       this._recentImageryPanel,
@@ -162,13 +109,11 @@ export class PanelLayoutController {
       this._rightStackResizeObserver.observe(stack);
       for (const panel of [
         this._ppToggles,
-        this._cctvPanel,
         this._weatherPanel,
         this._newsPanel,
         this._recentImageryPanel,
         this._streetLevelPanel,
         globalContextPanel,
-        document.getElementById('space-missions-panel'),
         document.getElementById('radio-panel'),
       ]) {
         if (panel) this._rightStackResizeObserver.observe(panel);
@@ -192,41 +137,6 @@ export class PanelLayoutController {
         attributes: true,
         attributeFilter: ['class', 'hidden', 'data-variant'],
       });
-      // The Stories card comes and goes inside the Stories view; only its
-      // arrival or departure moves the rail, not the view's other changes.
-      // It fades in from transparent, which the layout skips, so the end of
-      // that fade (also replayed when the card is shown again after being
-      // hidden) lays the rail out once more.
-      const storiesHost = document.getElementById('gev-stories-host');
-      if (storiesHost) {
-        this._storiesHost = storiesHost;
-        this._storiesCardObserver = new MutationObserver((records) => {
-          if (records.some(movesStoriesCard)) this._scheduleRightPanelLayout();
-        });
-        this._storiesCardObserver.observe(storiesHost, {
-          subtree: true,
-          childList: true,
-        });
-        const welcomeHost = document.querySelector('[data-gev-view="welcome"]');
-        if (welcomeHost)
-          this._storiesCardObserver.observe(welcomeHost, {
-            subtree: true,
-            childList: true,
-          });
-        if (document.body)
-          this._storiesCardObserver.observe(document.body, {
-            attributes: true,
-            attributeFilter: ['class'],
-            attributeOldValue: true,
-          });
-        this._storiesCardShownHandler = (event) => {
-          if (event.target?.id === 'hPop') this._scheduleRightPanelLayout();
-        };
-        storiesHost.addEventListener(
-          'animationend',
-          this._storiesCardShownHandler,
-        );
-      }
       const hud = document.getElementById('intel-hud');
       if (hud) {
         this._rightStackMutationObserver.observe(hud, {
@@ -244,7 +154,7 @@ export class PanelLayoutController {
           event.propertyName === 'opacity' ||
           event.propertyName === 'visibility'
         ) {
-          this._scheduleRightPanelLayout({ reconsiderAutoCollapse: true });
+          this._scheduleRightPanelLayout();
         }
       };
       transitionHud.addEventListener(
@@ -256,9 +166,8 @@ export class PanelLayoutController {
     this._scheduleRightPanelLayout();
   }
 
-  _scheduleRightPanelLayout({ reconsiderAutoCollapse = false } = {}) {
+  _scheduleRightPanelLayout() {
     if (this.destroyed) return;
-    if (reconsiderAutoCollapse) this._rightStackReconsiderAutoCollapse = true;
     if (!this._rightPanelStack || this._rightStackLayoutFrame !== null) return;
     this._rightStackLayoutFrame = requestAnimationFrame(() => {
       if (this.destroyed) return;
@@ -266,14 +175,6 @@ export class PanelLayoutController {
       // Whatever showed a panel since (a mode, a class), its content is
       // current before this pass measures it.
       flushDisplayedPanelContent();
-      if (this._rightStackReconsiderAutoCollapse) {
-        this._rightStackReconsiderAutoCollapse = false;
-        for (const panel of this._rightPanelStack.querySelectorAll(
-          '.layout-auto-collapsed',
-        )) {
-          this._presentPanel(panel, { collapsed: false, auto: null });
-        }
-      }
       this._syncRightPanelAdaptiveLayout();
     });
   }
@@ -285,10 +186,8 @@ export class PanelLayoutController {
       stack: this._rightPanelStack,
       obstacles: document.querySelectorAll(RIGHT_STACK_OBSTACLE_SELECTOR),
       windowRef: window,
-      hud: this.readHud(),
       preferredPanelId: this._rightStackPreferredPanelId,
       onCollapse: (panel, patch) => this._presentPanel(panel, patch),
-      onRetry: () => this._scheduleRightPanelLayout(),
       leftStack: this._leftPanelStack,
       displayPanel: this._ppToggles,
       readDisplayScrollTop: this.readDisplayScrollTop,
@@ -356,10 +255,6 @@ export class PanelLayoutController {
           event.propertyName === 'visibility'
         ) {
           this._scheduleLeftPanelLayout({ reconsiderAutoCollapse: true });
-          // The Cockpit strip hangs off the HUD's REC readout, so it has to
-          // remeasure on the same event: the readout keeps its rect through
-          // the whole fade and only stops counting once the HUD has retired.
-          this.scheduleCockpitLayout();
         }
       };
       transitionHud.addEventListener(
@@ -367,30 +262,6 @@ export class PanelLayoutController {
         this._leftStackHudTransitionHandler,
       );
     }
-
-    this._leftStackCockpitModeHandler = () => {
-      if (this.destroyed) return;
-      // Cockpit mode repositions the peripheral HUD and reveals its own
-      // bottom-left context card. Measure after those styles have committed so
-      // the accordion remains in the same obstacle-safe lane instead of
-      // jumping to a cockpit-specific top anchor.
-      this._scheduleLeftPanelLayout();
-      if (this._cockpitLayoutFrame !== null)
-        cancelAnimationFrame(this._cockpitLayoutFrame);
-      this._cockpitLayoutFrame = requestAnimationFrame(() => {
-        this._cockpitLayoutFrame = null;
-        this._scheduleLeftPanelLayout();
-      });
-      clearTimeout(this._cockpitLayoutTimer);
-      this._cockpitLayoutTimer = setTimeout(() => {
-        this._cockpitLayoutTimer = null;
-        this._scheduleLeftPanelLayout();
-      }, 300);
-    };
-    window.addEventListener(
-      'gev:cockpit-mode-changed',
-      this._leftStackCockpitModeHandler,
-    );
 
     this._scheduleLeftPanelLayout();
   }
@@ -423,7 +294,6 @@ export class PanelLayoutController {
       stack: this._leftPanelStack,
       obstacles: document.querySelectorAll(LEFT_STACK_OBSTACLE_SELECTOR),
       windowRef: window,
-      hud: this.readHud(),
       preferredPanelId: this._leftStackPreferredPanelId,
       onCollapse: (panel, patch) => this._presentPanel(panel, patch),
       onRetry: () => this._scheduleLeftPanelLayout(),
@@ -434,32 +304,21 @@ export class PanelLayoutController {
   destroy() {
     if (this.destroyed) return;
     this.destroyed = true;
-    for (const field of [
-      '_leftStackLayoutFrame',
-      '_rightStackLayoutFrame',
-      '_cockpitLayoutFrame',
-    ]) {
+    for (const field of ['_leftStackLayoutFrame', '_rightStackLayoutFrame']) {
       if (this[field] !== null) cancelAnimationFrame(this[field]);
       this[field] = null;
     }
     clearTimeout(this._adaptivePanelSettleTimer);
-    clearTimeout(this._cockpitLayoutTimer);
-    this._adaptivePanelSettleTimer = this._cockpitLayoutTimer = null;
+    this._adaptivePanelSettleTimer = null;
     for (const field of [
       '_leftStackResizeObserver',
       '_leftStackMutationObserver',
       '_rightStackResizeObserver',
       '_rightStackMutationObserver',
-      '_storiesCardObserver',
     ]) {
       this[field]?.disconnect();
       this[field] = null;
     }
-    this._storiesHost?.removeEventListener(
-      'animationend',
-      this._storiesCardShownHandler,
-    );
-    this._storiesHost = this._storiesCardShownHandler = null;
     for (const field of [
       '_leftStackHudTransitionHandler',
       '_rightStackHudTransitionHandler',
@@ -470,11 +329,5 @@ export class PanelLayoutController {
           ?.removeEventListener('transitionend', this[field]);
       this[field] = null;
     }
-    if (this._leftStackCockpitModeHandler)
-      window.removeEventListener(
-        'gev:cockpit-mode-changed',
-        this._leftStackCockpitModeHandler,
-      );
-    this._leftStackCockpitModeHandler = null;
   }
 }

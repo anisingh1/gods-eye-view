@@ -30,9 +30,7 @@ import {
   projectEarthDiscToViewport,
   earthDiscScreenRadius,
   getKeyholeGeometry,
-  KEYHOLE_OUTER_RADIUS,
 } from './celestialRing.js';
-import { isScopeMaskEnabled } from './scopeMask.js';
 import {
   holdContinuousRender,
   releaseContinuousRender,
@@ -76,7 +74,6 @@ import {
 } from './render/rendererOf.js';
 import { prefersReducedMotion } from './reducedMotion.js';
 
-let _isCockpitActive = null;
 /** °/s by speed word — orbit; pan uses fractions of view height/s. */
 const ORBIT_DEG_S = { slow: 2, normal: 6, fast: 15 };
 const TILT_DEG_S = { slow: 4, normal: 10, fast: 20 };
@@ -1016,7 +1013,7 @@ let _provenLook = null;
 
 /** The part of the frame a viewer can see: the scope keyhole when it is on. */
 function visibleFrame() {
-  return { keyholeRadius: isScopeMaskEnabled() ? KEYHOLE_OUTER_RADIUS : 0 };
+  return { keyholeRadius: 0 };
 }
 
 /** Whether two vectors agree to `tolerance` in every component. */
@@ -1341,7 +1338,7 @@ function onTick() {
         // Yield without resetting its pose/frame: the world-space arc proof
         // only describes the camera's rotation while the frame is identity.
         const pose = camera.pose();
-        if (!isFreeGlobeCamera(_viewer) || _isCockpitActive?.()) {
+        if (!isFreeGlobeCamera(_viewer)) {
           interruptCameraMotion('globe-camera-owner-changed');
           return;
         }
@@ -1720,32 +1717,24 @@ export function interruptGlobeRotation(reason = 'camera-intent') {
  * call brings none, so a callback from the old viewer can never answer for the
  * new one.
  */
-export function initCameraVerbs(
-  viewer,
-  getViewTargetCartesian = null,
-  { isCockpitActive } = {},
-) {
+export function initCameraVerbs(viewer, getViewTargetCartesian = null) {
   const nextTarget =
     typeof getViewTargetCartesian === 'function'
       ? getViewTargetCartesian
       : null;
   if (_viewer === viewer) {
     if (nextTarget) _getTarget = nextTarget;
-    if (typeof isCockpitActive === 'function')
-      _isCockpitActive = isCockpitActive;
     return;
   }
   // A globe motion belongs to the viewer whose world pose it captured.
   if (_active?.kind === 'rotate_globe')
     interruptCameraMotion('viewer-replaced');
   _getTarget = nextTarget;
-  _isCockpitActive =
-    typeof isCockpitActive === 'function' ? isCockpitActive : null;
   _viewer = viewer;
   _lookBaseline = null;
   listenForFrames();
   if (_trackingRemover) _trackingRemover();
-  // Cockpit can acquire then clear tracking before the next clock tick.
+
   // Yield on acquisition itself without changing legacy camera motions.
   _trackingRemover = onFollowChanged(viewer, (followed) => {
     if (followed && _active?.kind === 'rotate_globe')
@@ -2003,13 +1992,6 @@ export function moveCamera(args = {}, runNavigation = null) {
       direction: vec(pose.direction.x, pose.direction.y, pose.direction.z),
       up: normalize(pose.up),
     };
-    if (_isCockpitActive?.())
-      return {
-        ok: false,
-        action: 'move_camera',
-        reason: 'camera-owned',
-        error: 'Exit Cockpit before rotating the globe.',
-      };
     if (!Number.isFinite(magnitude(globePose.position)))
       return {
         ok: false,

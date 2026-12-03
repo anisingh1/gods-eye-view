@@ -15,18 +15,13 @@ import {
   interruptGlobeRotation,
 } from '../cameraVerbs.js';
 import { IntelHUD } from '../hud.js';
+import { SdrController } from '../sdr/controller.js';
 import { ShareLinkManager } from '../sharelink.js';
 import { OrbitController } from '../orbit.js';
 import {
-  CelestialRing,
   getKeyholeFadeTuning,
-  isCelestialRingStyleSupported,
   setKeyholeFadeTuning,
-} from '../celestialRing.js';
-import {
-  destroyTrackedReadout,
-  initTrackedReadout,
-} from '../data/trackedReadout.js';
+} from '../data/keyholeFade.js';
 import {
   activateWorldOverlayAction,
   destroyWorldOverlay,
@@ -44,26 +39,13 @@ import {
   setMode as setDetectionModeByLabel,
   suspendDetection,
   resumeDetection,
-  setDetectionStyle,
   setDetectionTuning,
 } from '../data/detection.js';
-import { isTr3b, toggleTr3b } from '../data/tr3bRegistry.js';
 import {
   holdContinuousRender,
   releaseContinuousRender,
   governorRequestRender,
 } from '../renderGovernor.js';
-import {
-  setScopeMaskEnabled,
-  isScopeMaskEnabled,
-  setScopeMaskFeather,
-  getScopeMaskFeather,
-  setScopeMaskOpacity,
-  getScopeMaskOpacity,
-  setScopeTerminusOverride,
-  getScopeTerminusOverride,
-  clampScopeTerminusPct,
-} from '../scopeMask.js';
 import {
   fetchRegionalBrief,
   fetchSpotWeather,
@@ -92,14 +74,11 @@ export class StyleManager extends ApplicationShell {
         interruptCameraMotion,
         interruptGlobeRotation,
         IntelHUD,
+        SdrController,
         ShareLinkManager,
         OrbitController,
-        CelestialRing,
         getKeyholeFadeTuning,
-        isCelestialRingStyleSupported,
         setKeyholeFadeTuning,
-        destroyTrackedReadout,
-        initTrackedReadout,
         destroyWorldOverlay,
         initWorldOverlay,
         subscribeWorldOverlayActions,
@@ -113,22 +92,10 @@ export class StyleManager extends ApplicationShell {
         setDetectionModeByLabel,
         suspendDetection,
         resumeDetection,
-        setDetectionStyle,
         setDetectionTuning,
-        isTr3b,
-        toggleTr3b,
         holdContinuousRender,
         releaseContinuousRender,
         governorRequestRender,
-        setScopeMaskEnabled,
-        isScopeMaskEnabled,
-        setScopeMaskFeather,
-        getScopeMaskFeather,
-        setScopeMaskOpacity,
-        getScopeMaskOpacity,
-        setScopeTerminusOverride,
-        getScopeTerminusOverride,
-        clampScopeTerminusPct,
         fetchRegionalBrief,
         regionalDistanceM,
         weatherCodeLabel,

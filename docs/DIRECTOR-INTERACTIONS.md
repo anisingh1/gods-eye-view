@@ -41,7 +41,7 @@ Tab traverses buttons and Enter/Space activates them. The selected buttons have
 visible outlines, and status feedback is announced to assistive technology.
 There are no global keyboard shortcuts to collide with navigation or typing.
 Drawing ownership blocks both pointer selection and action execution. Camera
-focus uses existing navigation admission, including Cockpit restrictions.
+focus uses existing navigation admission and currentness checks.
 
 Actions are inactive during automatic playback and camera travel. They do not
 introduce automatic branching or loops. A chain of user-triggered shot changes

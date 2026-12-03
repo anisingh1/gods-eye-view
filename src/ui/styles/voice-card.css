@@ -358,7 +358,6 @@
 }
 
 .gev-pointer-reticle[hidden],
-body.ui-clean-view .gev-pointer-reticle,
 body.recording-mode .gev-pointer-reticle {
   display: none;
 }

@@ -4,7 +4,6 @@ import { storeToRefs } from 'pinia';
 import { t } from '../../i18n/index.js';
 import RailPanel from '../rail/RailPanel.vue';
 import { vClassToggle } from '../rail/classToggle.js';
-import { useCockpitStore } from '../stores/cockpit.js';
 import { useBhoteKoshiPanelStore } from '../stores/bhoteKoshiPanel.js';
 import { useContextStore } from '../stores/context.js';
 import { useDisplayStore } from '../stores/display.js';
@@ -22,10 +21,9 @@ import { LAYER_TABS, TAB_AFFECTS, activeTab, availableTabs, contextReady, enable
 import { shownLayerName } from '../layerNames.js';
 import { closeContextSearch, contextSearchOpen, contextSearchText } from '../contextSearch.js';
 
-// ContextControls presents the mode switch and the nearby sites search and
+// ContextControls presents the nearby sites search and
 // publishes them; until it does, the panel shows its initial markup.
 const { view: ctx } = storeToRefs(useContextStore());
-const { presence: cockpit } = storeToRefs(useCockpitStore());
 const { phoneShell } = storeToRefs(useDisplayStore());
 // While the Bhote Koshi event is on, its panel is the rail's only content.
 const { panel: bhotePanel } = storeToRefs(useBhoteKoshiPanelStore());
@@ -56,10 +54,10 @@ const showView = () => (activeTab.value = 'view');
 onMounted(() => {
   const body = globalThis.document?.body;
   if (body && globalThis.MutationObserver) {
-    // Keep rail visibility current and undock when phone layout or Cockpit starts.
+    
     bodyWatch = new MutationObserver(() => {
       railCovered.value = isRailCovered();
-      if (docked.value && (body.classList.contains('mobile-shell') || body.classList.contains('cockpit-mode'))) setDocked(false);
+      if (docked.value && body.classList.contains('mobile-shell')) setDocked(false);
     });
     bodyWatch.observe(body, { attributeFilter: ['class', 'data-assistant-docked'] });
     railCovered.value = isRailCovered();
@@ -140,7 +138,6 @@ function setDocked(next) {
 function isRailCovered() {
   const body = globalThis.document?.body;
   return Boolean(
-    body?.classList.contains('ui-clean-view') ||
     body?.classList.contains('recording-mode') ||
     body?.classList.contains('stories-mode') ||
     body?.classList.contains('ui-embed') ||
@@ -164,8 +161,7 @@ const inspectorShown = computed(() =>
   pageVisible.value &&
   !railCovered.value &&
   !bhotePanel.value &&
-  (!phoneShell.value?.enabled || phoneShell.value.sheet === 'context') &&
-  !cockpit.value?.active,
+  (!phoneShell.value?.enabled || phoneShell.value.sheet === 'context'),
 );
 const inspectorTab = ref(null);
 let keyboardOrigin = null;
@@ -220,7 +216,7 @@ watch(
       <template #badge><span id="recent-imagery-panel-count" :aria-label="t('Imagery days in the box')"></span></template>
       <div id="recent-imagery-panel-body" class="ui-scroll" data-rail-scroller></div>
     </RailPanel>
-    <RailPanel id="global-context-panel" start-collapsed v-class-toggle="{ ...(ctx && { 'context-enabled': ctx.enabled }) }" :data-context-mode="ctx?.mode" :data-context-tab="activeTab" :title="t('CONTEXT')" sideways scroll rail-scroller>
+    <RailPanel id="global-context-panel" start-collapsed :data-context-tab="activeTab" :title="t('CONTEXT')" sideways scroll rail-scroller>
         <template #actions>
           <UiButton class="context-dock-btn" :pressed="Boolean(contextSearchOpen)" :aria-label="contextSearchOpen ? t('Close Context search') : t('Search in Context')" :title="contextSearchOpen ? t('Close search') : t('Search in Context')" @click="toggleSearch">
             <UiIcon name="search" :size="null" />
@@ -253,6 +249,9 @@ watch(
              only while Context is open: PanelChrome finds collapsible panels once,
              at startup. -->
         <RadioPanel />
+        <div class="global-context-actions">
+          <UiButton id="installations-search-btn" :aria-busy="Boolean(ctx?.installationsBusy)" :aria-disabled="Boolean(ctx?.installationsBusy)" :label="t('SEARCH NEARBY SITES')" />
+        </div>
         <div v-if="contextOpen" v-show="activeTab === 'view'" id="context-tab-view" ref="inspectorTab" role="tabpanel" aria-labelledby="context-tab-btn-view" :class="{ 'context-searching': contextSearchOpen && contextSearchText.trim() }">
           <EntityCard />
           <ViewContext v-if="viewContextPresent" @vue:mounted="inspectorMount = Symbol()" @vue:before-unmount="inspectorMount = null" @keyboard-selection="focusKeyboardSelection" />

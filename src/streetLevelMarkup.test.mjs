@@ -40,12 +40,8 @@ test('Street Level is a collapsible right-rail panel that starts collapsed', () 
   );
 });
 
-test('the panel is registered with panel chrome, cockpit entry and the right rail', () => {
+test('the panel is registered with panel chrome and the right rail', () => {
   assert.match(panelChrome, /\{ id: 'street-level-panel' \}/);
-  assert.match(
-    panelChrome,
-    /COCKPIT_ENTRY_COLLAPSE_PANEL_IDS = Object\.freeze\(\[[\s\S]*'street-level-panel'/,
-  );
   // A right-rail panel's collapse button opens sideways (◀ / ▶).
   assert.match(
     read('src/ui/views/panels/StreetLevelPanel.vue'),
@@ -109,8 +105,7 @@ test('embed mode shows an open photo over the globe, filling the overlay', () =>
   assert.ok(overlay, 'embed styles the viewer it moves over the globe');
   for (const rule of ['position: fixed', 'inset: 12px', 'z-index: 1000'])
     assert.ok(overlay[1].includes(rule), rule);
-  // Cockpit, recording and scene playback own the screen: the photo hides.
-  for (const mode of ['cockpit-mode', 'recording-mode', 'scene-playback-mode'])
+  for (const mode of ['recording-mode', 'scene-playback-mode'])
     assert.match(
       css,
       new RegExp(

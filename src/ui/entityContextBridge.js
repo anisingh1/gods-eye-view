@@ -6,7 +6,7 @@ import { ref, shallowRef, watch } from 'vue';
 import { resolvePickedContext } from '../data/pickedContext.js';
 import { onScreen } from '../data/locate.js';
 import { clickCard } from '../data/pickRegistry.js';
-import { followedOf, onFollowChanged } from '../data/followed.js';
+import { followedOf } from '../data/followed.js';
 import { currentSelection, onSelectionChanged } from '../data/clickSelect.js';
 import { _connectContextCard, _mapSelectionChanged } from './contextCard.js';
 import { fromDegreesInto } from '../geo/ellipsoid.js';
@@ -15,23 +15,16 @@ import {
   isTrackingClickGesture,
   isTrackingSelectionGesture,
 } from '../data/trackingClickGesture.js';
-import { applicationHooksOf } from '../render/applicationHooks.js';
-import { findCamera, rendererOf } from '../render/rendererOf.js';
+import { findCamera } from '../render/rendererOf.js';
 import { WORLD_FOCUS_FRAMING } from '../worldFocus.js';
-import { useCockpitStore } from './stores/cockpit.js';
 import { isGlobeView, useEntityCardStore } from './stores/entityCard.js';
-import { useOmnibarStore } from './stores/omnibar.js';
 import { usePanelChromeStore } from './stores/panelChrome.js';
-import { useSpaceMissionsStore } from './stores/spaceMissions.js';
 import { useVoiceStore } from './stores/voice.js';
 import { inspectorHasLayers } from './layerRowState.js';
 import { createViewWeather } from './viewWeather.js';
 
 /** Camera distance (m) that frames an item of each kind. */
 const FRAME_RANGE = Object.freeze({
-  aircraft: 30_000,
-  vessel: 9_000,
-  satellite: 2_500_000,
   earthquake: 120_000,
   storm: 1_500_000,
   fire: 20_000,
@@ -43,17 +36,11 @@ const DEFAULT_RANGE = 8_000;
  * Items the camera can follow: their layers follow through the camera port
  * with a key naming the item (src/data/followed.js).
  */
-const FOLLOWABLE = new Set([
-  'flights',
-  'military',
-  'satellites',
-  'ais-live-vessels',
-]);
 
 /**
  * Connects the Context panel's entity card to the globe: a click on anything a
  * layer can identify opens its card, and the card's actions fly to it, follow
- * it or ask GEV about it. Layers keep their own click behaviour; this listens
+ * it or ask Locus about it. Layers keep their own click behaviour; this listens
  * alongside them.
  * @param {object} options
  * @param {object} options.viewer Cesium viewer.
@@ -82,9 +69,7 @@ export function installEntityContext({
   navigateToSelection = (fly) => fly(),
 }) {
   const store = useEntityCardStore(pinia);
-  const omnibar = useOmnibarStore(pinia);
   const voice = useVoiceStore(pinia);
-  const cockpitStore = useCockpitStore(pinia);
   const chrome = usePanelChromeStore(pinia);
   /** Whether Context is open. (readView also reads while the Omnibar is focused.) */
   const isOpen = () =>
@@ -100,8 +85,6 @@ export function installEntityContext({
     if (!key || !card) return false;
     return key === card.key || key === `${card.layerId}:${card.identity?.id}`;
   };
-  const inCockpit = () =>
-    Boolean(doc?.body?.classList.contains('cockpit-mode'));
 
   function openPanel() {
     const button = doc?.querySelector(
@@ -121,8 +104,7 @@ export function installEntityContext({
       return null;
     const height = card.pinHeightM ?? card.altitudeM ?? 0;
     const framing = card.obscured ? WORLD_FOCUS_FRAMING['sighting-area'] : null;
-    const pitchDeg =
-      framing?.pitchDeg ?? (card.kind === 'satellite' ? -90 : -45);
+    const pitchDeg = framing?.pitchDeg ?? -45;
     const range = framing?.rangeM ?? FRAME_RANGE[card.kind] ?? DEFAULT_RANGE;
     const fly = () =>
       port.flyToBounds(
@@ -151,17 +133,6 @@ export function installEntityContext({
     if (!fly) return;
     if (fromSelection) return navigateToSelection(fly);
     return fly();
-  }
-
-  function follow(card) {
-    const run = omnibar.runner;
-    if (!run || !FOLLOWABLE.has(card.layerId)) return flyTo(card);
-    Promise.resolve(
-      run('track_entity', {
-        query: card.identity.id || card.title,
-        layerId: card.layerId,
-      }),
-    ).catch(() => {});
   }
 
   /** Whether `card`'s item is the one selection (src/data/clickSelect.js). */
@@ -213,67 +184,7 @@ export function installEntityContext({
     // layers' selections stay as they are. A layer that takes `globeView`
     // (satellites) brings a camera that followed the item back to the globe.
     const layer = getDataManager()?.layers?.get?.(card.layerId);
-    try {
-      const module = layer?.module;
-      if (typeof module?.stopTracking === 'function')
-        module.stopTracking({ origin: 'user', globeView: true });
-      else module?.clearSelection?.();
-    } catch {
-      // A layer going away meanwhile has nothing left to let go of.
-    }
-  }
-
-  // An item back in its feed after it left it is selected again in its layer,
-  // as the click that picked it: a vessel is highlighted with its trail, and
-  // an aircraft or vessel found again (`follow`) is followed.
-  function reselect(card, { follow: andFollow = false } = {}) {
-    const layer = getDataManager()?.layers?.get?.(card?.layerId)?.module;
-    const id = card?.identity?.id;
-    if (!layer || !id) return;
-    try {
-      if (andFollow && FOLLOWABLE.has(card.layerId)) follow(card);
-      else if (card.layerId === 'ais-live-vessels') layer.selectById?.(id);
-    } catch {
-      // A layer going away meanwhile has nothing to select.
-    }
-  }
-
-  // Aircraft can be flown from, and a satellite ridden in the orbital view:
-  // track the craft, then enter Cockpit on it. Only layers the tracking
-  // action can follow are offered (local ADS-B cannot be tracked).
-  const COCKPIT_LAYERS = new Set(['flights', 'military', 'satellites']);
-  async function cockpit(card) {
-    try {
-      await enterCockpit(card);
-    } catch {
-      // The craft left the feed or tracking failed; the card stays as it is.
-    }
-  }
-  async function enterCockpit(card) {
-    const run = omnibar.runner;
-    if (!run || !COCKPIT_LAYERS.has(card.layerId)) return;
-    await run('track_entity', {
-      query: card.identity.id || card.title,
-      layerId: card.layerId,
-    });
-    if (disposed) return;
-    if (card.layerId !== 'satellites') {
-      await run('control_cockpit', { action: 'enter' });
-      return;
-    }
-    // A satellite is ridden through the app's own Cockpit entry, which offers
-    // the orbital view once the satellite is tracked. Wait for it to say so;
-    // if it never does (a class that cannot be ridden), nothing is entered.
-    for (let tries = 0; tries < 40; tries++) {
-      // Another pick or a closed card in the meantime calls the ride off.
-      if (disposed || store.card?.key !== card.key) return;
-      const presence = cockpitStore.presence;
-      if (presence?.entryAvailable && presence.entryKind === 'satellite') {
-        doc?.getElementById('cockpit-entry')?.click();
-        return;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    layer?.module?.clearSelection?.();
   }
 
   function askText(prompt, reference, resolveReference) {
@@ -342,11 +253,10 @@ export function installEntityContext({
     openPanel,
     flyTo,
     pick,
-    follow,
     letGo,
-    reselect,
     // Whether the camera shows the card's item; null when it cannot tell.
     onScreen: (card) => {
+      if (followsCard(card)) return true;
       const pose = camera()?.pose();
       if (!pose || !Number.isFinite(card?.lat) || !Number.isFinite(card?.lon))
         return null;
@@ -360,14 +270,8 @@ export function installEntityContext({
     isOpen,
     regionalBrief,
     spotWeather,
-    // The renderer's card previews, when it has them.
-    previews: () => applicationHooksOf(rendererOf(viewer)).cardPreviews ?? null,
     ask,
     askText,
-    cockpit,
-    canCockpit: (card) =>
-      Boolean(omnibar.runner) && COCKPIT_LAYERS.has(card?.layerId),
-    canFollow: (card) => FOLLOWABLE.has(card?.layerId),
     // Where the camera is, so a search prefers what is close by.
     here: () => {
       const pose = camera()?.pose();
@@ -491,7 +395,6 @@ export function installEntityContext({
   const stopInspectorWatchers = [];
   let weather;
   if (inspector) {
-    const missions = useSpaceMissionsStore(pinia);
     const shown = () => store.inspector.shown;
     const mountId = () => store.inspector.mountId;
     const manager = () => {
@@ -503,7 +406,6 @@ export function installEntityContext({
     const countInputs = [
       shown,
       () => store.layerRevision,
-      () => missions.enabled,
       () => store.inspectorPulse,
     ];
     const metadataInputs = [...countInputs, manager, globe];
@@ -533,7 +435,7 @@ export function installEntityContext({
           // A preceding post-flush callback may make the sample stale.
           // Let the pre-flush publisher sample the latest inputs first.
           if (inputs.some((value, index) => value !== live[index])) return;
-          const [visible, , missionsEnabled] = inputs;
+          const [visible] = inputs;
           appliedSample = sample;
           if (!visible || !store.inspector.shown) {
             inspector.counts.update({ shown: false, nothingOn: false });
@@ -541,13 +443,13 @@ export function installEntityContext({
           }
           inspector.counts.update({
             shown: true,
-            nothingOn: !inspectorHasLayers(rows, missionsEnabled),
+            nothingOn: !inspectorHasLayers(rows),
           });
         },
         { flush: 'post' },
       ),
       // Rows are published pre-flush for rendering and focus recovery. Only
-      // shown, layers, Space Missions and pulse changes take a new count
+      // shown, layers and pulse changes take a new count
       // sample. Manager and globe changes only republish rows.
       watch(
         [metadataReady, ...metadataInputs],
@@ -591,32 +493,10 @@ export function installEntityContext({
     metadataReady.value = true;
   }
 
-  // Keep the card's "following" in step with the camera: it says Following
-  // while the camera follows the card's own item (the follow's key names
-  // it) and not otherwise, whoever started or ended the follow. A layer
-  // switching what it follows lets go for a moment and takes hold again in
-  // the same turn, so this is checked once that settles.
-  let followCheck = 0;
-  const offFollow = onFollowChanged(viewer, () => {
-    clearTimeout(followCheck);
-    const card = store.card;
-    // Taking hold of the card's item shows at once; letting go waits a
-    // moment, in case the layer is only switching follows.
-    if (followsCard(card)) {
-      store.following = card.key;
-      return;
-    }
-    followCheck = setTimeout(() => {
-      const now = store.card;
-      store.following = followsCard(now) ? now.key : null;
-    }, 250);
-  });
-
   // Custom layers open the card through ui/contextCard.js.
   const offSelection = onSelectionChanged(_mapSelectionChanged);
   const offCard = _connectContextCard({
-    // Nothing opens in Cockpit, as for a click.
-    select: (item) => !inCockpit() && store.select(item),
+    select: (item) => store.select(item),
     clear: () => store.clear(),
   });
 
@@ -624,9 +504,8 @@ export function installEntityContext({
   // dispatcher hands every subscriber the same click, picked once before
   // any layer acts on it, and only while no tool holds the pointer.
   const offClick = inputFor(viewer).onClick((event) => {
-    // Cockpit has its own picks, and Context is hidden while it runs. A
     // camera drag never selects, even if it ends over something.
-    if (inCockpit() || !isTrackingSelectionGesture(event.gesture)) return;
+    if (!isTrackingSelectionGesture(event.gesture)) return;
     // A card or label painted on top is its layer's click, read once per
     // click so every layer agrees: Context names nothing under it and keeps
     // its own card as it is.
@@ -637,11 +516,7 @@ export function installEntityContext({
     if (identity) {
       // The layer's own click selects and centres it; the card only opens
       // (src/data/clickSelect.js).
-      const picked =
-        identity.layerId === 'ais-live-vessels'
-          ? { ...identity, vesselId: identity.id }
-          : identity;
-      store.select(picked);
+      store.select(identity);
       return;
     }
     // A click on open ground, sea or sky lets go of what was selected. A
@@ -654,15 +529,10 @@ export function installEntityContext({
   // Layers that select through the context store (GeoJSON sites, fires,
   // installations) announce it; their selection opens the card too.
   const onSelected = ({ detail: record }) => {
-    if (!record?.layerId || inCockpit()) return;
-    const vesselId =
-      record.layerId === 'ais-live-vessels'
-        ? record.properties?.vesselId
-        : null;
+    if (!record?.layerId) return;
     store.select({
       layerId: record.layerId,
-      id: vesselId ? String(vesselId) : record.id,
-      ...(vesselId ? { vesselId: String(vesselId) } : {}),
+      id: record.id,
       label: record.label || record.properties?.name,
       lat: record.latitude,
       lon: record.longitude,
@@ -687,10 +557,8 @@ export function installEntityContext({
     for (const off of cameraOff) off?.();
     clearTimeout(trailing);
     clearTimeout(quiet);
-    offFollow();
     offChrome();
     doc?.removeEventListener('focusin', onSearchFocus);
-    clearTimeout(followCheck);
     globalThis.removeEventListener?.('gev:entity-selected', onSelected);
     store.connect(null);
   };

@@ -7,7 +7,7 @@ import { createIngestion } from './ingestion.js';
 import { createViewport } from './viewport.js';
 import { createControls } from './controls.js';
 import { createLifecycle } from './lifecycle.js';
-import { createRailCockpitSubject } from './cockpitSubject.js';
+import { createSelectedTrain } from './selectedTrain.js';
 import { createRouteDisplay } from './routeDisplay.js';
 import { createRailSchedules } from './schedules.js';
 import { getRegisteredRailFeed } from '../../data/railFeeds.js';
@@ -88,16 +88,6 @@ function createState() {
     _selectedCardText: null,
     /** A feed polled only for the selected train (viewport.js), or null. */
     _heldFeedId: null,
-    /**
-     * The train a first-person view holds (cockpitSubject.js), or null: its
-     * marker, 3D model and card are hidden and the selection stays on it.
-     */
-    _cockpitSubjectKey: null,
-    /**
-     * The feed of a held train the feed dropped (ingestion.js), polled until
-     * the view takes a train again or lets go (cockpitSubject.js), or null.
-     */
-    _cockpitLostFeedId: null,
     _revision: 0,
     /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
     _panel: null,
@@ -189,13 +179,13 @@ export function createRailLayer({
   parts.ingestion = createIngestion(context);
   parts.viewport = createViewport(context);
   parts.lifecycle = createLifecycle(context);
-  parts.cockpit = createRailCockpitSubject(context);
+  parts.selectedTrain = createSelectedTrain(context);
 
   const layer = Object.assign(
     { updateInterval: RAIL_POLL_MS },
     parts.lifecycle.methods,
     parts.controls.methods,
-    parts.cockpit.methods,
+    parts.selectedTrain.methods,
     {
       /**
        * Select a train by the id its card has (its key), as a click on it

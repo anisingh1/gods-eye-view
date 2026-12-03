@@ -78,14 +78,8 @@ export function createAnimation({ state: layerState, services, parts }) {
     const baseMps = SPEED_MPS[road.type] || 5;
     const bucket = flow ? flowBucket(flow.level) : null;
     // Jam dots get +1px: a red queue should read as a queue at a glance.
-    // Preset-aware styling adds its own size delta and floors the base (0 /
-    // no floor under the normal profile) so NVG/FLIR/CRT dots stay PRESENT.
     const pixelSize =
-      parts.style.baseDotSize(road.type, bucket) +
-      (bucket === 'jam' ? 1 : 0) +
-      parts.style.activeSizeDelta(bucket);
-    // Dark-halo outline under styled presets (null = shipped no-outline).
-    const outline = bucket ? parts.style.outlineOf(bucket) : null;
+      parts.style.baseDotSize(road.type) + (bucket === 'jam' ? 1 : 0);
     const flowSpeed = flow ? flowSpeedScale(flow.level) : 1;
     const now = Date.now();
 
@@ -170,9 +164,6 @@ export function createAnimation({ state: layerState, services, parts }) {
         }),
         // Respect the sampled mesh at every viewing distance.
         disableDepthTest: 0,
-        // Preset dark halo (only when present — the keyless/normal path
-        // passes the shipped look).
-        ...outline,
       };
       spawned.push(point);
       layerState._bucketCounts[bucket || 'sim'] += 1;
@@ -187,7 +178,7 @@ export function createAnimation({ state: layerState, services, parts }) {
         recycle: false,
         point,
         road,
-        bucket, // flow bucket at spawn (null = sim) — drives preset restyle/pulse
+        bucket, // flow bucket at spawn (null = sim)
         waypoints: road.waypoints,
         segmentDist: road.segmentDist,
         numSegments,

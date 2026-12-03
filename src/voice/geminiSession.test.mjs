@@ -1590,10 +1590,10 @@ function pointerHarness() {
     clearTimer() {},
     pick: (x) => ({
       entity: {
-        layerId: 'flights',
+        layerId: 'transit',
         id: String(x),
-        label: `Aircraft ${x}`,
-        kind: 'aircraft',
+        label: `Bus ${x}`,
+        kind: 'bus',
         lat: 30,
         lon: -97,
       },
@@ -1627,7 +1627,7 @@ test('B48 pointer: a cold held PTT turn freezes keydown and sends quiet context 
     h.events.filter((event) => event.type === 'pointer').at(-1).pointer,
     {
       kind: 'this',
-      label: 'Aircraft 300',
+      label: 'Bus 300',
       screenPx: { x: 300, y: 200 },
     },
   );
@@ -1637,7 +1637,7 @@ test('B48 pointer: a cold held PTT turn freezes keydown and sends quiet context 
   const context = h.sockets[0].sent.find((value) => value.clientContent);
   assert.equal(
     JSON.parse(context.clientContent.turns[0].parts[0].text).target.label,
-    'Aircraft 300',
+    'Bus 300',
   );
   assert.equal(context.clientContent.turns[0].role, 'user');
   assert.equal(context.clientContent.turnComplete, false);
@@ -1695,7 +1695,7 @@ test('B48 pointer: text uses recent availability, clears stale context and sends
   assert.deepEqual(JSON.parse(parts[0].text), {
     type: 'pointer_context',
     at: 'text',
-    pointing: 'aircraft',
+    pointing: 'bus',
   });
   assert.equal(parts.at(-1).text, 'what is this?');
   assert.equal(
@@ -1726,7 +1726,7 @@ test('B48 pointer: text uses recent availability, clears stale context and sends
   await h.c.toolQueue;
   assert.equal(
     h.events.filter((event) => event.type === 'pointer').at(-1).pointer.label,
-    'Aircraft 400',
+    'Bus 400',
   );
   h.sockets[0].message({ serverContent: { turnComplete: true } });
   advance(5001);
@@ -1755,7 +1755,7 @@ test('B48 pointer: automatic speech snapshots once per onset and late input tran
   assert.deepEqual(JSON.parse(ws.sent.at(-1).realtimeInput.text), {
     type: 'pointer_context',
     at: 'speech_start',
-    pointing: 'aircraft',
+    pointing: 'bus',
   });
   pointer.moveTo(750, 200);
   ws.message({ voiceActivity: { type: 'ACTIVITY_START' } });
@@ -1938,7 +1938,7 @@ for (const route of ['push-to-talk', 'user-text']) {
       assert.equal(
         JSON.parse(flushed[0].clientContent.turns[0].parts[0].text).target
           .label,
-        'Aircraft 700',
+        'Bus 700',
       );
       assert.equal(flushed[0].clientContent.turnComplete, false);
       assert.equal(flushed[2].realtimeInput.audio.data, '700');
@@ -2144,7 +2144,7 @@ for (const latest of ['push-to-talk', 'user-text']) {
       assert.deepEqual(frames[1], { realtimeInput: { activityStart: {} } });
       assert.equal(
         JSON.parse(frames[0].clientContent.turns[0].parts[0].text).target.label,
-        'Aircraft 700',
+        'Bus 700',
       );
     } else {
       assert.equal(frames.length, 1);
@@ -2344,7 +2344,7 @@ test('R51-2: FIFO old capture messages stay retired after typed replacement and 
   );
   assert.equal(
     JSON.parse(queued[0].clientContent.turns[0].parts[0].text).target.label,
-    'Aircraft 700',
+    'Bus 700',
   );
   ws.message({ serverContent: { interrupted: true, turnComplete: true } });
   assert.deepEqual(ws.sent.slice(before), queued);
@@ -2560,7 +2560,7 @@ test('PTT pointer context is quiet, ordered once, and only PCM creates a pending
   assert.equal(context.clientContent.turns[0].role, 'user');
   assert.equal(
     JSON.parse(context.clientContent.turns[0].parts[0].text).target.label,
-    'Aircraft 300',
+    'Bus 300',
   );
   assert.deepEqual(start, { realtimeInput: { activityStart: {} } });
   assert.equal(h.c.replyPending, false);
@@ -2667,10 +2667,10 @@ test('replacing a deferred quiet PTT context preserves its deadline and only flu
     JSON.parse(
       h.c.deferredInput.messages[0].clientContent.turns[0].parts[0].text,
     ).target.label,
-    'Aircraft 700',
+    'Bus 700',
   );
   assert.equal(
-    JSON.stringify(h.c.deferredInput.messages).includes('Aircraft 500'),
+    JSON.stringify(h.c.deferredInput.messages).includes('Bus 500'),
     false,
   );
   assert.equal(ws.sent.length, sent);
@@ -2810,11 +2810,11 @@ test('saturation then typed override and a fresh hold cannot flush retired point
   ws.bufferedAmount = 0;
   h.advance(25);
   const frames = ws.sent.slice(before);
-  assert.equal(JSON.stringify(frames).includes('Aircraft 300'), false);
+  assert.equal(JSON.stringify(frames).includes('Bus 300'), false);
   assert.equal(JSON.stringify(frames).includes('unsent typed override'), false);
   assert.equal(
     JSON.parse(frames[0].clientContent.turns[0].parts[0].text).target.label,
-    'Aircraft 700',
+    'Bus 700',
   );
   assert.deepEqual(frames.slice(1), [
     { realtimeInput: { activityStart: {} } },
@@ -3240,7 +3240,9 @@ async function completedPttTurn() {
   await h.c.start({ pushToTalk: true });
   const ws = h.sockets[0];
   establishToolInput(h);
-  ws.message({ serverContent: { ...replyAudio('answer'), turnComplete: true } });
+  ws.message({
+    serverContent: { ...replyAudio('answer'), turnComplete: true },
+  });
   h.captures[0].drain();
   await tick();
   return { h, ws };
@@ -3295,7 +3297,9 @@ test('a refusal does not hold back the completion of the reply still playing', a
   await h.c.start({ pushToTalk: true });
   const ws = h.sockets[0];
   establishToolInput(h);
-  ws.message({ serverContent: { ...replyAudio('answer'), turnComplete: true } });
+  ws.message({
+    serverContent: { ...replyAudio('answer'), turnComplete: true },
+  });
   ws.message(zoomCall('unrequested'));
   h.captures[0].drain();
   await tick();
@@ -3336,7 +3340,9 @@ test('an open-mic reply that starts with a caption is retired by newer typed inp
   await h.c.start();
   const ws = h.sockets[0];
   establishToolInput(h);
-  ws.message({ serverContent: { ...replyAudio('answer'), turnComplete: true } });
+  ws.message({
+    serverContent: { ...replyAudio('answer'), turnComplete: true },
+  });
   h.captures[0].drain();
   await tick();
   ws.message({ serverContent: { outputTranscription: { text: 'Zooming' } } });
@@ -3479,10 +3485,7 @@ for (const reply of ['typed', 'push-to-talk', 'open-mic']) {
       assert.equal(repeated.ok, false);
       assert.equal(repeated.skipped, true);
       assert.match(repeated.responseGuidance, /did not run/i);
-      assert.doesNotMatch(
-        repeated.responseGuidance,
-        /confirm.*completed/i,
-      );
+      assert.doesNotMatch(repeated.responseGuidance, /confirm.*completed/i);
 
       if (reply === 'typed') {
         const stimuli = [

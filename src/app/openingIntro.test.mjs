@@ -120,7 +120,7 @@ test('the far start draws the globe the size of the pupil', () => {
   assert.ok(globeRadiusPx(4e8, LENS) < globeRadiusPx(23e6, LENS));
 });
 
-test('reduced motion, embedded views, Stories links and ?intro=0 open without it', () => {
+test('reduced motion, embedded views and ?intro=0 open without it', () => {
   const win = (search, reduced = false) => ({
     location: { search },
     matchMedia: () => ({ matches: reduced }),
@@ -128,8 +128,6 @@ test('reduced motion, embedded views, Stories links and ?intro=0 open without it
   assert.equal(openingWanted(win('')), true);
   assert.equal(openingWanted(win('', true)), false);
   assert.equal(openingWanted(win('?intro=0')), false);
-  assert.equal(openingWanted(win('?story=abc')), false);
-  assert.equal(openingWanted(win('?stories')), false);
   assert.equal(openingWanted(win('?intro=1')), true);
   assert.equal(openingWanted(win('?embed=1')), false);
   globalThis.GEV_EMBED_INLINE = true;

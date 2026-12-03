@@ -46,28 +46,11 @@ export const FIRST_RUN_SESSION_KEY = 'gev:first-run-mission-session:v1';
  *   TOUCHED, DURABLE      layer enables for the mission's OWN layers, at
  *                         `origin: 'user'` — identical to clicking those rows.
  *                         Choosing ENVIRONMENTAL *is* choosing those layers.
- *   TOUCHED, DURABLE      the Space Missions panel, which opens as it does when
- *                         its layer is switched on from its Data Layers row.
- *                         No mission reveals the Context panel, and the globe
- *                         missions open no panel at all — nothing there needs
- *                         explaining, and a panel-collapse write is a pref
- *                         nobody chose.
  *   TOUCHED, SESSION      the camera. Never persisted by anything.
- *   NOT TOUCHED           detection mode + density. The reasonable-defaults
- *                         landing owns the DENSE/75 start, and Contacts owns
- *                         detection through contactsDetectionPolicy while it is
- *                         active. A mission has no opinion.
- *   NOT TOUCHED           `_detectionUserOverridden`. Setting it would mean "the
- *                         operator hand-edited detection" and would silently
- *                         kill the CRT/NVG/FLIR auto-preset contract for the
- *                         whole session. Missions run through
- *                         DataManager.setEnabled, which does not write it.
+ *   NOT TOUCHED           detection mode + density. Startup owns the DENSE/75
+ *                         defaults; a mission has no opinion.
  *   NOT TOUCHED           detection allocation (`gev:detection-allocation:v1`),
- *                         3D aircraft models, scope feather. All are defaults or
- *                         separate durable prefs the visitor did not choose here.
- *                         In particular nothing calls `_setModels3dEnabled` /
- *                         `_setModels3dMode`, which default to origin 'user' and
- *                         would persist a 3D choice nobody made.
+ *                         a separate durable preference not chosen here.
  *
  * Every mission is an ordinary layer choice, switched on like clicking its row,
  * so no mission enters a Context mode.
@@ -558,10 +541,9 @@ export function initFirstRunExperience({
    * means the launcher never appears in that page load.
    *
    * A "reveal anyway after N seconds" timer was considered and rejected. None of
-   * the four classes is restored at startup — every one is toggled by a live
-   * action (cockpit entry, a scene run, the recording toggle, the clean-view
-   * toggle) — so an already-blocked init is an error path, while a genuinely
-   * long recording or clean-view session is completely ordinary. A timer would
+   * the exclusive-surface classes is restored at startup — each is toggled by
+   * a live action, such as a scene run or recording — so an already-blocked
+   * init is an error path, while a long recording is completely ordinary. A timer would
    * trade a benign no-show for the launcher punching through a recording in
    * progress, which is the worse of the two failures.
    *

@@ -48,7 +48,6 @@ import { fakeDrawPort } from '../../testSupport/fakeDrawPort.mjs';
 import { bindRenderer, rendererOf } from '../../render/rendererOf.js';
 import { fakeSceneQuery } from '../../testSupport/fakeCesiumScene.mjs';
 import { framePortFor } from '../../testSupport/fakeFramePort.mjs';
-import { registerStyleStages } from '../../styles/styleStages.js';
 
 const BOSTON = { lat: 42.3601, lon: -71.0589 };
 
@@ -284,7 +283,7 @@ function harness(
     visibilityState: 'visible',
     documentElement: { dataset: {} },
   });
-  // The style and vision events arrive on `window`, which Node does not have.
+  // Browser interaction events arrive on `window`, which Node does not have.
   const originalWindow = globalThis.window;
   globalThis.window = new EventTarget();
 
@@ -629,18 +628,6 @@ function harness(
         preRender.raiseEvent();
       }
     },
-    /** What the style manager dispatches when the user picks a preset. */
-    style(name) {
-      globalThis.window.dispatchEvent(
-        new CustomEvent('gev:style-change', { detail: { style: name } }),
-      );
-    },
-    /** What the style manager dispatches after every sync, cockpit included. */
-    vision(style, cockpit) {
-      globalThis.window.dispatchEvent(
-        new CustomEvent('gev:vision-change', { detail: { style, cockpit } }),
-      );
-    },
     /** Move the camera's view rectangle, the way a real camera move would. */
     lookAt(next) {
       Object.assign(viewRect, next);
@@ -905,29 +892,28 @@ async function oneBus(app, place = { lat: 42.36 }) {
   return app.vehicles()[0];
 }
 
-test('a held vehicle with no floor yet tells its view no height', async (t) => {
-  // Not the ellipsoid: a first-person view waits for the surface instead.
+test('a selected vehicle with no floor yet reports no height', async (t) => {
   const app = harness(t, { floorAt: () => undefined });
   const entry = await oneBus(app);
   assert.equal(entry.heightPending, true, 'it has nothing to stand on');
-  assert.ok(app.layer.setCockpitSubject(entry.key) !== false);
-  assert.equal(app.layer.getCockpitSubject().position.groundHeightM, null);
+  assert.equal(app.layer.focusVehicle(entry.key), true);
+  assert.equal(app.layer.getSelectedVehicle().position.groundHeightM, null);
 });
 
-test('with the camera above the height gate, a held vehicle drawn on the ellipsoid tells its view no height', async (t) => {
+test('above the height gate, a selected vehicle drawn on the ellipsoid reports no height', async (t) => {
   const app = harness(t, { altitude: 100_000, floorAt: () => undefined });
   const entry = await oneBus(app);
-  assert.ok(app.layer.setCockpitSubject(entry.key) !== false);
+  assert.equal(app.layer.focusVehicle(entry.key), true);
   app.frame();
   assert.equal(entry.surfaceReady, true, 'it is drawn');
   const drawnM = Cesium.Cartographic.fromCartesian(
     entry.marker.position,
   ).height;
   assert.ok(Math.abs(drawnM) < 1e-3, `on the ellipsoid, got ${drawnM} m`);
-  assert.equal(app.layer.getCockpitSubject().position.groundHeightM, null);
+  assert.equal(app.layer.getSelectedVehicle().position.groundHeightM, null);
 });
 
-test('with the camera above the height gate, a held vehicle with one floor unknown tells its view no height', async (t) => {
+test('above the height gate, a selected vehicle with one floor unknown reports no height', async (t) => {
   // Drawn between a floor its view could stand on and none.
   for (const knownLat of [42.36, 42.361]) {
     await t.test(`floor known at ${knownLat}`, async (t) => {
@@ -939,12 +925,12 @@ test('with the camera above the height gate, a held vehicle with one floor unkno
       place.lat = 42.361;
       app.run(TRANSIT_POLL_MS);
       await app.layer.update();
-      assert.equal(app.layer.setCockpitSubject(entry.key), true);
+      assert.equal(app.layer.focusVehicle(entry.key), true);
       app.run(start - AGE_MS + LAG_MS + TRANSIT_POLL_MS / 2 - Date.now());
       const { from, to } = entry.segment;
       assert.notEqual(Number.isFinite(from.h), Number.isFinite(to.h));
       assert.equal(entry.surfaceReady, true, 'it is drawn');
-      assert.equal(app.layer.getCockpitSubject().position.groundHeightM, null);
+      assert.equal(app.layer.getSelectedVehicle().position.groundHeightM, null);
     });
   }
 });
@@ -1830,10 +1816,10 @@ test('a segment climbs from the ground it left to the ground it reaches', async 
   assert.ok(Math.abs(entry.heightM - 101.5) < 1, 'the destination is uphill');
   const height = () =>
     Cesium.Cartographic.fromCartesian(entry.marker.position).height;
-  // A first-person view reads the floor where the vehicle is drawn, not the
+  // The selected snapshot reads the floor where the vehicle is drawn, not the
   // newest report's floor uphill.
-  app.layer.setCockpitSubject(entry.key);
-  const floor = () => app.layer.getCockpitSubject().position.groundHeightM;
+  app.layer.focusVehicle(entry.key);
+  const floor = () => app.layer.getSelectedVehicle().position.groundHeightM;
   app.run(400);
   assert.ok(
     height() < 30,
@@ -2151,101 +2137,6 @@ test('DETECT gets the same candidate list back until something could have change
     afterPoll.map((c) => c.sourceId),
     chosenBefore,
     'same stable selection',
-  );
-});
-
-test('under FLIR and NVG every sprite is white-hot with a dark halo, and selection cannot undo it', async (t) => {
-  const app = harness(t);
-  serveMbta(app, () => [
-    vehicle('bus', 42.36, -71.06, reported(), { routeId: '742' }),
-    vehicle('metro', 42.361, -71.06, reported(), { routeId: 'Red' }),
-    vehicle('tram', 42.362, -71.06, reported(), { routeId: 'Green-E' }),
-  ]);
-  app.layer.enable(app.viewer);
-  await app.layer.update();
-  app.settle();
-  const byRoute = new Map(app.vehicles().map((v) => [v.record.routeId, v]));
-  const bus = byRoute.get('742');
-  const plainImage = bus.marker.image;
-  const plainWidth = bus.marker.width;
-  const modeColour = colourOf(bus.marker.color);
-
-  app.style('thermal');
-  for (const entry of app.vehicles()) {
-    assert.ok(
-      Cesium.Color.equals(colourOf(entry.marker.color), Cesium.Color.WHITE),
-      `${entry.record.routeId} is white-hot`,
-    );
-    assert.notEqual(entry.marker.image, plainImage, 'a haloed raster');
-    assert.match(
-      Buffer.from(entry.marker.image.split(',')[1], 'base64').toString(),
-      /#05080C/,
-      'with the dark ring',
-    );
-    assert.ok(entry.marker.width > plainWidth * 1.2, 'and larger');
-  }
-  // Selecting under FLIR keeps the sprite white (cyan would dim it) and its
-  // size: a selected vehicle is drawn no bigger than its neighbours.
-  app.layer.testing._transitPartsForTest().selection.selectVehicle(bus.key);
-  assert.ok(
-    Cesium.Color.equals(colourOf(bus.marker.color), Cesium.Color.WHITE),
-    'still white when selected',
-  );
-  assert.equal(
-    Math.round(glyphPx(bus.marker) * 1e6),
-    Math.round(glyphPx(byRoute.get('Red').marker) * 1e6),
-    'and no bigger than its neighbours',
-  );
-  app.layer.testing._transitPartsForTest().selection.clearSelection();
-  assert.ok(
-    Cesium.Color.equals(colourOf(bus.marker.color), Cesium.Color.WHITE),
-    'and white when deselected',
-  );
-  assert.equal(bus.marker.width, byRoute.get('Red').marker.width);
-
-  // Back to normal: the shipped look, exactly.
-  app.style('normal');
-  assert.ok(
-    Cesium.Color.equals(colourOf(bus.marker.color), modeColour),
-    'mode colour restored',
-  );
-  assert.equal(bus.marker.image, plainImage, 'plain raster restored');
-  assert.equal(bus.marker.width, plainWidth, 'shipped size restored');
-  // A style that is not a sensor changes nothing.
-  app.style('anime');
-  assert.equal(bus.marker.image, plainImage);
-});
-
-test('a cockpit vision override wins over the map style while it lasts, and destroy stops listening', async (t) => {
-  const app = harness(t);
-  serveMbta(app, () => [vehicle('b', 42.36, -71.06, reported())]);
-  app.layer.enable(app.viewer);
-  await app.layer.update();
-  app.settle();
-  const entry = app.vehicles()[0];
-  const plain = entry.marker.image;
-  app.vision('nvg', true);
-  assert.ok(
-    Cesium.Color.equals(colourOf(entry.marker.color), Cesium.Color.WHITE),
-    'cockpit NVG restyles',
-  );
-  app.style('normal');
-  assert.ok(
-    Cesium.Color.equals(colourOf(entry.marker.color), Cesium.Color.WHITE),
-    'the map style cannot undo a live cockpit override',
-  );
-  app.vision('normal', false);
-  assert.equal(
-    entry.marker.image,
-    plain,
-    'leaving the cockpit restores the map style',
-  );
-  assert.equal(app.state()._styleListeners.length, 2);
-  app.layer.destroy(app.viewer);
-  assert.equal(app.state()._styleListeners.length, 0, 'listeners removed');
-  assert.doesNotThrow(
-    () => app.style('thermal'),
-    "and a later event is nobody's business",
   );
 });
 
@@ -2746,16 +2637,6 @@ test('every styling path retains the mode palette and exact unpadded size', asyn
   parts.selection.selectVehicle(entry.key);
   check('#5EF08A', 20);
   parts.rendering.paintMode(entry, 'subway');
-  check('#FF4538', 20);
-  app.style('thermal');
-  check('#FFFFFF', 26);
-  parts.selection.clearSelection();
-  check('#FFFFFF', 26);
-  app.vision('nvg', true);
-  check('#FFFFFF', 26);
-  parts.selection.selectVehicle(entry.key);
-  check('#FFFFFF', 26);
-  app.vision('normal', false);
   check('#FF4538', 20);
   parts.selection.clearSelection();
   check('#FF4538', 20);
@@ -3498,18 +3379,19 @@ test('a lost prepared surface releases moving playback on that frame', async (t)
   assert.equal(h.state()._renderHeld, false);
 });
 
-test('sensor brackets clear the padded hot body and retain their contact during style changes', async (t) => {
+test('detection brackets clear the marker body and retain their contact across selection', async (t) => {
   const h = harness(t);
   await h.layer.enable(h.viewer);
   h.layer.testing._loadTransitFleetForTest(1, BOSTON, 5);
   const parts = h.layer.testing._transitPartsForTest(),
     entry = h.vehicles()[0];
   const contact = h.layer.getDetectableObjects()[0];
-  for (const style of ['thermal', 'surveillance', 'noir', 'normal']) {
-    parts.rendering.setStylePreset(style);
+  for (const selected of [true, false]) {
+    if (selected) parts.selection.selectVehicle(entry.key);
+    else parts.selection.clearSelection();
     assert.equal(entry.detectContact, contact);
-    assert.ok(contact.bracketHalfWidth >= entry.marker.width / 2 + 2, style);
-    assert.ok(contact.bracketHalfHeight >= entry.marker.height / 2 + 2, style);
+    assert.ok(contact.bracketHalfWidth >= entry.marker.width / 2 + 2);
+    assert.ok(contact.bracketHalfHeight >= entry.marker.height / 2 + 2);
   }
 });
 
@@ -3530,32 +3412,30 @@ test('selected anchor rejects nonfinite marker coordinates before sampling and d
   assert.equal(card.position(), null);
 });
 
-test('preset clicks pick the marker in whichever set draws it, moving or still', async (t) => {
+test('clicks pick the marker in whichever set draws it, moving or still', async (t) => {
   const app = harness(t, { floorAt: () => undefined });
   app.layer.enable(app.viewer);
   app.layer.testing._loadTransitFleetForTest(4, BOSTON, 70);
   const entry = app.vehicles()[0],
     parts = app.layer.testing._transitPartsForTest();
-  for (const style of ['normal', 'thermal', 'surveillance', 'noir', 'retro'])
-    for (const animated of [true, false]) {
-      parts.rendering.setStylePreset(style);
-      entry.sample.phase = animated ? 'playing' : 'held';
-      entry.sample.segmentSpeedMps = animated ? 1 : 0;
-      entry.sample.nextWakeMonoMs = Infinity;
-      entry.sample.segmentCourseDeg = entry.courseDeg;
-      parts.rendering.schedulePlayback(entry);
-      parts.rendering.flushMarkers();
-      assert.equal(entry.animated, animated);
-      assert.ok(app.markers(animated ? 'moving' : 'still').has(entry.key));
-      app.viewer.scene.pick = () => app.pickOf(entry);
-      app.input.click(new Cesium.Cartesian2(500, 400));
-      assert.equal(app.state()._selectedKey, entry.key);
-      assert.equal(
-        app.state()._lastPickForTest.collection,
-        animated ? 'animated' : 'stationary',
-      );
-      parts.selection.clearSelection();
-    }
+  for (const animated of [true, false]) {
+    entry.sample.phase = animated ? 'playing' : 'held';
+    entry.sample.segmentSpeedMps = animated ? 1 : 0;
+    entry.sample.nextWakeMonoMs = Infinity;
+    entry.sample.segmentCourseDeg = entry.courseDeg;
+    parts.rendering.schedulePlayback(entry);
+    parts.rendering.flushMarkers();
+    assert.equal(entry.animated, animated);
+    assert.ok(app.markers(animated ? 'moving' : 'still').has(entry.key));
+    app.viewer.scene.pick = () => app.pickOf(entry);
+    app.input.click(new Cesium.Cartesian2(500, 400));
+    assert.equal(app.state()._selectedKey, entry.key);
+    assert.equal(
+      app.state()._lastPickForTest.collection,
+      animated ? 'animated' : 'stationary',
+    );
+    parts.selection.clearSelection();
+  }
 });
 
 test('QA backwards seek reconstructs the pruned fixture paths before allocation measurement', async (t) => {
@@ -3575,47 +3455,6 @@ test('QA backwards seek reconstructs the pruned fixture paths before allocation 
   const before = Cesium.Cartesian3.clone(entry.marker.position);
   app.run(1000, 16);
   assert.ok(Cesium.Cartesian3.distance(before, entry.marker.position) > 0.9);
-});
-
-test('sensor clicks map displayed pixels into the pre-shader pick buffer', async (t) => {
-  const app = harness(t, { floorAt: () => undefined });
-  app.layer.enable(app.viewer);
-  app.layer.testing._loadTransitFleetForTest(4, BOSTON, 70);
-  const entry = app.vehicles()[0],
-    scene = app.viewer.scene;
-  let actual;
-  scene.pick = (p) => {
-    actual = { x: p.x, y: p.y };
-    return app.pickOf(entry);
-  };
-  scene.canvas = {
-    width: 1920,
-    height: 1080,
-    clientWidth: 1920,
-    clientHeight: 1080,
-  };
-  const uniforms = { intensity: 1, pixelation: 1 };
-  let preset = 'surveillance';
-  const stage = (name) =>
-    name === preset ? { enabled: true, uniforms } : undefined;
-  registerStyleStages(app.viewer, {
-    get surveillance() {
-      return stage('surveillance');
-    },
-    get thermal() {
-      return stage('thermal');
-    },
-  });
-  const click = (position) => app.input.click(position);
-  click(new Cesium.Cartesian2(1440, 540));
-  assert.ok(Math.abs(actual.x - 1472) < 1e-6);
-  assert.equal(actual.y, 540);
-  preset = 'thermal';
-  uniforms.pixelation = 1.5;
-  click(new Cesium.Cartesian2(100.9, 200.1));
-  assert.ok(Math.abs(actual.x - 100.5) < 1e-6);
-  assert.ok(Math.abs(actual.y - 201) < 1e-6);
-  assert.equal(app.state()._selectedKey, entry.key);
 });
 
 test('rejected route metadata stays on the accepted bus', async (t) => {
@@ -3696,7 +3535,7 @@ test('reject then selected history backfill cannot resurrect a 111 km displaceme
   assert.equal(entry.track.resets, 0);
 });
 
-test('moving and stationary transit draw next to each other, above CCTV and Bikeshare and under flights', (t) => {
+test('moving and stationary transit draw next to each other, above wildlife and under rail', (t) => {
   const app = harness(t);
   app.layer.enable(app.viewer);
   app.layer.testing._loadTransitFleetForTest(1, BOSTON, 70);
@@ -3706,9 +3545,8 @@ test('moving and stationary transit draw next to each other, above CCTV and Bike
   assert.equal(still, spriteDrawOrder('transit'));
   assert.equal(moving, spriteDrawOrder('transit-motion'));
   assert.equal(moving - still, 1, 'adjacent, the moving ones over the still');
-  for (const under of ['cctv', 'bikeshare'])
-    assert.ok(still > spriteDrawOrder(under), `over ${under}`);
-  assert.ok(moving < spriteDrawOrder('flights'), 'under flights');
+  assert.ok(still > spriteDrawOrder('wildlife-sightings'), 'over wildlife');
+  assert.ok(moving < spriteDrawOrder('rail'), 'under rail');
 });
 
 test('transit polls the supplied source and cancels it when disabled', async (t) => {
@@ -4163,7 +4001,7 @@ test('a vehicle read again while nothing changed is the snapshot read before', a
   assert.equal(app.layer.getSelectedVehicle(), moved);
 });
 
-test('a held vehicle draws no 3D model either; let go, its model draws again', async (t) => {
+test('a selected vehicle keeps its 3D model and detection entry', async (t) => {
   const models = await fleetModelFakes();
   const app = harness(t, { fleet: models.fleet, altitude: 1_000 });
   models.watch(app.draw);
@@ -4190,31 +4028,17 @@ test('a held vehicle draws no 3D model either; let go, its model draws again', a
     'drawn as its model, it keeps its detection entry',
   );
 
-  assert.equal(app.layer.setCockpitSubject(key), true);
-  app.frame();
-  // The view's eye is inside the vehicle.
-  assert.equal(models.drawn(key).length, 0, 'no model');
-  assert.equal(entry.modelOwnsVisual, false);
-  assert.equal(entry.marker.show, false, 'and no icon');
+  assert.equal(app.layer.focusVehicle(key), true);
   await frames();
-  assert.equal(models.drawn(key).length, 0, 'not on a later frame either');
-  assert.equal(entry.marker.show, false);
-
-  assert.equal(app.layer.setCockpitSubject(null), true);
-  await frames();
-  assert.equal(models.drawn(key).length, 1, 'let go: its model again');
-  assert.equal(entry.modelOwnsVisual, true);
-  assert.equal(entry.marker.show, false);
+  assert.equal(models.drawn(key).length, 1, 'selection keeps its model');
+  assert.equal(app.layer.getSelectedVehicle().key, key);
 });
 
-test('selectedAtMs is the user’s selection time; a hold and a deselection leave none', async (t) => {
+test('selectedAtMs stamps user selections and clears on deselection', async (t) => {
   const app = harness(t);
   const key = await busRunningNorth(app);
-  // A vehicle only a hold selected reports none.
-  assert.equal(app.layer.setCockpitSubject(key), true);
-  assert.equal(app.layer.getCockpitSubject().selectedAtMs, null);
-  app.layer.setCockpitSubject(null);
-  assert.equal(app.layer.setCockpitSubject(null), true, 'twice is harmless');
+  app.layer.testing._transitPartsForTest().selection.selectVehicle(key);
+  assert.equal(app.layer.getSelectedVehicle().selectedAtMs, null);
   assert.equal(app.state()._selectedKey, key);
   // The user's selection stamps it, again on a re-selection.
   assert.equal(app.layer.focusVehicle(key), true);
@@ -4223,79 +4047,15 @@ test('selectedAtMs is the user’s selection time; a hold and a deselection leav
   app.run(1000);
   app.layer.focusVehicle(key);
   assert.ok(app.layer.getSelectedVehicle().selectedAtMs > first);
-  // Deselected, then held: none.
+  // Deselection clears the snapshot and its timestamp.
   globalThis.document.dispatchEvent(
     Object.assign(new Event('keydown'), { key: 'Escape' }),
   );
   assert.equal(app.state()._selectedKey, null);
   assert.equal(app.state()._selectedAtMs, null);
-  app.layer.setCockpitSubject(key);
-  assert.equal(app.layer.getCockpitSubject().selectedAtMs, null);
-});
-
-test('a held vehicle hides, keeps moving out of view, and lets go when it goes', async (t) => {
-  const app = harness(t);
-  const key = await busRunningNorth(app);
-  assert.equal(app.layer.setCockpitSubject('mbta:nope'), false);
-  assert.equal(app.layer.setCockpitSubject(key), true);
-  assert.equal(app.state()._selectedKey, key, 'holding selects it');
-  assert.equal(app.layer.getCockpitSubject().key, key);
-  assert.equal(
-    app.overlaySources.has(TRANSIT_SELECTED_OVERLAY_SOURCE_ID),
-    false,
-    'no card',
-  );
-  const [entry] = app.vehicles();
-  app.frame();
-  assert.equal(entry.marker.show, false);
-  // The camera's view leaves it, as a view from inside it does: it plays on.
-  app.lookAt({ west: 10, south: 10, east: 11, north: 11 });
-  app.settle();
-  assert.equal(
-    app.layer.testing._transitPartsForTest().rendering.vehicleInView(entry),
-    true,
-  );
-  const before = app.layer.getCockpitSubject().position.latitude;
-  app.run(TRANSIT_POLL_MS);
-  await app.layer.update();
-  app.settle();
-  app.run(TRANSIT_POLL_MS);
-  assert.ok(
-    app.layer.getCockpitSubject().position.latitude > before,
-    'still moving',
-  );
-  // Escape and clicks are the view's while it holds the vehicle.
-  globalThis.document.dispatchEvent(
-    Object.assign(new Event('keydown'), { key: 'Escape' }),
-  );
-  assert.equal(app.state()._selectedKey, key);
-
-  assert.equal(app.layer.setCockpitSubject(null), true);
-  assert.equal(app.layer.getCockpitSubject(), null);
-  // Let go, it is out of play until a sweep finds it in view.
-  assert.equal(app.state()._visible.has(entry), false, 'out of play');
-  app.lookAt({
-    west: -71.2,
-    south: 42.2,
-    east: -70.9,
-    north: 42.5,
-  });
-  app.advance(250);
-  app.settle();
-  assert.equal(entry.marker.show, true, 'shown again');
+  assert.equal(app.layer.getSelectedVehicle(), null);
   assert.equal(app.layer.focusVehicle('mbta:nope'), false);
-  assert.equal(app.layer.focusVehicle(key), true);
-
-  app.layer.setCockpitSubject(key);
-  app.silence('mbta');
-  serveMbta(app, () => []);
-  for (let i = 0; i < MISSED_POLLS_TO_DROP + 1; i += 1) {
-    app.run(TRANSIT_POLL_MS);
-    await app.layer.update();
-  }
-  assert.equal(app.vehicles().length, 0, 'the vehicle is gone');
-  assert.equal(app.state()._cockpitSubjectKey, null);
-  assert.equal(app.layer.getCockpitSubject(), null);
+  assert.equal(app.layer.getSelectedVehicle(), null);
 });
 
 /** A vehicle's icon in the set that draws it, still or moving. */
@@ -4303,17 +4063,13 @@ function iconOf(app, key) {
   return app.markers('still').get(key) ?? app.markers('moving').get(key);
 }
 
-test('turning Transit off ends a hold; on again, the vehicle shows, a click selects it and Escape deselects it', async (t) => {
+test('turning Transit off clears selection; on again, clicks and Escape select and deselect', async (t) => {
   const app = harness(t);
   const key = await busRunningNorth(app);
-  assert.equal(app.layer.setCockpitSubject(key), true);
+  assert.equal(app.layer.focusVehicle(key), true);
   app.layer.disable(app.viewer);
-  assert.equal(
-    app.state()._cockpitSubjectKey,
-    null,
-    'the hold ended with the layer',
-  );
-  // On again, without a release: the same bus is listed again.
+  assert.equal(app.layer.getSelectedVehicle(), null);
+  // On again: the same bus is listed again.
   app.layer.enable(app.viewer);
   await app.layer.update();
   app.settle();
@@ -4322,7 +4078,7 @@ test('turning Transit off ends a hold; on again, the vehicle shows, a click sele
   app.settle();
   const [entry] = app.vehicles();
   app.frame();
-  assert.equal(entry.marker.show, true, 'the vehicle is drawn, not held');
+  assert.equal(entry.marker.show, true, 'the vehicle is drawn');
   assert.equal(iconOf(app, key)?.show, true, 'and so is its icon in the set');
   app.viewer.scene.pick = () => app.pickOf(entry);
   app.input.click(new Cesium.Cartesian2(500, 400));
@@ -4333,158 +4089,16 @@ test('turning Transit off ends a hold; on again, the vehicle shows, a click sele
   assert.equal(app.state()._selectedKey, null, 'Escape deselects');
 });
 
-test('a held parked vehicle draws no icon; let go, it draws its icon again', async (t) => {
-  // A parked bus with no course: nothing moves or turns its icon, so only the
-  // hold itself can take the icon out of the set that draws it.
-  const app = harness(t);
-  serveMbta(app, () => [
-    vehicle('bus-1', 42.36, -71.06, reported(), { stopId: 'place-1' }),
-  ]);
-  app.layer.enable(app.viewer);
-  await app.layer.update();
-  app.settle();
-  for (let i = 0; i < 3; i += 1) {
-    app.run(TRANSIT_POLL_MS);
-    await app.layer.update();
-    app.settle();
-  }
-  const key = 'mbta:bus-1';
-  const [entry] = app.vehicles();
-  assert.equal(iconOf(app, key)?.show, true, 'drawn before the hold');
-  assert.equal(app.layer.setCockpitSubject(key), true);
-  assert.equal(iconOf(app, key)?.show ?? false, false, 'hidden at once');
-  // The view rides it for a while: frames, a sweep, a poll.
-  app.run(2_000, 16);
-  app.settle();
-  app.run(TRANSIT_POLL_MS);
-  await app.layer.update();
-  app.settle();
-  assert.equal(entry.marker.show, false, 'its marker is hidden');
-  assert.equal(
-    iconOf(app, key)?.show ?? false,
-    false,
-    'and so is the icon the set draws',
-  );
-
-  assert.equal(app.layer.setCockpitSubject(null), true);
-  app.advance(250);
-  app.settle();
-  assert.equal(iconOf(app, key)?.show, true, 'let go: drawn again');
-});
-
-test('a hold moved to another vehicle lets the first go out of view', async (t) => {
-  const app = harness(t);
-  serveMbta(app, () => [
-    vehicle('bus-1', 42.36, -71.06, reported()),
-    vehicle('bus-2', 42.37, -71.05, reported()),
-  ]);
-  app.layer.enable(app.viewer);
-  await app.layer.update();
-  app.settle();
-  const bus = (id) => app.vehicles().find((entry) => entry.key === id);
-  const first = bus('mbta:bus-1');
-  assert.equal(app.layer.setCockpitSubject(first.key), true);
-  // The view looks away from both, as a view from inside the first does.
-  app.lookAt({ west: -70.98, south: 42.3, east: -70.9, north: 42.42 });
-  app.advance(250);
-  app.settle();
-  assert.equal(app.state()._visible.has(bus('mbta:bus-2')), false);
-  assert.equal(app.layer.setCockpitSubject('mbta:bus-2'), true);
-  assert.equal(app.state()._visible.has(first), false, 'let go, out of play');
-  assert.equal(first.marker.show, false, 'and not drawn out of view');
-});
-
-test('a vehicle in view let go of a hold goes on from its own clock', async (t) => {
-  // Held, it played on; let go, the sweep that finds it in view does not
-  // set its clock again, though the feed's lag has grown since.
-  for (const next of ['mbta:b', null]) {
-    await t.test(`the hold moves to ${next}`, async (t) => {
-      const app = harness(t, { floorAt: () => 5 });
-      let fixAt = Date.now() - AGE_MS;
-      let north = 42.36;
-      serveMbta(app, () => [
-        vehicle('a', north, -71.06, fixAt / 1000),
-        vehicle('b', 42.37, -71.05, reported()),
-      ]);
-      app.layer.enable(app.viewer);
-      await app.layer.update();
-      app.settle();
-      const a = app.vehicles().find((e) => e.key === 'mbta:a');
-      app.layer.setCockpitSubject(a.key);
-      for (let poll = 1; poll <= 5; poll += 1) {
-        fixAt += TRANSIT_POLL_MS;
-        north += 0.001;
-        app.run(TRANSIT_POLL_MS);
-        await app.layer.update();
-      }
-      // One late poll raises the feed's target lag.
-      app.run(TRANSIT_POLL_MS + 10_000);
-      fixAt += TRANSIT_POLL_MS;
-      north += 0.001;
-      await app.layer.update();
-      app.run(3_000);
-      const beforeT = a.track.displayT;
-      const beforeLat = lat(a);
-      app.layer.setCockpitSubject(next);
-      app.advance(250);
-      app.settle();
-      assert.equal(app.state()._visible.has(a), true, 'A is in view');
-      assert.ok(a.track.displayT >= beforeT, 'its clock did not go back');
-      assert.ok(lat(a) >= beforeLat, 'nor did it move back');
-    });
-  }
-});
-
-test('holding a vehicle out of view tells its view at once the floor it stands on', async (t) => {
-  // Out of view a vehicle plays on but its marker is not moved: the hold
-  // places it, so its view reads the floor it is on now, not the old one or
-  // null.
-  const app = harness(t, { floorAt: (lat) => (lat > 42.3625 ? 100 : 10) });
-  for (const [lat, floorM] of [
-    [42.361, 10],
-    [42.362, 10],
-    [42.363, 100],
-    [42.364, 100],
-  ])
-    app.ground._warm.set(app.ground._key(lat, -71.06), floorM);
-  const place = { lat: 42.36 };
-  const entry = await oneBus(app, place);
-  const drawnM = () =>
-    Cesium.Cartographic.fromCartesian(entry.marker.position).height;
-  assert.ok(Math.abs(drawnM() - 11.5) < 1, 'drawn on the low ground');
-  app.lookAt({ west: -70.98, south: 42.3, east: -70.9, north: 42.42 });
-  app.advance(250);
-  app.settle();
-  assert.equal(app.state()._visible.has(entry), false, 'out of view');
-  // Unseen, it drives up the hill and stands there.
-  for (const next of [42.361, 42.362, 42.363, 42.364, 42.364, 42.364]) {
-    place.lat = next;
-    app.run(TRANSIT_POLL_MS);
-    await app.layer.update();
-  }
-  app.run(LAG_MS);
-  app.settle();
-  assert.ok(drawnM() < 30, 'its marker was left on the low ground');
-  assert.equal(app.layer.setCockpitSubject(entry.key), true);
-  const floorM = app.layer.getCockpitSubject().position.groundHeightM;
-  assert.ok(Math.abs(floorM - 100) < 1.5, `up the hill, got ${floorM} m`);
-});
-
-test('a model hands over at the icon’s drawn size, its preset’s scale and halo included', async (t) => {
+test('a model hands over at the icon’s exact drawn size', async (t) => {
   const models = await fleetModelFakes();
   const app = harness(t, { fleet: models.fleet, altitude: 1_000 });
   models.watch(app.draw);
   const key = await busRunningNorth(app);
   const [entry] = app.vehicles();
   const rendering = app.layer.testing._transitPartsForTest().rendering;
-  for (const style of ['normal', 'thermal']) {
-    app.style(style);
-    app.advance(250);
-    app.settle();
-    const item = rendering._modelItemForTest(key);
-    assert.ok(item, `${style}: a model item`);
-    // Under a mono preset the glyph draws larger and haloed (about 31 px).
-    assert.equal(item.symPx, entry.marker.width, style);
-    if (style === 'thermal') assert.ok(item.symPx > 25, `${item.symPx}`);
-  }
+  app.advance(250);
+  app.settle();
+  const item = rendering._modelItemForTest(key);
+  assert.ok(item, 'a model item');
+  assert.equal(item.symPx, entry.marker.width);
 });

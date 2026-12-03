@@ -4,7 +4,6 @@ import { normalizeMilitaryInstallations } from '../../data/militaryInstallationD
 import { UNNAMED_MILITARY_AREA } from '../../sources/openFreeMap.js';
 import { setLocale } from '../../i18n/index.js';
 import { installationTitle } from './classLabel.js';
-import { formatAwarenessLabel } from '../../data/militaryAwarenessEngine.js';
 
 // Unnamed installations get an English label in data ("Firing range",
 // "Military land", "Military airfield"; OpenFreeMap polygons: "Military area").
@@ -59,27 +58,4 @@ test('English card titles are unchanged', () => {
   setLocale('en');
   for (const name of names) assert.equal(installationTitle(name), name);
   assert.equal(installationTitle(''), '');
-});
-
-test('the Contacts line names an unnamed installation in the UI language', () => {
-  try {
-    setLocale('en');
-    for (const name of names)
-      assert.equal(formatAwarenessLabel({ id: 'osm-1', name }), name);
-    for (const locale of ['es', 'ru']) {
-      setLocale(locale);
-      for (const name of names)
-        assert.equal(
-          formatAwarenessLabel({ id: 'osm-1', name }),
-          installationTitle(name),
-        );
-      assert.equal(
-        formatAwarenessLabel({ id: 'osm-2', name: 'Fort Bragg' }),
-        'Fort Bragg',
-      );
-      assert.equal(formatAwarenessLabel({ callsign: 'RCH123 ' }), 'RCH123');
-    }
-  } finally {
-    setLocale('en');
-  }
 });

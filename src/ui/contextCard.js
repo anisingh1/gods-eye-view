@@ -43,12 +43,6 @@ export function _mapSelectionChanged(selection, previous) {
   }
 }
 
-/**
- * Open the Context card on an item, and the panel with it. Nothing opens
- * while Cockpit runs.
- * @param {{layerId: string, id: string|number, label?: string, lat?: number, lon?: number, record?: object}} item
- * @returns {boolean} Whether a card could be made for it.
- */
 export function openContextCard(item) {
   const id = item?.id == null ? '' : String(item.id);
   if (!connected || !item?.layerId || !id) return false;

@@ -1,6 +1,6 @@
 module.exports = {
   version: '3.6',
-  title: "God's Eye View",
+  title: 'Locus',
   description: 'A live 3D intelligence console for planet Earth.',
   menu: async (kernel, info) => {
     const installed = await kernel.exists(__dirname, '.installed');
@@ -10,13 +10,28 @@ module.exports = {
     const resetting = info.running('reset.js');
 
     if (installing || updating || resetting) {
-      const href = installing ? 'install.js' : updating ? 'update.js' : 'reset.js';
-      const text = installing ? 'Installing' : updating ? 'Updating' : 'Resetting';
+      const href = installing
+        ? 'install.js'
+        : updating
+          ? 'update.js'
+          : 'reset.js';
+      const text = installing
+        ? 'Installing'
+        : updating
+          ? 'Updating'
+          : 'Resetting';
       return [{ default: true, icon: 'fa-solid fa-terminal', text, href }];
     }
 
     if (!installed) {
-      return [{ default: true, icon: 'fa-solid fa-download', text: 'Install', href: 'install.js' }];
+      return [
+        {
+          default: true,
+          icon: 'fa-solid fa-download',
+          text: 'Install',
+          href: 'install.js',
+        },
+      ];
     }
 
     if (starting) {
@@ -25,17 +40,39 @@ module.exports = {
         // Open in the system browser without changing the app's framing policy.
         // This also avoids relying on Pinokio's embedded browser behavior.
         return [
-          { default: true, icon: 'fa-solid fa-earth-americas', text: 'Open God\'s Eye View', href: local.url, popout: true },
+          {
+            default: true,
+            icon: 'fa-solid fa-earth-americas',
+            text: 'Open Locus',
+            href: local.url,
+            popout: true,
+          },
           { icon: 'fa-solid fa-terminal', text: 'Server', href: 'start.js' },
         ];
       }
-      return [{ default: true, icon: 'fa-solid fa-terminal', text: 'Starting', href: 'start.js' }];
+      return [
+        {
+          default: true,
+          icon: 'fa-solid fa-terminal',
+          text: 'Starting',
+          href: 'start.js',
+        },
+      ];
     }
 
     return [
-      { default: true, icon: 'fa-solid fa-power-off', text: 'Start', href: 'start.js' },
+      {
+        default: true,
+        icon: 'fa-solid fa-power-off',
+        text: 'Start',
+        href: 'start.js',
+      },
       { icon: 'fa-solid fa-arrows-rotate', text: 'Update', href: 'update.js' },
-      { icon: 'fa-solid fa-broom', text: 'Repair installation', href: 'reset.js' },
+      {
+        icon: 'fa-solid fa-broom',
+        text: 'Repair installation',
+        href: 'reset.js',
+      },
     ];
   },
 };

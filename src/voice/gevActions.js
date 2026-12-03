@@ -1,10 +1,7 @@
 import { isFollowing, stopFollowing } from '../data/followed.js';
 import { interruptGlobeRotation } from '../cameraVerbs.js';
 import { normalizeDisplayText } from '../data/displayText.js';
-import {
-  layerSnapshot,
-  feedProvenanceEnvelope,
-} from '../data/layerSnapshot.js';
+import { layerSnapshot } from '../data/layerSnapshot.js';
 import { readLayerLifecycleSummary } from './layerSummary.js';
 import {
   SPEECH_BUILDERS,
@@ -12,7 +9,6 @@ import {
   attachVoiceResult,
 } from './speech.js';
 import { resolveDeicticArgs } from './deixis.js';
-import { isStoriesOpen } from './realtimeInputPolicy.js';
 export { readLayerLifecycleSummary } from './layerSummary.js';
 import { msg } from '../i18n/index.js';
 import { useProviderSettingsStore } from '../ui/stores/providerSettings.js';
@@ -26,7 +22,6 @@ import {
   toLonLatH,
   toRadians,
 } from '../geo/index.js';
-import { sphereFromPoints } from '../geo/sphere.js';
 import { eyeZoomed } from '../geo/eyeMoves.js';
 import {
   cameraOf,
@@ -57,18 +52,12 @@ import {
   getSelectedEntityContext,
   isContextRecordActive,
 } from '../data/contextStore.js';
-import { CCTV_FOCUS_RESULT } from '../layers/cctv/policy.js';
 import {
   NEAREST_RADIUS_MAX_M as STREET_LEVEL_WIDE_RADIUS_M,
   STREET_LEVEL_LAYER_ID,
 } from '../layers/streetLevel/policy.js';
-import {
-  createAnalystEngine,
-  normalizeAnalystSpec,
-  selectAnalystRows,
-} from '../data/analystEngine.js';
+import { createAnalystEngine } from '../data/analystEngine.js';
 import { voiceLayer, voiceLayerAliasMap } from './layerManifest.js';
-import { layerFeedState } from '../data/feedState.js';
 import {
   initCameraVerbs,
   moveCamera,
@@ -85,13 +74,7 @@ import { unavailablePlaceSearch } from '../search/placeSearch.js';
 import { watchCameraOwner } from '../navigationPolicy.js';
 import * as defaultAnnotationResolver from '../annotations/annotationResolver.js';
 import { normalizeRadioCountryInput } from '../data/radioCountry.js';
-import { TR3B_CLASS } from '../data/tr3bRegistry.js';
-import {
-  getWorldPacket,
-  withContextModeVocabulary,
-  activeContactsWindow,
-  TRACKABLE_FAMILIES,
-} from '../agent/worldPacket.js';
+import { getWorldPacket } from '../agent/worldPacket.js';
 import { createVoiceAreas } from './areaActions.js';
 import { findImagery } from './imageryActions.js';
 import { osmQuery } from './osmActions.js';
@@ -100,29 +83,15 @@ import {
   OSM_PLACES_CREDIT,
   registerDynamicCredit,
 } from '../data/dataCredits.js';
-
-const ALLOWED_STYLES = new Set([
-  'normal',
-  'retro',
-  'surveillance',
-  'thermal',
-  'anime',
-  'noir',
-]);
 const PANEL_ALIASES = new Map([
   ['data', 'data-panel'],
   ['data layers', 'data-panel'],
   ['layers', 'data-panel'],
   ['layer menu', 'data-panel'],
   ['data layer menu', 'data-panel'],
-  ['styles', 'pp-toggles'],
-  ['filters', 'pp-toggles'],
-  ['visual styles', 'pp-toggles'],
-  ['visual preset', 'pp-toggles'],
-  ['visual presets', 'pp-toggles'],
+
   ['provider settings', 'provider-settings'],
-  ['cctv', 'cctv-panel'],
-  ['cameras', 'cctv-panel'],
+
   ['voice settings', 'voice-settings'],
   ['voice-settings', 'voice-settings'],
   ['voice preview', 'voice-preview'],
@@ -137,9 +106,7 @@ const PANEL_ALIASES = new Map([
   ['global context', 'global-context-panel'],
   ['right context', 'global-context-panel'],
   ['context right panel', 'global-context-panel'],
-  ['space missions panel', 'space-missions-panel'],
-  ['missions panel', 'space-missions-panel'],
-  ['mission panel', 'space-missions-panel'],
+
   ['utilities', 'utilities-panel'],
   ['utilities panel', 'utilities-panel'],
   ['draw', 'utilities-panel'],
@@ -149,8 +116,7 @@ const PANEL_ALIASES = new Map([
   ['authoring', 'scene-panel'],
   ['scenes', 'scene-panel'],
   ['scene', 'scene-panel'],
-  ['post processing', 'pp-toggles'],
-  ['hud controls', 'pp-toggles'],
+
   ['map stack', 'pp-toggles'],
   ['stack', 'pp-toggles'],
   ['basemap', 'pp-toggles'],
@@ -164,51 +130,16 @@ const PANEL_ALIASES = new Map([
 
 const PANEL_IDS = new Set([
   'data-panel',
-  'cctv-panel',
+
   'radio-panel',
   'global-context-panel',
-  'space-missions-panel',
+
   'utilities-panel',
   'scene-panel',
   'pp-toggles',
   'weather-panel',
   'recent-imagery-panel',
   'provider-settings',
-]);
-const CONTEXT_MODE_ALIASES = new Map([
-  ['off', 'off'],
-  ['none', 'off'],
-  ['clear', 'off'],
-  ['contacts', 'flights'],
-  ['contact', 'flights'],
-  ['flights', 'flights'],
-  ['space missions', 'space-missions'],
-  ['space-mission', 'space-missions'],
-  ['space mission', 'space-missions'],
-  ['space-missions', 'space-missions'],
-  ['missions', 'space-missions'],
-]);
-const COCKPIT_ACTION_ALIASES = new Map([
-  ['next', 'next'],
-  ['previous', 'previous'],
-  ['prev', 'previous'],
-  ['enter', 'enter'],
-  ['exit', 'exit'],
-  ['status', 'status'],
-  ['state', 'status'],
-  ['next military', 'next'],
-  ['next military aircraft', 'next'],
-  ['next helicopter', 'next'],
-  ['next closest', 'next'],
-  ['next closest helicopter', 'next'],
-  ['next closest military', 'next'],
-  ['go to next', 'next'],
-]);
-const COCKPIT_TARGET_LAYERS = new Set([
-  'flights',
-  'military',
-  'ais-live-vessels',
-  'military-installations',
 ]);
 
 // Spoken layer names come from the voice layer manifest, the same source the
@@ -225,9 +156,7 @@ const CITY_ALIASES = new Map([
 ]);
 
 // Basemap stack vocabulary. Switching requires an explicit stack name
-// ("Bing aerial", "road map", "OSM", "Google 3D") — any "satellite(s)"
-// phrasing ALWAYS means the satellites DATA LAYER, never a basemap; the
-// session instructions carry the decision table.
+// ("Bing aerial", "road map", "OSM", "Google 3D").
 //
 // Road phrasings resolve to OSM, the one shipped road basemap. Every alias
 // must name a live `MAP_STACKS` id: an alias for a retired stack would resolve
@@ -255,17 +184,6 @@ const STACK_ALIASES = new Map([
   ['road', 'osm'],
   ['roads', 'osm'],
   ['road map', 'osm'],
-]);
-
-const FRAME_TARGETS = new Map([
-  ['flights', 'flights'],
-  ['planes', 'flights'],
-  ['aircraft', 'flights'],
-  ['military', 'military'],
-  ['military flights', 'military'],
-  ['satellites', 'satellites'],
-  ['vessels', 'ais-live-vessels'],
-  ['ships', 'ais-live-vessels'],
 ]);
 
 /** Change one layer's visibility as a tracked intent; resolves with the manager's result and the settled intent. */
@@ -310,7 +228,6 @@ export function createGevActionRunner({
   styleManager,
   dataManager,
   sceneDirector = null,
-  openStories = null,
   annotations = null,
   placeSearch = unavailablePlaceSearch,
   floorServices = defaultFloorServices,
@@ -321,7 +238,6 @@ export function createGevActionRunner({
   readVoicePanelOperation = null,
   osmSearch = null,
   areaOptions = null,
-  actionBlockReason = () => null,
 }) {
   // Voice enable times and analyst follow-up memory belong to this runner.
   // Speech builders turn results into say/display envelopes; callers extend
@@ -376,11 +292,8 @@ export function createGevActionRunner({
       }),
     ));
   installViewTargetPrewarm(viewer);
-  initCameraVerbs(viewer, getViewTargetCartesian, {
-    isCockpitActive: () => Boolean(styleManager?.getCockpitState?.()?.active),
-  });
-  // Nested calls (select_nearest_aircraft composing layer + flight) use the
-  // raw runner; only the outer call gets a voice envelope.
+  initCameraVerbs(viewer, getViewTargetCartesian);
+  // Only the outer call gets a voice envelope.
   const voiceUnavailable = (action) => ({
     ok: false,
     action,
@@ -395,56 +308,23 @@ export function createGevActionRunner({
     options,
     operation = readVoicePanelOperation?.(),
   ) {
-    const current = () =>
-      !options.signal?.aborted &&
-      (!options.isCurrent || options.isCurrent()) &&
-      operation?.isCurrent();
     if (!operation) return voiceUnavailable('set_panel_open');
-    if (!current())
+    if (
+      options.signal?.aborted ||
+      (options.isCurrent && !options.isCurrent()) ||
+      !operation.isCurrent()
+    )
       return {
         ok: false,
         action: 'set_panel_open',
         applied: false,
         cancelled: true,
-      };
-    let exit = null;
-    if (open) {
-      if (typeof styleManager?.getCockpitState !== 'function')
-        return voiceUnavailable('set_panel_open');
-      if (styleManager.getCockpitState()?.active) {
-        if (typeof styleManager.controlCockpit !== 'function')
-          return voiceUnavailable('set_panel_open');
-        exit = await styleManager.controlCockpit('exit');
-        if (styleManager.getCockpitState()?.active)
-          return {
-            ok: false,
-            action: 'set_panel_open',
-            applied: false,
-            exit,
-            error: exit?.error || 'Cockpit did not exit.',
-          };
-      }
-    }
-    if (!current())
-      return {
-        ok: false,
-        action: 'set_panel_open',
-        applied: false,
-        cancelled: true,
-        exit,
-        cockpitExited: Boolean(exit && !styleManager.getCockpitState()?.active),
-        say:
-          exit && !styleManager.getCockpitState()?.active
-            ? 'Cockpit exited; the voice panel was left as you last set it.'
-            : 'The voice panel was left as you last set it.',
       };
     const result = operation.show(view, open);
     return {
       ...result,
       action: 'set_panel_open',
       panelId: view === 'settings' ? 'voice-settings' : 'voice-preview',
-      exit,
-      state: styleManager?.getCockpitState?.() ?? null,
       say: !result.ok
         ? 'The voice panel was not changed.'
         : result.settingsOpen
@@ -452,8 +332,8 @@ export function createGevActionRunner({
           : result.panelOpen
             ? result.previewEnabled
               ? 'Voice Preview is open.'
-              : 'Voice control is open; Preview remains off.'
-            : 'The voice panel is closed.',
+              : 'Voice Preview is on.'
+            : 'Voice Preview is closed.',
     };
   }
   const runGevAction = async function runGevAction(
@@ -462,68 +342,9 @@ export function createGevActionRunner({
     runOptions = {},
   ) {
     const args = rawArgs && typeof rawArgs === 'object' ? rawArgs : {};
-    const blocked = actionBlockReason(name, args);
-    if (blocked)
-      return {
-        ok: false,
-        action: name,
-        applied: false,
-        unavailable: true,
-        error: blocked,
-      };
     const current = () =>
       !runOptions.signal?.aborted &&
       (typeof runOptions.isCurrent !== 'function' || runOptions.isCurrent());
-    if (name === 'open_stories') {
-      const denied = { ok: false, action: name, applied: false };
-      const cancelled = {
-        ...denied,
-        code: 'CANCELLED',
-        cancelled: true,
-        error: 'This request was superseded.',
-      };
-      if (!current()) return cancelled;
-      if (typeof openStories !== 'function')
-        return {
-          ...denied,
-          unavailable: true,
-          error: 'Stories is unavailable in this host.',
-          say: 'Stories is unavailable in this host.',
-        };
-      // Opening Stories can stop the voice session that requested it. The
-      // action was applied even when that session is no longer current.
-      const opened = await openStories({ isCurrent: current });
-      if (opened === true)
-        return {
-          ok: true,
-          action: name,
-          applied: true,
-          say: 'Stories is open.',
-        };
-      if (!current()) return cancelled;
-      if (opened === 'already-open')
-        return {
-          ok: true,
-          action: name,
-          applied: false,
-          say: 'Stories is already open.',
-        };
-      return {
-        ...denied,
-        error: 'Stories could not be opened.',
-        say: 'Stories could not be opened.',
-      };
-    }
-    // Stories owns the camera and scenes. Leave the globe behind it alone.
-    if (isStoriesOpen())
-      return {
-        ok: false,
-        action: name,
-        applied: false,
-        refused: 'stories-open',
-        error: 'Stories is open. Close Stories first.',
-        say: 'Stories is open. Close Stories first to control the globe.',
-      };
     // Step reports for voice narration and the voice card; never fatal.
     const reportProgress = (step, label = '') => {
       try {
@@ -542,7 +363,7 @@ export function createGevActionRunner({
     // otherwise the tracker drags the view back to the followed entity. track_entity
     // manages its own handoff.
     if (name === 'zoom_to_globe' && isFollowing(viewer)) {
-      stopAllTracking(viewer, dataManager);
+      stopFollowing(viewer);
     }
 
     // Zoom during an active orbit adjusts the orbit RADIUS (spiral in/out) —
@@ -614,15 +435,6 @@ export function createGevActionRunner({
           enabled,
           changeOptions,
         ));
-        if (layerId === 'satellites') {
-          // A Satellites OFF can end Space Missions, which needs it.
-          await dataManager.layers
-            .get('rocket-launches')
-            ?.module?.waitForSatelliteIntents?.();
-        }
-        if (layerId === 'rocket-launches' || layerId === 'satellites') {
-          await styleManager?._waitForContextLayerSettlement?.();
-        }
       } catch (error) {
         changeError = error;
       }
@@ -698,192 +510,6 @@ export function createGevActionRunner({
       };
     }
 
-    if (name === 'select_nearest_aircraft') {
-      const layerId = normalizeLayerId(args.layerId || 'flights');
-      if (!['flights', 'military'].includes(layerId)) {
-        return {
-          ok: false,
-          action: 'select_nearest_aircraft',
-          error:
-            'Nearest-aircraft selection supports Flights or Military Flights only',
-        };
-      }
-      const hasLocationId = Boolean(String(args.locationId || '').trim());
-      const hasLocationQuery = Boolean(String(args.locationQuery || '').trim());
-      const hasCoordinates =
-        args.latitude != null &&
-        args.longitude != null &&
-        Number.isFinite(Number(args.latitude)) &&
-        Number.isFinite(Number(args.longitude));
-      if (!hasLocationId && !hasLocationQuery && !hasCoordinates) {
-        return {
-          ok: false,
-          action: 'select_nearest_aircraft',
-          stage: 'location',
-          error:
-            'Nearest-aircraft selection needs a preset, place name, or latitude and longitude',
-        };
-      }
-      const locationArgs = {
-        waitForArrival: true,
-        ...(args.locationId ? { locationId: args.locationId } : {}),
-        ...(args.locationQuery ? { query: args.locationQuery } : {}),
-        ...(hasCoordinates
-          ? {
-              latitude: Number(args.latitude),
-              longitude: Number(args.longitude),
-            }
-          : {}),
-      };
-      const layer = await runGevAction(
-        'set_layer_visibility',
-        {
-          layerId,
-          enabled: true,
-        },
-        runOptions,
-      );
-      if (layer?.ok !== true || !current()) {
-        return {
-          ok: false,
-          action: 'select_nearest_aircraft',
-          stage: 'layer',
-          cancelled: !current() || Boolean(layer?.cancelled),
-          error: layer?.error || `${layerId} could not be enabled`,
-          layer,
-        };
-      }
-
-      const location = await runGevAction(
-        'fly_to_location',
-        locationArgs,
-        runOptions,
-      );
-      if (location?.ok !== true || !current()) {
-        return {
-          ok: false,
-          action: 'select_nearest_aircraft',
-          stage: 'location',
-          cancelled: !current() || Boolean(location?.cancelled),
-          error:
-            location?.error ||
-            `Could not arrive at ${location?.label || args.locationQuery || args.locationId || 'the requested place'}`,
-          location,
-          layer,
-        };
-      }
-
-      const layerModule = dataManager.layers.get(layerId)?.module || null;
-      let refreshed = false;
-      reportProgress('refresh', location.label);
-      try {
-        if (typeof dataManager.refreshLayer === 'function') {
-          refreshed = await dataManager.refreshLayer(layerId, {
-            signal: runOptions.signal,
-          });
-        } else if (typeof layerModule?.update === 'function') {
-          refreshed =
-            (await layerModule.update(viewer, {
-              signal: runOptions.signal,
-            })) !== false;
-        }
-      } catch {
-        refreshed = false;
-      }
-      if (!refreshed || !current()) {
-        return {
-          ok: false,
-          action: 'select_nearest_aircraft',
-          stage: 'refresh',
-          cancelled: !current(),
-          error: !current()
-            ? 'Nearest-aircraft refresh was cancelled'
-            : `${layer.label || layerId} is enabled, but its destination refresh did not complete`,
-          location,
-          layer,
-        };
-      }
-      const stats = layerModule?.getStats?.() || {};
-      const source =
-        String(stats.source || layerModule?.source || '').trim() || null;
-      const feed = {
-        state: layerFeedState({ ...stats, source }),
-        source,
-        count: Number.isFinite(Number(stats.count))
-          ? Number(stats.count)
-          : null,
-      };
-
-      reportProgress('nearest', location.label);
-      const nearest = await createAnalystEngine(
-        analystProviders(viewer, dataManager, {
-          recordLimitByLayer: { [layerId]: Number.MAX_SAFE_INTEGER },
-          placeSearch,
-          resolveRegionRing,
-        }),
-      ).query({
-        layers: [layerId],
-        scope: { kind: 'view' },
-        filters: [{ field: 'onGround', op: 'eq', value: false }],
-        sortBy: 'distance',
-        sortDir: 'asc',
-        limit: 1,
-      });
-      const aircraft = nearest?.items?.[0] || null;
-      if (!aircraft || !current()) {
-        return {
-          ok: false,
-          action: 'select_nearest_aircraft',
-          stage: 'nearest',
-          cancelled: !current(),
-          error: !current()
-            ? 'Nearest-aircraft selection was cancelled'
-            : feed.state === 'unavailable'
-              ? `${layer.label || layerId} is enabled, but ${feed.source || 'its aircraft feed'} is unavailable`
-              : `${layer.label || layerId} is enabled${feed.state === 'fallback' ? ` on the ${feed.source || 'fallback'} feed` : ''}, but no airborne aircraft is loaded in the ${location.label || 'destination'} view yet`,
-          location,
-          layer,
-          feed,
-          count: nearest?.count || 0,
-        };
-      }
-
-      const stableAircraftId = aircraft.icao24 || aircraft.id;
-      const selection = await trackEntity(viewer, dataManager, styleManager, {
-        query: stableAircraftId,
-        layerId,
-      });
-      if (selection?.ok !== true) {
-        return {
-          ok: false,
-          action: 'select_nearest_aircraft',
-          stage: 'selection',
-          error:
-            selection?.error ||
-            'The nearest airborne aircraft could not be selected',
-          location,
-          layer,
-          feed,
-          selection,
-        };
-      }
-      return {
-        ok: true,
-        action: 'select_nearest_aircraft',
-        location: location.label,
-        layerId,
-        label: selection.label,
-        feed,
-        aircraft: {
-          id: stableAircraftId,
-          callsign: aircraft.callsign || null,
-          altitudeM: aircraft.altitudeM ?? null,
-          distanceKm: aircraft.distanceKm ?? null,
-          onGround: false,
-        },
-      };
-    }
-
     if (name === 'show_street_level') {
       return showStreetLevel(args, {
         viewer,
@@ -896,14 +522,6 @@ export function createGevActionRunner({
         reportProgress,
         otherHandoffs,
       });
-    }
-
-    if (name === 'set_visual_style') {
-      const style = normalizeStyle(args.style);
-      if (!style)
-        throw new Error(`Unknown visual style: ${args.style || 'missing'}`);
-      styleManager.setStyle(style, { userInitiated: true });
-      return { ok: true, action: 'set_visual_style', style };
     }
 
     if (name === 'set_voice_inactivity_timeout') {
@@ -953,12 +571,9 @@ export function createGevActionRunner({
         const settings = useProviderSettingsStore(applicationPinia());
         const concealed =
           open &&
-          [
-            'ui-clean-view',
-            'recording-mode',
-            'cockpit-mode',
-            'scene-playback-mode',
-          ].some((mode) => doc?.body?.classList?.contains(mode));
+          ['recording-mode', 'scene-playback-mode'].some((mode) =>
+            doc?.body?.classList?.contains(mode),
+          );
         if (concealed || settings.view?.ready !== true || !settings.controls) {
           const error = concealed
             ? 'Provider Settings is hidden in the current view. Leave that view before opening it.'
@@ -991,47 +606,7 @@ export function createGevActionRunner({
           ...(!applied ? { error: say } : {}),
         };
       }
-      // The Space Missions panel exists only while its layer is on; opening it
-      // otherwise would fold the other right-rail panels for nothing.
-      if (
-        open &&
-        panelId === 'space-missions-panel' &&
-        !dataManager?.isEnabled?.('rocket-launches')
-      ) {
-        const say = dataManager?.isEffectivelyEnabled?.('rocket-launches')
-          ? 'Space Missions is still starting; its panel opens when it is on.'
-          : 'The Space Missions panel shows while Space Missions is on. Turn on Space Missions first.';
-        return {
-          ok: false,
-          action: 'set_panel_open',
-          panelId,
-          open,
-          applied: false,
-          unavailable: true,
-          say,
-          error: say,
-        };
-      }
-      // The Cockpit owns the screen and hides the right rail: the panel is
-      // not opened (or its preference written) under it.
-      if (
-        open &&
-        panelId === 'space-missions-panel' &&
-        styleManager?.getCockpitState?.()?.active
-      ) {
-        const say =
-          'The Space Missions panel opens once you leave the cockpit.';
-        return {
-          ok: false,
-          action: 'set_panel_open',
-          panelId,
-          open,
-          applied: false,
-          unavailable: true,
-          say,
-          error: say,
-        };
-      }
+
       if (!setPanelOpen(styleManager, panelId, open)) {
         const say = 'There is no panel to open here.';
         return {
@@ -1043,256 +618,8 @@ export function createGevActionRunner({
           error: say,
         };
       }
-      // A phone shows the right rail only as tab sheets: show this one's.
-      if (open && panelId === 'space-missions-panel')
-        styleManager?.revealPanel?.(panelId);
+
       return { ok: true, action: 'set_panel_open', panelId, open };
-    }
-
-    if (name === 'set_context_mode') {
-      if (!styleManager?.setContextMode) {
-        return {
-          ok: false,
-          action: 'set_context_mode',
-          error: 'Context mode control unavailable',
-        };
-      }
-      const mode = normalizeContextMode(args.mode || args.contextMode);
-      if (
-        mode === null &&
-        args.mode != null &&
-        String(args.mode || '').trim() !== 'off'
-      ) {
-        return {
-          ok: false,
-          action: 'set_context_mode',
-          error: `Unknown context mode: ${args.mode || 'missing'}`,
-        };
-      }
-      const cancellationState = () =>
-        withContextModeVocabulary(
-          typeof styleManager.getContextModeState === 'function'
-            ? styleManager.getContextModeState()
-            : {},
-        );
-      if (!current()) {
-        return {
-          ok: false,
-          action: 'set_context_mode',
-          cancelled: true,
-          error: 'Context request was cancelled before it could run',
-          ...cancellationState(),
-        };
-      }
-      if (mode === 'space-missions') {
-        // Space Missions is an ordinary layer with its own panel, not a
-        // Context mode; older phrasings still reach it through this alias.
-        const result = await runGevAction(
-          'set_layer_visibility',
-          { layerId: 'rocket-launches', enabled: true },
-          runOptions,
-        );
-        // Open the panel even when the layer was already on, but never under
-        // the Cockpit, which owns the screen (as the layer's own reveal).
-        if (
-          result?.ok === true &&
-          current() &&
-          !styleManager?.getCockpitState?.()?.active
-        ) {
-          setPanelOpen(styleManager, 'space-missions-panel', true);
-          styleManager?.revealPanel?.('space-missions-panel');
-        }
-        return {
-          ...result,
-          action: 'set_context_mode',
-          mode: 'space-missions',
-        };
-      }
-      const contextState = styleManager.getContextModeState?.() || {};
-      if (
-        mode === 'off' &&
-        !contextState.mode &&
-        !contextState.changing &&
-        !contextState.entering &&
-        !dataManager.isEffectivelyEnabled?.('military-awareness') &&
-        (dataManager.isEffectivelyEnabled?.('rocket-launches') ??
-          dataManager.isEnabled?.('rocket-launches'))
-      ) {
-        // "Exit Space Missions" still arrives as context off. With no Context
-        // mode on, entering or starting (Contacts), Space Missions, on or
-        // still starting, is what is being left: switch its layer off.
-        const result = await runGevAction(
-          'set_layer_visibility',
-          { layerId: 'rocket-launches', enabled: false },
-          runOptions,
-        );
-        return {
-          ...result,
-          action: 'set_context_mode',
-          mode: 'off',
-        };
-      }
-      if (mode && mode !== 'off') {
-        setPanelOpen(styleManager, 'global-context-panel', true);
-      }
-      const result = await styleManager.setContextMode(
-        mode === 'off' ? null : mode,
-        {
-          signal: runOptions.signal,
-          isCurrent: runOptions.isCurrent,
-        },
-      );
-      if (!current() && result?.ok !== true) {
-        return {
-          ...withContextModeVocabulary(result),
-          ok: false,
-          action: 'set_context_mode',
-          cancelled: true,
-          error:
-            result?.error ||
-            'Context request was cancelled before it completed',
-          ...cancellationState(),
-        };
-      }
-      const contactsWindow = ['contacts', 'flights'].includes(mode)
-        ? activeContactsWindow(dataManager)
-        : null;
-      return {
-        ...withContextModeVocabulary(result),
-        ...(contactsWindow ? { contactsWindow } : {}),
-      };
-    }
-
-    if (name === 'control_cockpit') {
-      if (!styleManager?.controlCockpit) {
-        return {
-          ok: false,
-          action: 'control_cockpit',
-          error: 'Cockpit control unavailable',
-        };
-      }
-      const rawAction = args.action || args.command;
-      const action = normalizeCockpitAction(rawAction);
-      const notificationToken = args.notificationToken || null;
-      if (!action) {
-        return {
-          ok: false,
-          action: 'control_cockpit',
-          error: `Unknown cockpit action: ${args.action || args.command || 'missing'}`,
-        };
-      }
-      if (args.voicePanel !== undefined) {
-        if (
-          action !== 'exit' ||
-          !['preview', 'settings'].includes(args.voicePanel)
-        )
-          return {
-            ok: false,
-            action: 'control_cockpit',
-            applied: false,
-            error: 'Voice panel reveal requires exit and a valid view.',
-          };
-        const result = await showVoicePanel(args.voicePanel, true, runOptions);
-        return {
-          ...result,
-          action: 'control_cockpit',
-          cockpitAction: 'exit',
-          voicePanel: args.voicePanel,
-        };
-      }
-      const inferred = normalizeCockpitNavigationHints(rawAction);
-      const targetLayer = normalizeCockpitTargetLayer(
-        args.targetLayer || inferred.targetLayer || args.layer || args.layerId,
-      );
-      const aircraftClass = normalizeAircraftClassFilter(
-        args.aircraftClass ||
-          inferred.aircraftClass ||
-          args.type ||
-          args.filterType,
-      );
-      // Entry changes no Context mode, layer or detection setting, as the
-      // COCKPIT button does not. The one exception is a military entry while
-      // Military Flights is off: that layer is switched on as a plain layer
-      // the person can switch off, and switched off again if entry fails.
-      // Contacts stays as it is.
-      let rollbackTarget;
-      let switchedOn = null;
-      // A switch-off undoing this action's own switch-on; it runs even for a
-      // turn that went stale, so a failed entry leaves no layer behind.
-      const switchBackOff = async () => {
-        if (!switchedOn) return null;
-        return runGevAction(
-          'set_layer_visibility',
-          { layerId: switchedOn, enabled: false },
-          {},
-        );
-      };
-      const failed = async (result) => {
-        const layerRollback = await switchBackOff();
-        return layerRollback ? { ...result, layerRollback } : result;
-      };
-      if (action === 'enter') {
-        if (!current()) {
-          return {
-            ok: false,
-            action: 'control_cockpit',
-            cancelled: true,
-            error: 'Cockpit entry was cancelled before it could run',
-            state: styleManager.getCockpitState?.() || null,
-          };
-        }
-        rollbackTarget = styleManager.getAircraftTrackingTarget?.() || null;
-        if (
-          targetLayer === 'military' &&
-          dataManager.layers?.has?.('military') &&
-          !dataManager.isEnabled?.('military')
-        ) {
-          const layer = await runGevAction(
-            'set_layer_visibility',
-            { layerId: 'military', enabled: true },
-            runOptions,
-          );
-          if (layer?.ok === true) switchedOn = 'military';
-          // The search needs the layer's aircraft, which arrive with its
-          // first data, not with the switch.
-          if (layer?.ok === true && current())
-            await waitForLayerFirstData(dataManager, 'military', runOptions);
-          if (layer?.ok !== true || !current()) {
-            return failed({
-              ok: false,
-              action: 'control_cockpit',
-              cancelled: !current() || Boolean(layer?.cancelled),
-              error:
-                layer?.error ||
-                (layer?.ok === true
-                  ? 'Cockpit entry was cancelled before it could run'
-                  : 'Military Flights could not be switched on'),
-              layer,
-              state: styleManager.getCockpitState?.() || null,
-            });
-          }
-        }
-      }
-      const selectedTarget =
-        action === 'enter' ? selectedCockpitTarget(dataManager) : null;
-      let cockpitResult;
-      try {
-        cockpitResult = await styleManager.controlCockpit(action, {
-          notificationToken,
-          targetLayer,
-          aircraftClass,
-          selectedTarget,
-          rollbackTarget,
-        });
-      } catch (error) {
-        cockpitResult = {
-          ok: false,
-          action: 'control_cockpit',
-          error: error instanceof Error ? error.message : String(error),
-          state: styleManager.getCockpitState?.() || null,
-        };
-      }
-      return cockpitResult?.ok === true ? cockpitResult : failed(cockpitResult);
     }
 
     if (name === 'show_data_layers_menu') {
@@ -1323,6 +650,8 @@ export function createGevActionRunner({
     }
 
     if (name === 'fly_to_location') {
+      if (!current())
+        return { ok: false, action: name, applied: false, cancelled: true };
       // A referenced contact moves: locate it now, not from the old list.
       if (args.entity?.layerId && args.entity?.id) {
         const located = locateLayerEntity(dataManager, args.entity);
@@ -1406,7 +735,7 @@ export function createGevActionRunner({
             return;
           }
           interruptCameraMotion('nav:fly_to_location');
-          if (isFollowing(viewer)) stopAllTracking(viewer, dataManager);
+          if (isFollowing(viewer)) stopFollowing(viewer);
         }),
       });
       // No flight started: nothing to wait for. A lookup that was not found,
@@ -1458,14 +787,6 @@ export function createGevActionRunner({
           longitude: Number(result.longitude.toFixed(2)),
         },
       };
-    }
-
-    if (name === 'next_satellite_pass') {
-      return nextSatellitePass(viewer, dataManager, args);
-    }
-
-    if (name === 'next_iss_pass') {
-      return nextIssPass(viewer, dataManager, args);
     }
 
     if (name === 'resolve_area') {
@@ -1664,32 +985,6 @@ export function createGevActionRunner({
       );
     }
 
-    if (name === 'set_hud') {
-      const out = { ok: true, action: 'set_hud' };
-      if (args.layout != null) {
-        const result = styleManager.setHudLayout(args.layout);
-        if (!result.ok) return { ...result, action: 'set_hud' };
-        Object.assign(out, result);
-      }
-      if (args.visible != null) {
-        const result = styleManager.setHudVisible(args.visible);
-        if (!result.ok) return { ...result, action: 'set_hud' };
-        Object.assign(out, result);
-      }
-      return { ...out, hud: styleManager.getControlState().hud };
-    }
-
-    if (name === 'set_cyber_sonar') {
-      if (typeof styleManager?.setCyberSonar !== 'function') {
-        return {
-          ok: false,
-          action: 'set_cyber_sonar',
-          error: 'Sonar controls are unavailable.',
-        };
-      }
-      return { action: 'set_cyber_sonar', ...styleManager.setCyberSonar(args) };
-    }
-
     if (name === 'set_detection') {
       const result = styleManager.setDetection({
         enabled: typeof args.enabled === 'boolean' ? args.enabled : undefined,
@@ -1713,57 +1008,8 @@ export function createGevActionRunner({
       return { action: 'set_map_stack', requested: stackId, ...result };
     }
 
-    if (name === 'set_post_processing') {
-      const out = { ok: true, action: 'set_post_processing' };
-      if (args.bloom && typeof args.bloom === 'object') {
-        Object.assign(
-          out,
-          styleManager.setBloom({
-            enabled:
-              typeof args.bloom.enabled === 'boolean'
-                ? args.bloom.enabled
-                : undefined,
-            intensityPct: Number.isFinite(Number(args.bloom.intensityPct))
-              ? Number(args.bloom.intensityPct)
-              : undefined,
-          }),
-        );
-      }
-      if (args.sharpen && typeof args.sharpen === 'object') {
-        Object.assign(
-          out,
-          styleManager.setSharpen({
-            enabled:
-              typeof args.sharpen.enabled === 'boolean'
-                ? args.sharpen.enabled
-                : undefined,
-            intensityPct: Number.isFinite(Number(args.sharpen.intensityPct))
-              ? Number(args.sharpen.intensityPct)
-              : undefined,
-          }),
-        );
-      }
-      return out;
-    }
-
     if (name === 'control_scene') {
       return controlScene(sceneDirector, args);
-    }
-
-    if (name === 'control_cctv') {
-      const action = String(args.action || '').toLowerCase();
-      if (
-        (action === 'enable' || action === 'disable') &&
-        dataManager.layers.get('cctv')?.module
-      ) {
-        const result = await runGevAction(
-          'set_layer_visibility',
-          { layerId: 'cctv', enabled: action === 'enable' },
-          runOptions,
-        );
-        return { ...result, action: 'control_cctv' };
-      }
-      return controlCctv(dataManager, args, styleManager);
     }
 
     if (name === 'control_radio') {
@@ -1771,20 +1017,6 @@ export function createGevActionRunner({
         ...runOptions,
         placeSearch,
       });
-    }
-
-    if (name === 'track_entity') {
-      return trackEntity(viewer, dataManager, styleManager, args, {
-        isCurrent: current,
-      });
-    }
-
-    if (name === 'stop_tracking') {
-      return stopAllTracking(viewer, dataManager);
-    }
-
-    if (name === 'frame_overhead') {
-      return frameOverhead(viewer, dataManager, styleManager, args);
     }
 
     if (name === 'annotate_map') {
@@ -1949,16 +1181,6 @@ export function createGevActionRunner({
     voiceAreas.dispose();
   };
   return runVoiceAction;
-}
-
-function selectedCockpitTarget(dataManager) {
-  const selected = getSelectedEntityContext({ dataManager });
-  if (!selected || !['flights', 'military'].includes(selected.layerId))
-    return null;
-  const module = dataManager?.layers?.get(selected.layerId)?.module;
-  if (typeof module?.trackById !== 'function') return null;
-  const id = String(selected.id || '').trim();
-  return id ? { layerId: selected.layerId, id } : null;
 }
 
 // Abuse guards: a single tool call may not request more than this many marks,
@@ -2167,165 +1389,6 @@ function controlScene(sceneDirector, args = {}) {
     };
   }
   throw new Error(`Unknown scene action: ${args.action || 'missing'}`);
-}
-
-/** Voice CCTV control over the cctv layer module's public surface. */
-export async function controlCctv(dataManager, args = {}, styleManager = null) {
-  const action = String(args.action || '').toLowerCase();
-  const cctv = dataManager.layers.get('cctv')?.module;
-  if (!cctv) {
-    return {
-      ok: false,
-      action: 'control_cctv',
-      error: 'CCTV layer unavailable',
-    };
-  }
-
-  if (action === 'enable' || action === 'disable') {
-    return {
-      ok: false,
-      action: 'control_cctv',
-      error: 'Enable or disable CCTV through set_layer_visibility',
-    };
-  }
-  if (!dataManager.isEnabled('cctv')) {
-    return {
-      ok: false,
-      action: 'control_cctv',
-      error: 'CCTV layer is off — enable it first',
-    };
-  }
-
-  const summarize = () => {
-    const ui = cctv.getUIState?.() || {};
-    return {
-      activeCameraId: ui.activeCameraId || null,
-      activeCamera: ui.activeCamera?.name || ui.activeCamera?.id || null,
-      // `count`, not `cameras.length`: reading `cameras` builds every camera.
-      cameraCount: Number.isFinite(ui.count) ? ui.count : 0,
-      showCoverage: !!ui.showCoverage,
-      coverageMode: ui.coverageMode || (ui.showCoverage ? 'on' : 'off'),
-      showProjection: !!ui.showProjection,
-      calibrationMode: !!ui.calibrationMode,
-      autoHop: !!ui.autoHop,
-    };
-  };
-
-  if (action === 'select') {
-    const query = String(args.cameraQuery || '')
-      .trim()
-      .toLowerCase();
-    if (!query) throw new Error('control_cctv select needs cameraQuery');
-    const cams = cctv.getUIState?.()?.cameras || [];
-    const match =
-      cams.find((cam) => String(cam.id || '').toLowerCase() === query) ||
-      cams.find((cam) => String(cam.name || '').toLowerCase() === query) ||
-      cams.find((cam) =>
-        String(cam.name || '')
-          .toLowerCase()
-          .includes(query),
-      );
-    if (!match) {
-      return {
-        ok: false,
-        action: 'control_cctv',
-        error: `No camera matched "${args.cameraQuery}"`,
-        ...summarize(),
-      };
-    }
-    styleManager?.supersedeDeferredNavigation?.();
-    const selected = cctv.selectCamera(match.id);
-    const focusResult = selected
-      ? cctv.focusCamera(match.id, 1.8)
-      : CCTV_FOCUS_RESULT.NO_ACTIVE_CAMERA;
-    return {
-      action: 'control_cctv',
-      selected: match.name || match.id,
-      ...summarize(),
-      ...cctvVoiceFocusOutcome(focusResult, { cameraSelected: !!selected }),
-    };
-  }
-  if (action === 'next' || action === 'prev') {
-    styleManager?.supersedeDeferredNavigation?.();
-    const nextId = cctv.cycleCamera(action === 'next' ? 1 : -1);
-    const focusResult = nextId
-      ? cctv.focusCamera(nextId, 1.8)
-      : CCTV_FOCUS_RESULT.NO_ACTIVE_CAMERA;
-    return {
-      action: 'control_cctv',
-      ...summarize(),
-      ...cctvVoiceFocusOutcome(focusResult, { cameraSelected: !!nextId }),
-    };
-  }
-  if (action === 'nearest') {
-    styleManager?.supersedeDeferredNavigation?.();
-    const nearestId = cctv.focusNearest({ focus: false });
-    const focusResult = nearestId
-      ? cctv.focusCamera(nearestId, 1.8)
-      : CCTV_FOCUS_RESULT.NO_ACTIVE_CAMERA;
-    return {
-      action: 'control_cctv',
-      ...summarize(),
-      ...cctvVoiceFocusOutcome(focusResult, { cameraSelected: !!nearestId }),
-    };
-  }
-  if (action === 'focus') {
-    const activeId = cctv.getUIState?.()?.activeCameraId;
-    if (activeId) styleManager?.supersedeDeferredNavigation?.();
-    const focusResult = activeId
-      ? cctv.focusCamera(activeId)
-      : CCTV_FOCUS_RESULT.NO_ACTIVE_CAMERA;
-    return {
-      action: 'control_cctv',
-      ...summarize(),
-      ...cctvVoiceFocusOutcome(focusResult),
-    };
-  }
-  if (action === 'viewshed') {
-    // Color-coded coverage volumes; enabled:false drops back to plain
-    // coverage wireframes (not off — "hide coverage" is the coverage action).
-    const next =
-      typeof args.enabled === 'boolean' && !args.enabled ? 'on' : 'viewshed';
-    dataManager.setLayerParams(
-      'cctv',
-      { coverageMode: next },
-      { origin: 'voice' },
-    );
-    return { ok: true, action: 'control_cctv', ...summarize() };
-  }
-  if (action === 'adjust') {
-    const current = summarize();
-    const next =
-      typeof args.enabled === 'boolean'
-        ? args.enabled
-        : !current.calibrationMode;
-    dataManager.setLayerParams(
-      'cctv',
-      { calibrationMode: next },
-      { origin: 'voice' },
-    );
-    return { ok: true, action: 'control_cctv', ...summarize() };
-  }
-  if (action === 'coverage') {
-    const current = summarize();
-    const next =
-      typeof args.enabled === 'boolean' ? args.enabled : !current.showCoverage;
-    dataManager.setLayerParams(
-      'cctv',
-      { coverageMode: next ? 'on' : 'off' },
-      { origin: 'voice' },
-    );
-    return { ok: true, action: 'control_cctv', ...summarize() };
-  }
-  if (action === 'projection' || action === 'autohop') {
-    const key = action === 'projection' ? 'showProjection' : 'autoHop';
-    const current = summarize();
-    const next =
-      typeof args.enabled === 'boolean' ? args.enabled : !current[key];
-    dataManager.setLayerParams('cctv', { [key]: next }, { origin: 'voice' });
-    return { ok: true, action: 'control_cctv', ...summarize() };
-  }
-  throw new Error(`Unknown CCTV action: ${args.action || 'missing'}`);
 }
 
 const RADIO_COUNTRY_CENTERS = new Map([
@@ -2809,359 +1872,6 @@ export async function controlRadio(
 }
 
 /**
- * Maps a CCTV focus code to an honest voice-tool result.
- * @param {string|boolean} focusResult CCTV focus result code.
- * @param {Object} [options]
- * @param {boolean} [options.cameraSelected=false] Whether this action first selected a camera.
- * @returns {{ok: boolean, error: string|null}} Voice-facing result fields.
- */
-export function cctvVoiceFocusOutcome(
-  focusResult,
-  { cameraSelected = false } = {},
-) {
-  if (focusResult === CCTV_FOCUS_RESULT.FOCUSED || focusResult === true) {
-    return { ok: true, error: null };
-  }
-  if (focusResult === CCTV_FOCUS_RESULT.TRACKING_HOLDS_VIEW) {
-    return {
-      ok: false,
-      error: cameraSelected
-        ? 'Camera selected; tracking holds the view — say untrack to fly'
-        : 'Camera active; tracking holds the view — say untrack first',
-    };
-  }
-  if (focusResult === CCTV_FOCUS_RESULT.COCKPIT_ACTIVE) {
-    return {
-      ok: false,
-      error: cameraSelected
-        ? 'Camera selected; in cockpit — exit cockpit to fly to it'
-        : 'In cockpit — exit cockpit to fly to a camera',
-    };
-  }
-  return { ok: false, error: 'No active camera to focus' };
-}
-
-/**
- * Spoken name for a tracked entity descriptor.
- *
- * Aircraft follow the flight layers' label convention — callsign →
- * registration → icao24 — so the narrated name matches the readout and the
- * detection card instead of speaking a raw hex at a contact the UI is calling
- * `N123AB`. Vessels and satellites carry no `registration`, so that link
- * simply falls through to their own name/mmsi/noradId links.
- * @param {object} found - Layer descriptor from `findByQuery`.
- * @param {string} query - The spoken query, used as the last resort.
- * @returns {string} A non-empty display name.
- */
-export function formatTrackedEntityLabel(found, query = '') {
-  const text = (v) => String(v ?? '').trim();
-  return (
-    text(found?.callsign) ||
-    text(found?.registration) ||
-    text(found?.name) ||
-    text(found?.icao24) ||
-    text(found?.mmsi) ||
-    text(found?.noradId) ||
-    String(query)
-  );
-}
-
-/**
- * Wait for a layer just switched on to report its first data: its stats name
- * an update, or its next update lands. Bounded by that update, the layer
- * failing or going off, and the request's own cancellation.
- * @returns {Promise<boolean>} Whether the layer has reported data.
- */
-function waitForLayerFirstData(
-  dataManager,
-  layerId,
-  { signal = null, isCurrent = null } = {},
-) {
-  const reported = () => {
-    try {
-      const stats = dataManager.layers?.get?.(layerId)?.module?.getStats?.();
-      return stats?.lastUpdate != null;
-    } catch {
-      return false;
-    }
-  };
-  if (reported()) return Promise.resolve(true);
-  if (typeof dataManager.subscribeActivity !== 'function' || signal?.aborted)
-    return Promise.resolve(false);
-  return new Promise((resolve) => {
-    const offs = [];
-    let settled = false;
-    const done = (value) => {
-      if (settled) return;
-      settled = true;
-      for (const off of offs) off?.();
-      resolve(value);
-    };
-    const onAbort = () => done(false);
-    signal?.addEventListener?.('abort', onAbort, { once: true });
-    offs.push(() => signal?.removeEventListener?.('abort', onAbort));
-    offs.push(
-      dataManager.subscribeActivity((change) => {
-        if (
-          !dataManager.isEnabled?.(layerId) ||
-          (typeof isCurrent === 'function' && !isCurrent())
-        )
-          return done(false);
-        if (reported()) return done(true);
-        if (change?.type === 'data-updated' && change.layerId === layerId)
-          done(reported());
-      }),
-    );
-    offs.push(
-      dataManager.subscribe?.((change) => {
-        if (change?.layerId !== layerId) return;
-        if (change.type === 'refresh-failed' || change.enabled === false)
-          done(false);
-      }),
-    );
-  });
-}
-
-/** Finds and tracks/selects an entity by spoken query across layer families. */
-async function trackEntity(
-  viewer,
-  dataManager,
-  styleManager,
-  args = {},
-  { isCurrent = () => true } = {},
-) {
-  const cancelled = () => ({
-    ok: false,
-    cancelled: true,
-    action: 'track_entity',
-    error: 'Tracking request was superseded by a newer voice turn',
-  });
-  if (!isCurrent()) return cancelled();
-  const query = String(args.query || '').trim();
-  if (!query) throw new Error('track_entity needs a query');
-
-  // Fire queries route to the FIRMS layer's strongest detection
-  if (/\bfires?\b/i.test(query)) {
-    if (!dataManager.isEnabled('local-firms')) {
-      return {
-        ok: false,
-        action: 'track_entity',
-        query,
-        error: 'The FIRMS fires layer is not enabled',
-      };
-    }
-    const firms = dataManager.layers.get('local-firms')?.module;
-    const strongest = firms?.getStrongestFire?.();
-    if (!strongest) {
-      return {
-        ok: false,
-        action: 'track_entity',
-        query,
-        error: 'No fire detections loaded yet',
-      };
-    }
-    if (
-      !Number.isFinite(strongest.latitude) ||
-      !Number.isFinite(strongest.longitude)
-    ) {
-      return {
-        ok: false,
-        action: 'track_entity',
-        query,
-        error: 'The strongest fire has no usable position',
-      };
-    }
-    if (!isCurrent()) return cancelled();
-    return runManagedVoiceNavigation(
-      styleManager,
-      'fire',
-      'track_entity',
-      () => {
-        flyToLandmark(viewer, strongest.latitude, strongest.longitude, {
-          range: 14000,
-          pitch: -50,
-          heading: 0,
-          buildingHeight: 0,
-          duration: 2.2,
-        });
-        return {
-          ok: true,
-          action: 'track_entity',
-          kind: 'fire',
-          layerId: 'local-firms',
-          // i18n-ignore: entity name in a tool result for the voice model
-          label: strongest.label || 'Strongest fire',
-          latitude: strongest.latitude,
-          longitude: strongest.longitude,
-          frp: strongest.frp ?? null,
-        };
-      },
-    );
-  }
-
-  const requested = args.layerId ? normalizeLayerId(args.layerId) : null;
-  const families = TRACKABLE_FAMILIES.filter(
-    (family) => !requested || family.layerId === requested,
-  );
-  const skippedDisabled = [];
-
-  for (const family of families) {
-    if (!dataManager.isEnabled(family.layerId)) {
-      skippedDisabled.push(family.layerId);
-      continue;
-    }
-    const module = dataManager.layers.get(family.layerId)?.module;
-    if (!module || typeof module.findByQuery !== 'function') continue;
-    const found = module.findByQuery(query);
-    if (!found) continue;
-
-    if (!isCurrent()) return cancelled();
-
-    if (
-      family.kind === 'vessel' &&
-      (!Number.isFinite(found.latitude) || !Number.isFinite(found.longitude))
-    ) {
-      return {
-        ok: false,
-        action: 'track_entity',
-        layerId: family.layerId,
-        kind: family.kind,
-        error: 'The matched vessel has no usable position',
-      };
-    }
-
-    return runManagedVoiceNavigation(
-      styleManager,
-      family.kind,
-      'track_entity',
-      () => {
-        let trackedOk = false;
-        // The id the layer selects by, which also names it in Context.
-        const id =
-          family.kind === 'vessel'
-            ? (found.id ?? found.mmsi)
-            : family.kind === 'satellite'
-              ? found.noradId
-              : found.icao24;
-        if (
-          family.kind === 'vessel' &&
-          typeof module.trackById === 'function'
-        ) {
-          // Followed where the layer draws it, as an aircraft is.
-          trackedOk = !!module.trackById(id, { origin: 'voice' });
-        } else if (family.kind === 'vessel') {
-          trackedOk = !!module.selectById?.(id);
-          flyToLandmark(viewer, found.latitude, found.longitude, {
-            range: 6000,
-            pitch: -45,
-            heading: 0,
-            buildingHeight: 0,
-            duration: 2.0,
-          });
-        } else {
-          trackedOk = !!module.trackById?.(id, { origin: 'voice' });
-        }
-
-        return {
-          ok: trackedOk,
-          action: 'track_entity',
-          layerId: family.layerId,
-          kind: family.kind,
-          id: id == null ? null : String(id),
-          // Aircraft follow the flight layers' label convention (callsign →
-          // registration → icao24) so the spoken name matches what the UI shows;
-          // `registration` is absent on vessels/satellites and simply falls
-          // through to their own name/id links.
-          label: formatTrackedEntityLabel(found, query),
-          latitude: found.latitude ?? null,
-          longitude: found.longitude ?? null,
-          altitudeM: Number.isFinite(found.altitudeM)
-            ? Math.round(found.altitudeM)
-            : null,
-          error: trackedOk ? null : 'Match found but tracking failed',
-        };
-      },
-    );
-  }
-
-  const disabledNote = skippedDisabled.length
-    ? ` (disabled layers skipped: ${skippedDisabled.join(', ')})`
-    : '';
-  return {
-    ok: false,
-    action: 'track_entity',
-    query,
-    error: `Nothing matched "${query}"${disabledNote}`,
-  };
-}
-
-/** Releases tracking/selection on every entity layer family. */
-function stopAllTracking(viewer, dataManager) {
-  const released = [];
-  const failed = new Set();
-  for (const family of TRACKABLE_FAMILIES) {
-    const module = dataManager.layers.get(family.layerId)?.module;
-    if (!module) continue;
-    try {
-      if (family.kind === 'vessel') {
-        if (module.getSelectedInfo?.()) {
-          if (
-            typeof module.clearSelection !== 'function' ||
-            module.clearSelection() === false
-          ) {
-            failed.add(family.layerId);
-          } else {
-            released.push(family.layerId);
-          }
-        }
-      } else if (module.getTrackedInfo?.()) {
-        if (
-          typeof module.stopTracking !== 'function' ||
-          module.stopTracking({ origin: 'voice' }) === false
-        ) {
-          failed.add(family.layerId);
-        } else {
-          released.push(family.layerId);
-        }
-      }
-    } catch {
-      failed.add(family.layerId);
-    }
-  }
-  for (const [layerId, key] of [
-    ['flights', 'selectedFlightsTrackingId'],
-    ['military', 'selectedMilitaryTrackingId'],
-    ['satellites', 'selectedSatTrackingId'],
-  ]) {
-    try {
-      if (
-        dataManager.setLayerParams(
-          layerId,
-          { [key]: null },
-          { origin: 'voice' },
-        ) === false
-      ) {
-        failed.add(layerId);
-      }
-    } catch {
-      failed.add(layerId);
-    }
-  }
-  stopFollowing(viewer);
-  if (failed.size) {
-    const failedLayerIds = [...failed];
-    return {
-      ok: false,
-      action: 'stop_tracking',
-      released,
-      failedLayerIds,
-      error: `Tracking could not be cleared for: ${failedLayerIds.join(', ')}`,
-    };
-  }
-  return { ok: true, action: 'stop_tracking', released };
-}
-
-/**
  * The imagery filter the lit source honours when it is narrower than the
  * default (360° or flat only, or SINCE), or null.
  * @returns {{ pano?: string, sinceDays?: number, label: string } | null}
@@ -3182,121 +1892,6 @@ export function activeImageryFilter(ui) {
   if (!names.length) return null;
   out.label = `${names.join(' and ')} filter${names.length > 1 ? 's' : ''}`;
   return out;
-}
-
-/**
- * Frames entities near the current view target with a cinematic pull-back:
- * oblique high pitch for aircraft/ships, shallow wide pitch for satellites.
- * When entries are found and detection is OFF, auto-enables panoptic
- * detection so the framed entities are labeled, and reports
- * detectionEnabled so the voice agent can mention labels are on.
- */
-async function frameOverhead(viewer, dataManager, styleManager, args = {}) {
-  const targetRaw = String(args.target || 'flights').toLowerCase();
-  const layerId =
-    FRAME_TARGETS.get(targetRaw) || normalizeLayerId(targetRaw) || 'flights';
-  if (!dataManager.layers.has(layerId)) {
-    return {
-      ok: false,
-      action: 'frame_overhead',
-      error: `Unknown target layer: ${args.target}`,
-    };
-  }
-  if (!dataManager.isEnabled(layerId)) {
-    return {
-      ok: false,
-      action: 'frame_overhead',
-      layerId,
-      error: `The ${layerId} layer is not enabled`,
-    };
-  }
-  const module = dataManager.layers.get(layerId)?.module;
-  const isSatellites = layerId === 'satellites';
-  const defaultRadiusKm = isSatellites
-    ? 3000
-    : layerId === 'ais-live-vessels'
-      ? 120
-      : 150;
-  const radiusKm = clampNumber(args.radiusKm, 10, 20000, defaultRadiusKm);
-  const center =
-    getViewTargetCartesian(viewer) || cameraOf(viewer).pose().position;
-
-  let entries = [];
-  if (typeof module.getNearby === 'function') {
-    entries = module.getNearby(center, radiusKm * 1000, 80) || [];
-  } else if (typeof module.getAllPositions === 'function') {
-    entries = (module.getAllPositions(800) || [])
-      .filter((entry) => entry.position)
-      .map((entry) => ({
-        ...entry,
-        distance: chordM(center, entry.position),
-      }))
-      .filter((entry) => entry.distance <= radiusKm * 1000)
-      .sort((a, b) => a.distance - b.distance)
-      .slice(0, 80);
-  }
-  if (!entries.length) {
-    return {
-      ok: false,
-      action: 'frame_overhead',
-      layerId,
-      radiusKm: Math.round(radiusKm),
-      count: 0,
-      error: `No ${targetRaw} within ${Math.round(radiusKm)} km of the current view`,
-    };
-  }
-
-  const sphere = sphereFromPoints(entries.map((entry) => entry.position));
-  sphere.radius = Math.max(sphere.radius * 1.25, 8000);
-  const pitch = toRadians(isSatellites ? -35 : -62);
-  return runManagedVoiceNavigation(
-    styleManager,
-    'frame',
-    'frame_overhead',
-    () => {
-      const camera = cameraOf(viewer);
-      camera.flyToBounds(
-        { center: sphere.center, radius: sphere.radius },
-        {
-          durationS: 2.0,
-          offset: {
-            heading: camera.pose().heading,
-            pitch,
-            range: sphere.radius * 2.4,
-          },
-        },
-      );
-
-      let detectionEnabled = false;
-      try {
-        const detectionState = styleManager?.getDetectionState?.();
-        if (detectionState?.detectionMode === 'OFF') {
-          const detectionResult = styleManager.setDetection({ mode: 'dense' });
-          detectionEnabled = detectionResult?.ok === true;
-        } else if (detectionState) {
-          detectionEnabled = true;
-        }
-      } catch {
-        // detection facade unavailable; framing still succeeded
-      }
-
-      return {
-        ok: true,
-        action: 'frame_overhead',
-        layerId,
-        radiusKm: Math.round(radiusKm),
-        count: entries.length,
-        detectionEnabled,
-        nearest: entries.slice(0, 5).map((entry) => ({
-          id: entry.id || entry.icao24 || entry.mmsi || null,
-          // Canonical identity: `id` is a display label for aircraft.
-          ...(entry.icao24 ? { icao24: String(entry.icao24) } : {}),
-          ...(entry.mmsi ? { mmsi: String(entry.mmsi) } : {}),
-          label: entry.label || entry.callsign || entry.name || null,
-        })),
-      };
-    },
-  );
 }
 
 let voiceFlightCount = 0;
@@ -3698,131 +2293,6 @@ function adjustCameraZoom(viewer, args) {
   };
 }
 
-const COMPASS_16 = [
-  'N',
-  'NNE',
-  'NE',
-  'ENE',
-  'E',
-  'ESE',
-  'SE',
-  'SSE',
-  'S',
-  'SSW',
-  'SW',
-  'WSW',
-  'W',
-  'WNW',
-  'NW',
-  'NNW',
-];
-
-function compassDir(azDeg) {
-  return COMPASS_16[Math.round((((azDeg % 360) + 360) % 360) / 22.5) % 16];
-}
-
-/**
- * The next pass of one satellite over the asked location or the camera:
- * `getPass({ latDeg, lonDeg, minElevDeg })` gives the layer's `{ status, pass }`,
- * and `label` names the satellite in the errors.
- */
-function passResult(viewer, args, getPass, label, action) {
-  let latDeg = Number.isFinite(args.latitude) ? args.latitude : null;
-  let lonDeg = Number.isFinite(args.longitude) ? args.longitude : null;
-  if (latDeg == null || lonDeg == null) {
-    const pose = findCamera(viewer)?.pose();
-    if (!Number.isFinite(pose?.lat) || !Number.isFinite(pose?.lon)) {
-      throw new Error('Camera position unavailable');
-    }
-    latDeg = pose.lat;
-    lonDeg = pose.lon;
-  }
-  const minElevDeg = Number.isFinite(args.minElevationDeg)
-    ? args.minElevationDeg
-    : 10;
-  const result = getPass({ latDeg, lonDeg, minElevDeg }) ?? {
-    status: 'no-tle',
-  };
-  if (result.status === 'no-tle') {
-    return {
-      ok: false,
-      action,
-      error: `${label} orbital elements not loaded yet — enable the satellites layer once, then ask again.`,
-    };
-  }
-  if (result.status === 'none') {
-    return {
-      ok: false,
-      action,
-      error: `No ${label} pass above ${minElevDeg}° in the next 24 hours for this location.`,
-    };
-  }
-  const { pass } = result;
-  return {
-    ok: true,
-    action,
-    observer: { latitude: latDeg, longitude: lonDeg },
-    riseIso: new Date(pass.riseMs).toISOString(),
-    minutesFromNow: Math.round((pass.riseMs - Date.now()) / 60000),
-    durationMin: Math.max(1, Math.round((pass.setMs - pass.riseMs) / 60000)),
-    peakElevationDeg: Math.round(pass.maxElevDeg),
-    riseDirection: compassDir(pass.riseAzDeg),
-    visible: typeof pass.visible === 'boolean' ? pass.visible : null,
-    visibilityNote:
-      'Geometric illumination estimate only; weather, brightness and orbital-element age affect actual visibility.',
-    setIso: new Date(pass.setMs).toISOString(),
-    peakIso: new Date(pass.maxElevMs).toISOString(),
-  };
-}
-
-function nextIssPass(viewer, dataManager, args) {
-  return passResult(
-    viewer,
-    args,
-    (options) =>
-      dataManager?.layers?.get('satellites')?.module?.getNextIssPass?.(options),
-    'ISS',
-    'next_iss_pass',
-  );
-}
-
-function nextSatellitePass(viewer, dataManager, args) {
-  const layer = dataManager?.layers?.get('satellites')?.module;
-  const identity = layer?.resolveSatelliteForPass?.(args.target) || {
-    status: 'not-found',
-  };
-  if (identity.status !== 'ok')
-    return {
-      ok: false,
-      action: 'next_satellite_pass',
-      ...identity,
-      error:
-        identity.status === 'ambiguous'
-          ? 'Several loaded satellites match. Choose a NORAD ID from candidates.'
-          : 'No loaded satellite matches. Enable satellites and use an exact name or NORAD ID.',
-    };
-  const result = passResult(
-    viewer,
-    args,
-    (options) =>
-      layer.getNextSatellitePass(identity.noradId, {
-        ...options,
-        requireVisible: args.visibleOnly === true,
-      }),
-    identity.name || String(identity.noradId),
-    'next_satellite_pass',
-  );
-  if (result.error && args.visibleOnly === true)
-    result.error += ' Search required estimated illumination under a dark sky.';
-  return {
-    ...result,
-    noradId: identity.noradId,
-    name: identity.name,
-    visibleOnly: args.visibleOnly === true,
-    horizonHours: 24,
-  };
-}
-
 function normalizePanelId(value) {
   const raw = String(value || '').trim();
   if (!raw) return null;
@@ -3838,67 +2308,6 @@ function normalizeLayerId(value) {
   return raw;
 }
 
-function normalizeCockpitTargetLayer(value) {
-  const layerId = normalizeLayerId(value);
-  if (!layerId || !COCKPIT_TARGET_LAYERS.has(layerId)) return null;
-  return layerId;
-}
-
-function normalizeCockpitNavigationHints(rawAction) {
-  const raw = String(rawAction || '')
-    .trim()
-    .toLowerCase();
-  if (!raw) return {};
-
-  const targetLayer =
-    raw.includes('vessel') || raw.includes('ship') || raw.includes('ais')
-      ? 'ais-live-vessels'
-      : raw.includes('installation') ||
-          raw.includes('facility') ||
-          raw.includes('base')
-        ? 'military-installations'
-        : raw.includes('military')
-          ? 'military'
-          : null;
-
-  const aircraftClass =
-    raw.includes('helicopter') ||
-    raw.includes('helo') ||
-    raw.includes('chopper')
-      ? 'helicopter'
-      : null;
-
-  return {
-    targetLayer,
-    aircraftClass,
-  };
-}
-
-/**
- * Normalize a spoken/typed aircraft-class filter to the class id the analyst
- * records carry.
- *
- * Every real `classifyAircraft()` id is a single unpunctuated word, so callers
- * already say them exactly and a plain lower-case is enough. The one exception
- * is the TR-3B Easter egg (`tr3b`): people write and say it hyphenated, so
- * "TR-3B" / "tr 3b" / "tr 3 b" would otherwise reach the analyst as a value no
- * record matches. Collapsing spaces and hyphens and comparing against THAT ONE
- * id keeps this surgical — no general alias table, and no other class id
- * collapses to `tr3b`, so nothing else can be caught by it.
- *
- * App-side only: the voice tool schema and the model instructions are
- * untouched, so this costs no prompt-cache churn.
- * @param {*} value Raw class filter from the tool call or an utterance hint.
- * @returns {string|null} Class id, or null when nothing was supplied.
- */
-function normalizeAircraftClassFilter(value) {
-  const raw = String(value || '')
-    .trim()
-    .toLowerCase();
-  if (!raw) return null;
-  return raw.replace(/[\s-]+/g, '') === TR3B_CLASS ? TR3B_CLASS : raw;
-}
-
 /**
  * @returns {boolean} Whether a shell took the change: its panel chrome owns
  *   panel state, so without one there is no panel to open.
@@ -3907,40 +2316,6 @@ function setPanelOpen(styleManager, panelId, open) {
   if (typeof styleManager?.setPanelCollapsed !== 'function') return false;
   styleManager.setPanelCollapsed(panelId, !open, { explicit: true });
   return true;
-}
-
-function normalizeContextMode(value) {
-  const raw = String(value || '')
-    .trim()
-    .toLowerCase();
-  if (!raw) return null;
-  return CONTEXT_MODE_ALIASES.get(raw) || null;
-}
-
-function normalizeCockpitAction(value) {
-  const raw = String(value || '')
-    .trim()
-    .toLowerCase();
-  if (!raw) return null;
-
-  const direct = COCKPIT_ACTION_ALIASES.get(raw);
-  if (direct) return direct;
-
-  const normalized = raw
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-    .replace(/\s+/g, ' ');
-  const directNormalized = COCKPIT_ACTION_ALIASES.get(normalized);
-  if (directNormalized) return directNormalized;
-
-  if (/\bprevious\b|\bprev\b/.test(normalized)) return 'previous';
-  if (/\bstatus\b|\bstate\b/.test(normalized)) return 'status';
-  if (/\bexit\b|\bleave\b|\bquit\b/.test(normalized)) return 'exit';
-  if (/\benter\b|\bopen\b|\bstart\b/.test(normalized)) return 'enter';
-  if (/\bnext\b|\bclosest\b|\bnearby\b|\bnearest\b/.test(normalized))
-    return 'next';
-
-  return null;
 }
 
 function findDataLayerRow(layerId) {
@@ -3966,18 +2341,6 @@ function focusDataLayerRow(row, layerId) {
   return { id: layerId, name };
 }
 
-function normalizeStyle(value) {
-  const raw = String(value || '')
-    .trim()
-    .toLowerCase();
-  if (raw === 'filter off' || raw === 'off' || raw === 'default')
-    return 'normal';
-  if (raw === 'night vision' || raw === 'nvg') return 'surveillance';
-  if (raw === 'flir') return 'thermal';
-  if (ALLOWED_STYLES.has(raw)) return raw;
-  return null;
-}
-
 /** The application panel that holds the street-level photo. */
 const STREET_LEVEL_PANEL_ID = 'street-level-panel';
 
@@ -3990,18 +2353,11 @@ function actionIntentOrigin(runOptions) {
   return runOptions?.origin === 'programmatic' ? 'programmatic' : 'voice';
 }
 
-/**
- * Whether cockpit, clean view, recording or scene playback hides the panel a
- * street-level photo opens in. Embed mode uses clean view for its globe but
- * lifts the photo out of the hidden rail.
- */
+/** Whether recording or scene playback hides the street-level photo panel. */
 function streetLevelPanelHidden() {
   const body = globalThis.document?.body;
-  const embedded = body?.classList?.contains('ui-embed') === true;
-  return EXCLUSIVE_SURFACE_CLASSES.some(
-    (mode) =>
-      body?.classList?.contains(mode) &&
-      !(embedded && mode === 'ui-clean-view'),
+  return EXCLUSIVE_SURFACE_CLASSES.some((mode) =>
+    body?.classList?.contains(mode),
   );
 }
 
@@ -4706,8 +3062,6 @@ async function getEntityContext(
   };
 }
 
-const AIRCRAFT_LAYERS = new Set(['flights', 'military']);
-
 /** Live position of a layer record by id, or null when it is gone. */
 function locateLayerEntity(dataManager, { layerId, id, lat, lon }) {
   if (!layerId || !id) return null;
@@ -4729,27 +3083,17 @@ function locateLayerEntity(dataManager, { layerId, id, lat, lon }) {
     Number.isFinite(record.longitude)
   )
     return { lat: record.latitude, lon: record.longitude, record };
-  // Analyst-only layers (e.g. bikeshare) have no pick/context lookup. Read
+  // Analyst-only layers may have no pick/context lookup. Read
   // their current snapshot, so a removed or moved record is not resurrected.
   try {
     const matches =
       dataManager?.layers
         ?.get(layerId)
         ?.module?.getAnalystRecords?.(ANALYST_RECORD_CAP)
-        .filter(
-          (item) =>
-            String(
-              item.icao24 ??
-                item.vesselId ??
-                item.mmsi ??
-                item.noradId ??
-                item.id,
-            ) === String(id),
-        ) || [];
-    // Bikeshare uses station names as IDs: retain the coordinate identity
-    // even if a namesake disappears. Moving records use their fresh fix.
+        .filter((item) => String(item.id) === String(id)) || [];
+    // Disambiguate namesakes by their coordinates.
     const row =
-      matches.length === 1 && layerId !== 'bikeshare'
+      matches.length === 1
         ? matches[0]
         : matches.find((item) => item.lat === lat && item.lon === lon);
     if (Number.isFinite(row?.lat) && Number.isFinite(row?.lon))
@@ -4765,10 +3109,7 @@ function locateLayerEntity(dataManager, { layerId, id, lat, lon }) {
 }
 
 /**
- * Describe one pointed or referenced thing without changing the selection:
- * a live aircraft descriptor for contacts, the context-store record for
- * everything else. Aircraft fields use the same names as a selected contact,
- * so the spoken identity line is identical.
+ * Describe a pointed or referenced record without changing the selection.
  */
 function describeTargetEntity(dataManager, target) {
   if (!target?.layerId) return null;
@@ -4782,12 +3123,7 @@ function describeTargetEntity(dataManager, target) {
       ? summarizeContextRecord(record, { includeProperties: true })
       : null;
   }
-  const name = formatTrackedEntityLabel(found, target.label || target.id);
-  const aircraft = AIRCRAFT_LAYERS.has(target.layerId);
-  const route =
-    found.origin && found.destination
-      ? `${found.origin} → ${found.destination}`
-      : '';
+  const name = String(found.name || target.label || target.id);
   return {
     id: String(target.id),
     name,
@@ -4796,21 +3132,7 @@ function describeTargetEntity(dataManager, target) {
     source: null,
     latitude: found.latitude ?? null,
     longitude: found.longitude ?? null,
-    properties: compactProperties(
-      aircraft
-        ? {
-            name,
-            callsign: found.callsign || '',
-            registration: found.registration || '',
-            operator: found.airline || '',
-            type: found.typeName || found.typeCode || '',
-            route,
-            altitude: Number.isFinite(found.altitudeM)
-              ? `${Math.round(found.altitudeM * 3.28084)} ft`
-              : '',
-          }
-        : { name, mmsi: found.mmsi || '', noradId: found.noradId || '' },
-    ),
+    properties: compactProperties({ name }),
     active: true,
   };
 }
@@ -4880,265 +3202,6 @@ async function getTargetContext(
     visible,
     count: visible.length,
   };
-}
-
-/**
- * Answer an entity-centred "how many aircraft nearby" from the Contacts
- * engine, or null when the question is not that.
- *
- * Applies only when the requested radius centre IS the active Contacts
- * subject: that is precisely the case where the operator can see a number on
- * the panel, so the spoken answer must be that number. Everything else — an
- * explicit region, an arbitrary point, a named place — keeps the general
- * record engine, which is what those questions actually mean.
- * @param {object} args Tool arguments.
- * @param {object} result The general engine's result, reused for scope text.
- * @returns {object|null} A unified-count payload, or null.
- */
-async function aircraftProximityWindowForQuery(
-  dataManager,
-  args,
-  result,
-  isCurrent = () => true,
-) {
-  // Follow-ups re-filter the engine's retained answer. Re-projecting a fresh
-  // Contacts snapshot here would restore rows a previous filter removed.
-  if (result?.coverage?.followUp) return null;
-  const spec = normalizeAnalystSpec(args, args?.layers || []);
-  if (!spec) return null;
-  const scope = args?.scope;
-  if (String(scope?.kind || '').toLowerCase() !== 'radius') return null;
-  const layers = Array.isArray(args.layers) ? args.layers : [];
-  if (!layers.some((layer) => layer === 'flights' || layer === 'military'))
-    return null;
-  const awareness = dataManager?.layers?.get('military-awareness')?.module;
-  const snapshot = awareness?.getAircraftQuerySnapshot?.();
-  const subject = snapshot?.subject;
-  if (!subject?.position) return null;
-  // An explicit centre only qualifies when it IS the subject; otherwise the
-  // operator asked about somewhere else and must get that answer.
-  if (scope.center && !centerMatchesSubject(scope.center, subject.position))
-    return null;
-  const radiusM = Number.isFinite(scope.km)
-    ? scope.km * 1000
-    : snapshot.radiusM || 250_000;
-  // A different radius is a different question. Let the general analyst
-  // engine answer it instead of relabelling the panel's 250 km snapshot.
-  if (
-    Number.isFinite(snapshot.radiusM) &&
-    Math.abs(radiusM - snapshot.radiusM) > 1
-  )
-    return null;
-  const label = subject.label || subject.id || 'the selected contact';
-  const radiusKm = Math.round(radiusM / 1000);
-  const wanted = layers.filter(
-    (layer) => layer === 'flights' || layer === 'military',
-  );
-  // Provenance belongs to the Awareness evaluation, not the current layer
-  // registry. The panel deliberately retains a cohort between render-cadence
-  // refreshes, so a live registry read here could already describe a newer
-  // source state than the count and items the operator is looking at.
-  const retainedProvenance = wanted
-    .map((key) => snapshot.cohorts?.[key]?.provenance)
-    .filter(Boolean);
-  const feedProvenance = feedProvenanceEnvelope(retainedProvenance);
-  const sourceSnapshotsById = new Map(
-    feedProvenance.layers.map((layer) => [layer.id, layer]),
-  );
-  // The cohort is the panel's; each contact is joined to its loaded analyst
-  // record so the same filters, ranking and item shape apply as everywhere
-  // else. The cohort still owns membership and distance.
-  const distanceKm = new WeakMap();
-  const groups = wanted.map((key) => {
-    const records = new Map();
-    for (const record of dataManager.layers
-      .get(key)
-      ?.module?.getAnalystRecords?.(ANALYST_RECORD_CAP) || [])
-      if (record?.icao24) records.set(record.icao24, record);
-    const rows = (snapshot.cohorts?.[key]?.items || []).map((item) => {
-      const record = records.get(item.icao24);
-      let lat = record?.lat;
-      let lon = record?.lon;
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-        const at = item.position ? toLonLatH(item.position) : null;
-        const known = at && Number.isFinite(at.lat) && Number.isFinite(at.lon);
-        lat = known ? at.lat : null;
-        lon = known ? at.lon : null;
-      }
-      const row = {
-        ...(record || {
-          id: item.id,
-          icao24: item.icao24,
-          callsign: item.callsign ?? null,
-          altitudeM: item.altitudeM ?? null,
-          speedMps: item.velocityMps ?? null,
-          aircraftClass: item.aircraftClass ?? null,
-        }),
-        lat,
-        lon,
-      };
-      // Rank the retained cohort at its original precision; display rounding
-      // must not turn nearby contacts into artificial ID-sorted ties.
-      if (Number.isFinite(item.distance))
-        distanceKm.set(row, item.distance / 1000);
-      return row;
-    });
-    return { key, rows };
-  });
-  const selection = await selectAnalystRows(groups, {
-    filters: spec.filters,
-    sortBy: spec.sortBy,
-    sortDir: spec.sortDir,
-    limit: Math.round(clampNumber(args.limit, 1, 50, 12)),
-    layerKeys: wanted,
-    distanceOf: (row) => distanceKm.get(row),
-    isCurrent,
-  });
-  if (!selection || !isCurrent()) return null;
-  const items = selection.items.map(compactAnalystItem);
-  const complete = wanted.every((key) => {
-    const cohort = snapshot.cohorts?.[key];
-    return Number.isFinite(cohort?.count) && cohort.complete !== false;
-  });
-  const genericLayers = new Map(
-    (result?.coverage?.layersQueried || []).map((layer) => [
-      layer.layerKey,
-      layer,
-    ]),
-  );
-  const layersQueried = wanted.map((key) => {
-    const cohort = snapshot.cohorts?.[key] || {};
-    const generic = genericLayers.get(key) || {};
-    const sourceSnapshot = sourceSnapshotsById.get(key);
-    const returned = Number.isFinite(cohort.count)
-      ? cohort.count
-      : cohort.items?.length || 0;
-    return {
-      layerKey: key,
-      ...(generic.status ? { status: generic.status } : {}),
-      ...(generic.note ? { note: generic.note } : {}),
-      ...(generic.window ? { window: generic.window } : {}),
-      returned,
-      total: cohort.complete === false ? null : returned,
-      truncated: cohort.complete === false,
-      ...(cohort.source ? { source: cohort.source } : {}),
-      ...(sourceSnapshot
-        ? {
-            feedState: sourceSnapshot.feedState,
-            source: sourceSnapshot.source,
-            lastUpdate: sourceSnapshot.lastUpdate,
-            enabled: sourceSnapshot.enabled,
-            error: sourceSnapshot.error,
-          }
-        : {}),
-    };
-  });
-  const coverage = {
-    layersQueried,
-    records: {
-      returned: selection.count,
-      total: complete ? selection.count : null,
-      truncated: !complete,
-    },
-    scope: `window:${radiusKm}km@${label}`,
-    followUp: false,
-    feedProvenance,
-    note: `Contacts panel snapshot${snapshot.evaluatedAt ? ` at ${new Date(snapshot.evaluatedAt).toISOString()}` : ''} — the same retained cohort supplies the card, speech, and follow-up memory${complete ? '' : '; the count is a lower bound because at least one layer reached its retained limit'}.`,
-  };
-  const answer = {
-    ok: true,
-    action: 'analyst_query',
-    count: selection.count,
-    complete,
-    scopeLabel: `within ${radiusKm} km of ${label}`,
-    listed: items.length,
-    items,
-    summary: selection.summary,
-    ...(result?.partial
-      ? { partial: true, unanswered: [...(result.unanswered || [])] }
-      : {}),
-    display: {
-      scope: `within ${radiusKm} km of ${label} (Contacts window)`,
-    },
-    coverage,
-    // (D) The answer always says whose window it is and which engine produced it.
-    window: {
-      engine: 'contacts-window',
-      centeredOn: label,
-      radiusKm,
-      flights: snapshot.cohorts?.flights?.count ?? 'unknown',
-      military: snapshot.cohorts?.military?.count ?? 'unknown',
-      aircraft:
-        Number.isFinite(snapshot.cohorts?.flights?.count) &&
-        Number.isFinite(snapshot.cohorts?.military?.count)
-          ? snapshot.cohorts.flights.count + snapshot.cohorts.military.count
-          : 'unknown',
-      complete,
-      evaluatedAt: snapshot.evaluatedAt || null,
-    },
-    ...(snapshot.contactsWindow
-      ? { contactsWindow: { ...snapshot.contactsWindow } }
-      : {}),
-    feedProvenance,
-    feedState: feedProvenance.overall,
-  };
-  return {
-    answer,
-    memory: {
-      matched: selection.matched,
-      // Follow-up ranking belongs to this retained Contacts evaluation, not
-      // the camera's current position. Keep the accessor with its row owners.
-      distanceOf: (row) => distanceKm.get(row),
-      layerKeys: wanted,
-      coverage,
-      unanswered: [...(result?.unanswered || [])],
-      presentation: {
-        scopeLabel: answer.scopeLabel,
-        display: answer.display,
-        coverageScope: coverage.scope,
-        coverageNote: coverage.note,
-        centeredOn: answer.window.centeredOn,
-        window: answer.window,
-      },
-    },
-  };
-}
-
-/**
- * Radius within which a requested centre counts as the Contacts subject's own
- * position. Generous enough to absorb the fix-vs-display offset between what
- * the model read off a card and where the contact is now, tight enough that a
- * neighbouring landmark is never mistaken for the subject.
- */
-const SUBJECT_CENTER_TOLERANCE_KM = 1;
-
-/**
- * Is this requested centre the Contacts subject's own position?
- *
- * Measured as true ground distance. A lat/lon delta box was wrong in a way
- * that hid at the equator and widened toward it: a degree of longitude is
- * ~111 km at the equator and ~78 km at 45°, so a fixed 0.01° box spans a
- * different real distance at every latitude, and its diagonal admitted centres
- * ~1.5 km away — far enough to be a different place, close enough to slip
- * through and get answered as the subject's window.
- * @param {{lat: number, lon: number}} center Requested centre.
- * @param {{x: number, y: number, z: number}} subjectPosition Subject's
- *   world position, ECEF.
- * @returns {boolean} True when the two are the same place.
- */
-function centerMatchesSubject(center, subjectPosition) {
-  if (!Number.isFinite(center?.lat) || !Number.isFinite(center?.lon))
-    return false;
-  const at = toLonLatH(subjectPosition);
-  if (!at) return false;
-  const subjectLat = at.lat;
-  const subjectLon = at.lon;
-  return (
-    greatCircleKm(
-      { lat: subjectLat, lon: subjectLon },
-      { lat: center.lat, lon: center.lon },
-    ) <= SUBJECT_CENTER_TOLERANCE_KM
-  );
 }
 
 function shouldScanVisibleEntities(cameraHeightM) {
@@ -5855,8 +3918,8 @@ function clampNumber(value, min, max, fallback) {
 
 /**
  * Analyst query — spoken questions over data already on the client
- * ("how many flights over Texas?", "biggest fire near LA?", "which ships
- * are headed to Oakland?"). The ENGINE (analystEngine.js) does the query
+ * ("how many buses near Austin?", "biggest fire near LA?").
+ * The ENGINE (analystEngine.js) does the query
  * logic; this wiring supplies live providers and compacts the result for
  * the voice payload. One engine per runner keeps follow-up memory
  * ("which of those is closest?") scoped to the session.
@@ -5864,7 +3927,7 @@ function clampNumber(value, min, max, fallback) {
 
 /**
  * Most records one layer hands a single query. Above every loaded feed seen
- * so far (flights ~8k, vessels ~12k, a 24 h global FIRMS day ~160k), so
+ * so far (including a 24 h global FIRMS day ~160k), so
  * answers count the whole loaded set; a feed past it reports
  * returned/total/truncated rather than a silently short count.
  */
@@ -5954,27 +4017,7 @@ function analystProviders(
     },
     resolveRegionRing,
     ...(resolveAreaScope ? { resolveAreaScope } : {}),
-    /**
-     * The active Contacts subject, when there is one — the centre the operator
-     * is reasoning about while Contacts is up. Null whenever Contacts is off,
-     * so view-centred behaviour is unchanged outside it.
-     * @returns {{lat: number, lon: number, label: string|null}|null} Subject centre.
-     */
-    getContextSubject() {
-      const snapshot = dataManager?.layers
-        ?.get('military-awareness')
-        ?.module?.getContextSnapshot?.();
-      const subject = snapshot?.subject;
-      if (!subject?.position) return null;
-      const at = toLonLatH(subject.position);
-      if (!at || !Number.isFinite(at.lat) || !Number.isFinite(at.lon))
-        return null;
-      return {
-        lat: at.lat,
-        lon: at.lon,
-        label: subject.label || subject.id || null,
-      };
-    },
+
     getViewContext() {
       const pose = cameraOf(viewer).pose();
       const altKm = pose.height / 1000;
@@ -5998,33 +4041,14 @@ function cameraViewBox(viewer) {
 }
 
 /** Identity fields every compact analyst item keeps when present. */
-const ANALYST_IDENTITY_FIELDS = Object.freeze([
-  'icao24',
-  'vesselId',
-  'mmsi',
-  'registration',
-  'label',
-  'callsign',
-  'name',
-  'noradId',
-]);
+const ANALYST_IDENTITY_FIELDS = Object.freeze(['label', 'name']);
 
 /**
  * Keys that identify an analyst record. The referent registry, track_entity,
  * locateLayerEntity and follow-up filters match on them, so they skip
  * display-text normalization.
  */
-const ANALYST_CANONICAL_FIELDS = new Set([
-  'layerKey',
-  'id',
-  'icao24',
-  'vesselId',
-  'mmsi',
-  'noradId',
-  'registration',
-  'callsign',
-  'routeId',
-]);
+const ANALYST_CANONICAL_FIELDS = new Set(['layerKey', 'id', 'routeId']);
 
 /**
  * Compact one analyst record for the voice payload: identity, position (so a
@@ -6069,7 +4093,7 @@ function compactAnalystItem(r) {
     } else compact[key] = r[key];
   }
   if (present(r.ageHours)) compact.ageHours = r.ageHours;
-  // Canonical keys stay raw: bikeshare's id is the raw station name.
+  // Keep canonical record identifiers unmodified.
   for (const key of Object.keys(compact)) {
     if (typeof compact[key] === 'string' && !ANALYST_CANONICAL_FIELDS.has(key))
       compact[key] = normalizeDisplayText(compact[key]);
@@ -6090,7 +4114,7 @@ const ANALYST_REFUSAL_FIELDS = Object.freeze([
   'query',
 ]);
 
-const VIEWPORT_COVERAGE_NOTE = 'the flights layer loads by viewport';
+const VIEWPORT_COVERAGE_NOTE = 'this layer loads by viewport';
 
 /** Resolve omitted follow-up scope from the engine's retained coverage. */
 function effectiveAnalystScopeKind(args, coverage) {
@@ -6151,7 +4175,6 @@ async function runAnalystQuery(
   isCurrent = () => true,
   signal = null,
 ) {
-  let entityWindow = null;
   const result = await analystEngine.query(
     {
       layers: Array.isArray(args.layers) ? args.layers : undefined,
@@ -6165,28 +4188,6 @@ async function runAnalystQuery(
     {
       signal,
       isCurrent,
-      beforeCommit: async (candidate) => {
-        const projected = await aircraftProximityWindowForQuery(
-          dataManager,
-          args,
-          candidate,
-          isCurrent,
-        );
-        if (
-          projected?.answer &&
-          projected?.memory &&
-          isViewportScopedAnalystResult(args, projected.answer.coverage)
-        ) {
-          const coverage = withViewportCoverageNote(
-            projected.answer.coverage,
-            effectiveAnalystScopeKind(args, projected.answer.coverage),
-          );
-          projected.answer.coverage = coverage;
-          projected.memory.coverage = coverage;
-        }
-        entityWindow = projected?.answer || null;
-        return projected?.memory || null;
-      },
     },
   );
   if (!result.ok) {
@@ -6235,10 +4236,8 @@ async function runAnalystQuery(
       ? `${note}; ${result.display.caveat}`
       : note;
   }
-  // A radius/view count over a viewport-loaded layer counts what is LOADED, and
-  // the flights layer reloads as the camera moves — so this number can sit well
-  // under the Contacts cohort without either being wrong. Air quality says the
-  // same of its region and area counts.
+  // Counts from viewport-loaded layers cover only loaded records. Air quality
+  // applies that qualification to its region and area counts as well.
   const scopeKind = effectiveAnalystScopeKind(args, result.coverage);
   const viewportScoped = isViewportScopedAnalystResult(args, result.coverage);
   if (viewportScoped && result.coverage) {
@@ -6249,41 +4248,6 @@ async function runAnalystQuery(
       scopeKind,
     ).note;
   }
-  // ENTITY-CENTRED NEARBY: answered by the SAME engine that fills the Contacts
-  // panel, so the spoken number and the panel readout for one centre cannot
-  // differ. The generic record/scope engine still owns explicit regions and
-  // arbitrary points — only "how many aircraft around <this contact>" is
-  // unified, because that is the question the panel is already answering.
-  if (entityWindow) {
-    return entityWindow;
-  }
-
-  const contactsWindow = activeContactsWindow(dataManager);
-  const aircraftQueried = (result.coverage?.layersQueried || []).some(
-    (l) => l.layerKey === 'flights' || l.layerKey === 'military',
-  );
-  // Both numbers, and which one answers the question. The window counts have
-  // ridden along in `contactsWindow` for a while, and the owner's trial showed
-  // that is not enough on its own: with Contacts active and a DATACENTER in
-  // the selection slot, the model centred a radius on the datacenter, answered
-  // 15, and then explained away the 111 sitting in the same payload ("that
-  // number is from the Contacts window, and I wasn't using Contacts as the
-  // source"). So the payload now states the relationship instead of leaving it
-  // to be inferred from two bare numbers.
-  const windowAircraft = Number.isFinite(contactsWindow?.aircraft)
-    ? contactsWindow.aircraft
-    : null;
-  const proximityScoped = scopeKind === 'radius' || scopeKind === 'view';
-  const countsReconciliation =
-    contactsWindow &&
-    aircraftQueried &&
-    proximityScoped &&
-    windowAircraft !== null
-      ? `Contacts is ACTIVE: its window holds ${windowAircraft} aircraft within ` +
-        `${contactsWindow.radiusKm} km of ${contactsWindow.centeredOn}, and that is the answer to a bare ` +
-        `"how many aircraft are nearby". This query measured something else — ${result.count} ${result.scopeLabel}. ` +
-        'Give this one only if the operator asked about that specific area, and name both scopes if you give both.'
-      : null;
   return {
     ok: true,
     action: 'analyst_query',
@@ -6309,17 +4273,5 @@ async function runAnalystQuery(
     coverage: result.coverage,
     feedProvenance: result.coverage?.feedProvenance || null,
     feedState: result.coverage?.feedProvenance?.overall || null,
-    // The panel's own numbers, carried so the answer can match what the
-    // operator is looking at regardless of how the model reads the note.
-    // Flattened alongside the object so the count and its subject cannot be
-    // missed inside a nested shape.
-    ...(contactsWindow && aircraftQueried
-      ? {
-          contactsWindow,
-          contactsWindowCount: windowAircraft,
-          contactsWindowSubject: contactsWindow.centeredOn || null,
-        }
-      : {}),
-    ...(countsReconciliation ? { countsReconciliation } : {}),
   };
 }

@@ -9,14 +9,7 @@ import { observeNativeActivity } from './nativeActivity.js';
 import { createVoiceInactivity } from './inactivity.js';
 
 /** One UI/preference owner across provider mounts; no semantic voice routes. */
-export function createVoicePanelHost({
-  storage,
-  clock = {},
-  readCockpitState = () => ({
-    active:
-      globalThis.document?.body?.classList?.contains('cockpit-mode') === true,
-  }),
-} = {}) {
+export function createVoicePanelHost({ storage, clock = {} } = {}) {
   const preferences = createVoicePreferences({ storage });
   let current = null;
   let disposed = false;
@@ -176,11 +169,7 @@ export function createVoicePanelHost({
           )
             return;
           if (event.final) finalTranscript = { id, text: event.text };
-          if (
-            automatic &&
-            preferences.snapshot().previewEnabled &&
-            !readCockpitState()?.active
-          )
+          if (automatic && preferences.snapshot().previewEnabled)
             panel.select('preview', { automatic: true });
         }
         // A retired native boundary is not fresh input and must not revive
@@ -233,7 +222,6 @@ export function createVoicePanelHost({
       ui,
       card,
       getPreviewEnabled: () => preferences.snapshot().previewEnabled,
-      getCockpitActive: () => readCockpitState()?.active === true,
       // Getters, so the panel words them in the current locale.
       copy: {
         get previewEmpty() {
@@ -265,13 +253,6 @@ export function createVoicePanelHost({
         idle?.setMinutes(state.minutes);
       },
     });
-    globalThis.window?.addEventListener(
-      'gev:cockpit-mode-changed',
-      () => {
-        if (owns()) panel.sync();
-      },
-      { signal: presentationLifetime.signal },
-    );
     const offDismiss = ui.on('card-dismiss', () => {
       remember();
       if (panel.snapshot().panelOpen)

@@ -14,10 +14,6 @@ import assert from 'node:assert/strict';
 import { DataLayerManager } from '../testSupport/dataLayerManager.mjs';
 import { layerFeedState } from './feedState.js';
 import { presentLayerToggle } from '../ui/layerPanel.js';
-import {
-  contextSnapshotLayerIds,
-  shouldCaptureContextSession,
-} from '../contextModePolicy.js';
 
 /** Build a mock layer whose init/update resolve on the next microtask, so a
  *  second toggle can land while the first is awaiting. */
@@ -1541,35 +1537,6 @@ test('waitForLayerIdle follows queued requests and gives up at its bound', async
   await mgr.destroyAll();
 });
 
-test('programmatic Context enables neither create nor replace a restoration snapshot', async () => {
-  const mgr = new DataLayerManager({});
-  const missions = makeSlowLayer('rocket-launches', { updateInterval: 0 });
-  mgr.register(missions.module);
-
-  let snapshot = {
-    enabledLayerIds: new Set(['flights', 'traffic']),
-    marker: 'existing-session',
-  };
-  const existingSnapshot = snapshot;
-  mgr.subscribe((change) => {
-    if (!shouldCaptureContextSession(change)) return;
-    snapshot = {
-      enabledLayerIds: contextSnapshotLayerIds(mgr.getEnabledLayerIds()),
-      marker: 'captured-by-user',
-    };
-  });
-
-  await mgr.setEnabled('rocket-launches', true, { origin: 'programmatic' });
-  assert.equal(snapshot, existingSnapshot, 'programmatic enable preserves an existing session snapshot');
-
-  await mgr.setEnabled('rocket-launches', false, { origin: 'programmatic' });
-  snapshot = null;
-  await mgr.setEnabled('rocket-launches', true, { origin: 'programmatic' });
-  assert.equal(snapshot, null, 'programmatic enable does not create a new session snapshot');
-
-  await mgr.destroyAll();
-});
-
 test('visibility guards refuse incompatible enables before lifecycle work', async () => {
   const mgr = new DataLayerManager({});
   const layer = makeSlowLayer('flights', { updateInterval: 0 });
@@ -1887,33 +1854,6 @@ test('pre-transition subscribers capture the exact enabled set before user chang
     { enabled: true, ids: ['satellites'] },
     { enabled: false, ids: ['military-awareness', 'satellites'] },
   ]);
-  await mgr.destroyAll();
-});
-
-test('absolute Context entry intent is excluded from its own pre-entry restore snapshot', async () => {
-  const mgr = new DataLayerManager({});
-  const contacts = makeSlowLayer('military-awareness', { updateInterval: 0 });
-  const flights = makeSlowLayer('flights', { updateInterval: 0 });
-  mgr.register(contacts.module);
-  mgr.register(flights.module);
-  let snapshot = null;
-  mgr.subscribe((change) => {
-    if (shouldCaptureContextSession(change)) {
-      snapshot = contextSnapshotLayerIds(
-        mgr.getEnabledLayerIds(),
-        null,
-        [change.layerId],
-      );
-    }
-  });
-
-  await mgr.setEnabled('military-awareness', true, { origin: 'user' });
-  assert.deepEqual([...snapshot], []);
-  await mgr.setEnabled('military-awareness', false, { origin: 'user' });
-  await mgr.restoreEnabledLayerIds(snapshot, { origin: 'context-restore' });
-
-  assert.equal(mgr.isEnabled('military-awareness'), false);
-  assert.equal(mgr.isEnabled('flights'), false);
   await mgr.destroyAll();
 });
 

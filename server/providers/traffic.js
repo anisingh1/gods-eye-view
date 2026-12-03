@@ -11,7 +11,10 @@ import {
 import { admitSameSite } from './common/same-site.js';
 
 /**
- * TomTom traffic-flow vector-tile proxy with a daily budget governor.
+ * TomTom traffic vector/raster and transparent map-tile proxy with a shared
+ * daily budget governor. `/traffic`, `/hybrid` and `/labels` serve PNG tiles
+ * at zooms 0–22; `/map` serves styleable vector map tiles at zooms 0–22.
+ * `/flow` keeps the existing vector traffic route at zooms 8–16.
  *
  * Upstream: https://api.tomtom.com/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.pbf
  * (style `relative`; the response is an UNCOMPRESSED Mapbox Vector Tile, layer
@@ -113,7 +116,7 @@ export function tomtomProxy() {
   }
 
   const tilePath = (key) =>
-    path.join(CACHE_DIR, `flow-${key.replaceAll('/', '-')}.pbf`);
+    path.join(CACHE_DIR, `flow-${key.replaceAll('/', '-')}`);
 
   /** Disk-cache read; tile age comes from the file's mtime. */
   async function readDiskTile(key) {
@@ -149,10 +152,19 @@ export function tomtomProxy() {
     mem.set(key, entry);
   }
 
-  async function fetchUpstream(z, x, y) {
-    const url =
-      'https://api.tomtom.com/traffic/map/4/tile/flow/relative/' +
-      `${z}/${x}/${y}.pbf?key=${encodeURIComponent(process.env.TOMTOM_API_KEY)}`;
+  async function fetchUpstream(kind, z, x, y) {
+    const path =
+      kind === 'flow'
+        ? `traffic/map/4/tile/flow/relative/${z}/${x}/${y}.pbf`
+        : kind === 'map'
+          ? `map/2/tile/hybrid/${z}/${x}/${y}.pbf`
+          : kind === 'traffic'
+            ? `traffic/map/4/tile/flow/relative/${z}/${x}/${y}.png`
+            : `map/1/tile/${kind}/main/${z}/${x}/${y}.png`;
+    const url = new URL(path, 'https://api.tomtom.com/');
+    url.searchParams.set('key', process.env.TOMTOM_API_KEY);
+    const raster = kind !== 'flow' && kind !== 'map';
+    if (raster) url.searchParams.set('tileSize', '256');
     recordUpstreamFetch(); // attempts count — upstream bills the request either way
     const signal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
     const res = await fetch(url, { signal });
@@ -164,6 +176,11 @@ export function tomtomProxy() {
     );
     const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     if (buf.length === 0) throw new Error('empty tile body');
+    if (
+      raster &&
+      !buf.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+    )
+      throw new Error('invalid PNG tile');
     return buf;
   }
 
@@ -184,10 +201,10 @@ export function tomtomProxy() {
       };
       // x-tomtom-fetched-at is when the proxy fetched the tile (ms since the
       // epoch), so a client handed a STALE-* copy can say how old it is.
-      const sendTile = (entry, cacheStatus) => {
+      const sendTile = (entry, cacheStatus, raster = false) => {
         if (res.headersSent) return;
         res.writeHead(200, {
-          'Content-Type': 'application/x-protobuf',
+          'Content-Type': raster ? 'image/png' : 'application/x-protobuf',
           'Cache-Control': 'no-store',
           'x-tomtom-cache': cacheStatus,
           'x-tomtom-fetched-at': String(Math.round(entry.at)),
@@ -211,15 +228,27 @@ export function tomtomProxy() {
           return;
         }
 
-        const m = urlPath.match(/^\/flow\/(\d+)\/(\d+)\/(\d+)\.pbf$/);
+        const m = urlPath.match(
+          /^\/(flow|map|traffic|hybrid|labels)\/(\d+)\/(\d+)\/(\d+)\.(pbf|png)$/,
+        );
         if (!m) {
           sendJson(404, { error: 'not_found' });
           return;
         }
-        const z = Number(m[1]);
-        const x = Number(m[2]);
-        const y = Number(m[3]);
-        if (!isValidTomTomTile(z, x, y)) {
+        const kind = m[1];
+        const raster = kind !== 'flow' && kind !== 'map';
+        const z = Number(m[2]);
+        const x = Number(m[3]);
+        const y = Number(m[4]);
+        if (
+          m[5] !== (raster ? 'png' : 'pbf') ||
+          !isValidTomTomTile(
+            z,
+            x,
+            y,
+            kind !== 'flow' ? { minZoom: 0, maxZoom: 22 } : {},
+          )
+        ) {
           sendJson(400, { error: 'invalid_tile' });
           return;
         }
@@ -228,8 +257,14 @@ export function tomtomProxy() {
           return;
         }
 
-        const key = `${z}/${x}/${y}`;
+        const key =
+          kind === 'flow'
+            ? `${z}/${x}/${y}.pbf`
+            : `${kind}-${z}/${x}/${y}.${raster ? 'png' : 'pbf'}`;
         const now = Date.now();
+        const ttl = ['map', 'hybrid', 'labels'].includes(kind)
+          ? 86_400_000
+          : TILE_TTL_MS;
 
         let entry = mem.get(key);
         if (!entry) {
@@ -237,15 +272,15 @@ export function tomtomProxy() {
           if (entry) memSet(key, entry);
         }
         // Fresh cache hit — never counts against the budget.
-        if (entry && now - entry.at < TILE_TTL_MS) {
-          sendTile(entry, 'HIT');
+        if (entry && now - entry.at < ttl) {
+          sendTile(entry, 'HIT', raster);
           return;
         }
 
         // Budget governor: over the soft cap, last-good data beats a dead layer.
         if (isTomTomOverBudget(currentBudget(), dailyBudgetLimit())) {
           if (entry) {
-            sendTile(entry, 'STALE-BUDGET');
+            sendTile(entry, 'STALE-BUDGET', raster);
           } else {
             sendJson(429, { error: 'budget' });
           }
@@ -256,7 +291,7 @@ export function tomtomProxy() {
         if (!inflight.has(key)) {
           inflight.set(
             key,
-            fetchUpstream(z, x, y)
+            fetchUpstream(kind, z, x, y)
               .then(async (buf) => {
                 const fresh = { at: Date.now(), buf };
                 memSet(key, fresh);
@@ -274,9 +309,9 @@ export function tomtomProxy() {
         }
         const fresh = await inflight.get(key);
         if (fresh) {
-          sendTile(fresh, 'MISS');
+          sendTile(fresh, 'MISS', raster);
         } else if (entry) {
-          sendTile(entry, 'STALE-ERROR'); // upstream down — stale beats empty
+          sendTile(entry, 'STALE-ERROR', raster); // upstream down — stale beats empty
         } else {
           sendJson(502, { error: 'upstream' });
         }

@@ -19,19 +19,16 @@ import {
  * cell is the floor transit draws on, and a transit-only session warms its
  * own mesh floors.
  *
- * `displayParams` reads the Flights layer's DISPLAY-rail 3D preference, under
- * which nearby vehicles are drawn as fleet models.
  *
  * `placement` is a host-supplied placement for its live vehicles, or null.
  * @param {{surface: object, source?: object, placement?: object|null,
- *   displayParams?: () => object|null, resolveAsset?: (url: string) => string}} options
+ *   resolveAsset?: (url: string) => string}} options
  * @returns {object}
  */
 export function createApplicationTransit({
   surface,
   source,
   placement = null,
-  displayParams = null,
   resolveAsset,
 }) {
   if (!surface?.groundFloor || !surface?.meshFloor)
@@ -55,7 +52,6 @@ export function createApplicationTransit({
       },
       mesh: { sampleMeshFloorCells: meshFloor.sampleMeshFloorCells },
       fleet: fleetModelServices({
-        display: displayParams,
         ...(resolveAsset ? { resolveAsset } : {}),
       }),
     },

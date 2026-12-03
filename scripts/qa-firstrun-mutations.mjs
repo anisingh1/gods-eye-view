@@ -133,23 +133,10 @@ const MUTATIONS = [
     to: 'isActive: () => !closing,',
   },
   {
-    defect: 'the launcher stops yielding and fights Cockpit/Scenes for ESC',
-    file: 'module',
-    from: 'if (revealed && blocked) yieldToExclusiveSurface();\n    else if (!revealed && !blocked) reveal();',
-    to: 'if (!revealed) reveal();',
-  },
-  {
     defect: 'nothing watches for another surface taking the screen',
     file: 'module',
     from: "    surfaceObserver?.observe(documentRef.body, {\n      attributes: true,\n      attributeFilter: ['class'],\n    });",
     to: '    /* observer never attached */',
-  },
-  {
-    defect:
-      'cockpit drops off the exclusive list and can stack with the launcher',
-    file: 'surfaces',
-    from: "export const EXCLUSIVE_SURFACE_CLASSES = Object.freeze([\n  'cockpit-mode',",
-    to: 'export const EXCLUSIVE_SURFACE_CLASSES = Object.freeze([',
   },
   {
     defect: 'a scene hides the launcher in CSS but the JS never learns of it',
@@ -183,15 +170,6 @@ const MUTATIONS = [
     file: 'keyboard',
     from: ' || event.defaultPrevented',
     to: '    /* belt removed */',
-  },
-  {
-    // Anchored past the call so it lands on the Cockpit utility disclosure's
-    // Escape claim and nowhere else.
-    defect:
-      'a Cockpit utility disclosure returns to stopPropagation, so later document listeners also act on its ESC',
-    file: 'radio',
-    from: "      event.stopImmediatePropagation();\n      const kind = displayOpen ? 'display' : 'radio';",
-    to: "      event.stopPropagation();\n      const kind = displayOpen ? 'display' : 'radio';",
   },
   {
     defect:
@@ -272,12 +250,6 @@ const MUTATIONS = [
     to: "  'Live earthquakes worldwide, straight from USGS',",
   },
   {
-    defect: 'the maintainer-authored first-run line is quietly rewritten',
-    file: 'html',
-    from: 'It feels like a forbidden cockpit—then you realize the sources are public and the data is real.',
-    to: 'A live 3D globe of public data. Pick a view to begin.',
-  },
-  {
     defect: 'the ledgered global-chip defect loses its pointer to the real fix',
     file: 'module',
     from: '    // ends KEY REQUIRED (src/loadingFeedback.js), and the quakes half of the',
@@ -300,12 +272,6 @@ const MUTATIONS = [
     file: 'module',
     from: '          .catch(() => null)\n      : null;',
     to: '          .catch(() => { throw new Error("flight failed"); })\n      : null;',
-  },
-  {
-    defect: 'Explore manually quietly runs a mission instead of nothing',
-    file: 'module',
-    from: "if (mission.kind === 'none') return { ok: true, choice };",
-    to: "if (mission.kind === 'none') return { ok: true, choice, ran: await setLayerEnabled('rocket-launches') };",
   },
   {
     defect: 'an unknown choice is treated as a success',
@@ -388,12 +354,6 @@ const MUTATIONS = [
     to: '  transition:\n    opacity 220ms ease,\n    transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1);',
   },
   {
-    defect: 'the launcher survives Clean-UI and recording mode',
-    file: 'css',
-    from: 'body.ui-clean-view #first-run-launcher,',
-    to: 'body.never-matches-anything #first-run-launcher,',
-  },
-  {
     defect:
       'the flex card defeats [hidden] and sits in the a11y tree pre-reveal',
     file: 'css',
@@ -422,14 +382,6 @@ const MUTATIONS = [
     file: 'css',
     from: '  #first-run-launcher,\n  .first-run-backdrop,\n  .first-run-back,\n  .first-run-missions button,\n  .first-run-link-card,\n  .first-run-link-button,\n  .first-run-enter {\n    transition: none;\n  }\n  /* Scrolling a tile into view must not animate either. */\n  .first-run-choices {\n    scroll-behavior: auto;\n  }',
     to: '  .first-run-nothing {\n    transition: none;\n  }',
-  },
-
-  // ── Markup and startup ordering ───────────────────────────────────────────
-  {
-    defect: 'a mission tile is dropped from the menu',
-    file: 'html',
-    from: '          <UiButton data-first-run-start="space-missions"',
-    to: '      <UiButton data-first-run-start-disabled="space-missions"',
   },
   {
     defect: "the menu order stops matching the owner's",

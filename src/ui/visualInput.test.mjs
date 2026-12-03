@@ -65,16 +65,11 @@ function shortcuts() {
   return { documentRef, calls, controller, press };
 }
 
-test('number keys retain the six style mappings', () => {
+test('retired style shortcuts no longer invoke display actions', () => {
   const f = shortcuts();
   for (const key of ['1', '2', '3', '4', '5', '6', '7', '8', 'Space'])
     f.press(key);
-  assert.deepEqual(
-    f.calls,
-    ['normal', 'retro', 'surveillance', 'thermal', 'anime', 'noir'].map(
-      (style) => ['setStyle', style],
-    ),
-  );
+  assert.deepEqual(f.calls, []);
 });
 
 test('letter shortcuts retain uppercase handling and existing actions', () => {
@@ -82,14 +77,7 @@ test('letter shortcuts retain uppercase handling and existing actions', () => {
   for (const key of ['H', 'o', 'V', 'f', 'D', 'c']) f.press(key);
   assert.deepEqual(
     f.calls,
-    [
-      'toggleHud',
-      'toggleOrbit',
-      'toggleCleanView',
-      'toggleLayers',
-      'cycleDetection',
-      'toggleCctv',
-    ].map((name) => [name]),
+    ['toggleOrbit', 'toggleLayers', 'cycleDetection'].map((name) => [name]),
   );
 });
 
@@ -104,9 +92,9 @@ for (const tag of ['INPUT', 'SELECT', 'TEXTAREA']) {
 
 test('a held key still repeats its shortcut, and Shift is not a chord', () => {
   const f = shortcuts();
-  f.press('h', new Element(), { repeat: true });
-  f.press('C', new Element(), { shiftKey: true });
-  assert.deepEqual(f.calls, [['toggleHud'], ['toggleCctv']]);
+  f.press('o', new Element(), { repeat: true });
+  f.press('F', new Element(), { shiftKey: true });
+  assert.deepEqual(f.calls, [['toggleOrbit'], ['toggleLayers']]);
 });
 
 test('browser and system chords on a shortcut key run no shortcut', () => {
@@ -117,21 +105,21 @@ test('browser and system chords on a shortcut key run no shortcut', () => {
   // Copying (Cmd+C, Ctrl+C) used to turn CCTV on and open the nearest camera.
   assert.deepEqual(f.calls, []);
   f.press('c');
-  assert.deepEqual(f.calls, [['toggleCctv']]);
+  assert.deepEqual(f.calls, []);
 });
 
 test('destroy synchronously removes shortcuts and a replacement binds once', () => {
   const f = shortcuts();
   f.controller.destroy();
   f.controller.destroy();
-  f.press('h');
+  f.press('o');
   assert.deepEqual(f.calls, []);
   assert.equal(f.documentRef.listeners.get('keydown').size, 0);
   const replacement = bindApplicationShortcuts({
     documentRef: f.documentRef,
-    actions: { toggleHud: () => f.calls.push('new') },
+    actions: { toggleOrbit: () => f.calls.push('new') },
   });
-  f.press('h');
+  f.press('o');
   assert.deepEqual(f.calls, ['new']);
   replacement.destroy();
 });

@@ -12,7 +12,6 @@ import {
   syncModulatedCommand,
   visitModels,
 } from './screenModulation.js';
-import { createCyberSonarSampler, cyberSonarSector } from '../../cyberSonar.js';
 
 const sweep = (extra = {}) => ({
   center: { x: 500, y: 400 },
@@ -167,45 +166,6 @@ test('render demand follows batch bounds, including horizon culling, without far
   command.cull = false;
   assert.equal(isModulatedCommandVisible(command, frame), true);
   assert.equal(isModulatedCommandVisible({}, frame), true);
-});
-
-test('the CPU sampler of a sector matches the sweep it was made from', () => {
-  const values = {
-    cyberSonarOpacity: '62',
-    cyberSonarSector: '40',
-    cyberSonarRange: '110',
-  };
-  const root = { dataset: values };
-  for (const now of [0, 1234, 4100]) {
-    const reference = createCyberSonarSampler(1000, 800, now, root);
-    const sampler = sectorSampler(
-      normalizeSector(cyberSonarSector(1000, 800, now, { root })),
-    );
-    for (let x = 0; x < 1000; x += 33)
-      for (let y = 0; y < 800; y += 31)
-        assert.ok(
-          Math.abs(sampler.at(x, y) - reference.at(x, y)) < 1e-9,
-          `${now} ${x},${y}`,
-        );
-    for (const factor of [reference.floor, 0.9, 1]) {
-      const base = { red: 0.3, green: 0.6, blue: 0.9 };
-      const a = reference.tint(base, factor, {});
-      const b = sampler.tint(base, factor, {});
-      for (const c of ['red', 'green', 'blue'])
-        assert.ok(Math.abs(a[c] - b[c]) < 0.003, `${factor} ${c}`);
-    }
-  }
-  // At rest the sweep holds every contact at the neutral level and tint.
-  const rest = sectorSampler(
-    normalizeSector(cyberSonarSector(1000, 800, 0, { root, sweeping: false })),
-  );
-  const reference = createCyberSonarSampler(1000, 800, 0, root);
-  assert.ok(Math.abs(rest.at(10, 10) - reference.neutral) < 1e-9);
-  const base = { red: 0.3, green: 0.6, blue: 0.9 };
-  const a = reference.tint(base, reference.neutral, {});
-  const b = rest.tint(base, rest.at(10, 10), {});
-  for (const c of ['red', 'green', 'blue'])
-    assert.ok(Math.abs(a[c] - b[c]) < 0.003, c);
 });
 
 test('model walk never enumerates native contact or EntityCluster records', () => {

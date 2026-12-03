@@ -207,9 +207,6 @@ test('before anything publishes, the chips hold their resting labels', (t) => {
   assert.equal($('#traffic-sync-chip').classList.contains('visible'), false);
   assert.equal($('#traffic-sync-label').textContent, 'syncing road network');
   assert.equal($('#traffic-sync-progress').textContent, '0%');
-  assert.equal($('#cctv-sync-chip').classList.contains('visible'), false);
-  assert.equal($('#cctv-sync-label').textContent, 'loading frames');
-  assert.equal($('#cctv-sync-progress').textContent, '0/0');
 });
 
 test('the chips render what the status store publishes', async (t) => {
@@ -226,12 +223,7 @@ test('the chips render what the status store publishes', async (t) => {
     immediate: true,
     progress: '',
   });
-  store.publishCctv({
-    visible: true,
-    label: 'camera grid ready',
-    immediate: false,
-    progress: '12/12',
-  });
+
   await rendered();
   assert.equal($('#global-loading-status').hidden, false);
   assert.equal($('#global-loading-status').dataset.state, 'complete');
@@ -240,8 +232,7 @@ test('the chips render what the status store publishes', async (t) => {
   assert.equal($('#traffic-sync-chip').classList.contains('visible'), true);
   assert.equal($('#traffic-sync-label').textContent, 'road network ready');
   assert.equal($('#traffic-sync-progress').textContent, '');
-  assert.equal($('#cctv-sync-chip').classList.contains('visible'), true);
-  assert.equal($('#cctv-sync-progress').textContent, '12/12');
+
   $('#traffic-sync-chip').classList.add('panel-avoid');
   store.publishTraffic({
     visible: false,

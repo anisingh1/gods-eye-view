@@ -3,7 +3,7 @@ import '../testSupport/registerDom.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp, h, onMounted } from 'vue';
-import { startGuide } from './omnibarGuide.js';
+import { FEATURE_GUIDES, startGuide } from './omnibarGuide.js';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const $ = (selector) => document.querySelector(selector);
@@ -16,6 +16,31 @@ function fixture(t) {
   t.after(() => $('.gev-guide-close')?.click());
   return { target, field };
 }
+
+test('Share, Tilt and Globe guides use search instead of removed toolbar buttons', (t) => {
+  const { field } = fixture(t);
+  field.id = 'gev-omnibar-input';
+  const list = document.body.appendChild(document.createElement('ul'));
+  list.id = 'gev-omnibar-list';
+  for (const [feature, label] of [
+    ['share', 'Share this view'],
+    ['tilt', 'Tilt / 3D view'],
+    ['globe', 'Globe view'],
+  ]) {
+    list.replaceChildren();
+    const steps = FEATURE_GUIDES[feature]();
+    assert.equal(steps[0].targets()[0], field);
+    assert.equal(steps[0].done(), false);
+    assert.equal(steps[0].text(), `Type > ${feature}`);
+    const row = list.appendChild(document.createElement('li'));
+    row.className = 'omnibar-item';
+    const text = row.appendChild(document.createElement('span'));
+    text.className = 'omnibar-item-label';
+    text.textContent = label;
+    assert.equal(steps[0].done(), true);
+    assert.equal(steps[1].targets()[0], row);
+  }
+});
 
 test('the walk is the last of the body, takes focus and gives it back', async (t) => {
   const { target, field } = fixture(t);

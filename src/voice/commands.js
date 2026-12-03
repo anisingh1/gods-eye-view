@@ -11,9 +11,6 @@ export function createVoiceCommands(options = {}) {
       ? createVoicePanelHost({
           storage: options.panelStorage,
           clock: options.panelClock,
-          readCockpitState: options.styleManager?.getCockpitState
-            ? () => options.styleManager.getCockpitState()
-            : undefined,
         })
       : null;
   const bind = (settings) =>

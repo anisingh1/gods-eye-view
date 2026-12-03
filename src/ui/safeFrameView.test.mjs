@@ -22,10 +22,7 @@ test('the safe frame shows while a recording composes in it', async (t) => {
     publishSafeFrame: (frame) => store.publishSafeFrame(frame),
   });
   recording.hud = {
-    getMode: () => 'auto',
-    getVariant: () => 'tactical',
-    setMode() {},
-    setVariant() {},
+    setRecording() {},
   };
   t.after(() => recording.destroy());
   const overlay = document.getElementById('safe-frame-overlay');

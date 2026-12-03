@@ -2,10 +2,6 @@ import { msg } from '../i18n/index.js';
 
 /** The layers that get a count tile, in this order: feeds not billed per request. */
 export const COUNT_TILE_LAYERS = Object.freeze([
-  { id: 'flights', label: msg('Flights'), icon: 'flight' },
-  { id: 'satellites', label: msg('Satellites'), icon: 'satellite_alt' },
-  { id: 'cctv', label: msg('Cameras'), icon: 'videocam' },
-  { id: 'ais-live-vessels', label: msg('Vessels'), icon: 'directions_boat' },
   {
     id: 'local-firms',
     label: msg('Fire detections'),

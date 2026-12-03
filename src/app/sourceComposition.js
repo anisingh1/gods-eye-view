@@ -1,5 +1,3 @@
-import { CCTV_SOURCE_METHODS } from '../layers/cctv/sourcePolicy.js';
-
 const contract = (layers, methods) =>
   Object.freeze({
     layers: Object.freeze(layers),
@@ -13,13 +11,6 @@ export const CATALOG_SOURCE_CONTRACTS = Object.freeze({
     ['recent-imagery'],
     ['searchHls', 'getThumbnail', 'getTileTemplate'],
   ),
-  flights: contract(['flights'], ['getSnapshot']),
-  // Optional `getIdentities`: the military registry's background refresh
-  // (src/layers/aircraft/classification.js) needs it; without it the registry
-  // keeps its current classification.
-  military: contract(['military'], ['getSnapshot']),
-  vessels: contract(['ais-live-vessels'], ['getSnapshot']),
-  cctv: contract(['cctv'], CCTV_SOURCE_METHODS),
   radio: contract(['radio'], ['getDirectory', 'recordClick']),
   traffic: contract(
     ['traffic'],
@@ -31,14 +22,10 @@ export const CATALOG_SOURCE_CONTRACTS = Object.freeze({
       'resetFlowTileCache',
     ],
   ),
-  bikeshare: contract(['bikeshare'], ['getStations']),
   installations: contract(
     ['military-installations'],
     ['getMappedSites', 'searchNearby'],
   ),
-  satellites: contract(['satellites'], ['readGroup']),
-  launches: contract(['rocket-launches'], ['getLaunches', 'getActiveTle']),
-  alpr: contract(['alpr-cameras'], ['fetch']),
   firms: contract(['local-firms'], ['getSnapshot']),
   wind: contract(['wind'], ['getSnapshot']),
   weather: contract(

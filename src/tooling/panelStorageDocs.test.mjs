@@ -6,64 +6,6 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
-// scripts/dev-fresh.sh prints a storage key for the reader to set; it must be the key the code writes.
-const DOCUMENTED_KEYS = [
-  ['scripts/dev-fresh.sh', 'godsEyeView.{layout}.panelCollapsed.cctv-panel'],
-];
-
-test('dev-fresh.sh prints the panel storage key the code writes', async () => {
-  const source = await readFile(
-    path.join(root, 'src/ui/panelPositionControls.js'),
-    'utf8',
-  );
-  const version = (name) => {
-    const [, found] =
-      source.match(new RegExp(`const ${name} = '([^']+)';`)) || [];
-    assert.ok(found, `panelPositionControls.js must declare ${name}`);
-    return found;
-  };
-  const position = version('PANEL_POSITION_STORAGE_VERSION');
-  const layout = version('PANEL_LAYOUT_STORAGE_VERSION');
-
-  const seen = new Map();
-  for (const [file, shape] of DOCUMENTED_KEYS) {
-    if (!seen.has(file))
-      seen.set(file, await readFile(path.join(root, file), 'utf8'));
-    const expected = shape
-      .replace('{position}', position)
-      .replace('{layout}', layout);
-    assert.ok(
-      seen.get(file).includes(expected),
-      `${file} must use ${expected}`,
-    );
-  }
-
-  // A document that still names a superseded version sends the reader to a key
-  // nothing writes.
-  for (const [file, content] of seen) {
-    const stalePositions = [
-      ...content.matchAll(/godsEyeView\.(v\d+)\.panelPos/g),
-    ]
-      .map(([, found]) => found)
-      .filter((found) => found !== position);
-    assert.deepEqual(
-      stalePositions,
-      [],
-      `${file} names superseded position keys`,
-    );
-    const staleCollapsed = [
-      ...content.matchAll(/godsEyeView\.(v\d+)\.panelCollapsed/g),
-    ]
-      .map(([, found]) => found)
-      .filter((found) => found !== layout);
-    assert.deepEqual(
-      staleCollapsed,
-      [],
-      `${file} names superseded collapsed-state keys`,
-    );
-  }
-});
-
 test('the documented outcomes hold: default, stored open, stored shut, and a shared view', async () => {
   // The instructions promise two different outcomes; both are exercised here
   // against the code that decides them.
@@ -72,13 +14,13 @@ test('the documented outcomes hold: default, stored open, stored shut, and a sha
   const { presentPanelLocally } = await import('../testSupport/panelState.mjs');
   const { readPanelState } = await import('../ui/rail/panelState.js');
   const html = await readFile(
-    path.join(root, 'src/ui/views/panels/CctvPanel.vue'),
+    path.join(root, 'src/ui/views/panels/RadioPanel.vue'),
     'utf8',
   );
   assert.match(
     html,
-    /<RailPanel id="cctv-panel"[^>]*\bstart-collapsed\b/,
-    'the CCTV panel starts collapsed in the markup',
+    /<RailPanel id="radio-panel"[^>]*\bstart-collapsed\b/,
+    'the Radio panel starts collapsed in the markup',
   );
 
   const saved = {
@@ -107,30 +49,30 @@ test('the documented outcomes hold: default, stored open, stored shut, and a sha
       presentPanel: presentPanelLocally,
       shownPanel: readPanelState,
       layoutRightPanels: () => {},
-      syncCctvPanelViewport: () => {},
+      scheduleLayout: () => {},
       showToast: () => {},
     });
 
     // Nothing stored: the markup default wins, and the panel is collapsed. So
     // deleting the key is a reset, not a way to open the panel.
-    controls._restorePanelCollapsedState('cctv-panel');
+    controls._restorePanelCollapsedState('radio-panel');
     assert.equal(classes.has('collapsed'), true);
 
     // The value the documents tell a reader to set.
-    store.set('godsEyeView.v6.panelCollapsed.cctv-panel', '0');
-    controls._restorePanelCollapsedState('cctv-panel');
+    store.set('godsEyeView.v6.panelCollapsed.radio-panel', '0');
+    controls._restorePanelCollapsedState('radio-panel');
     assert.equal(classes.has('collapsed'), false);
 
     // ...and the opposite value keeps it shut, so '0' is doing the work.
-    store.set('godsEyeView.v6.panelCollapsed.cctv-panel', '1');
-    controls._restorePanelCollapsedState('cctv-panel');
+    store.set('godsEyeView.v6.panelCollapsed.radio-panel', '1');
+    controls._restorePanelCollapsedState('radio-panel');
     assert.equal(classes.has('collapsed'), true);
 
     // A view opened from a share link is laid out from the link: the shell
     // restores with allowStored false, and the stored value is not consulted.
     // This is why the console workaround is documented for ordinary loads only.
-    store.set('godsEyeView.v6.panelCollapsed.cctv-panel', '0');
-    controls._restorePanelCollapsedState('cctv-panel', { allowStored: false });
+    store.set('godsEyeView.v6.panelCollapsed.radio-panel', '0');
+    controls._restorePanelCollapsedState('radio-panel', { allowStored: false });
     assert.equal(
       classes.has('collapsed'),
       true,

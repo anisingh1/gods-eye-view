@@ -19,7 +19,6 @@ import { NavigationController } from './navigationController.js';
 import { MOBILE_TABS, initMobileShell } from './mobileShell.js';
 import CommandDockView from './views/CommandDockView.vue';
 import SceneChromeView from './views/SceneChromeView.vue';
-import { VisualSettings } from './visualSettings.js';
 
 function fixture(t) {
   document.body.replaceChildren();
@@ -32,38 +31,17 @@ function fixture(t) {
   t.after(() => app.unmount());
   const store = useDisplayStore(pinia);
   // VisualSettings publishes through its store; the method needs no more.
-  const settings = Object.assign(Object.create(VisualSettings.prototype), {
-    store,
-    activeStyle: 'normal',
-  });
   const $ = (selector) => document.querySelector(selector);
-  return { $, settings, pinia };
+  return { $, pinia };
 }
 
-test('before VisualSettings publishes, the corner shows NORMAL', (t) => {
+test('scene chrome omits the title branding and removed style indicator', async (t) => {
   const { $ } = fixture(t);
-  assert.equal($('#active-style-name').textContent, 'NORMAL');
-});
-
-test('the corner labels the active style', async (t) => {
-  const { $, settings } = fixture(t);
-  settings._publishActiveStyle('thermal');
-  await nextTick();
-  assert.equal($('#active-style-name').textContent, 'FLIR');
-  settings.activeStyle = 'unlisted';
-  settings._publishActiveStyle();
-  await nextTick();
-  assert.equal($('#active-style-name').textContent, 'UNLISTED');
-});
-
-test('the corner labels the style in the UI language', async (t) => {
-  t.after(() => setLocale('en'));
-  setLocale('ru');
-  const { $, settings } = fixture(t);
-  assert.equal($('#active-style-name').textContent, 'ОБЫЧНЫЙ');
-  settings._publishActiveStyle('noir');
-  await nextTick();
-  assert.equal($('#active-style-name').textContent, 'НУАР');
+  assert.equal($('.title-logo'), null);
+  assert.equal($('.subtitle'), null);
+  const removed = ['#title-wordmark', '#style-indicator', '#active-style-name'];
+  for (const selector of removed)
+    assert.equal($(selector) === null, true, selector);
 });
 
 test('the dock holds the voice control only', (t) => {
@@ -191,8 +169,8 @@ test('closing a sheet returns focus to its tab once the tab bar shows it closed'
   const store = useDisplayStore(pinia);
   // The Cameras sheet's first panel, with its first control.
   const cctv = document.body.appendChild(document.createElement('section'));
-  cctv.id = 'cctv-panel';
-  cctv.appendChild(document.createElement('button')).id = 'cctv-first';
+  cctv.id = 'street-level-panel';
+  cctv.appendChild(document.createElement('button')).id = 'street-level-first';
   const init = () =>
     initMobileShell({
       documentRef: document,
@@ -213,7 +191,7 @@ test('closing a sheet returns focus to its tab once the tab bar shows it closed'
   tab.click();
   await nextTick();
   assert.equal(tab.getAttribute('aria-expanded'), 'true');
-  assert.equal(document.activeElement?.id, 'cctv-first');
+  assert.equal(document.activeElement?.id, 'street-level-first');
   let expandedAtFocus = null;
   tab.addEventListener('focus', () => {
     expandedAtFocus = tab.getAttribute('aria-expanded');
@@ -470,7 +448,7 @@ test('omnibar executes explicit commands and click selections, while guides and 
   assert.deepEqual(globeEvents, []);
   assert.equal(mutations.length, 3);
   await type('> north up');
-  for (const mode of ['scene-playback-mode', 'cockpit-mode']) {
+  for (const mode of ['scene-playback-mode', 'recording-mode']) {
     document.body.classList.add(mode);
     try {
       const escape = new KeyboardEvent('keydown', {
@@ -501,6 +479,23 @@ test('omnibar executes explicit commands and click selections, while guides and 
   await key('Enter');
   assert.equal($('#gev-omnibar [role="alert"]').textContent.trim(), '');
   assert.equal(input.getAttribute('aria-expanded'), 'false');
+});
+
+test('omnibar offers no HUD controls or customization guide', async (t) => {
+  const { $, type } = omnibarFixture(t);
+  for (const query of [
+    'hud',
+    'show hud',
+    'hide hud',
+    'how do i turn on the hud',
+  ]) {
+    await type(query);
+    for (const option of $('#gev-omnibar').querySelectorAll('[role="option"]'))
+      assert.doesNotMatch(
+        option.textContent,
+        /HUD on|HUD off|Show me how.*HUD/i,
+      );
+  }
 });
 
 test('omnibar uses the existing microphone and typed chat controls', async (t) => {
@@ -702,9 +697,9 @@ test('a command leads only on its exact name, and never the mic or cockpit', asy
   }
   // Still offered, after the first row.
   await type('mic');
-  assert.ok(omnibarRows().includes('mic: Talk to GEV'));
+  assert.ok(omnibarRows().includes('mic: Talk to Locus'));
   await type('Fly');
-  assert.ok(omnibarRows().includes('plan: Enter cockpit'));
+  assert.ok(!omnibarRows().includes('plan: Enter cockpit'));
   // A search word alone only finds its command, after the first row.
   await type('Globe');
   assert.equal(first(), 'place: Go to Globe');
@@ -944,9 +939,9 @@ test('place names holding a command word go to the place on Enter', async (t) =>
     await key('Enter');
     assert.equal(searched.at(-1), text);
   }
-  // The plan is still offered, second.
+  // The place remains searchable without offering the removed thermal filter.
   await type('Thermal, California');
-  assert.equal(omnibarRows()[1], 'plan: California · Style: Thermal');
+  assert.ok(!omnibarRows().some((row) => row.includes('Style: Thermal')));
   // A word alone is no action default.
   for (const text of ['music', 'link', 'heat', 'green', 'rotate', 'missions']) {
     await type(text);
@@ -994,13 +989,13 @@ test('a refusal shows the action’s own short reason', async (t) => {
   useOmnibarStore(pinia).connectRunner(async () => ({
     ok: false,
     error: 'internal: no such entity',
-    say: 'I could not find that flight.',
+    say: 'I could not open that view.',
   }));
-  await type('follow ual123');
+  await type('Globe view');
   await key('Enter');
   await new Promise((resolve) => setTimeout(resolve, 0));
   const alert = $('#gev-omnibar [role="alert"]').textContent;
-  assert.match(alert, /I could not find that flight\./);
+  assert.match(alert, /I could not open that view\./);
   assert.doesNotMatch(alert, /internal/);
 });
 
@@ -1062,7 +1057,7 @@ test('"how to measure distance" walks to Draw in Utilities', async (t) => {
 test('the field keeps focus after a command, a plan or a layer runs', async (t) => {
   const { type, key, input } = recordingOmnibar(t, ['cctv']);
   input.focus();
-  for (const text of ['> North up', 'North up', 'show flights', 'noir']) {
+  for (const text of ['> North up', 'North up', 'show flights']) {
     await type(text);
     await key('Enter');
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1138,14 +1133,14 @@ test('outside English a refusal shows the translated message alone', async (t) =
   const { type, key, pinia, $ } = omnibarFixture(t);
   useOmnibarStore(pinia).connectRunner(async () => ({
     ok: false,
-    say: 'I could not find that flight.',
+    say: 'I could not open that view.',
   }));
-  await type('follow ual123');
+  await type('Globe view');
   await key('Enter');
   await new Promise((resolve) => setTimeout(resolve, 0));
   const alert = $('#gev-omnibar [role="alert"]').textContent;
   assert.ok(alert.trim());
-  assert.doesNotMatch(alert, /could not find/);
+  assert.doesNotMatch(alert, /could not open/);
 });
 
 test('a recent place that came from Photon shows the OpenStreetMap credit', async (t) => {
@@ -1299,7 +1294,7 @@ test('a radio verb must apply to the radio', async (t) => {
   ]);
 });
 
-test('Ask GEV is no default for a word or two, and CJK names are places from two characters', async (t) => {
+test('Ask Locus is no default for a word or two, and CJK names are places from two characters', async (t) => {
   const { enter, voiceEvents, searched, input, type } = recordingOmnibar(t);
   // Two letters are too few for a place or a question; "help" may be a
   // place, so it searches rather than asking.
@@ -1408,8 +1403,7 @@ test('a modal dialog kept in a hidden container does not hold the search shortcu
 const ENTER_TABLE = [
   // A switch after its subject, a closing full stop, "please",
   // names that look like questions, words about a layer.
-  ['noir off', 'style(normal)'],
-  ['turn off noir', 'style(normal)'],
+
   ['Show flights.', 'layer(flights,on)'],
   ['please show flights', 'layer(flights,on)'],
   ['North up.', 'globe(northUp)'],
@@ -1535,9 +1529,9 @@ const ENTER_TABLE = [
   ['Close left panel', 'close(left)'],
   ['cockpit', 'search(cockpit)'],
   ['Cockpit Country', 'search(Cockpit Country)'],
-  ['enter cockpit', 'control_cockpit'],
+
   ['mic', 'search(mic)'],
-  ['Talk to GEV', 'mic'],
+  ['Talk to Locus', 'mic'],
   ['display', 'nothing'],
   ['turn on', 'nothing'],
   ['flights', 'layer(flights,on)'],
@@ -1548,10 +1542,9 @@ const ENTER_TABLE = [
   ['Tilt Cove', 'search(Tilt Cove)'],
   ['Satellite Beach', 'search(Satellite Beach)'],
   ['tokyo traffic', 'search(tokyo traffic)'],
-  ['go to tokyo in noir', 'search(tokyo)'],
-  ['go to tokyo, noir', 'search(tokyo)'],
+
   ['go to Tokyo, north up', 'search(tokyo)'],
-  ['take me to Austin in thermal', 'search(austin)'],
+
   ['go to London with flights', 'search(london)'],
   ['go to tokyo show flights', 'search(tokyo)'],
   ['go to Thermal, California', 'search(Thermal, California)'],
@@ -1560,29 +1553,19 @@ const ENTER_TABLE = [
   ['go to cockpit country', 'search(cockpit country)'],
   ['go to Whole Earth Provision', 'search(Whole Earth Provision)'],
   ['go to Austin and show flights', 'fly(austin) + layer(flights,on)'],
-  [
-    'go to Austin and show flights in noir',
-    'fly(austin) + style(noir) + layer(flights,on)',
-  ],
+
   ['show flights near Tokyo', 'fly(tokyo) + layer(flights,on)'],
   ['flights near tokyo', 'fly(tokyo) + layer(flights,on)'],
   ['earthquakes above m5 in japan', 'fly(japan) + layer(earthquakes,on)'],
-  ['go to Paris, Texas and noir', 'fly(paris, texas) + style(noir)'],
-  ['go to tokyo and follow UAL123', 'fly(tokyo) + follow(ual123)'],
+
   // Keywords without a verb ask for nothing, however many clauses: the
   // place after "near" is searched and the plan offered.
-  ['noir and cctv near austin, north up', 'search(austin)'],
-  [
-    'show noir and show cctv near austin, face north',
-    'fly(austin) + style(noir) + layer(cctv,on) + globe(northUp)',
-  ],
-  ['noir', 'style(noir)'],
+
   ['North up', 'globe(northUp)'],
   ['> North up', 'globe(northUp)'],
   ['zoom in', 'adjust_camera_zoom'],
   ['orbit', 'move_camera'],
-  ['follow UAL123', 'follow(ual123)'],
-  ['nearest plane to heathrow', 'select_nearest_aircraft'],
+
   ['東京', 'search(東京)'],
   ['Show Low, AZ', 'search(Show Low, AZ)'],
   ['Paris, Texas', 'search(Paris, Texas)'],
@@ -1665,7 +1648,7 @@ for (const [text, expected] of ENTER_TABLE)
     assert.equal(await enterOutcome(t, text), expected);
   });
 
-// The pointer last on the Ask GEV row, or on a guarded plan, changes
+// The pointer last on the Ask Locus row, or on a guarded plan, changes
 // nothing: Enter still runs the default (or nothing).
 for (const [text, expected] of [
   ['radio near tokyo', 'search(tokyo)'],
@@ -1715,10 +1698,10 @@ test('a row chosen with the keys stays chosen when rows arrive above it', async 
   ]);
   const { type, key, voiceEvents, searched } = recordingOmnibar(t);
   await type('Paris');
-  // Choose Ask GEV, the second row, before the suggestions come in.
+  // Choose Ask Locus, the second row, before the suggestions come in.
   assert.deepEqual(omnibarRows(), [
     'place: Go to Paris',
-    'ask: Ask GEV: “Paris”',
+    'ask: Ask Locus: “Paris”',
   ]);
   await key('ArrowDown');
   await settle();

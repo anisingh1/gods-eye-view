@@ -1,126 +1,154 @@
-import { _initGlobalContextPanel } from './contextBindings.js';
-import {
-  _syncContextModeButtons,
-  _presentContext,
-} from './contextPresentation.js';
-import {
-  _trackContextLayerReaction,
-  _waitForContextLayerSettlement,
-  _captureContextSessionSnapshot,
-  _restoreContextSession,
-  _restoreContextSessionAfterLayerSettles,
-} from './contextSession.js';
-import {
-  _selectContextMode,
-  _deactivateContextForLayerChange,
-  _clearLayersOutsideContextMode,
-} from './contextTransactions.js';
-import { _handleContextLayerChange } from './contextLayerChanges.js';
-import {
-  _runUserFacingContextAction,
-  _claimContextVisualAuthority,
-  getContextModeState,
-  setContextMode,
-  clearSelectedLayers,
-} from './contextActions.js';
-import { connectContextManager } from './contextSubscriptions.js';
+import { t, tn } from '../i18n/index.js';
+import { translateStatusMessage } from './statusText.js';
 
-/**
- * Own Context transactions and controls through explicit layer and
- * presentation ports. The mode switch is presented through `publish`
- * (the app hands it the `gev-context` store) and rendered by the view.
- */
+/** Retained Context actions: nearby installations and clearing selected layers. */
 export class ContextControls {
   constructor({ elements, installations, actions, publish = () => {} }) {
-    Object.assign(this, elements);
-    this.installations = installations;
-    this.actions = actions;
-    this.publish = publish;
-    this._installationsSearchBusy = false;
+    Object.assign(this, elements, { installations, actions, publish });
     this.listeners = new AbortController();
     this.destroyed = false;
     this._dataManager = null;
-    this._contextMode = null;
-    this._contextModeChanging = false;
-    this._contextModeGeneration = 0;
-    this._contextModeEntering = null;
-    this._contextSessionSnapshot = null;
-    this._contextRestoreState = null;
-    this._contextLayerReactionPromises = new Set();
+    this._installationsSearchBusy = false;
     this._preservePanelStateDuringLayerClear = false;
-    /** Layers Context isolation is switching off right now. */
-    this._isolatingLayerIds = new Set();
-    this._userFacingContextNotificationTokens = new Set();
     this._clearSelectedLayersPromise = null;
-    this._clearSelectedLayersManagerPromise = null;
-    this._initGlobalContextPanel();
+    this._installationsSearchBtn?.addEventListener(
+      'click',
+      () => {
+        if (this.destroyed || this._installationsSearchBusy) return;
+        this._installationsSearchBusy = true;
+        this._presentContext();
+        void this._runUserFacingContextAction(async (notificationToken) => {
+          if (!this._dataManager?.layers?.has('military-installations'))
+            throw new Error('Military installations layer unavailable');
+          const enabled = await this._dataManager.setEnabled(
+            'military-installations',
+            true,
+            {
+              origin: 'user',
+              notificationToken,
+            },
+          );
+          if (this.destroyed || enabled === false) return false;
+          const searched = await this.installations.searchNearby();
+          if (this.destroyed || searched === false) return false;
+          const stats = this.installations.getStats();
+          this.showToast(
+            (stats?.statusMessage &&
+              translateStatusMessage(stats.statusMessage)) ||
+              (stats?.status === 'zoom-in'
+                ? t('Zoom in to search mapped installations')
+                : t('Nearby installations refreshed')),
+          );
+          return true;
+        }, t('Nearby installations could not be refreshed; try again')).finally(
+          () => {
+            this._installationsSearchBusy = false;
+            this._presentContext();
+          },
+        );
+      },
+      { signal: this.listeners.signal },
+    );
+    this._presentContext();
   }
-  showToast(...args) {
-    if (!this.destroyed) this.actions.showToast(...args);
+  _presentContext() {
+    if (!this.destroyed)
+      this.publish({ installationsBusy: this._installationsSearchBusy });
   }
-  /**
-   * Whether Context isolation is switching this layer off right now: it is
-   * suspended, and leaving the mode restores it. A switch-off by the user,
-   * inside the mode or out of it, is not.
-   * @param {string} layerId Layer id.
-   * @returns {boolean}
-   */
-  suspendsLayer(layerId) {
-    return this._isolatingLayerIds.has(layerId);
+  connect(manager) {
+    this._dataManager = manager;
   }
-  setClearBusy(...args) {
-    if (!this.destroyed) this.actions.setClearBusy(...args);
+  showToast(message) {
+    if (!this.destroyed) this.actions.showToast(message);
   }
-  get cockpitView() {
-    return this.actions.getCockpit();
+  async _runUserFacingContextAction(
+    operation,
+    message = t('Context could not restore every layer; try again'),
+    { falseIsFailure = true, localizedMessage = null } = {},
+  ) {
+    if (this.destroyed) return false;
+    try {
+      const result = await operation(Symbol('user-facing-context-action'));
+      if (this.destroyed) return false;
+      if (falseIsFailure && result === false)
+        throw new Error('Context action did not complete');
+      return result;
+    } catch (error) {
+      console.warn('[Context] user-facing action failed', error);
+      this.showToast(
+        localizedMessage ||
+          (typeof message === 'function' ? message() : message),
+      );
+      return false;
+    }
   }
-  listen(target, type, callback, options = {}) {
-    target?.addEventListener(type, callback, {
-      ...options,
-      signal: this.listeners.signal,
-    });
+  clearSelectedLayers() {
+    if (this.destroyed)
+      return Promise.resolve({
+        targetIds: [],
+        items: [],
+        clearedIds: [],
+        notClearedIds: [],
+        cancelled: true,
+      });
+    if (this._clearSelectedLayersPromise)
+      return this._clearSelectedLayersPromise;
+    if (!this._dataManager?.clearSelectedLayers)
+      return Promise.reject(new Error('Data manager unavailable'));
+    this._preservePanelStateDuringLayerClear = true;
+    this.actions.setClearBusy(true);
+    this._clearSelectedLayersPromise = Promise.resolve()
+      .then(() =>
+        this._dataManager.clearSelectedLayers({
+          origin: 'user',
+          notificationToken: Symbol('clear-selected-layers'),
+        }),
+      )
+      .then((result) => {
+        if (!result.targetIds.length)
+          this.showToast(t('No selected data layers'));
+        else if (result.notClearedIds.length)
+          this.showToast(
+            tn(
+              result.notClearedIds.length,
+              '{count} data layer could not be cleared',
+              '{count} data layers could not be cleared',
+            ),
+          );
+        else
+          this.showToast(
+            tn(
+              result.clearedIds.length,
+              'Cleared {count} data layer',
+              'Cleared {count} data layers',
+            ),
+          );
+        return result;
+      })
+      .catch((error) => {
+        console.warn('[Data] clear selected layers failed', error);
+        this.showToast(t('Selected data layers could not be cleared'));
+        return {
+          targetIds: [],
+          items: [],
+          clearedIds: [],
+          notClearedIds: [],
+          error,
+        };
+      })
+      .finally(() => {
+        this.actions.setClearBusy(false);
+        this._preservePanelStateDuringLayerClear = false;
+        this._clearSelectedLayersPromise = null;
+      });
+    return this._clearSelectedLayersPromise;
   }
   disconnect() {
-    for (const field of [
-      '_contextManagerUnsubscribe',
-      '_dataManagerBeforeDestroyUnsubscribe',
-      '_dataManagerVisibilityGuardUnsubscribe',
-      '_dataManagerVisibilityRequestUnsubscribe',
-    ]) {
-      this[field]?.();
-      this[field] = null;
-    }
+    this._dataManager = null;
   }
   stop() {
     if (this.destroyed) return;
     this.destroyed = true;
-    this._contextModeGeneration++;
     this.listeners.abort();
   }
-  async restoreForDisposal() {
-    this._contextModeChanging = true;
-    this._contextMode = null;
-    await this._restoreContextSession();
-  }
 }
-
-Object.assign(ContextControls.prototype, {
-  connect: connectContextManager,
-  _initGlobalContextPanel,
-  _syncContextModeButtons,
-  _presentContext,
-  _trackContextLayerReaction,
-  _waitForContextLayerSettlement,
-  _captureContextSessionSnapshot,
-  _restoreContextSession,
-  _restoreContextSessionAfterLayerSettles,
-  _selectContextMode,
-  _deactivateContextForLayerChange,
-  _clearLayersOutsideContextMode,
-  _handleContextLayerChange,
-  _runUserFacingContextAction,
-  _claimContextVisualAuthority,
-  getContextModeState,
-  setContextMode,
-  clearSelectedLayers,
-});

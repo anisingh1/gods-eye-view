@@ -2,14 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setLocale } from '../i18n/index.js';
 import { SdrController } from './controller.js';
-import { localSdrCardView } from '../ui/localSdrPresentation.js';
 
 function makeController() {
   const c = new SdrController({ storage: null, webUsb: null });
   c._device = {};
-  c.state.mode = 'fm';
   const seen = [];
-  c.subscribe?.((s) => seen.push(localSdrCardView(s)));
+  c.subscribe((state) => seen.push(state.seekMessage || state.message));
   c.tuneFm = async (f) => {
     c.state.frequencyHz = f;
     const sr = c.state.sampleRate;
@@ -33,13 +31,11 @@ for (const locale of ['es', 'ru']) {
       const { c, seen } = makeController();
       const peak = await c.seekFm(1);
       assert.ok(peak, 'synthetic peak found');
-      const texts = seen.map((view) => view.statusText);
-      // Every status line shown during and after the seek is in the UI language.
-      for (const text of texts) {
+      for (const text of seen) {
         assert.doesNotMatch(text, /Seeking (up|down)|Scanning \d|Found \d/);
       }
       // Decimal separator follows the locale (98,8 in es and ru).
-      assert.match(texts.at(-1), /98,8/);
+      assert.match(seen.at(-1), /98,8/);
     } finally {
       setLocale('en');
     }
@@ -51,10 +47,9 @@ test('FM seek messages keep their English wording and decimal point', async () =
   const { c, seen } = makeController();
   const peak = await c.seekFm(1);
   assert.ok(peak, 'synthetic peak found');
-  const texts = seen.map((view) => view.statusText);
-  assert.ok(texts.includes('Seeking up…'));
-  assert.ok(texts.includes('Scanning 98.5 MHz…'));
-  assert.match(texts.at(-1), /^Found 98\.8 MHz · \d+\.\d dB$/);
+  assert.ok(seen.includes('Seeking up…'));
+  assert.ok(seen.includes('Scanning 98.5 MHz…'));
+  assert.match(seen.at(-1), /^Found 98\.8 MHz · \d+\.\d dB$/);
 });
 
 for (const locale of ['es', 'ru']) {

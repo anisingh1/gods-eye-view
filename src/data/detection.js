@@ -13,13 +13,12 @@ import {
   appendTransitBracket,
   resolveTier,
   measureTrackLabel,
-  nearFarScale,
   rectIntersectsAny,
 } from './detectionDraw.js';
 import {
   getKeyholeFadeTuning,
   keyholeLabelAlphaFromGeometry,
-} from '../celestialRing.js';
+} from './keyholeFade.js';
 import {
   getQueuedOverlayEntryAlpha,
   registerWorldOverlayPaintLane,
@@ -42,33 +41,19 @@ import {
   canonicalizeDensity,
   defaultDensityForProfile,
   detectionBracketAlpha,
-  detectionHorizontalSector,
   labelBudgetFor,
   normalizeAllocationStrategy,
   normalizeProfile,
   profileForDensity,
   viewScaleForAltitude,
 } from './detectionPolicy.js';
-import { detectionBracketOpacity } from './detectionPresentation.js';
 import { SurfaceOcclusion } from './detectionOcclusion.js';
 import { rendererOf } from '../render/rendererOf.js';
-import {
-  createCyberSonarSampler,
-  cyberSonarFrameDelay,
-  isCyberContactSonarActive as isCyberSonarActive,
-  isCyberContactThemeActive as isCyberMapThemeActive,
-} from '../cyberSonar.js';
-import {
-  awarenessEchoActive,
-  awarenessEchoBracket,
-  awarenessEchoColor,
-  getAwarenessEchoField,
-} from '../awarenessEcho.js';
 
 /**
  * @module detection
  * @description Universal Detection Overlay — renders styled screen-space bounding boxes
- * over tracked objects (vehicles, flights, satellites) through the shared world-overlay
+ * over retained map objects through the shared world-overlay
  * host. Supports five-stop density-derived profiles:
  *
  *   - OFF      — overlay disabled, canvas hidden
@@ -107,40 +92,19 @@ const LABEL_SOLVE_INTERVAL_MS = 125;
 const CARD_ALPHA_HIDING_CALLOUT = 0.5;
 /** Alpha bands retain bracket batching while approximating a continuous radial fade. */
 const BRACKET_ALPHA_STEPS = 4;
-/** Finer bands for Global Context echo brackets, whose fade is animated. */
-const ECHO_ALPHA_STEPS = 8;
 /** Stable per-layer candidate safety cap; independent of density and camera bearing. */
 const LAYER_CANDIDATE_CAP = 2600;
-/**
- * Layers asked for every contact they draw, never a sample. Their feeds run to
- * tens of thousands worldwide (vessels up to 50,000), and a layer samples its
- * whole list before looking at what is in view, so under the cap only one
- * contact in many on screen got a bracket, and rarely the selected one.
- */
-const UNCAPPED_CANDIDATE_LAYERS = new Set([
-  'flights',
-  'military',
-  'ais-live-vessels',
-]);
+/** Relative allocation weights for retained moving-object layers. */
 const LAYER_WEIGHTS = Object.freeze({
-  military: 1.4,
   traffic: 1.15,
-  cctv: 1.1,
-  flights: 1,
-  satellites: 1,
-  bikeshare: 0.9,
-  'ais-live-vessels': 1,
+  transit: 1,
+  rail: 1,
 });
 
 /** @constant {string} FONT - Monospace font used for callsign/overlay text. */
 const FONT = DETECTION_STYLE.font;
 /** @constant {string} MICRO_FONT - Slightly smaller font for the dim altitude micro-field. */
 const MICRO_FONT = DETECTION_STYLE.microFont;
-/** Billboard scale-by-distance curve (mirrors the flight billboards' NearFarScalar) — grows the AIR reticle with the plane as you zoom in. */
-const BILL_NEAR = 1000;
-const BILL_NEAR_SCALE = 3.0;
-const BILL_FAR = 8000000;
-const BILL_FAR_SCALE = 0.5;
 /**
  * Whether `?detectDebug=1` enables the detection mode banner. This developer telemetry
  * defaults off and works in production builds. The same numbers are always available
@@ -208,8 +172,6 @@ const NO_PAINT_RESULT = Object.freeze({
   solvePending: false,
 });
 let _throttleSkipCount = 0;
-let _lastCyberSonarPaintAt = Number.NEGATIVE_INFINITY;
-let _cyberSonarRenderTimer = null;
 /** @type {Function|null} External callback invoked when the detection mode changes */
 let _onModeChange = null;
 /** @type {{surface:HTMLCanvasElement|null,setActive:Function,requestPaint:Function,unregister:Function}|null} */
@@ -237,9 +199,8 @@ let _transitBracketAlpha = 1;
  */
 const _calloutPool = [];
 let _calloutCount = 0;
-/** Cached per-theme plate fills, resolved on style change (never per label). */
+/** Shared callout plate fill, never allocated per label. */
 let _platePaint = DETECTION_THEME_MAP._default.calloutPlate;
-let _platePaintSpace = DETECTION_THEME_MAP._default.calloutPlateSpace;
 /** @type {Object} Active theme palette from THEME_MAP */
 let _theme = THEME_MAP._default;
 /** @type {number} Canonical density stop (0, 25, 50, 75, or 100). */
@@ -298,11 +259,6 @@ const _surfaceSuppressedKeys = new Set();
 const _collected = [];
 /** What each paint asks the layers for, kept rather than made per layer. */
 const _cappedQuery = { mode: '', maxCount: LAYER_CANDIDATE_CAP, seed: 0 };
-const _uncappedQuery = {
-  mode: '',
-  maxCount: Number.POSITIVE_INFINITY,
-  seed: 0,
-};
 /** Per-paint containers, emptied and refilled rather than made per paint. */
 const _selectedIdentities = new Map();
 const _renderIdentities = new Map();
@@ -326,10 +282,6 @@ let _suspendReason = '';
 let _enableTime = 0;
 /** @type {number} Cached monospace glyph advance width (px); measured once on first draw. */
 let _charWidth = 0;
-/** @type {boolean} Whether Cockpit view currently owns the viewport. */
-let _cockpitActive = false;
-/** @type {((event: CustomEvent) => void)|null} */
-let _cockpitModeListener = null;
 
 /**
  * Initializes detection inside the shared world-overlay host and stores
@@ -341,12 +293,6 @@ let _cockpitModeListener = null;
  * @param {Function} onModeChange - Callback invoked with the new mode label string on mode changes.
  */
 export function initDetection(viewer, layers, onModeChange) {
-  if (_cockpitModeListener && typeof window !== 'undefined') {
-    window.removeEventListener(
-      'gev:cockpit-mode-changed',
-      _cockpitModeListener,
-    );
-  }
   _hostLane?.unregister?.();
   _calloutLane?.unregister?.();
   _layers = layers;
@@ -373,15 +319,7 @@ export function initDetection(viewer, layers, onModeChange) {
     target: 'shared',
   });
   _hostSurface = _hostLane.surface;
-  _cockpitModeListener = (event) => {
-    _cockpitActive = event?.detail?.active === true;
-    _hostLane?.requestPaint();
-  };
-  if (typeof window !== 'undefined') {
-    window.addEventListener('gev:cockpit-mode-changed', _cockpitModeListener);
-  }
-
-  setDetectionStyle('normal');
+  _applySurfaceTheme();
   _syncSurfaceVisibility();
   console.log('[Detection] Initialized');
 }
@@ -402,15 +340,6 @@ function _releaseKeptPaintState() {
 
 /** Release the host lane and all retained detection runtime state. */
 export function destroyDetection() {
-  _clearCyberSonarRenderTimer();
-  if (_cockpitModeListener && typeof window !== 'undefined') {
-    window.removeEventListener(
-      'gev:cockpit-mode-changed',
-      _cockpitModeListener,
-    );
-  }
-  _cockpitModeListener = null;
-  _cockpitActive = false;
   _debugBanner = false;
   if (_hostSurface) _hostSurface.style.display = 'none';
   _hostLane?.unregister?.();
@@ -442,25 +371,6 @@ export function destroyDetection() {
   _lastPaintMs = 0;
   _lastSolveMs = 0;
   _throttleSkipCount = 0;
-  _lastCyberSonarPaintAt = Number.NEGATIVE_INFINITY;
-}
-
-function _clearCyberSonarRenderTimer() {
-  if (_cyberSonarRenderTimer != null) {
-    globalThis.clearTimeout?.(_cyberSonarRenderTimer);
-    _cyberSonarRenderTimer = null;
-  }
-}
-
-function _scheduleCyberSonarRender(nowMs) {
-  if (_cyberSonarRenderTimer != null || !globalThis.setTimeout) return;
-  const delay = cyberSonarFrameDelay(_lastCyberSonarPaintAt, nowMs);
-  _cyberSonarRenderTimer = globalThis.setTimeout(() => {
-    _cyberSonarRenderTimer = null;
-    if (isCyberSonarActive()) {
-      governorRequestRender('cyber-sonar-cadence');
-    }
-  }, delay);
 }
 
 /**
@@ -636,22 +546,6 @@ export function getDetectionDiagnostics() {
   return result;
 }
 
-/**
- * Switches the visual theme for detection's host paint lane.
- * @param {string} styleName - Theme key from THEME_MAP (e.g. 'retro', 'surveillance', 'thermal').
- *   Falls back to '_default' for unrecognized names.
- */
-export function setDetectionStyle(styleName) {
-  _theme = THEME_MAP[styleName || 'normal'] || THEME_MAP._default;
-  // Resolve the plate fills once per style change. The callout painter reads
-  // these strings directly, so the hot path never builds a colour.
-  _platePaint = _theme.calloutPlate || THEME_MAP._default.calloutPlate;
-  _platePaintSpace = _theme.calloutPlateSpace || _platePaint;
-  _applySurfaceTheme();
-  // Host invalidation is frame-global, so one request repaints both lanes.
-  _hostLane?.requestPaint();
-}
-
 function _applySurfaceTheme() {
   if (!_hostSurface) return;
   _hostSurface.style.mixBlendMode = _theme.blend;
@@ -711,18 +605,7 @@ function _applyModeState() {
 function _shouldPaintDetectionLane(frame) {
   if (_mode === MODE_OFF || _suspended) return false;
   const layoutChanged = frame.layoutRevision !== _hostLayoutRevision;
-  const nowMs = Number.isFinite(frame.timestamp) ? frame.timestamp : _nowMs();
   _frameCount++;
-  if (isCyberSonarActive()) {
-    const sonarDelay = cyberSonarFrameDelay(_lastCyberSonarPaintAt, nowMs);
-    if (!layoutChanged && sonarDelay > 0) {
-      _scheduleCyberSonarRender(nowMs);
-      return false;
-    }
-  } else {
-    _clearCyberSonarRenderTimer();
-    _lastCyberSonarPaintAt = Number.NEGATIVE_INFINITY;
-  }
   // A skip is a deferral, never a cancellation: without a render hold, the
   // frame this declines may be the only one anybody asked for, so every skip
   // requests a follow-up.
@@ -761,13 +644,6 @@ function _paintDetectionLane(frame) {
   _lastSolveMs = result.solveMs;
   _lastPaintMs = Math.max(0, _lastRenderMs - _lastSolveMs);
   const nowMs = Number.isFinite(frame.timestamp) ? frame.timestamp : _nowMs();
-  if (isCyberSonarActive() && _lastDiagnostics?.visibleCount > 0) {
-    _lastCyberSonarPaintAt = nowMs;
-    _scheduleCyberSonarRender(nowMs);
-  } else {
-    _clearCyberSonarRenderTimer();
-    _lastCyberSonarPaintAt = Number.NEGATIVE_INFINITY;
-  }
   if (_lastDiagnostics) {
     _lastDiagnostics.frameTotalMs = _lastRenderMs;
     _lastDiagnostics.paintMs = _lastPaintMs;
@@ -807,15 +683,12 @@ function _collectDetectableObjects() {
   const objects = _collected;
   objects.length = 0;
   _cappedQuery.mode = label;
-  _uncappedQuery.mode = label;
 
   for (let i = 0; i < _layers.length; i++) {
     const layer = _layers[i];
     if (typeof layer.getDetectableObjects !== 'function') continue;
     try {
-      const items = layer.getDetectableObjects(
-        UNCAPPED_CANDIDATE_LAYERS.has(layer.id) ? _uncappedQuery : _cappedQuery,
-      );
+      const items = layer.getDetectableObjects(_cappedQuery);
       if (items && items.length > 0) {
         const layerId = layer.id;
         for (let j = 0; j < items.length; j++) {
@@ -901,12 +774,7 @@ function _detectionKey(layerId, sourceId) {
 
 function _semanticPriority(obj) {
   if (obj.skipLabel) return 1000;
-  if (obj.tier === 'military') return 120;
-  if (obj.type === 'CAM') return 50;
   if (obj.type === 'VEH') return 35;
-  if (obj.type === 'AIR') return 30;
-  if (obj.type === 'SAT') return 25;
-  if (obj.type === 'SEA') return 25;
   return 10;
 }
 
@@ -1018,8 +886,7 @@ function _stashCallout(entry, acquireFade, keyhole) {
     placement.centerY,
     keyhole,
   );
-  const alpha =
-    acquireFade * temporalAlpha * radialAlpha * (candidate.sonarFactor ?? 1);
+  const alpha = acquireFade * temporalAlpha * radialAlpha;
   if (alpha <= 0.001) return;
 
   let row = _calloutPool[_calloutCount];
@@ -1062,9 +929,7 @@ function _stashCallout(entry, acquireFade, keyhole) {
   row.leadFromY = placement.leadFromY;
   row.leadToX = placement.leadToX;
   row.leadToY = placement.leadToY;
-  // Satellites sit over the high-albedo lit Earth disc far more often than
-  // aircraft do, so the space tier carries the heavier plate.
-  row.plate = candidate.type === 'SAT' ? _platePaintSpace : _platePaint;
+  row.plate = _platePaint;
   // Solved once per candidate, replayed on every frame between solves.
   row.plateScale = candidate.plateScale ?? 1;
   row.accent = candidate.color;
@@ -1204,7 +1069,6 @@ function _materializeCandidate(
     keyholeAlpha,
     placements,
     color: obj._candidateColor,
-    sonarFactor: obj._candidateSonarFactor ?? 1,
     // Costed here rather than in the object sweep: the sweep walks every
     // observation in view, while this runs only for callouts that actually
     // placed — a budgeted handful per frame.
@@ -1235,10 +1099,7 @@ function _drawOverlay(frame) {
   // with every arbiter call in this function — so the frame that paints an
   // animation's final state is the same frame that ends its demand.
   const now = Number.isFinite(frame.timestamp) ? frame.timestamp : _nowMs();
-  const sonarActive = isCyberSonarActive();
-  const cyberMapActive = isCyberMapThemeActive();
-  const sonarSampler = createCyberSonarSampler(width, height, now);
-  const bracketPresentationOpacity = detectionBracketOpacity(_cockpitActive);
+  const bracketPresentationOpacity = 1;
   const shouldSolve =
     _labelSolveDirty || now - _lastLabelSolveAt >= LABEL_SOLVE_INTERVAL_MS;
   const calloutOcclusionRects = frame.uiRects;
@@ -1336,11 +1197,6 @@ function _drawOverlay(frame) {
   const tiers = _theme.tiers || null;
   const colorFor = (key) => (tiers && tiers[key]) || _theme.line;
   const bracketPaths = new Map();
-  // Global Context sonar echoes: a second bracket, banded by strength, around
-  // each flight or vessel a pulse front has just crossed.
-  // Resting pulses light nothing, so the per-contact echo work is skipped.
-  const echoField = awarenessEchoActive(now) ? getAwarenessEchoField() : null;
-  const echoPaths = echoField ? new Array(ECHO_ALPHA_STEPS + 1) : null;
   const pathFor = (map, color, alpha) => {
     const band = Math.max(
       1,
@@ -1361,7 +1217,6 @@ function _drawOverlay(frame) {
 
   let visibleCount = 0;
   const bracketOpacityCounts = { full: 0, partial: 0, hidden: 0 };
-  const aircraftBracketSectors = { left: 0, front: 0, right: 0 };
   let protectedVisibleCount = 0;
   const candidateMap = _candidateMap;
   candidateMap.clear();
@@ -1389,26 +1244,10 @@ function _drawOverlay(frame) {
     const sy =
       (0.5 - (vp1 * px + vp5 * py + vp9 * pz + vp13) * invW * 0.5) * height;
 
-    // Tracked objects (skipLabel) get larger boxes. AIR reticles scale with the
-    // plane's on-screen size (same scaleByDistance curve as the billboards) so
-    // they don't look tiny at altitude; other types keep fixed sizes.
     const isTracked = obj.skipLabel;
     let halfW;
     let halfH;
-    if (obj.type === 'AIR') {
-      const dx = camPos.x - obj.position.x;
-      const dy = camPos.y - obj.position.y;
-      const dz = camPos.z - obj.position.z;
-      const bscale = nearFarScale(
-        Math.sqrt(dx * dx + dy * dy + dz * dz),
-        BILL_NEAR,
-        BILL_NEAR_SCALE,
-        BILL_FAR,
-        BILL_FAR_SCALE,
-      );
-      halfW = _clamp((isTracked ? 14 : 9) * bscale, 7, 48);
-      halfH = _clamp((isTracked ? 11 : 7) * bscale, 5, 38);
-    } else if (obj.tier?.startsWith('transit_') && obj.bracketHalfWidth > 0) {
+    if (obj.tier?.startsWith('transit_') && obj.bracketHalfWidth > 0) {
       halfW = obj.bracketHalfWidth;
       halfH = obj.bracketHalfHeight;
     } else {
@@ -1446,16 +1285,13 @@ function _drawOverlay(frame) {
       }
       if (hidden) continue;
     }
-    const sonarFactor =
-      sonarActive && !obj.skipLabel ? sonarSampler.at(sx, sy) : 1;
-    const sonarLabelFactor = sonarSampler.label(sonarFactor);
     const admissionAlpha = detectionBracketAlpha(
       obj.type,
       keyholeAlpha,
       keyholeOutsideOpacity,
-      cyberMapActive,
+      false,
     );
-    const bracketAlpha = admissionAlpha * sonarFactor;
+    const bracketAlpha = admissionAlpha;
     if (bracketAlpha > 0) {
       const transit = obj.tier?.startsWith('transit_');
       (transit ? appendTransitBracket : appendCornerBracket)(
@@ -1470,26 +1306,6 @@ function _drawOverlay(frame) {
         halfH,
       );
       visibleCount++;
-      if (echoPaths) {
-        // Starts on the contact's bracket and spreads outward as it fades.
-        const echo = awarenessEchoBracket(
-          obj._layerId,
-          obj.position,
-          now,
-          bracketAlpha,
-          ECHO_ALPHA_STEPS,
-        );
-        if (echo)
-          appendCornerBracket(
-            (echoPaths[echo.band] ??= new Path2D()),
-            sx,
-            sy,
-            halfW + echo.spreadPx,
-            halfH + echo.spreadPx,
-          );
-      }
-      if (obj.type === 'AIR')
-        aircraftBracketSectors[detectionHorizontalSector(sx, width)]++;
       if (bracketAlpha >= 1) bracketOpacityCounts.full++;
       else bracketOpacityCounts.partial++;
     } else {
@@ -1519,7 +1335,6 @@ function _drawOverlay(frame) {
     obj._candidateHalfW = halfW;
     obj._candidateHalfH = halfH;
     obj._candidateColor = color;
-    obj._candidateSonarFactor = sonarLabelFactor;
     obj._candidatePrimary = primary;
     obj._candidateMicro = micro;
 
@@ -1636,20 +1451,6 @@ function _drawOverlay(frame) {
       _ctx.stroke(entry.path);
     }
   }
-  if (echoPaths) {
-    _ctx.lineWidth = echoField.echo.lineWidth;
-    _ctx.strokeStyle = awarenessEchoColor(
-      _theme.line,
-      _theme === THEME_MAP._default,
-    );
-    for (let band = 1; band <= ECHO_ALPHA_STEPS; band++) {
-      if (!echoPaths[band]) continue;
-      _ctx.globalAlpha =
-        fade * (band / ECHO_ALPHA_STEPS) * bracketPresentationOpacity;
-      _ctx.stroke(echoPaths[band]);
-    }
-    _ctx.lineWidth = bracketWidth;
-  }
 
   let renderEntries = _labelArbiter.renderEntries(
     candidateMap,
@@ -1705,7 +1506,6 @@ function _drawOverlay(frame) {
       didSolve,
       visibleCount,
       bracketOpacityCounts,
-      aircraftBracketSectors,
       bracketPresentationOpacity,
       protectedVisibleCount,
       collectiveLabelBudget: collectiveBudget,
@@ -1745,7 +1545,6 @@ function _drawOverlay(frame) {
     _lastDiagnostics.didSolve = false;
     _lastDiagnostics.visibleCount = visibleCount;
     _lastDiagnostics.bracketOpacityCounts = bracketOpacityCounts;
-    _lastDiagnostics.aircraftBracketSectors = aircraftBracketSectors;
     _lastDiagnostics.bracketPresentationOpacity = bracketPresentationOpacity;
     _lastDiagnostics.protectedVisibleCount = protectedVisibleCount;
   }

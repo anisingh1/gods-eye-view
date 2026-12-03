@@ -127,25 +127,6 @@ browser keys, host/port and the ordered local provider plugins to this helper.
 in `server/standalone/key-setup.js` and writes to the same root `.env` or
 Pinokio store as before. `vite.config.js` re-exports the default configuration.
 
-## Aircraft and vessel providers
-
-`server/providers/live.js` exports the existing Node middleware factories and
-request helpers. `aircraft/` owns OpenSky state/fallback, military positions,
-enrichment and track endpoints in separate files. `vessels/ais-live.js` owns
-websocket setup and route responses; `vessels/ais-store.js` owns record ingestion,
-static metadata and recent-track storage. Neither area imports globe rendering.
-`common/http.js` owns capped reads/coalescing; `common/query.js` owns query values.
-
-These plugins retain their existing process-scoped caches and server lifetime.
-Importing the entry does not start acquisition. The AIS plugin disposes its
-socket/watchdog on server close and re-reads configuration after restart.
-The portable `gods-eye-view/sources/adsb-lol` export normalizes existing aircraft
-records without importing Node middleware or a renderer. Browser layer/controller
-separation is outside this server extraction.
-The portable `gods-eye-view/sources/planespotters` export reads a Planespotters
-photo answer (upstream or a server's cached shape) into one host-checked,
-credited thumbnail; it has no fetch, DOM or Node dependency.
-
 ## Place-search and routing providers
 
 `gods-eye-view/server/providers/places` exports the Google nearby-place and
@@ -164,25 +145,9 @@ this entry independently and rejects Node imports.
 The browser's direct geocoding, annotation rendering and full Overpass query
 service remain in their existing modules.
 
-## Satellite and launch providers
+## Terrain, traffic and fire providers
 
-`gods-eye-view/server/providers/space` is a Node-only entry for the CelesTrak
-and Launch Library 2 middleware. Separate files under `server/providers/space/`
-own each feed's acquisition, memory/disk cache and error handling. The existing
-local composition mounts them in the same order. Importing the entry performs
-no acquisition; factory calls create independent cache state.
-
-`gods-eye-view/sources/space` owns only fixed upstream URL construction: the
-CelesTrak group/TLE and SATCAT record queries and Launch Library's recent
-30-day detailed feed.
-Callers supply the group or end date and own validation, credentials, transport,
-response limits and cache policy. The boundary gate checks this portable entry
-separately from the Node providers. Satellite rendering and launch replay remain
-in their existing browser modules.
-
-## Terrain, traffic, fires and bike-share providers
-
-`gods-eye-view/server/providers/terrain`, `/traffic`, `/firms` and `/gbfs`
+`gods-eye-view/server/providers/terrain`, `/traffic` and `/firms`
 are separate Node-only entries. Each owns its existing middleware and
 process-scoped cache or request handling. Standalone composition mounts them in
 the original order; their imports do not start acquisition.
@@ -190,7 +155,6 @@ the original order; their imports do not start acquisition.
 `gods-eye-view/sources/terrain` exports existing point-key, retry and cache
 reconstruction mechanics with injectable acquisition dependencies.
 `gods-eye-view/sources/traffic` exports tile math and budget calculations.
-`gods-eye-view/sources/gbfs` exports host/path acceptance and cache-header rules.
 These entries import no Node middleware, application configuration or rendering.
 Callers retain their request admission and transport policy.
 
@@ -203,8 +167,7 @@ The Node provider continues using the same implementation; contract fixtures
 cover malformed rows, acquisition times, empty feeds and the inclusive time
 window. The boundary gate checks each entry independently.
 
-Browser terrain sampling, traffic matching/drawing, fire overlays and bike-share
-layer lifecycle remain in their current modules. This extraction changes no
+Browser terrain sampling, traffic matching/drawing and fire-overlay lifecycle remain in their current modules. This extraction changes no
 source defaults, credentials, quotas, data interpretation or visual behavior.
 
 ## Local search, regional context, voice and setup
@@ -237,44 +200,6 @@ keyless Photon fallback. The application passes this service to location
 controls, annotation resolution and voice/radio actions. Those consumers retain
 framing, landmark recovery, footprint matching and playback decisions. Existing
 reverse geocoding and nearby/text-search routes remain separate.
-
-## Entity lookup provider
-
-A host may find aircraft, ships, cameras and satellites anywhere for the
-search box, beside those already loaded, by passing `entityLookup` to
-`createApplicationControls` (`src/app/controls.js`), next to `placeSearch`:
-
-```js
-entityLookup({ text, at, signal }) => Promise<Array<{
-  kind: 'aircraft' | 'vessel' | 'camera' | 'satellite',
-  id: string, // the id the item's layer holds it under
-  name: string | null,
-  detail?: string | null, // shown beside the name
-  lat: number,
-  lon: number,
-  layerId?: string, // default: flights, ais-live-vessels, cctv, satellites
-  mmsi?: string | null, // a ship's MMSI, when its id is not
-  placed?: boolean, // false: its layer will not draw it at that time
-}>>
-```
-
-`text` is the typed line and `signal` aborts when it changes or the field
-closes. `at` is the world time (epoch ms) while the timeline is held away
-from live, and absent while live: positions are then wanted as of that time.
-An answer marked `placed: false` (no position at that time) is listed with
-its `detail`, and its position, if given, is where it was last seen; picking
-it centres there, if anywhere, and shows its name and `detail` under the
-field instead of waiting for its layer. The search box asks once typing pauses (250 ms), only for a bare
-name, code or number (`lookupQuery` in `src/ui/omnibarRows.js`). Answers
-without an id, without a valid position (unless `placed: false`), and other
-kinds, are left out; eight are
-listed at most (`lookupMatches` in `src/ui/entityLookup.js`). Picking one
-switches its layer on as a click would; one the layer holds (by `id`, else
-by `mmsi`, never by a name) is picked as a Context row picks it, and one it
-does not hold yet is centred on once and picked with the layer's `pickById`
-(`center: false`) when its next load has it, within 20 seconds. It is never
-followed. Rejections are ignored. Without the option the search box finds
-only what is already loaded.
 
 ## Panel controls
 
@@ -405,19 +330,14 @@ ids or reset persistence versions when adding a body. The WEATHER adapter is
 
 ## Visual input
 
-`gods-eye-view/ui/input` exports `bindApplicationShortcuts` and
-`createStyleParameters`. The shortcut binder owns one bubbling keydown listener
-and receives the document, editing target and explicit action callbacks.
-Parameter controls own only the supplied container's generated rows/listeners;
-uniform metadata and read/write/change operations come from the caller.
-Clearing permits reuse; destruction is final. Neither module imports the app,
-renderer, persistence or services. The facade retains panel visibility, share
-restore claims and render scheduling. Both controls are destroyed before the
-facade's asynchronous teardown can yield.
+`gods-eye-view/ui/input` exports `bindApplicationShortcuts`. The shortcut
+binder owns one bubbling keydown listener and receives the document, editing
+target and explicit action callbacks. It imports no renderer, persistence or
+application services and is destroyed before asynchronous shell teardown.
 
 ## Ordinary action buttons
 
-The scene panels view and the CCTV panel draw their action buttons with the shared
+The scene panels view draws its action buttons with the shared
 `gev-action-button` classes in `src/ui/styles/action-button.css`. Feature
 controllers own action dispatch, state, persistence and cleanup, and the views
 preserve IDs and layout hooks.
@@ -431,13 +351,10 @@ the caller.
 
 ## Visual effects
 
-`ui/effects` exports the effects controller and existing preset definitions.
-It owns shader stages and their clock, with explicit render ownership callbacks.
-Construction installs no stages or frame callbacks. Stop animation before
-releasing UI consumers, then destroy to remove owned stages and restore the
-borrowed bloom state. `ui/effects/bloom` exposes the pure intensity/version helpers
-without loading the renderer. UI presentation and product-action coordination
-remain in their callers.
+`ui/effects` owns fixed application post-processing through the renderer's
+effects port: bloom off and sharpen on at 0.8. Construction installs no
+shader presets, user controls or animation callbacks. Teardown disables
+the effects it initialized; UI and action coordination remain with callers.
 
 ## Map Source controls
 
@@ -474,36 +391,17 @@ importing the renderer or station providers. Pure tuner calculations retain
 compatibility exports from the data layer. Disposal revokes DOM listeners and
 subscriptions before ending the active tuning interaction.
 
-### Camera panel controls
-
-`ui/cctv` composes camera controls, frame loading, calibration editing and status
-presentation. It receives DOM elements, the existing camera port and explicit
-application actions; it imports no provider, layer or camera engine. Selection,
-placement, navigation and storage policy remain outside the component family.
-
 ### Context coordination
 
-`ui/context` owns mode controls, transactions, session restoration and manager
-subscriptions. Composition supplies the manager, installations search and
-explicit visual/panel actions. `ui/context/policy` exposes the existing pure
-mode and restoration rules. No source transport or renderer is imported by
-these components; initial state and action results retain their existing shape.
+`ui/context` owns nearby installation search, Clear Selected Layers and
+their subscriptions. Composition supplies the manager, installation search
+and explicit panel actions; no source transport or renderer is imported.
 
 `ui/context/card` lets a custom layer open and close the Context panel's item
 card, and hear when the map selection changes
 (`openContextCard`, `closeContextCard`, `onMapSelectionChanged`). It imports
 nothing: the app's Context connects the card and the selection to it when it
 starts, and until then nothing opens and nothing is heard.
-
-## Cockpit controls
-
-`ui/cockpit` supplies the Cockpit controller and Display portal. Camera updates,
-instruments, Context readouts, briefings, signals, layout and input have separate
-modules. Composition supplies the existing aircraft/awareness operations, terrain
-cache and sampling operations, continuous-render owner and regional briefing
-service. Pure math, utility layout and vision helpers have explicit exports.
-Disposal releases subscriptions and pending work; portal moves preserve the
-original Display groups, independent scroll positions and current focus owner.
 
 ## Scene controls
 
@@ -520,11 +418,7 @@ application's instances. The shell
 imports no standalone bootstrap or concrete live layer implementation.
 The shell reaches the renderer through its ports alone, and loads no
 renderer: given a viewer with no renderer bound, load
-`./render/cesium/unbound` once first, which also provides the celestial
-ring's precise ICRF rotation (`src/sky/icrf.js`; until then the ring uses
-the TEME approximation). Whether Cockpit's aircraft is an entity of the
-viewer's own is the `viewerDrawsEntity` service's to say; the application
-scene supplies it.
+`./render/cesium/unbound` once first.
 Panel layout, position/drag, notices, recording and deferred UI work have separate
 owners with synchronous cleanup. Existing scene, share and HUD engines retain
 their entry points. `ui/styles` loads the ordered stylesheet entry; component
@@ -533,7 +427,7 @@ files retain the original cascade, including responsive and dock refinements.
 ## UI state and Scene actions
 
 `StyleManager.subscribeShareState(listener)` supplies the current shareable
-visual preferences and subsequent settings changes. The built-in share manager
+detection/map preferences and subsequent settings changes. The built-in share manager
 consumes the same updates. `subscribeLocationSearch(listener)` follows the
 current lookup owner across control replacement. `LocationSearch.subscribe`
 provides the corresponding per-owner contract. Changes identify `started`,
@@ -613,19 +507,9 @@ services into each family factory. Standalone provider selection lives in
 `src/standalone/layerSources.js`. The construction export has its own checked
 dependency graph, excluding standalone setup and compatibility layer instances.
 
-Both aircraft layers share the catalog's classification registry; launches use
-its satellites and Contacts uses its aircraft, vessels and installations. Data
-registration, controls and voice actions read those same instances. Destruction
-remains the manager's responsibility; classification also observes application
-abort when startup has not reached registration. Scene engines remain page-owned,
-so this change does not introduce multiple simultaneous viewers.
-
-Direct `src/data` compatibility entries retain their old defaults. Some, such as
-`src/data/aisLiveVessels.js`, no longer re-export testing helpers; their tests
-read the instance's `testing` surface. Browser regression probes use the
-registered instance's testing surface to avoid accidentally inspecting an unused
-compatibility instance. Existing source setters apply only to compatibility
-instances; the normal application supplies its sources at construction.
+Data registration, controls and voice actions read the same catalog instances.
+Destruction remains the manager's responsibility. Scene engines remain
+page-owned; source factories do not introduce simultaneous viewers.
 
 ### Application operations
 
@@ -670,54 +554,22 @@ subscriptions retain their existing event contract.
 ## UI state owners
 
 - `ui/navigation` owns navigation generations, pending search presentation and
-  tracking handoff. It reads Cockpit admission and uses supplied tracking operations.
+  camera handoff, using supplied navigation operations.
 - `ui/share-restoration` owns the initial restore transaction, layer coordinator,
   status notices and gesture/timer cleanup.
 - `share/view-codec` is the share-link codec (`decodeShareView`,
   `encodeShareView`). It is pure (no DOM, no Cesium), so a host's server can
   read a `/share/<code>` link, for example to describe it in link previews.
   `share/link-path` reads and builds the `/share/<code>` address itself.
-- `ui/visual-settings` owns style preferences, detection overrides, display inputs
+- `ui/visual-settings` owns detection overrides, fixed display policy, display inputs
   and IR cleanup. Its engine services and panel operations are explicit.
 - `ui/panel-chrome` owns disclosure, docking, collapse preferences and temporary
-  Cockpit panel snapshots, composing the existing positioning/layout controllers.
+  panel snapshots, composing the existing positioning/layout controllers.
 
 These package groups contain their own dependencies and exclude application
 assembly. `applicationShell` retains composition and compatibility methods;
 those methods delegate to the state owner. Source-based regression checks inspect
 that implementation owner, and browser acceptance exercises the assembled UI.
-
-## Civil-flight records and acquisition
-
-`layers/flights/records` owns metadata, sticky observations, geoid values and
-missing-poll admission. `layers/flights/ingestion` owns the source and request
-lifetime, backoff and freshness state. Both are portable package groups with no
-Cesium, viewer, billboard, model or application imports.
-
-The layer composes these with `snapshotRenderer`, which applies record changes
-to Cesium history and primitives and coordinates existing follow operations.
-Occlusion points live with rendering state. Eviction still releases tracking
-before deleting records; incomplete snapshots retain recent contacts for the
-existing bounded interval. The renderer retains its existing per-frame scratch
-objects; reconciliation occurs on source refresh, not on each frame.
-
-`layers/military/records` and `layers/military/ingestion` have the same portable
-ownership boundary. Military observations retain their aviation-foot readout,
-source-time fallback and model-owned ground policy. The renderer supplies that
-ownership fact and handles stale-ground lifting, Cesium history and primitives;
-record reconciliation does not import the engine or application.
-
-`layers/vessels/records` owns plain AIS metadata, identity by the stable id the
-source gives (an MMSI only for a feed that has nothing else; the MMSI itself is
-an attribute) and bounded retention. `layers/vessels/ingestion` owns source requests and feed state through
-explicit operations. Both exports exclude Cesium, DOM and application assembly.
-The snapshot renderer applies record changes; rendering owns a weak map of
-geometry and billboard resources used by cards, picking and trails.
-
-`gods-eye-view/sources/reference` constructs fresh earthquake, GNSS integrity and bundled cable
-source instances independently of standalone setup. Individual sources remain
-available through their `layers/<family>/source` exports, including `layers/gnss/source`.
-The latter retains the bundled dataset’s attribution and licensing requirements.
 
 ## Geocoding and feature-query providers
 
@@ -754,7 +606,7 @@ An empty search array is a definitive miss. HTTP failures, malformed results
 and oversized responses remain retryable. Attribution identifies OpenStreetMap /
 Nominatim.
 
-Vector tile sources supply traffic roads, ALPR records and keyless military
+Vector tile sources supply traffic roads and keyless military
 areas. Operator-configured Overpass supplies named installations and annotation geometry (administrative boundaries,
 neighborhoods, streets, building/grounds outlines and monument candidates).
 Nominatim forward/reverse lookup does not replace those queries. Layer source
@@ -817,26 +669,12 @@ DOM and platform middleware.
 
 ### Native form fields
 
-Native numeric inputs are rendered by the views that own them; the CCTV pose
-chip renders its inline input in `src/ui/cctv/CctvCalValue.vue`. Static
-selects and number inputs use the same `gev-field` surface, with explicit
-compact and inline densities. Feature owners retain
-option identity/order, bounds, parsing, draft values, input/change timing and
-teardown. CCTV effective-pose conversion and tuner/device operations remain
-feature responsibilities.
-
-The shared stylesheet owns field surfaces and disabled opacity; feature and theme
-palettes use `--gev-field-background`, `--gev-field-border-color`,
-`--gev-field-color` and `--gev-field-disabled-opacity`. Radio retains its own
-compact density and arrow space. CCTV owns calibration editor width in
-`cctv.css`; the shared inline density does not impose a feature-specific width.
-Radio's palette remains an intentional exception.
+Native numeric inputs are rendered by the views that own them; RadioRadio retains its own
+compact density and arrow space. Radio's palette remains an intentional exception.
 
 ### Read-only status badges
 
 Views draw read-only badges with the `gev-status-badge` classes, without
 listeners, status inference or live-region policy. Appearance variants share
-CSS rather than mapping machine states to universal severity. CCTV owns
-frame/source and calibration rules and their data attributes, while Weather
-owns coverage labels. The rail card keeps node identity, header focus,
+CSS rather than mapping machine states to universal severity. owns coverage labels. The rail card keeps node identity, header focus,
 disclosure and teardown, and does not announce every card update.

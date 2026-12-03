@@ -75,7 +75,7 @@ export interface ApplicationHooks {
     allowReload: boolean;
     store: RenderFailureStore;
   }): () => void;
-  /** The Context card's previews of a picked aircraft. */
+  /** Generic glTF model previews drawn into application-owned elements. */
   cardPreviews?: CardPreviews;
 }
 
@@ -104,39 +104,6 @@ export interface CardPreviews {
       onFailed?(): void;
     },
   ): CardPreview<void>;
-  /** A flight's route from `from` to `to` on a small globe, the craft `at`. */
-  route(
-    container: HTMLElement,
-    route: CardRoute,
-    events?: { onFailed?(): void },
-  ): CardPreview<CardRoute>;
-  /** The view ahead from an aircraft's position, height and heading. */
-  cockpit(
-    container: HTMLElement,
-    craft: CardCraft,
-    events?: { onFailed?(): void },
-  ): CardPreview<CardCraft>;
-}
-
-/** A place on a card's route: an airport's code and position, degrees. */
-export interface CardPlace {
-  code?: string;
-  lat: number;
-  lon: number;
-}
-
-export interface CardRoute {
-  from: CardPlace;
-  to: CardPlace;
-  at?: { lat: number; lon: number } | null;
-}
-
-/** An aircraft's position (degrees), height (metres) and heading (degrees). */
-export interface CardCraft {
-  lat: number;
-  lon: number;
-  altitudeM?: number | null;
-  heading?: number | null;
 }
 
 /** One preview: hidden, it rests on its last frame. */

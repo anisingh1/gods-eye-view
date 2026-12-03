@@ -34,18 +34,15 @@ function fixture(t) {
   const finder = useLayerFinderStore(pinia);
   const panel = root.querySelector('#data-panel');
   const list = root.querySelector('#data-toggles');
-  const layers = [
-    'flights',
-    'ais-live-vessels',
-    'weather-radar',
-    'directions',
-  ].map((id) => ({
-    id,
-    name: id,
-    enabled: id === 'flights',
-    showInTogglePanel: true,
-    stats: {},
-  }));
+  const layers = ['transit', 'rail', 'weather-radar', 'directions'].map(
+    (id) => ({
+      id,
+      name: id,
+      enabled: id === 'transit',
+      showInTogglePanel: true,
+      stats: {},
+    }),
+  );
   const rows = new LayerPanel({
     finder,
     getLayers: () => layers,
@@ -94,7 +91,7 @@ test('the public LayerPanel uses its mounted page Finder and leaves a standalone
   const list = document.getElementById('data-toggles');
   const standaloneList = document.createElement('div');
   standaloneList.id = list.id;
-  const layers = ['flights', 'ais-live-vessels', 'weather-radar'].map((id) => ({
+  const layers = ['transit', 'rail', 'weather-radar'].map((id) => ({
     id,
     name: id,
     enabled: false,
@@ -120,7 +117,7 @@ test('the public LayerPanel uses its mounted page Finder and leaves a standalone
   document.getElementById('layer-finder-search-btn').click();
   await nextTick();
   const input = document.getElementById('layer-finder-input');
-  input.value = 'vessels';
+  input.value = 'rail';
   input.dispatchEvent(new Event('input', { bubbles: true }));
   await nextTick();
 
@@ -128,28 +125,24 @@ test('the public LayerPanel uses its mounted page Finder and leaves a standalone
     [...container.querySelectorAll('.data-toggle-row:not(.is-filtered)')].map(
       (row) => row.dataset.layerId,
     );
-  assert.deepEqual(shown(list), ['ais-live-vessels']);
+  assert.deepEqual(shown(list), ['rail']);
   assert.equal(document.querySelector('.layer-finder__empty'), null);
-  assert.deepEqual(shown(standaloneList), [
-    'flights',
-    'ais-live-vessels',
-    'weather-radar',
-  ]);
-  standalone.finder.select({ query: 'flights' });
+  assert.deepEqual(shown(standaloneList), ['transit', 'rail', 'weather-radar']);
+  standalone.finder.select({ query: 'transit' });
   const next = document.body.appendChild(document.createElement('div'));
   standalone.mount(next);
   assert.deepEqual(shown(standaloneList), []);
-  assert.deepEqual(shown(next), ['flights']);
-  const vessel = next.querySelector('[data-layer-id="ais-live-vessels"]');
+  assert.deepEqual(shown(next), ['transit']);
+  const vessel = next.querySelector('[data-layer-id="rail"]');
   assert.equal(getComputedStyle(vessel).display, 'none');
   const heading = next.querySelector('.data-layer-group-heading.is-filtered');
   assert.equal(getComputedStyle(heading).display, 'none');
-  assert.deepEqual(shown(list), ['ais-live-vessels']);
+  assert.deepEqual(shown(list), ['rail']);
 
   rows.mount(document.createElement('div'));
   assert.deepEqual(shown(list), []);
   rows.mount(list);
-  assert.deepEqual(shown(list), ['ais-live-vessels']);
+  assert.deepEqual(shown(list), ['rail']);
 });
 
 test('unmounting the old controls leaves the replacement attached to the Finder', (t) => {
@@ -166,11 +159,11 @@ test('unmounting the old controls leaves the replacement attached to the Finder'
     next.remove();
   });
   const finder = useLayerFinderStore(pinia);
-  finder.select({ query: 'flights' });
+  finder.select({ query: 'transit' });
   oldApp.unmount();
 
   assert.equal(finder.controlsMounted, true);
-  assert.equal(finder.inputs().query, 'flights');
+  assert.equal(finder.inputs().query, 'transit');
 });
 
 test('search finds a layer by the name on screen or its English name', async (t) => {
@@ -199,26 +192,26 @@ test('search finds a layer by the name on screen or its English name', async (t)
 test('typing filters prepared rows and a feed refresh still updates them', async (t) => {
   const { layers, list, rows, search, shown } = fixture(t);
   const layerReads = t.mock.method(rows, 'getAll');
-  await search('vesse');
-  await search('vessels');
-  assert.deepEqual(shown(), ['ais-live-vessels']);
+  await search('rai');
+  await search('rail');
+  assert.deepEqual(shown(), ['rail']);
   assert.equal(
     layerReads.mock.callCount(),
     0,
     'search does not reread the presenter inputs',
   );
 
-  const vessels = layers.find(({ id }) => id === 'ais-live-vessels');
-  vessels.stats = { count: 12 };
-  vessels.enabled = true;
+  const rail = layers.find(({ id }) => id === 'rail');
+  rail.stats = { count: 12 };
+  rail.enabled = true;
   rows._refreshTogglePanel();
-  const row = list.querySelector('[data-layer-id="ais-live-vessels"]');
+  const row = list.querySelector('[data-layer-id="rail"]');
   assert.equal(row.querySelector('.data-count').textContent.trim(), '12');
   assert.equal(
     row.querySelector('.data-toggle-btn').classList.contains('active'),
     true,
   );
-  assert.deepEqual(shown(), ['ais-live-vessels']);
+  assert.deepEqual(shown(), ['rail']);
 });
 
 test('On and Off follow whether the layer is enabled', async (t) => {
@@ -229,14 +222,14 @@ test('On and Off follow whether the layer is enabled', async (t) => {
   );
   on.click();
   await flush();
-  assert.deepEqual(shown(), ['flights']);
+  assert.deepEqual(shown(), ['transit']);
   assert.equal(on.getAttribute('aria-pressed'), 'true');
 });
 
 test('Show all layers restores the full list from a further-filtered suggestion', async (t) => {
   const { shown, finder, openFilter, search } = fixture(t);
-  await search('flights');
-  finder.pick(['ais-live-vessels']);
+  await search('transit');
+  finder.pick(['rail']);
   await nextTick();
   assert.ok(
     !document.getElementById('layer-finder-input'),
@@ -247,10 +240,10 @@ test('Show all layers restores the full list from a further-filtered suggestion'
     .find((button) => button.textContent.trim().endsWith('Off'))
     .click();
   await flush();
-  assert.deepEqual(shown(), ['ais-live-vessels']);
+  assert.deepEqual(shown(), ['rail']);
   document.querySelector('[title="Show all layers"]').click();
   await flush();
-  assert.deepEqual(shown(), ['flights', 'ais-live-vessels', 'weather-radar']);
+  assert.deepEqual(shown(), ['transit', 'rail', 'weather-radar']);
   assert.equal(
     document.activeElement,
     document.querySelector('[aria-controls="layer-finder-menu"]'),
@@ -278,7 +271,7 @@ test('Escape in the search field closes it without reaching the panel', async (t
   const { search, panel } = fixture(t);
   let reached = false;
   panel.addEventListener('keydown', () => (reached = true));
-  await search('vessels');
+  await search('rail');
   assert.equal(document.activeElement?.id, 'layer-finder-input');
   document
     .getElementById('layer-finder-input')
@@ -317,9 +310,9 @@ test('the filter menu takes focus, moves with the arrows and closes on Escape', 
 
 test('clearing the Finder shows every row again immediately', async (t) => {
   const { shown, search, list, rows, finder } = fixture(t);
-  const target = list.querySelector('[data-layer-id="flights"]');
-  await search('vessels');
-  assert.deepEqual(shown(), ['ais-live-vessels']);
+  const target = list.querySelector('[data-layer-id="transit"]');
+  await search('rail');
+  assert.deepEqual(shown(), ['rail']);
   finder.clearAll();
   assert.equal(
     target.classList.contains('is-filtered'),
@@ -330,22 +323,22 @@ test('clearing the Finder shows every row again immediately', async (t) => {
   rows.rerender();
   assert.ok(target.classList.contains('gev-voice-focus'));
   await flush();
-  assert.deepEqual(shown(), ['flights', 'ais-live-vessels', 'weather-radar']);
+  assert.deepEqual(shown(), ['transit', 'rail', 'weather-radar']);
 });
 
 test('stock search and voice use the mounted list Finder', async (t) => {
   const { finder, layers, list, shown, search, rows } = fixture(t);
-  finder.select({ query: 'flights' });
-  await search('vessels');
-  assert.deepEqual(shown(), ['ais-live-vessels']);
+  finder.select({ query: 'transit' });
+  await search('rail');
+  assert.deepEqual(shown(), ['rail']);
   assert.equal(document.querySelector('.layer-finder__empty'), null);
   await search('no matching layer');
   assert.ok(document.querySelector('.layer-finder__empty'));
-  await search('vessels');
+  await search('rail');
   rows.rerender();
-  assert.deepEqual(shown(), ['ais-live-vessels']);
+  assert.deepEqual(shown(), ['rail']);
 
-  const target = list.querySelector('[data-layer-id="flights"]');
+  const target = list.querySelector('[data-layer-id="transit"]');
   const scroll = t.mock.method(target, 'scrollIntoView', () => {
     assert.equal(target.classList.contains('is-filtered'), false);
   });
@@ -360,8 +353,8 @@ test('stock search and voice use the mounted list Finder', async (t) => {
     },
   });
   t.after(runner.dispose);
-  const result = await runner('show_data_layers_menu', { layerId: 'flights' });
-  assert.equal(result.focusedLayer?.id, 'flights');
+  const result = await runner('show_data_layers_menu', { layerId: 'transit' });
+  assert.equal(result.focusedLayer?.id, 'transit');
   assert.equal(scroll.mock.callCount(), 1);
   assert.equal(finder.narrowed, false);
   await flush();
@@ -373,9 +366,9 @@ test('stock search and voice use the mounted list Finder', async (t) => {
   assert.equal(finder.inputs().query, 'weather');
   rows.mount(list);
   await flush();
-  await search('flights');
-  assert.deepEqual(shown(), ['flights']);
-  assert.equal(finder.inputs().query, 'flights');
+  await search('transit');
+  assert.deepEqual(shown(), ['transit']);
+  assert.equal(finder.inputs().query, 'transit');
 });
 
 test('the section index has a tick per group and drops filtered groups', async (t) => {
@@ -385,7 +378,7 @@ test('the section index has a tick per group and drops filtered groups', async (
     document.querySelectorAll('.layer-section-index__tick').length,
     2,
   );
-  await search('vessels');
+  await search('rail');
   await flush();
   // One group left: no index.
   assert.equal(
@@ -396,9 +389,9 @@ test('the section index has a tick per group and drops filtered groups', async (
 
 test('suggested layers are picked out, switched on by nobody, and the chip shows every row again', async (t) => {
   const { shown, finder } = fixture(t);
-  finder.pick(['ais-live-vessels', 'weather-radar']);
+  finder.pick(['rail', 'weather-radar']);
   await flush();
-  assert.deepEqual(shown(), ['ais-live-vessels', 'weather-radar']);
+  assert.deepEqual(shown(), ['rail', 'weather-radar']);
   const chip = [...document.querySelectorAll('.layer-finder__chip')].find((b) =>
     /Suggested/.test(b.textContent),
   );
@@ -411,23 +404,23 @@ test('suggested layers are picked out, switched on by nobody, and the chip shows
   );
   assert.equal(
     document
-      .querySelector('[data-layer-id="ais-live-vessels"] .data-toggle-btn')
+      .querySelector('[data-layer-id="rail"] .data-toggle-btn')
       .classList.contains('active'),
     false,
     'nothing is switched on',
   );
   chip.click();
   await flush();
-  assert.deepEqual(shown(), ['flights', 'ais-live-vessels', 'weather-radar']);
+  assert.deepEqual(shown(), ['transit', 'rail', 'weather-radar']);
 });
 
 test('independent apps keep their own selection and Utilities rows stay visible', (t) => {
   const { finder, shown } = fixture(t);
   const other = useLayerFinderStore(createPinia());
   other.pick(['weather-radar']);
-  assert.deepEqual(shown(), ['flights', 'ais-live-vessels', 'weather-radar']);
-  finder.pick(['flights']);
-  assert.deepEqual(shown(), ['flights']);
+  assert.deepEqual(shown(), ['transit', 'rail', 'weather-radar']);
+  finder.pick(['transit']);
+  assert.deepEqual(shown(), ['transit']);
   assert.deepEqual(other.inputs().picked, ['weather-radar']);
   assert.equal(
     document

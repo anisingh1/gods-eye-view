@@ -1,6 +1,6 @@
 /**
  * The action runner with every cross-feature workflow wired to fakes that
- * behave like the real services: aircraft records, an annotation board, OSM
+ * behave like the real services: transit records, an annotation board, OSM
  * places, the real Recent Imagery layer over a manual catalog, the outline
  * ladder with Kathmandu and an ambiguous "Punjab", the referent registry and
  * a turn pointer. Shared by the cross-feature voice contract tests.
@@ -123,24 +123,24 @@ function realImageryLayer() {
 }
 
 /**
- * The runner with every workflow wired: aircraft, annotations, OSM places,
+ * The runner with every workflow wired: transit, annotations, OSM places,
  * imagery, areas, the referent registry and a turn pointer.
  */
 export function harness({
-  flights = null,
+  transit = null,
   pointer = null,
   osmHits = HOSPITALS,
   osmSearch = null,
-  on = ['flights', 'recent-imagery'],
+  on = ['transit', 'recent-imagery'],
 } = {}) {
   const imagery = realImageryLayer();
   const modules = {
-    flights: flights || {
+    transit: transit || {
       getStats: () => ({ count: 3, lastUpdate: Date.now() }),
       getAnalystRecords: () => [
-        { id: 'UAL1', icao24: 'a1', callsign: 'UAL1', lat: 30, lon: -97 },
-        { id: 'DAL2', icao24: 'a2', callsign: 'DAL2', lat: 30.1, lon: -97 },
-        { id: 'SWA3', icao24: 'a3', callsign: 'SWA3', lat: 30.2, lon: -97 },
+        { id: 'BUS1', name: 'BUS1', lat: 30, lon: -97 },
+        { id: 'BUS2', name: 'BUS2', lat: 30.1, lon: -97 },
+        { id: 'BUS3', name: 'BUS3', lat: 30.2, lon: -97 },
       ],
     },
     'osm-places': osmPlacesModule(),

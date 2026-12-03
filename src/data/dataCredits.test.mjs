@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
   DATA_CREDITS,
   LIVEUAMAP_CREDIT,
-  NYC_DOT_DISCLAIMER,
   transitFeedCredit,
 } from './dataCredits.js';
 import { getTransitFeed } from './transitFeeds.js';
@@ -36,63 +35,6 @@ test("Canada's retired AQHI has no credit: no layer reads ECCC data", () => {
   );
 });
 
-test('adsbdb is credited and carries its published route-data restriction', () => {
-  const credit = DATA_CREDITS.find((entry) => entry.key === 'adsbdb');
-  assert.ok(
-    credit,
-    'adsbdb supplies aircraft type and routes and must be credited',
-  );
-  // adsbdb publishes this restriction for its route data. Pin the provider's
-  // credits and restriction here so a later edit cannot silently remove them.
-  assert.match(credit.html, /David Taylor, Edinburgh/);
-  assert.match(credit.html, /Jim Mason, Glasgow/);
-  assert.match(
-    credit.html,
-    /may not be\s+copied, published, or incorporated into other databases/,
-  );
-  assert.match(credit.html, /explicit permission of David J Taylor, Edinburgh/);
-  assert.match(credit.html, /PlaneBase/);
-  assert.match(credit.html, /Guillaume Michel/);
-  assert.match(credit.html, /href="https:\/\/www\.adsbdb\.com"/);
-});
-
-test('Planespotters is credited with a plain followable link', () => {
-  const credit = DATA_CREDITS.find((entry) => entry.key === 'planespotters');
-  assert.ok(credit, 'the tracked aircraft photos come from Planespotters');
-  assert.match(credit.html, /href="https:\/\/www\.planespotters\.net"/);
-  assert.doesNotMatch(credit.html, /nofollow/);
-});
-
-test('Open Vessel Photos is credited with a plain followable link', () => {
-  const credit = DATA_CREDITS.find((entry) => entry.key === 'openvesselphotos');
-  assert.ok(credit, 'the selected vessel photos come from Open Vessel Photos');
-  assert.match(credit.html, /href="https:\/\/openvesselphotos\.org"/);
-  assert.doesNotMatch(credit.html, /nofollow/);
-});
-
-test('the UCS Satellite Database is acknowledged with its version and webpage', () => {
-  // UCS database manual, section 3: references name the version (the Excel
-  // file's name) and link www.ucsusa.org/satellite_database.
-  const credit = DATA_CREDITS.find(
-    (entry) => entry.key === 'ucs-satellite-database',
-  );
-  assert.ok(credit, 'the satellite classes and operators come from UCS');
-  assert.match(credit.html, /UCS-Satellite-Database 5-1-2023/);
-  assert.match(
-    credit.html,
-    /href="https:\/\/www\.ucsusa\.org\/satellite_database"/,
-  );
-});
-
-test('the imaging sensor swaths credit operator and agency specifications', () => {
-  // Each sensor-pack entry cites its operator's or agency's own pages;
-  // no aggregator database is credited.
-  const credit = DATA_CREDITS.find((entry) => entry.key === 'imaging-sensors');
-  assert.ok(credit, 'the orbital zoom caps come from the sensor pack');
-  assert.match(credit.html, /operator and agency specifications/);
-  assert.doesNotMatch(credit.html, /OSCAR|wmo\.int/);
-});
-
 test('OpenStreetMap has one generic data credit with separate tile and names distributors', () => {
   const osm = DATA_CREDITS.filter((entry) =>
     entry.html.includes('openstreetmap.org/copyright'),
@@ -121,38 +63,6 @@ test('the Data attribution list holds the OpenStreetMap and OpenMapTiles credits
     DATA_CREDITS.find((credit) => credit.key === 'openfreemap').html,
     /openmaptiles\.org/,
   );
-});
-
-test('the NYC camera credit carries NYC DOT’s requested disclaimer', () => {
-  const credit = DATA_CREDITS.find((entry) => entry.key === 'nyc-cctv');
-  assert.ok(credit, 'NYC DOT camera frames must be credited');
-  assert.ok(credit.html.includes(NYC_DOT_DISCLAIMER));
-  assert.match(credit.html, /make no representation as to the accuracy/);
-  assert.match(credit.html, /observe posted signage/);
-});
-
-test('the Ontario 511 camera credit carries the licence attribution statement', () => {
-  const credit = DATA_CREDITS.find((entry) => entry.key === 'ontario-511-cctv');
-  assert.ok(credit, 'Ontario 511 camera frames must be credited');
-  assert.ok(
-    credit.html.includes(
-      'Contains information licensed under the <a href="https://www.ontario.ca/page/open-government-licence-ontario"',
-    ),
-  );
-  assert.match(credit.html, />Open Government Licence – Ontario<\/a>/);
-  assert.match(credit.html, /Provided as is, without warranty/);
-});
-
-test("the Houston camera credit names TranStar's terms and the permission they require", () => {
-  const credit = DATA_CREDITS.find((entry) => entry.key === 'houston-cctv');
-  assert.ok(credit, 'Houston TranStar camera frames must be credited');
-  assert.match(credit.html, /\(Houston, when enabled\)/);
-  assert.ok(
-    credit.html.includes(
-      'href="https://traffic.houstontranstar.org/disclaimer.aspx"',
-    ),
-  );
-  assert.match(credit.html, /TxDOT's written permission/);
 });
 
 test('every Street Level imagery source is in the attribution lightbox', () => {
@@ -280,20 +190,6 @@ test('the News layer credits its built-in sources', () => {
     'Liveuamap is credited only once its key is in use',
   );
   assert.doesNotMatch(credit('news').html, /No single provider/);
-});
-
-test('the PR #1506 camera packs are credited with their sources and terms', () => {
-  const html = (key) => DATA_CREDITS.find((entry) => entry.key === key)?.html;
-  assert.match(html('ottawa-cctv') || '', /traffic\.ottawa\.ca/);
-  assert.match(html('quebec-cctv') || '', /CC BY 4\.0/);
-  assert.match(html('quebec-cctv') || '', /OpenStreetMap contributors/);
-  assert.match(html('tripcheck-cctv') || '', /courtesy of ODOT/);
-  // MLIT's terms ask for the source in this form, with the page link.
-  assert.match(html('mlit-river-cctv') || '', /出典：国土交通省/);
-  assert.match(
-    html('mlit-river-cctv') || '',
-    /href="https:\/\/www\.river\.go\.jp\//,
-  );
 });
 
 test('Warsaw and Poznań credits carry the data date their licences ask for', () => {

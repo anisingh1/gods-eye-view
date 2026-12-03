@@ -12,8 +12,8 @@ import { useLayerCountsStore } from './stores/layerCounts.js';
 const hidden = { shown: false, nothingOn: true };
 const empty = { shown: true, nothingOn: true };
 const layersOn = { shown: true, nothingOn: false };
-const satellites = (count, at) => ({
-  counts: [{ layerId: 'satellites', count, at }],
+const fires = (count, at) => ({
+  counts: [{ layerId: 'local-firms', count, at }],
 });
 
 function harness() {
@@ -36,7 +36,7 @@ test('one request per eligible entry, with a half-hour cooldown across owners on
   let asks = 0;
   const getCounts = () => {
     asks++;
-    return satellites(1272, 1);
+    return fires(1272, 1);
   };
   const first = owner(getCounts);
   first.update(hidden);
@@ -46,7 +46,7 @@ test('one request per eligible entry, with a half-hour cooldown across owners on
   assert.equal(asks, 0);
   await first.update(empty);
   assert.equal(asks, 1);
-  assert.equal(store.state.counts.satellites.count, 1272);
+  assert.equal(store.state.counts['local-firms'].count, 1272);
   assert.equal(store.state.lastAttemptAt, 0);
   first.stop();
 
@@ -76,7 +76,7 @@ test('only positive counts for the allowed layers are retained with their timest
     counts: [
       { layerId: 'traffic', count: 50, at: 10 },
       { layerId: 'flights', count: 8700, at: 10 },
-      { layerId: 'satellites', count: 1272, at: 10 },
+      { layerId: 'local-firms', count: 1272, at: 10 },
       { layerId: 'ais-live-vessels', count: 9, at: null },
       { layerId: 'cctv', count: 0, at: 10 },
     ],
@@ -85,9 +85,7 @@ test('only positive counts for the allowed layers are retained with their timest
   live.shown = true;
   await counts.update(empty);
   assert.deepEqual(store.state.counts, {
-    flights: { count: 8700, at: 10 },
-    satellites: { count: 1272, at: 10 },
-    'ais-live-vessels': { count: 9, at: null },
+    'local-firms': { count: 1272, at: 10 },
   });
 });
 
@@ -96,13 +94,13 @@ test('the returned server clock calibrates the displayed age on the local clock'
   const fromServer = 6 * 60 * 60_000;
   const observation = fromServer - 60_000;
   const counts = owner(() => ({
-    ...satellites(1272, observation),
+    ...fires(1272, observation),
     now: fromServer,
   }));
   live.shown = true;
   live.at = fromServer - 2 * 60 * 60_000;
   await counts.update(empty);
-  const row = store.state.counts.satellites;
+  const row = store.state.counts['local-firms'];
   assert.equal(row.count, 1272);
   assert.equal(row.at, live.at - 60_000);
 
@@ -110,7 +108,7 @@ test('the returned server clock calibrates the displayed age on the local clock'
   live.at = fromServer + 2 * 60 * 60_000;
   counts.update(layersOn);
   await counts.update(empty);
-  const recalibrated = store.state.counts.satellites;
+  const recalibrated = store.state.counts['local-firms'];
   assert.equal(recalibrated.at, live.at - 60_000);
 });
 
@@ -131,39 +129,39 @@ test('a complete response withdraws omitted and zero counts', async () => {
   live.at += LAYER_COUNTS_REFETCH_MS;
   response = {
     counts: [
-      { layerId: 'flights', count: 950, at: 2 },
+      { layerId: 'local-firms', count: 950, at: 2 },
       { layerId: 'cctv', count: 0, at: 2 },
     ],
   };
   counts.update(layersOn);
   await counts.update(empty);
   assert.deepEqual(store.state.counts, {
-    flights: { count: 950, at: 2 },
+    'local-firms': { count: 950, at: 2 },
   });
 });
 
-test('a later satellite snapshot can have more IDs and an older contributing timestamp', async () => {
+test('a later source snapshot can have more IDs and an older contributing timestamp', async () => {
   const { store, live, owner } = harness();
   const hour = 60 * 60_000;
-  let response = satellites(2, 4 * hour);
+  let response = fires(2, 4 * hour);
   const counts = owner(() => response);
   live.shown = true;
   live.at = 5 * hour;
   await counts.update(empty);
-  assert.equal(store.state.counts.satellites.count, 2);
+  assert.equal(store.state.counts['local-firms'].count, 2);
 
   // Restoring an older CelesTrak group adds an ID and lowers the source timestamp.
-  response = satellites(3, 2 * hour);
+  response = fires(3, 2 * hour);
   live.at += LAYER_COUNTS_REFETCH_MS;
   counts.update(layersOn);
   await counts.update(empty);
-  assert.deepEqual(store.state.counts.satellites, {
+  assert.deepEqual(store.state.counts['local-firms'], {
     count: 3,
     at: 2 * hour,
   });
 
   const dated = store.state.counts;
-  response = satellites(4, null);
+  response = fires(4, null);
   live.at += LAYER_COUNTS_REFETCH_MS;
   counts.update(layersOn);
   await counts.update(empty);
@@ -176,7 +174,7 @@ test('a later satellite snapshot can have more IDs and an older contributing tim
 
 test('a malformed response does not retire cached counts', async () => {
   const { store, live, owner } = harness();
-  let response = satellites(1272, 1);
+  let response = fires(1272, 1);
   const counts = owner(() => response);
   live.shown = true;
   await counts.update(empty);
@@ -193,7 +191,7 @@ test('a failed request keeps the known counts and its cooldown', async () => {
   const { store, live, owner } = harness();
   let asks = 0;
   const counts = owner(async () => {
-    if (++asks === 1) return satellites(900, 1);
+    if (++asks === 1) return fires(900, 1);
     throw new TypeError('offline');
   });
   live.shown = true;
@@ -226,13 +224,13 @@ test('hide releases the old request immediately; a late answer cannot touch the 
   const second = counts.update(empty);
   counts.update(layersOn);
   assert.equal(asks.length, 2);
-  asks[0].resolve(satellites(1272, 100));
+  asks[0].resolve(fires(1272, 100));
   await first;
   assert.deepEqual(store.state, { counts: {}, lastAttemptAt: 1 });
   assert.equal(asks[1].signal.aborted, false);
-  asks[1].resolve(satellites(1300, 50));
+  asks[1].resolve(fires(1300, 50));
   await second;
-  assert.equal(store.state.counts.satellites.count, 1300);
+  assert.equal(store.state.counts['local-firms'].count, 1300);
 });
 
 test('a completion that observes a coalesced hide admits one replacement on the next visible sample', async () => {
@@ -244,7 +242,7 @@ test('a completion that observes a coalesced hide admits one replacement on the 
   live.shown = true;
   const first = counts.update(empty);
   live.shown = false;
-  asks[0].resolve(satellites(1272, 100));
+  asks[0].resolve(fires(1272, 100));
   await first;
   assert.ok(asks[0].signal.aborted);
   assert.deepEqual(store.state, { counts: {}, lastAttemptAt: null });
@@ -253,9 +251,9 @@ test('a completion that observes a coalesced hide admits one replacement on the 
   const retry = counts.update(empty);
   counts.update(empty);
   assert.equal(asks.length, 2);
-  asks[1].resolve(satellites(1300, 50));
+  asks[1].resolve(fires(1300, 50));
   await retry;
-  assert.equal(store.state.counts.satellites.count, 1300);
+  assert.equal(store.state.counts['local-firms'].count, 1300);
 });
 
 test('the configured deadline releases a noncooperating request and preserves its cooldown', async (t) => {
@@ -288,11 +286,11 @@ test('the configured deadline releases a noncooperating request and preserves it
   counts.update(layersOn);
   const retry = counts.update(empty);
   assert.equal(asks.length, 2, 'the timed-out attempt is no longer active');
-  asks[1].resolve(satellites(1300, 50));
+  asks[1].resolve(fires(1300, 50));
   await retry;
-  asks[0].resolve(satellites(1272, 100));
+  asks[0].resolve(fires(1272, 100));
   await Promise.resolve();
-  assert.equal(store.state.counts.satellites.count, 1300);
+  assert.equal(store.state.counts['local-firms'].count, 1300);
 });
 
 test('stopping during count reservation prevents the adapter from starting', () => {
@@ -327,22 +325,22 @@ test('stop aborts in-flight work without changing server totals or touching the 
   live.shown = true;
   store.publish({
     ...store.state,
-    counts: { satellites: { count: 900, at: 1 } },
+    counts: { 'local-firms': { count: 900, at: 1 } },
   });
   const request = first.update(empty);
   first.stop();
   assert.ok(signal.aborted);
   assert.equal(store.state.lastAttemptAt, null);
-  assert.equal(store.state.counts.satellites.count, 900);
+  assert.equal(store.state.counts['local-firms'].count, 900);
 
   live.at++;
-  const second = owner(() => satellites(1300, 50));
+  const second = owner(() => fires(1300, 50));
   await second.update(empty);
-  resolve(satellites(1272, 100));
+  resolve(fires(1272, 100));
   await request;
   first.update(empty);
   assert.deepEqual(store.state.counts, {
-    satellites: { count: 1300, at: 50 },
+    'local-firms': { count: 1300, at: 50 },
   });
   assert.equal(store.state.lastAttemptAt, 1);
 });

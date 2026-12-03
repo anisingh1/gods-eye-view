@@ -1,5 +1,4 @@
-// The analyst card's empty notes can be a layer's status line: Local ADS-B
-// with every decoder feed stale, Transit with a quiet feed ("(95s old)") or
+// The analyst card's empty notes can be a layer's status line: Transit with a quiet feed ("(95s old)") or
 // its getStats().coverage text. The card shows them in the UI language; the
 // model gets the English.
 import assert from 'node:assert/strict';
@@ -54,8 +53,6 @@ function notesFor(layerKey, caveat) {
 // Caveat = `${layerKey}: ${getEmptyNote(layerKey)}` (data/analystEngine.js;
 // gevActions.js getEmptyNote → stats.coverage || stats.statusMessage).
 const cases = [
-  ['local-adsb', 'local-adsb: feeds 1090, 978 stale · 0 heard'],
-  ['local-adsb', 'local-adsb: feed 1090 stale · 0 heard'],
   ['transit', 'transit: TTC 0 (95s old)'],
   ['transit', 'transit: TTC 0 · GO Transit 0 (95s old)'],
 ];

@@ -272,6 +272,7 @@ test('unmarkedScript sees toasts behind optional calls and private helpers', () 
 
 test('unmarkedScript sees status text assigned to layer errors and labels', () => {
   const texts = (js) => unmarkedScript('f.js', js).map((f) => f.text);
+  assert.deepEqual(texts('<img @error="failedPhoto = photo.src" />'), []);
   assert.deepEqual(texts("layerState._error = 'live feed unavailable';"), [
     'live feed unavailable',
   ]);

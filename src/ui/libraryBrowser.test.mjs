@@ -33,7 +33,7 @@ test('Browse filters by text, theme and what this instance serves', () => {
     false,
   );
   assert.equal(
-    libraryRowMatches(row('cctv-nyc-dot', { available: false }), {
+    libraryRowMatches(row('gvp-holocene-volcanoes', { available: false }), {
       ...all,
       availableOnly: true,
     }),
@@ -41,15 +41,7 @@ test('Browse filters by text, theme and what this instance serves', () => {
   );
 });
 
-test('the guidance names the exact operator switch', () => {
-  assert.match(
-    libraryReasonText({ ...row('cctv-nyc-dot'), available: false }),
-    /CCTV_NYC_ENABLED=1/,
-  );
-  assert.match(
-    libraryReasonText({ ...row('cctv-nyc-dot'), available: true }),
-    /part of the CCTV layer/,
-  );
+test('unavailable source guidance explains static builds while available datasets need no warning', () => {
   assert.match(
     libraryReasonText({
       ...row('gvp-holocene-volcanoes'),
@@ -75,9 +67,8 @@ test('library features show their manifest card lines on the map', () => {
   });
 });
 
-test('Browse lists what a viewer can add first and packs last', () => {
+test('Browse lists what a viewer can add before unavailable entries', () => {
   const order = sortLibraryRows([
-    row('cctv-nyc-dot', { available: false }),
     row('nasa-eonet-events'),
     row('gvp-holocene-volcanoes', { available: false }),
     row('eia-power-plants'),
@@ -86,14 +77,13 @@ test('Browse lists what a viewer can add first and packs last', () => {
     'nasa-eonet-events',
     'eia-power-plants',
     'gvp-holocene-volcanoes',
-    'cctv-nyc-dot',
   ]);
 });
 
 test('the stat tiles summarise the library in words and compact numbers', () => {
   const tiles = libraryStatTiles({
-    entries: 8,
-    kinds: { dataset: 3, tiles: 2, pack: 3 },
+    entries: 5,
+    kinds: { dataset: 3, tiles: 2 },
     themes: ['cameras', 'environment', 'events', 'imagery', 'infrastructure'],
     available: 5,
     unavailable: 3,
@@ -105,7 +95,7 @@ test('the stat tiles summarise the library in words and compact numbers', () => 
   assert.deepEqual(
     tiles.map(({ id, value, detail }) => [id, value, detail]),
     [
-      ['entries', '8', '3 datasets · 2 tile layers · 3 packs'],
+      ['entries', '5', '3 datasets · 2 tile layers'],
       ['themes', '5', ''],
       ['added', '2', '1 on the map'],
       ['features', '3.7K', 'from 2 datasets'],
@@ -113,7 +103,7 @@ test('the stat tiles summarise the library in words and compact numbers', () => 
   );
   const empty = libraryStatTiles({
     entries: 1,
-    kinds: { dataset: 1, tiles: 0, pack: 0 },
+    kinds: { dataset: 1, tiles: 0 },
     themes: ['events'],
     available: 1,
     unavailable: 0,
@@ -125,7 +115,7 @@ test('the stat tiles summarise the library in words and compact numbers', () => 
   assert.deepEqual(
     empty.map(({ value, detail }) => [value, detail]),
     [
-      ['1', '1 dataset · 0 tile layers · 0 packs'],
+      ['1', '1 dataset · 0 tile layers'],
       ['1', ''],
       ['0', 'none yet'],
       ['—', 'switch on a dataset to load features'],

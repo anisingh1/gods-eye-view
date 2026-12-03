@@ -8,8 +8,6 @@ import {
   FakeScreenSpaceEventHandler as FakeHandler,
   fakeInput,
 } from './testDoubles.mjs';
-import { sensorPickPosition } from './sensorPick.js';
-import { registerStyleStages } from '../styles/styleStages.js';
 import { claimPointer, releasePointer } from '../data/inputOwnership.js';
 import {
   registerPickOwner,
@@ -130,36 +128,36 @@ test('a click nobody reads is never picked', (t) => {
 });
 
 test('a painted overlay can claim a click before its underlying owner', (t) => {
-  registerPickOwner('satellites', (id) => id === '25544');
-  t.after(() => unregisterPickOwner('satellites'));
-  const h = harness({ pick: () => ({ id: '25544' }) });
+  registerPickOwner('transit', (id) => id === 'bus-1');
+  t.after(() => unregisterPickOwner('transit'));
+  const h = harness({ pick: () => ({ id: 'bus-1' }) });
   t.after(() => h.input.destroy());
   const clicks = [];
 
   h.input.onClick((event) => clicks.push(event.ownerId));
   const offOverlay = h.input.onOverlayClick(({ screenPosition }) => {
     if (screenPosition.x !== 10) return false;
-    clicks.push('mission label');
+    clicks.push('overlay label');
     return true;
   });
   h.input.onPointer('click', () => clicks.push('ambient pointer'));
 
   h.click();
   // The click still reaches every subscriber, as one on the label.
-  assert.deepEqual(clicks, ['mission label', 'ambient pointer', null]);
+  assert.deepEqual(clicks, ['overlay label', 'ambient pointer', null]);
   assert.equal(h.calls.pick, 0);
 
   h.click(11, 10);
   offOverlay();
   h.click();
   assert.deepEqual(clicks, [
-    'mission label',
+    'overlay label',
     'ambient pointer',
     null,
     'ambient pointer',
-    'satellites',
+    'transit',
     'ambient pointer',
-    'satellites',
+    'transit',
   ]);
 });
 
@@ -643,22 +641,7 @@ test('destroy releases holds and the handler, and the scene gets a new one', () 
   next.destroy();
 });
 
-test('sensor styles move the pick to where the picture came from', () => {
-  const stage = { enabled: true, uniforms: { intensity: 1, pixelation: 4 } };
-  const scene = {
-    canvas: { clientWidth: 400, clientHeight: 200, width: 400, height: 200 },
-  };
-  registerStyleStages(scene, { surveillance: stage });
-  const click = { x: 300, y: 50 };
-  const mapped = sensorPickPosition(scene, click, scene.canvas);
-  assert.notDeepEqual([mapped.x, mapped.y], [300, 50]);
-  assert.deepEqual(click, { x: 300, y: 50 }, 'the click is left alone');
-  stage.enabled = false;
-  const plain = sensorPickPosition(scene, click, scene.canvas);
-  assert.deepEqual([plain.x, plain.y], [300, 50]);
-});
-
-test('a move carries its pick-buffer position, sensor-corrected as a click is', (t) => {
+test('a move carries its unmodified CSS pixel position for picking', (t) => {
   const h = harness();
   t.after(() => h.input.destroy());
   Object.assign(h.viewer.scene.canvas, {
@@ -667,20 +650,10 @@ test('a move carries its pick-buffer position, sensor-corrected as a click is', 
     width: 400,
     height: 200,
   });
-  const stage = { enabled: true, uniforms: { intensity: 1, pixelation: 4 } };
-  registerStyleStages(h.viewer, { surveillance: stage });
   const seen = [];
   h.input.onPointer('move', (event) => seen.push(event));
   h.handler.fire(TYPES.MOUSE_MOVE, { endPosition: { x: 300, y: 50 } });
-  const expected = sensorPickPosition(
-    h.viewer,
-    { x: 300, y: 50 },
-    h.viewer.scene.canvas,
-  );
-  assert.deepEqual(
-    [seen[0].pickPosition.x, seen[0].pickPosition.y],
-    [expected.x, expected.y],
-  );
+  assert.deepEqual([seen[0].pickPosition.x, seen[0].pickPosition.y], [300, 50]);
   assert.deepEqual([seen[0].endPosition.x, seen[0].endPosition.y], [300, 50]);
 });
 

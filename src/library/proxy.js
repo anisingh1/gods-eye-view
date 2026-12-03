@@ -65,7 +65,7 @@ export function libraryKeyValue(key, env) {
 /**
  * Availability of every entry on this instance, decided by the operator's
  * environment alone: `GEV_LIBRARY_DISABLE` removes entries, opt-in entries
- * need `GEV_LIBRARY_ENABLE` (or, for a pack, its host's own switch), and a
+ * need `GEV_LIBRARY_ENABLE`, and a
  * keyed entry needs its key. The answer names a reason, never a secret.
  * @param {object[]} entries
  * @param {Record<string, string|undefined>} env
@@ -78,10 +78,7 @@ export function libraryAvailability(entries, env) {
   for (const entry of entries) {
     let reason = null;
     if (disabled.has(entry.id)) reason = 'operator-disabled';
-    else if (entry.kind === 'pack') {
-      if (String(env[entry.pack.env] || '').trim() !== '1')
-        reason = 'operator-opt-in';
-    } else if (entry.licence.operatorOptIn && !enabled.has(entry.id))
+    else if (entry.licence.operatorOptIn && !enabled.has(entry.id))
       reason = 'operator-opt-in';
     else if (entry.source.key && !libraryKeyValue(entry.source.key, env))
       reason = 'key-missing';
@@ -204,8 +201,7 @@ export function createLibraryHandler({
   const inFlight = new Map();
 
   const routed = (entry) =>
-    entry.kind !== 'pack' &&
-    (entry.source.fetch === 'proxied' || proxied(entry) === true);
+    entry.source.fetch === 'proxied' || proxied(entry) === true;
 
   /** The upstream request for `url`, on the manifest's host only. */
   async function upstream(entry, url, { timeoutMs, signal, headers = {} }) {
@@ -485,9 +481,7 @@ export function createLibraryHandler({
             return {
               id,
               ...availability.get(id),
-              ...(entry.kind !== 'pack' &&
-              entry.source.fetch !== 'proxied' &&
-              routed(entry)
+              ...(entry.source.fetch !== 'proxied' && routed(entry)
                 ? { fetch: 'proxied' }
                 : {}),
             };

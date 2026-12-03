@@ -36,10 +36,7 @@ html:is(:lang(zh), :lang(ja)) .pp-mode-btn {
 html:lang(ja) .gev-segment {
   white-space: nowrap;
 }
-
-/* Keep unit symbols in their catalog case, including the cockpit readouts. */
-html:is(:lang(zh), :lang(ja)) #intel-hud *,
-html:is(:lang(zh), :lang(ja)) #cockpit-hud * {
+html:is(:lang(zh), :lang(ja)) #intel-hud * {
   text-transform: none;
 }
 

@@ -405,12 +405,10 @@ function compositionFixture(
       pointer.beginTurn('text', {
         capturedSnapshot: { fresh: true, at: 'text' },
       });
-      referents.recordResult('frame_overhead', {
+      referents.recordResult('analyst_query', {
         ok: true,
-        display: { title: 'One aircraft' },
-        referents: [
-          { n: 1, id: 'aaa111', label: 'Fixture', layerId: 'flights' },
-        ],
+        display: { title: 'One bus' },
+        items: [{ id: 'bus-a', label: 'Fixture', layerKey: 'transit' }],
       });
       assert.ok(pointer.activeSnapshot());
       assert.equal(referents.list().length, 1);

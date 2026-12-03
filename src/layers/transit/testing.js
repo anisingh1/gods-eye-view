@@ -304,11 +304,9 @@ export function createTesting({ state, parts }) {
         };
       });
     },
-    /** What the sprites are currently styled for, and how many rasters exist. */
+    /** Number of cached glyph rasters. */
     _transitStylingForTest() {
       return {
-        stylePreset: state._stylePreset,
-        cockpitVision: state._cockpitVision,
         iconCacheSize: transitIconCacheSize(),
       };
     },

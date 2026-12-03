@@ -18,7 +18,6 @@ import { rendererOf } from '../render/rendererOf.js';
 import { fakeScenePicks } from '../testSupport/fakeCesiumScene.mjs';
 import { inputFor } from './dispatcher.js';
 import { setClickCardHitTest } from '../data/pickRegistry.js';
-import { ROCKET_MISSION_AMBIENT_OVERLAY_SOURCE_ID } from '../layers/launches/policy.js';
 
 /** Cesium's own event types, the ones the input port binds. */
 export const FAKE_EVENT_TYPES = Cesium.ScreenSpaceEventType;
@@ -137,20 +136,19 @@ export function fakeInput(viewer, { now } = {}) {
   };
 }
 
-/** The Space Missions label {@link fakeInputUnderLabel} paints: an
- *  interactive entry of the missions' world-overlay source. */
-export const MISSION_LABEL = Object.freeze({
-  sourceId: ROCKET_MISSION_AMBIENT_OVERLAY_SOURCE_ID,
-  entryId: 'launch:L1',
+/** Generic interactive label painted by {@link fakeInputUnderLabel}. */
+export const OVERLAY_LABEL = Object.freeze({
+  sourceId: 'test-overlay-labels',
+  entryId: 'label:1',
 });
 
 /**
- * `fakeInput` with a Space Missions label painted over the map: while
+ * `fakeInput` with an interactive label painted over the map: while
  * `label.over` is true the label takes each click, so every click subscriber
  * hears it as an overlay click (`event.overlay`) and the geometry beneath it
  * is not picked, and the pick registry names it as the card on top
  * (`clickCard`), as the world-overlay host's hit test names an interactive
- * mission label. `destroy` also clears that hit test.
+ * label. `destroy` also clears that hit test.
  * @param {object} viewer
  * @param {{now?: () => number, beneath?: () => ({sourceId: string, entryId: string}|null)}} [options]
  *   `beneath`: the card painted under the label, on top when the label is
@@ -163,7 +161,7 @@ export function fakeInputUnderLabel(
   const fake = fakeInput(viewer, options);
   const label = { over: false };
   fake.input.onOverlayClick(() => label.over);
-  setClickCardHitTest(() => (label.over ? MISSION_LABEL : beneath()));
+  setClickCardHitTest(() => (label.over ? OVERLAY_LABEL : beneath()));
   return {
     ...fake,
     label,

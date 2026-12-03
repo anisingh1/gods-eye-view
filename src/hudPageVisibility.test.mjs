@@ -22,7 +22,8 @@ registerHooks({
       return {
         format: 'module',
         shortCircuit: true,
-        source: 'export function forward() { return "10SEG55776339"; }\nexport default { forward };\n',
+        source:
+          'export function forward() { return "10SEG55776339"; }\nexport default { forward };\n',
       };
     }
     return next(url, context);
@@ -42,8 +43,7 @@ function installHiddenPage() {
     addEventListener() {},
     removeEventListener() {},
   };
-  const viewer = {
-  };
+  const viewer = {};
   return {
     alt: () => elements.get('hud-alt').textContent,
     viewer,
@@ -62,8 +62,11 @@ test('the HUD readout pauses in a hidden page but keeps updating in an inline pa
   try {
     hud = new IntelHUD(page.viewer, {
       publish: page.publish,
-      camera: fakeCameraPort({ pose: { lat: deg(0.7), lon: deg(-1.2), height: 500 } }).port,
+      camera: fakeCameraPort({
+        pose: { lat: deg(0.7), lon: deg(-1.2), height: 500 },
+      }).port,
     });
+
     hud._visible = true;
 
     t.mock.timers.tick(250);
@@ -83,6 +86,25 @@ test('the HUD readout pauses in a hidden page but keeps updating in an inline pa
   } finally {
     delete globalThis.GEV_EMBED_INLINE;
     hud?.destroy();
+    page.restore();
+  }
+});
+
+test('the Minimal HUD is visible without user-controlled layouts or modes', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const page = installHiddenPage();
+  const hud = new IntelHUD(page.viewer, {
+    camera: fakeCameraPort().port,
+    publish: page.publish,
+  });
+  try {
+    hud._refreshShown = () => {};
+    assert.equal(hud.visible, true);
+    assert.equal(hud._view.active, true);
+    assert.equal(hud._view.variant, 'minimal');
+    assert.equal(hud._view.style, 'dual-reg');
+  } finally {
+    hud.destroy();
     page.restore();
   }
 });

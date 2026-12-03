@@ -4,10 +4,7 @@ import {
   roadModesSimulate,
   trafficSourceLabel,
 } from './roadModes.js';
-import {
-  trafficBucketTier,
-  trafficStyleProfile,
-} from '../../data/trafficPresetStyle.js';
+import { trafficBucketTier } from '../../data/trafficPresetStyle.js';
 import { TRAFFIC_TIMING_ENABLED } from './policy.js';
 import { t, translateKnown } from '../../i18n/index.js';
 import { findFrame } from '../../render/rendererOf.js';
@@ -116,6 +113,7 @@ export function createControls({ state: layerState, parts, source }) {
         params.lines !== layerState._showLines
       ) {
         layerState._showLines = params.lines;
+        parts.raster?.sync();
         // Rebuild in place from the roads on screen: no refetch, no respawn.
         if (layerState._enabled)
           parts.rendering.rebuildHeatLines(
@@ -180,15 +178,6 @@ export function createControls({ state: layerState, parts, source }) {
       if (['none', 'density', 'heatline', 'both'].includes(params.jamViz)) {
         layerState._jamViz = params.jamViz;
       }
-      // Preset-aware dot styling kill switch (owner A/B): 'off' forces the
-      // shipped palette under every post-FX preset. Applies immediately via
-      // in-place restyle — no refetch — so A/B legs share identical dots.
-      if (params.presetDots === 'on' || params.presetDots === 'off') {
-        if (params.presetDots !== layerState._presetDots) {
-          layerState._presetDots = params.presetDots;
-          parts.style.restyleDotsInPlace();
-        }
-      }
     },
 
     /**
@@ -205,7 +194,6 @@ export function createControls({ state: layerState, parts, source }) {
         speedScale: layerState._speedScale,
         uncoveredRoads: layerState._uncoveredMode,
         jamViz: layerState._jamViz,
-        presetDots: layerState._presetDots,
       };
     },
 
@@ -239,6 +227,7 @@ export function createControls({ state: layerState, parts, source }) {
         label: t('Lines'),
         title: t('Road lines colored by live flow: green to red'),
         active: layerState._showLines,
+        disabled: !live,
         params: { lines: !layerState._showLines },
       };
       const dots = {
@@ -250,8 +239,20 @@ export function createControls({ state: layerState, parts, source }) {
       };
       // Lines need live flow. Dots, once hidden (a live choice, a restore or
       // a share link), stay offered so they can always be shown again.
-      const toggles = live ? [lines, dots] : layerState._showDots ? [] : [dots];
+      const toggles =
+        layerState._rasterSupported || live
+          ? [lines, dots]
+          : layerState._showDots
+            ? []
+            : [dots];
       return {
+        info: layerState._rasterSupported
+          ? t(
+              'Traffic lines follow map zoom; moving dots appear below 8 km. Labels are selected in Visual.',
+            )
+          : !live
+            ? t('Traffic lines need live TomTom flow.')
+            : '',
         chips: [
           ...(modes.length > 1
             ? modes.map((mode) => ({
@@ -268,8 +269,7 @@ export function createControls({ state: layerState, parts, source }) {
     },
 
     /**
-     * Return a sub-sampled list of active dot positions for detection overlays
-     * (e.g. CCTV bounding-box rendering).
+     * Return a sub-sampled list of active dot positions for detection overlays.
      *
      * Uses a deterministic stride-based sampling so different seeds yield
      * non-overlapping subsets without sorting or shuffling.
@@ -307,11 +307,7 @@ export function createControls({ state: layerState, parts, source }) {
           // bracket and callout wherever the scene hides its dot.
           depthTested: true,
         };
-        // Live mode: the detection bracket carries the congestion signal —
-        // its canvas sits ABOVE the post-FX chain, so tier colors survive
-        // every preset (owner round 2: "bounding boxes do the heavy
-        // lifting"). Keyless mode sets no tier: contacts keep the stock
-        // 'vehicle' bracket and the keyless experience stays untouched.
+        // Live brackets carry congestion; keyless dots keep the stock tier.
         if (layerState._liveMode) {
           const tier = trafficBucketTier(layerState._dots[i].bucket || 'sim');
           if (tier) entry.tier = tier;
@@ -380,7 +376,9 @@ export function createControls({ state: layerState, parts, source }) {
       // Outstanding flow work counts as loading: the paint race can leave a
       // TomTom request in flight after the roads have settled, and the shared
       // loading batch has to stay open long enough to announce its failure.
+      const raster = parts.raster?.health();
       const loading =
+        raster?.loading ||
         layerState._fetching ||
         layerState._flowPending > 0 ||
         Boolean(layerState._surfaceRefining) ||
@@ -409,11 +407,13 @@ export function createControls({ state: layerState, parts, source }) {
         statusUnavailable: layerState._flowStatusUnavailable,
         roadSource: layerState._roadSource,
       });
+      if (raster?.label) feed.loadingLabel = raster.label;
+      if (raster?.error) feed.error = raster.error;
       return {
         count: layerState._count,
         motion: { ...layerState._motion },
         surfaceBudgetOmitted: layerState._surfaceBudgetOmitted || 0,
-        lastUpdate: layerState._lastUpdate,
+        lastUpdate: raster?.lastUpdate || layerState._lastUpdate,
         recordsRevision: layerState._flowRevision,
         loading,
         mode: feed.mode,
@@ -421,14 +421,15 @@ export function createControls({ state: layerState, parts, source }) {
         // manager reads this as STALE. Any error (flow, roads, detail) reads
         // DEGRADED instead.
         stale: Boolean(
-          layerState._liveMode &&
-          layerState._flowStale &&
-          !(
-            layerState._roadError ||
-            layerState._roadWarning ||
-            layerState._detailError ||
-            feed.error
-          ),
+          raster?.stale ||
+          (layerState._liveMode &&
+            layerState._flowStale &&
+            !(
+              layerState._roadError ||
+              layerState._roadWarning ||
+              layerState._detailError ||
+              feed.error
+            )),
         ),
         oldestTileAt: layerState._flowOldestTileAt ?? null,
         error:
@@ -442,6 +443,7 @@ export function createControls({ state: layerState, parts, source }) {
         detailError: layerState._detailError || null,
         detailLimited: Boolean(layerState._detailLimited),
         flowCoveragePct,
+        trafficTiles: raster?.loaded || 0,
         tilesFetched: getFlowSessionStats().tilesFetched,
         ...(TRAFFIC_TIMING_ENABLED
           ? { trafficTiming: parts.timing.getTrafficTimingDiagnostics() }
@@ -453,12 +455,6 @@ export function createControls({ state: layerState, parts, source }) {
         // Jam-viz prototype diagnostics (additive — harness contract untouched).
         heatLines: layerState._heatLineCount,
         jamViz: layerState._jamViz,
-        // Preset-styling diagnostics (additive): active style + profile.
-        stylePreset: layerState._stylePreset,
-        styleProfile:
-          layerState._presetDots === 'on'
-            ? trafficStyleProfile(layerState._stylePreset)
-            : 'normal',
         // Sync-chip text: shown while busy, and flashed on its own for 1.5 s
         // after each completed load (ui.js _updateTrafficSyncChip semantics).
         // The settled flash carries NO progress number beside it — this label's

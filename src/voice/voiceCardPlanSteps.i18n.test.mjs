@@ -1,5 +1,5 @@
 // Voice card in the UI language: every tool's plan step, the bare "Layer"
-// step, whole error lines and long headlines, the Contacts snapshot clock.
+// step, whole error lines and long headlines, and the snapshot clock.
 // What the model receives stays English.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -101,29 +101,20 @@ function cardAfter(name, result, args = {}) {
 
 const NO_PLACE = {
   ok: false,
-  action: 'select_nearest_aircraft',
+  action: 'fly_to_location',
   stage: 'location',
-  error:
-    'Nearest-aircraft selection needs a preset, place name, or latitude and longitude',
-  feed: {},
+  error: 'Could not arrive at ' + 'Research Campus East '.repeat(6).trim(),
 };
 
 test('an error line shows whole, in every language', () => {
   for (const [locale, expected] of [
     ['en', NO_PLACE.error],
-    [
-      'ru',
-      'Для выбора ближайшего самолёта нужен пресет, название места или широта и долгота',
-    ],
-    [
-      'es',
-      'Para seleccionar la aeronave más cercana se necesita un preajuste, un nombre de lugar o la latitud y la longitud',
-    ],
+    ['ru', 'Не удалось долететь: ' + 'Research Campus East '.repeat(6).trim()],
+    ['es', 'No se pudo llegar a ' + 'Research Campus East '.repeat(6).trim()],
   ]) {
-    const view = inLocale(locale, () =>
-      cardAfter('select_nearest_aircraft', NO_PLACE),
-    );
+    const view = inLocale(locale, () => cardAfter('fly_to_location', NO_PLACE));
     assert.deepEqual(view.result.lines, [expected], locale);
+    assert.ok(view.result.lines[0].length > 80, 'the error is not truncated');
   }
 });
 
@@ -138,7 +129,7 @@ test('a successful line keeps its 80-character cap', () => {
 
 test('a translated analyst headline fits the card title whole', () => {
   const title =
-    'Al menos 12 aeronaves militares en un radio de 40 km de Los Angeles';
+    'Al menos 12 instalaciones militares en un radio de 40 km de Los Angeles';
   const card = () =>
     voiceCardView({
       ...initialVoiceCardState(),
@@ -165,37 +156,12 @@ test('the snapshot time reads as a UTC clock, dated when not today', () => {
   });
 });
 
-test('the Contacts note shows the clock; the model note stays ISO', () => {
-  const evaluatedAt = new Date();
-  evaluatedAt.setUTCHours(14, 32, 5, 0);
-  const iso = evaluatedAt.toISOString();
-  const note = `Contacts panel snapshot at ${iso} — the same retained cohort supplies the card, speech, and follow-up memory.`;
-  const result = {
-    ok: true,
-    count: 12,
-    complete: true,
-    scopeLabel: 'in view',
-    display: { scope: 'in view' },
-    coverage: { note },
-    items: [],
-  };
-  const notes = inLocale('es', () =>
-    presentResult('analyst_query', result).display.notes.join(' | '),
-  );
-  assert.match(notes, /\(14:32:05 UTC\)/);
-  assert.doesNotMatch(notes, /T14:32/);
-  assert.equal(result.coverage.note, note, 'the result is not changed');
-});
-
 test('plan steps and errors name a preset place in the UI language', () => {
   const failed = {
     ok: false,
-    action: 'select_nearest_aircraft',
-    stage: 'nearest',
-    error:
-      'Live Flights is enabled, but no airborne aircraft is loaded in the Tokyo view yet',
-    location: { label: 'Tokyo' },
-    feed: { state: 'nominal' },
+    action: 'fly_to_location',
+    error: 'Could not arrive at Tokyo',
+    query: 'Tokyo',
   };
   assert.equal(
     planStepLabel('fly_to_location', { query: 'Tokyo' }),
@@ -204,16 +170,20 @@ test('plan steps and errors name a preset place in the UI language', () => {
   inLocale('es', () => {
     assert.match(planStepLabel('fly_to_location', { query: 'Tokyo' }), /Tokio/);
     assert.match(
-      planStepLabel('select_nearest_aircraft', { locationId: 'tokyo' }),
+      planStepLabel('fly_to_location', { locationId: 'tokyo' }),
       /Tokio/,
     );
-    const view = cardAfter('select_nearest_aircraft', failed);
+    const view = cardAfter('fly_to_location', failed);
     assert.match(view.result.lines[0], /Tokio/);
   });
   inLocale('ru', () => {
     assert.match(planStepLabel('fly_to_location', { query: 'Tokyo' }), /Токио/);
   });
-  assert.match(failed.error, /Tokyo view/, 'the result stays English');
+  assert.equal(
+    failed.error,
+    'Could not arrive at Tokyo',
+    'the result stays English',
+  );
 });
 
 test('the analyst scope names Los Angeles in the UI language', () => {
@@ -223,7 +193,7 @@ test('the analyst scope names Los Angeles in the UI language', () => {
     complete: false,
     scopeLabel: 'within 40 km of Los Angeles',
     display: { scope: 'within 40 km of Los Angeles' },
-    coverage: { layersQueried: [{ layerKey: 'military' }] },
+    coverage: { layersQueried: [{ layerKey: 'military-installations' }] },
     items: [],
   };
   const title = inLocale(
@@ -255,7 +225,7 @@ test('a preset city id names the city in plan steps and narration', () => {
       assert.doesNotMatch(step(id), /\b(Sf|Nyc|Dc)$/, id);
   });
   inLocale('ru', () => {
-    assert.match(step('dc', 'select_nearest_aircraft'), /Вашингтон/);
+    assert.match(step('dc'), /Вашингтон/);
   });
 });
 
@@ -285,11 +255,18 @@ test('area, imagery and OSM card lines are shown in the UI language', () => {
     },
     notDrawn: 'the map was cleared while looking it up',
   };
-  const areaLines = inLocale('de', () => presentResult('resolve_area', area).display.lines);
+  const areaLines = inLocale(
+    'de',
+    () => presentResult('resolve_area', area).display.lines,
+  );
   assert.ok(areaLines.includes('250 m um den Ort'), areaLines.join(' | '));
   assert.ok(areaLines.includes('3 Teile'));
   assert.ok(areaLines.includes('2 von 3 Teilen gezeichnet'));
-  assert.ok(areaLines.some((line) => line.includes('die Zeichenfläche wurde während der Suche geleert')));
+  assert.ok(
+    areaLines.some((line) =>
+      line.includes('die Zeichenfläche wurde während der Suche geleert'),
+    ),
+  );
   const osm = {
     ok: true,
     kind: 'hospitals',
@@ -305,18 +282,34 @@ test('area, imagery and OSM card lines are shown in the UI language', () => {
   };
   const osmCard = inLocale('de', () => presentResult('osm_query', osm).display);
   assert.match(osmCard.title, /\bhospital\b/);
-  assert.doesNotMatch(osmCard.title, /hospitals/, 'one place takes the singular');
-  assert.equal(presentResult('osm_query', { ...osm, complete: true }).display.title, '1 hospital');
+  assert.doesNotMatch(
+    osmCard.title,
+    /hospitals/,
+    'one place takes the singular',
+  );
+  assert.equal(
+    presentResult('osm_query', { ...osm, complete: true }).display.title,
+    '1 hospital',
+  );
   assert.ok(osmCard.lines.includes('2 Duplikate zusammengeführt'));
-  assert.deepEqual(osmCard.notes, ['die ersten 500 aufgelistet', 'es gibt weitere']);
+  assert.deepEqual(osmCard.notes, [
+    'die ersten 500 aufgelistet',
+    'es gibt weitere',
+  ]);
   const imagery = {
     ok: true,
     total: 4,
     count: 0,
     display: { window: 'the catalog covers the last 30 days' },
   };
-  const imageryLines = inLocale('de', () => presentResult('find_imagery', imagery).display.lines);
-  assert.ok(imageryLines.includes('Der Katalog umfasst die letzten 30 Tage'), imageryLines.join(' | '));
+  const imageryLines = inLocale(
+    'de',
+    () => presentResult('find_imagery', imagery).display.lines,
+  );
+  assert.ok(
+    imageryLines.includes('Der Katalog umfasst die letzten 30 Tage'),
+    imageryLines.join(' | '),
+  );
 });
 
 test('same-named clarification choices show their region code', () => {
@@ -325,11 +318,24 @@ test('same-named clarification choices show their region code', () => {
     needsClarification: true,
     code: 'AMBIGUOUS_AREA',
     candidates: [
-      { candidateId: 'ne:state:united-states-of-america-washington-wa', name: 'Washington', level: 'admin1', region: 'WA', country: 'United States of America' },
-      { candidateId: 'ne:state:united-states-of-america-washington-dc', name: 'Washington', level: 'admin1', region: 'DC', country: 'United States of America' },
+      {
+        candidateId: 'ne:state:united-states-of-america-washington-wa',
+        name: 'Washington',
+        level: 'admin1',
+        region: 'WA',
+        country: 'United States of America',
+      },
+      {
+        candidateId: 'ne:state:united-states-of-america-washington-dc',
+        name: 'Washington',
+        level: 'admin1',
+        region: 'DC',
+        country: 'United States of America',
+      },
     ],
   };
-  const lines = presentResult('resolve_area', asked, { query: 'Washington' }).display.lines;
+  const lines = presentResult('resolve_area', asked, { query: 'Washington' })
+    .display.lines;
   assert.match(lines[0], /\bWA\b/);
   assert.match(lines[1], /\bDC\b/);
   assert.notEqual(lines[0], lines[1]);

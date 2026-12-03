@@ -1,16 +1,11 @@
 #!/usr/bin/env node
-/** Browser acceptance for application shortcuts and generated parameter controls. */
+/** Native detection sliders, input ownership and display listener disposal. */
 import fs from 'node:fs';
 import puppeteer from 'puppeteer';
 
 const browser = await puppeteer.launch({
   headless: true,
-  args: [
-    '--no-sandbox',
-    ...(process.platform === 'darwin'
-      ? ['--use-angle=metal', '--enable-gpu']
-      : ['--use-gl=angle', '--use-angle=swiftshader']),
-  ],
+  args: ['--use-gl=angle', '--use-angle=swiftshader'],
 });
 const page = await browser.newPage();
 const errors = [];
@@ -18,7 +13,7 @@ page.on('pageerror', (error) => errors.push(error.message));
 let failures = 0;
 const check = (name, passed) => {
   console.log(`[${passed ? 'PASS' : 'FAIL'}] ${name}`);
-  if (!passed) failures += 1;
+  if (!passed) failures++;
 };
 try {
   await page.setViewport({ width: 1440, height: 900 });
@@ -26,262 +21,98 @@ try {
   url.searchParams.set('welcome', '0');
   await page.goto(url.href, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(
-    () => window.__godsEyeView?.styleManager?._applicationShortcuts,
-    { timeout: 60_000 },
-  );
-  await page.waitForFunction(
-    () => {
-      const cover = document.getElementById('loading-screen');
-      return (
-        cover?.classList.contains('hidden') &&
-        Number(getComputedStyle(cover).opacity) === 0
-      );
-    },
+    () =>
+      window.__godsEyeView?.styleManager?._applicationShortcuts &&
+      document.getElementById('loading-screen')?.classList.contains('hidden'),
     { timeout: 60_000 },
   );
   await page.evaluate(() => {
-    const manager = window.__godsEyeView.styleManager;
-    manager.setStyle('normal');
-    document.activeElement?.blur();
-  });
-  await page.keyboard.press('2');
-  check(
-    'native number shortcut selects CRT',
-    await page.evaluate(
-      () => window.__godsEyeView.styleManager.activeStyle === 'retro',
-    ),
-  );
-  const initial = await page.evaluate(() => {
     const manager = window.__godsEyeView.styleManager;
     manager.setPanelCollapsed('pp-toggles', false, {
       persist: false,
       syncShare: false,
     });
-    manager._presentPanel(manager._sliderPanel, { collapsed: false });
-    const slider = manager._sliderContainer.querySelector('input');
-    window.__qaOldSlider = slider;
-    const name = 'pixelation';
-    window.__qaParameter = {
-      name,
-      before: manager.stages.retro.uniforms[name],
-    };
-    slider.focus();
-    return {
-      before: Number(slider.value),
-      step: Number(slider.step),
-      label: slider.getAttribute('aria-label'),
-    };
+    manager.setDetection({ enabled: true, densityPct: 50 });
   });
-  check(
-    'generated range has an accessible label and a numeric step',
-    initial.label === 'Pixelation' && initial.step > 0,
-  );
-  await page.keyboard.press('ArrowRight');
-  const changed = await page.evaluate(() => {
-    const slider = window.__qaOldSlider;
-    const manager = window.__godsEyeView.styleManager;
-    return {
-      value: Number(slider.value),
-      readout: slider.nextElementSibling.textContent,
-      uniform: manager.stages.retro.uniforms[window.__qaParameter.name],
-    };
-  });
-  check(
-    'native range input changes the shader and formatted readout',
-    changed.value > initial.before &&
-      changed.uniform === changed.value &&
-      Number(changed.readout) === changed.value,
-  );
-  await page.keyboard.press('3');
-  check(
-    'focused range retains native input instead of changing style',
-    await page.evaluate(
-      () => window.__godsEyeView.styleManager.activeStyle === 'retro',
-    ),
-  );
-  check(
-    'replacing a style revokes its detached slider',
-    await page.evaluate(() => {
-      const manager = window.__godsEyeView.styleManager;
-      const before = manager.stages.retro.uniforms[window.__qaParameter.name];
-      manager.setStyle('thermal');
-      window.__qaOldSlider.value = '0';
-      window.__qaOldSlider.dispatchEvent(new Event('input', { bubbles: true }));
-      return (
-        manager.stages.retro.uniforms[window.__qaParameter.name] === before
-      );
-    }),
-  );
-  check(
-    'normal style clears rows; reopening restores current shader values',
-    await page.evaluate(() => {
-      const manager = window.__godsEyeView.styleManager;
-      manager.setStyle('normal');
-      const cleared = manager._sliderContainer.children.length === 0;
-      manager.setStyle('retro');
-      return (
-        cleared &&
-        Number(manager._sliderContainer.querySelector('input').value) ===
-          manager.stages.retro.uniforms[window.__qaParameter.name]
-      );
-    }),
-  );
-  const hudBefore = await page.evaluate(() => {
-    document.getElementById('hud-layout-select').focus();
-    return window.__godsEyeView.styleManager.hud.visible;
-  });
-  await page.keyboard.press('h');
-  check(
-    'HUD select keeps its native typing and selection',
-    await page.evaluate(
-      (visible) =>
-        document.activeElement?.id === 'hud-layout-select' &&
-        window.__godsEyeView.styleManager.hud.visible === visible,
-      hudBefore,
-    ),
-  );
-  const displayBefore = await page.evaluate(async () => {
-    const manager = window.__godsEyeView.styleManager;
-    manager._setBloomEnabled(true);
-    // The Display view shows the slider row on its next render.
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    manager._bloomSlider.value = '80';
-    manager._bloomSlider.dispatchEvent(new Event('input', { bubbles: true }));
-    manager._bloomSlider.focus();
-    return {
-      value: Number(manager._bloomSlider.value),
-      contrast:
-        window.__godsEyeView.viewer.scene.postProcessStages.bloom.uniforms
-          .contrast,
-    };
-  });
-  await page.keyboard.press('ArrowRight');
-  check(
-    'native Display slider updates effect state',
-    await page.evaluate((before) => {
-      const manager = window.__godsEyeView.styleManager;
-      return (
-        Number(manager._bloomSlider.value) > before.value &&
-        window.__godsEyeView.viewer.scene.postProcessStages.bloom.uniforms
-          .contrast < before.contrast
-      );
-    }, displayBefore),
-  );
-  check(
-    'Display buttons toggle current state once',
-    await page.evaluate(() => {
-      const manager = window.__godsEyeView.styleManager;
-      const before = manager.bloomEnabled;
-      manager._bloomBtn.click();
-      const changed = manager.bloomEnabled !== before;
-      manager._bloomBtn.click();
-      return changed && manager.bloomEnabled === before;
-    }),
-  );
-  check(
-    'Display rebind removes old listeners',
-    await page.evaluate(() => {
-      const manager = window.__godsEyeView.styleManager;
-      manager._initUI();
-      const before = manager.bloomEnabled;
-      manager._bloomBtn.click();
-      return manager.bloomEnabled !== before;
-    }),
-  );
-  const sliders = await page.evaluate(() => {
-    const ordinary = [
-      ...document.querySelectorAll('input[type="range"]'),
-    ].filter(
-      (input) => !input.matches('#radio-tuner-slider, .bhote-event-range'),
-    );
-    return {
-      count: ordinary.length,
-      shared: ordinary.every((input) =>
-        input.classList.contains('gev-quantitative-slider'),
-      ),
-      surface: ordinary.every((input) => {
-        const style = getComputedStyle(input);
-        return (
-          style.height === '18px' &&
-          style.appearance === 'none' &&
-          style.padding === '0px' &&
-          style.borderWidth === '0px' &&
-          (!input.disabled ||
-            (style.opacity === '0.42' && style.cursor === 'not-allowed'))
-        );
+  for (const [id, field, readout] of [
+    ['detection-density-slider', 'densityPct', 'detection-density-value'],
+    ['detection-fade-slider', 'fadePct', 'detection-fade-value'],
+    [
+      'detection-opacity-slider',
+      'outsideOpacityPct',
+      'detection-opacity-value',
+    ],
+  ]) {
+    await page.waitForSelector(`#${id}`, { visible: true });
+    await page.focus(`#${id}`);
+    const before = await page.$eval(`#${id}`, (input) => ({
+      value: Number(input.value),
+      step: Number(input.step),
+      label: input.getAttribute('aria-label'),
+      shared: input.classList.contains('gev-quantitative-slider'),
+    }));
+    await page.keyboard.press('ArrowRight');
+    const after = await page.evaluate(
+      ({ id, field, readout }) => ({
+        value: Number(document.getElementById(id).value),
+        state: window.__godsEyeView.styleManager.getDetectionState()[field],
+        readout: parseFloat(document.getElementById(readout).textContent),
+        focused: document.activeElement.id === id,
       }),
-      tunerSeparate: !document
-        .getElementById('radio-tuner-slider')
-        .classList.contains('gev-quantitative-slider'),
-    };
+      { id, field, readout },
+    );
+    check(
+      `${id}: native range updates the owner and formatted readout`,
+      before.shared &&
+        !!before.label &&
+        before.step > 0 &&
+        after.value === before.value + before.step &&
+        after.state === after.value &&
+        after.readout === after.value &&
+        after.focused,
+    );
+  }
+  const inputOwned = await page.evaluate(() => {
+    const input = document.getElementById('gev-omnibar-input');
+    input.focus();
+    return window.__godsEyeView.styleManager.getDetectionState().detectionMode;
   });
+  await page.keyboard.press('d');
   check(
-    'ordinary sliders share one native surface',
-    sliders.count > 10 && sliders.shared && sliders.surface,
+    'native form fields keep typing instead of triggering detection',
+    await page.evaluate(
+      (before) =>
+        document.activeElement.id === 'gev-omnibar-input' &&
+        window.__godsEyeView.styleManager.getDetectionState().detectionMode ===
+          before,
+      inputOwned,
+    ),
   );
-  check('radio tuning keeps its specialized control', sliders.tunerSeparate);
+  await page.$eval('#gev-omnibar-input', (input) => {
+    input.value = '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.blur();
+  });
   fs.mkdirSync('qa-shots/visual-input', { recursive: true });
   await page.screenshot({ path: 'qa-shots/visual-input/desktop.png' });
   await page.setViewport({ width: 620, height: 900 });
-  await page.waitForFunction(
-    () =>
-      document.getElementById('left-panel-stack')?.dataset.layoutMode ===
-      'mobile',
-  );
-  await page.evaluate(() => {
-    const slider =
-      window.__godsEyeView.styleManager._sliderContainer.querySelector('input');
-    slider.focus();
-    slider.scrollIntoView({ block: 'center', behavior: 'instant' });
+  await page.$eval('#detection-density-slider', (input) => {
+    input.focus();
+    input.scrollIntoView({ block: 'center', behavior: 'instant' });
   });
   await page.screenshot({ path: 'qa-shots/visual-input/narrow.png' });
-  await page.evaluate(() => {
+  const stopped = await page.evaluate(() => {
     const manager = window.__godsEyeView.styleManager;
-    window.__qaCurrentSlider = manager._sliderContainer.querySelector('input');
-    manager._applicationShortcuts.destroy();
-    manager._styleParameters.destroy();
-    document.activeElement?.blur();
+    const input = document.getElementById('detection-density-slider');
+    const before = manager.getDetectionState().densityPct;
+    manager._displayBindings.destroy();
+    input.value = '0';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return manager.getDetectionState().densityPct === before;
   });
-  await page.keyboard.press('3');
   check(
-    'destroyed application shortcuts cannot change the selected style',
-    await page.evaluate(
-      () => window.__godsEyeView.styleManager.activeStyle === 'retro',
-    ),
-  );
-  check(
-    'destroyed parameter controls cannot write through a retained element',
-    await page.evaluate(() => {
-      const manager = window.__godsEyeView.styleManager;
-      const before = manager.stages.retro.uniforms[window.__qaParameter.name];
-      window.__qaCurrentSlider.value = '0';
-      window.__qaCurrentSlider.dispatchEvent(
-        new Event('input', { bubbles: true }),
-      );
-      return (
-        manager._sliderContainer.children.length === 0 &&
-        manager.stages.retro.uniforms[window.__qaParameter.name] === before
-      );
-    }),
-  );
-  check(
-    'destroyed Display controls cannot change settings',
-    await page.evaluate(() => {
-      const manager = window.__godsEyeView.styleManager;
-      manager._displayBindings._detachDisplayControls();
-      const before = manager.bloomEnabled;
-      const contrast =
-        window.__godsEyeView.viewer.scene.postProcessStages.bloom.uniforms
-          .contrast;
-      manager._bloomBtn.click();
-      manager._bloomSlider.value = '15';
-      manager._bloomSlider.dispatchEvent(new Event('input', { bubbles: true }));
-      return (
-        manager.bloomEnabled === before &&
-        window.__godsEyeView.viewer.scene.postProcessStages.bloom.uniforms
-          .contrast === contrast
-      );
-    }),
+    'destroyed display controls cannot write through a retained element',
+    stopped,
   );
   check('runtime has no uncaught browser errors', errors.length === 0);
 } finally {

@@ -26,8 +26,6 @@ export class SceneControls {
     this.panel = {
       running: false,
       hasShots: false,
-      // Whether the selected scene is published to the Stories page.
-      inStories: false,
       disabled: sceneButtonsDisabled(false, false),
       status: '',
       progress: 0,
@@ -53,9 +51,6 @@ export class SceneControls {
         this.run('moveShot', sceneId, shotId, index),
       create: () => this.createScene(),
       deleteScene: () => this.deleteSelectedScene(),
-      stories: () => this.run('stories'),
-      thumb: () => this.run('thumb'),
-      tag: (tag) => this.run('tag', tag),
       capture: () => this.captureShot(),
       update: () => this.run('update'),
       next: () => this.run('next'),
@@ -100,7 +95,6 @@ export class SceneControls {
         'scene-created',
         'scene-deleted',
         'project-imported',
-        'story-details-changed',
       ].includes(type)
     )
       this.renderSceneSelect();
@@ -133,8 +127,6 @@ export class SceneControls {
         'shot-captured',
         'shot-deleted',
         'project-imported',
-        'stories-changed',
-        'story-details-changed',
       ].includes(type)
     )
       this.setButtons(state.running);
@@ -247,7 +239,6 @@ export class SceneControls {
     this.presentPanel({
       running: !!running,
       hasShots: shots.length > 0,
-      inStories: scene?.stories === true,
       disabled: sceneButtonsDisabled(running, state.hasRun, {
         hasScene: !!scene,
         sceneShots: shots.length,

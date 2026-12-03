@@ -9,7 +9,7 @@ import { onLocaleChange, t, translateKnown } from '../i18n/index.js';
 
 const RENDER_MODE_KEY = 'gev:street-level:render-mode';
 /** <body> classes of the modes that hide every panel; an expanded photo leaves with them. */
-const PANEL_HIDING_MODES = ['ui-clean-view', 'recording-mode', 'cockpit-mode'];
+const PANEL_HIDING_MODES = ['recording-mode'];
 
 /** True on an embedded page (`?embed=1` or the inline panel). */
 function isEmbedPage() {
@@ -277,7 +277,6 @@ export class StreetLevelControls {
     this._syncExpanded();
   }
 
-  /** Clean View, recording and the cockpit hide every panel, so they end EXPAND too. */
   _watchPanelHidingModes(on) {
     const body = document.body;
     if (!on || !body) {
@@ -286,15 +285,9 @@ export class StreetLevelControls {
       return;
     }
     // Embed mode keeps Clean View on for its globe while the photo is lifted
-    // over it: there only recording and the cockpit end EXPAND.
+
     const leaveIfHiding = () => {
-      if (
-        PANEL_HIDING_MODES.some(
-          (mode) =>
-            body.classList.contains(mode) &&
-            !(mode === 'ui-clean-view' && isEmbedPage()),
-        )
-      )
+      if (PANEL_HIDING_MODES.some((mode) => body.classList.contains(mode)))
         this._exitExpanded();
     };
     if (!this._modesObserver && typeof MutationObserver === 'function') {

@@ -1,11 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  catalogForSurface,
-  composeCatalog,
-  coreTools,
-  defineTool,
-} from '../index.js';
+import { composeCatalog, coreTools, defineTool } from '../index.js';
 import { firePerimeterSnapshot } from '../../layers/perimeters/records.js';
 
 const conditions = {
@@ -587,97 +582,6 @@ test('the situation brief combines available sections and marks failures', async
   assert.equal(result.data.sections.aircraft, undefined);
 });
 
-test('military awareness gathers contacts around a point and marks failures', async () => {
-  const contact = (id, latitude, longitude) => ({
-    id,
-    reference: id,
-    latitude,
-    longitude,
-    callsign: 'RCH123',
-    baroAltitudeM: 9000,
-    onGround: false,
-    positionTimeMs: Date.UTC(2026, 0, 1),
-  });
-  const military = {
-    getSnapshot: async () => ({
-      records: [contact('ae1234', 32.8, -117.1), contact('ae9999', 40, -100)],
-      complete: true,
-      source: 'Military feed',
-      freshness: 'current',
-    }),
-  };
-  const aircraft = {
-    getSnapshot: async () => {
-      throw new Error('upstream down');
-    },
-  };
-  const installations = {
-    getMappedSites: async () => ({
-      source: 'OpenStreetMap',
-      records: [
-        {
-          id: 'osm:1',
-          kind: 'installation',
-          class: 'base',
-          name: 'Naval Base Point Loma',
-          latitude: 32.6941,
-          longitude: -117.2494,
-        },
-      ],
-    }),
-  };
-  const catalog = catalogWith({ military, aircraft, installations });
-  const result = await catalog.call('military_awareness', {
-    location: { lat: 32.7, lon: -117.2 },
-    radius_km: 100,
-  });
-  assert.equal(
-    result.summary,
-    'Military awareness within 100 km of 32.7000, -117.2000: ' +
-      '1 military aircraft in 100 km around 32.700, -117.200. ' +
-      '1 mapped military installation in 100 km around 32.700, -117.200.',
-  );
-  assert.deepEqual(Object.keys(result.data.sections), [
-    'military_aircraft',
-    'aircraft',
-    'installations',
-  ]);
-  assert.deepEqual(
-    result.data.sections.military_aircraft.data.rows.map((row) => row.id),
-    ['ae1234'],
-  );
-  assert.deepEqual(result.data.sections.aircraft, {
-    unavailable: true,
-    reason: 'unavailable right now',
-  });
-  assert.equal(result.data.radius_km, 100);
-  const voice = catalogForSurface(catalog, 'voice');
-  assert.equal(voice.get('aircraft_in_area'), undefined);
-  assert.deepEqual(
-    Object.keys(
-      (
-        await voice.call('military_awareness', {
-          location: { lat: 32.7, lon: -117.2 },
-          radius_km: 100,
-        })
-      ).data.sections,
-    ),
-    ['military_aircraft', 'aircraft', 'installations'],
-  );
-  assert.equal(
-    (await catalog.call('military_awareness', { location: { lat: 0, lon: 0 } }))
-      .data.radius_km,
-    250,
-  );
-  await assert.rejects(
-    catalog.call('military_awareness', {
-      location: { lat: 0, lon: 0 },
-      radius_km: 500,
-    }),
-    /radius_km/,
-  );
-});
-
 test('composites reach their sections through the catalog', async () => {
   const replacement = defineTool({
     name: 'get_weather',
@@ -720,18 +624,18 @@ test('brief sections use a named place at its own point', async () => {
     }),
   };
   const queries = [];
-  const aircraft = {
-    getSnapshot: async (query) => {
-      queries.push(query);
-      return { records: [], complete: true, source: 'Test feed' };
+  const localWeather = {
+    getConditions: async (lat, lon) => {
+      queries.push([lat, lon]);
+      return { status: 'ready', weather: conditions };
     },
   };
-  const result = await catalogWith({ weather, places: tokyo, aircraft }).call(
-    'situation_brief',
-    { area: { place: 'Tokyo' } },
-  );
-  assert.deepEqual(queries[0], { latitude: 35.6769, longitude: 139.7639 });
-  assert.match(result.data.sections.aircraft.summary, /in Tokyo, Japan\.$/);
+  const result = await catalogWith({
+    weather: localWeather,
+    places: tokyo,
+  }).call('situation_brief', { area: { place: 'Tokyo' } });
+  assert.deepEqual(queries[0], [35.6769, 139.7639]);
+  assert.match(result.data.sections.weather.summary, /at Tokyo, Japan:/);
 });
 
 test('a fire perimeter enclosing the whole area is found', async () => {

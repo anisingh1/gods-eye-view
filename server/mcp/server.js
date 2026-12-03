@@ -13,20 +13,14 @@ import {
 } from '../../src/tools/panel.js';
 import { createMcpServer } from '../../src/tools/mcp/index.js';
 import { DEFAULT_API_BASE, createLocalToolServices } from './services.js';
-import {
-  enabledTools,
-  enabledToolServices,
-  disabledActionReason,
-} from '../../src/featurePolicy.js';
-import { ToolError } from '../../src/tools/catalog.js';
 
 const INSTRUCTIONS =
-  "Tools answer questions from God's Eye View's live public data. Location " +
+  "Tools answer questions from Locus's live public data. Location " +
   'tools take an area: a place name, a bbox, or lat/lon with radius_km. ' +
   'Results are capped; check truncated and total before concluding there is nothing more. ' +
-  "Answers that can be shown in God's Eye View include data.view; to show one, call " +
-  'show_in_gods_eye_view with that view, adding layers, style, a camera or marks as ' +
-  "needed. It shows live God's Eye View where the client displays apps and " +
+  'Answers that can be shown in Locus include data.view; to show one, call ' +
+  'show_in_gods_eye_view with that view, adding layers, a camera or marks as ' +
+  'needed. It shows live Locus where the client displays apps and ' +
   'returns a link everywhere.';
 
 /** Construct the local MCP server for Core's tools. */
@@ -46,17 +40,8 @@ export function createLocalMcpServer({
   return createMcpServer({
     catalog: catalogForSurface(
       composeCatalog({
-        tools: enabledTools(coreTools),
-        services: enabledToolServices(
-          createLocalToolServices({ apiBase, fetchImpl, panelKey }),
-        ),
-        interceptors: [
-          (call, next) => {
-            const reason = disabledActionReason(call.tool.name, call.args);
-            if (reason) throw new ToolError('unsupported', reason);
-            return next(call);
-          },
-        ],
+        tools: coreTools,
+        services: createLocalToolServices({ apiBase, fetchImpl, panelKey }),
       }),
       'mcp',
     ),

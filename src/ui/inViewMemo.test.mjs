@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPinia } from 'pinia';
 import { getLocale, setLocale } from '../i18n/index.js';
-import { createControls } from '../layers/awareness/controls.js';
+
 import { trafficAnalystRecords } from '../layers/traffic/records.js';
 import { EARTH_RADIUS_KM } from '../geoDistance.js';
 import {
@@ -251,7 +251,7 @@ test('Nearby and globe search match the displayed layer name after switching lan
 
 test('the same key gives the same answer without scanning again; fewer rows are a slice', () => {
   const flights = {
-    id: 'flights',
+    id: 'traffic',
     name: 'Flights',
     enabled: true,
     stats: { lastUpdate: 1 },
@@ -283,7 +283,7 @@ test('the same key gives the same answer without scanning again; fewer rows are 
 
 test('at globe height, in view is what the camera can see over the horizon', () => {
   const flights = {
-    id: 'flights',
+    id: 'traffic',
     name: 'Flights',
     enabled: true,
     stats: { lastUpdate: 1 },
@@ -300,7 +300,7 @@ test('at globe height, in view is what the camera can see over the horizon', () 
 test('the omnibar keeps viewport bounds at globe height without disturbing the Inspector cache', () => {
   const { store, scans } = harness([
     {
-      id: 'flights',
+      id: 'traffic',
       name: 'Flights',
       enabled: true,
       stats: { lastUpdate: 1 },
@@ -392,14 +392,14 @@ test('Nearby tracks a small move across the radius boundary', () => {
 
 test('a settled camera move, a layer toggle or a data refresh each work it out again', () => {
   const flights = {
-    id: 'flights',
+    id: 'traffic',
     name: 'Flights',
     enabled: true,
     stats: { lastUpdate: 1 },
     records: [point('a', 1, 1)],
   };
   const vessels = {
-    id: 'ais-live-vessels',
+    id: 'rail',
     name: 'Vessels',
     enabled: false,
     stats: {},
@@ -585,7 +585,7 @@ test('the store ignores retired listeners and keeps the selection when managers 
 
 test('at globe view only the visible hemisphere counts, nearest the centre first', () => {
   const flights = {
-    id: 'flights',
+    id: 'traffic',
     name: 'Flights',
     enabled: true,
     stats: { lastUpdate: 1 },
@@ -606,19 +606,19 @@ test('at globe view only the visible hemisphere counts, nearest the centre first
   );
 });
 
-test('a parked globe view reads moving satellites again every few seconds, not only when new orbits arrive', (t) => {
+test('a parked globe view reads moving transit again every few seconds, not only when new orbits arrive', (t) => {
   let now = 1_000_000_000_000;
   t.mock.method(Date, 'now', () => now);
-  // Satellites stamp their revision only when new orbits arrive, so the
+  // Transit stamp their revision only when new orbits arrive, so the
   // revision holds while their positions move.
-  const satellites = {
-    id: 'satellites',
-    name: 'Satellites',
+  const transit = {
+    id: 'transit',
+    name: 'Transit',
     enabled: true,
     stats: { lastUpdate: 1, count: 2 },
     records: [
-      { noradId: '1', name: 'NEAR', lat: 1, lon: 1 },
-      { noradId: '2', name: 'FAR', lat: 40, lon: 40 },
+      { id: '1', name: 'NEAR', lat: 1, lon: 1 },
+      { id: '2', name: 'FAR', lat: 40, lon: 40 },
     ],
   };
   const quakes = {
@@ -628,17 +628,16 @@ test('a parked globe view reads moving satellites again every few seconds, not o
     stats: { lastUpdate: 1, count: 1 },
     records: [{ id: 'q', title: 'QUAKE', lat: 2, lon: 2 }],
   };
-  const { store, scans } = harness([satellites, quakes]);
+  const { store, scans } = harness([transit, quakes]);
   store.setView({ ...GLOBE });
   const nearest = () =>
-    store.inView().find((group) => group.layerId === 'satellites').items[0]
-      .title;
+    store.inView().find((group) => group.layerId === 'transit').items[0].title;
   assert.equal(nearest(), 'NEAR');
   assert.equal(scans(), 2);
   // They swap places; within the same step the answer is kept.
-  satellites.records = [
-    { noradId: '1', name: 'NEAR', lat: 40, lon: 40 },
-    { noradId: '2', name: 'FAR', lat: 1, lon: 1 },
+  transit.records = [
+    { id: '1', name: 'NEAR', lat: 40, lon: 40 },
+    { id: '2', name: 'FAR', lat: 1, lon: 1 },
   ];
   now += MOVING_REFRESH_MS / 2;
   assert.equal(nearest(), 'NEAR', 'kept within one step');
@@ -653,10 +652,10 @@ test('a costly read of moving items waits longer: reading again stays near 1% of
   let clock = 0;
   t.mock.method(Date, 'now', () => now);
   t.mock.method(performance, 'now', () => clock);
-  let positions = [{ noradId: '1', name: 'NEAR', lat: 1, lon: 1 }];
-  const satellites = {
-    id: 'satellites',
-    name: 'Satellites',
+  let positions = [{ id: '1', name: 'NEAR', lat: 1, lon: 1 }];
+  const transit = {
+    id: 'transit',
+    name: 'Transit',
     enabled: true,
     stats: { lastUpdate: 1, count: 1 },
     // Propagating the whole catalogue takes 300 ms here.
@@ -665,11 +664,11 @@ test('a costly read of moving items waits longer: reading again stays near 1% of
       return positions;
     },
   };
-  const { store, scans } = harness([satellites]);
+  const { store, scans } = harness([transit]);
   store.setView({ ...GLOBE });
   store.inView();
   assert.equal(scans(), 1);
-  positions = [{ noradId: '2', name: 'OTHER', lat: 1, lon: 1 }];
+  positions = [{ id: '2', name: 'OTHER', lat: 1, lon: 1 }];
   now += 15_000;
   store.inView();
   assert.equal(scans(), 1, 'past 10 s, but within 300 ms / 1% = 30 s');
@@ -678,18 +677,18 @@ test('a costly read of moving items waits longer: reading again stays near 1% of
   assert.equal(scans(), 2);
 });
 
-/** A satellites layer whose every read costs `costMs` on the fake clock. */
-function costlySatellites(clock, costMs) {
+/** A transit layer whose every read costs `costMs` on the fake clock. */
+function costlyTransit(clock, costMs) {
   const layer = {
-    id: 'satellites',
-    name: 'Satellites',
+    id: 'transit',
+    name: 'Transit',
     enabled: true,
     stats: { lastUpdate: 1, count: 1 },
     reads: 0,
     get records() {
       layer.reads++;
       clock.ms += costMs;
-      return [{ noradId: '1', name: 'SAT', lat: 1, lon: 1 }];
+      return [{ id: '1', name: 'SAT', lat: 1, lon: 1 }];
     },
   };
   return layer;
@@ -699,7 +698,7 @@ test('crossing 5,000 km switches the memoized view mode even during motion', (t)
   const clock = { ms: 0 };
   t.mock.method(Date, 'now', () => 3_000_000_000_000);
   t.mock.method(performance, 'now', () => clock.ms);
-  const { store } = harness([costlySatellites(clock, 300)]);
+  const { store } = harness([costlyTransit(clock, 300)]);
   const where = {
     ...GLOBE,
     rect: { west: -0.5, south: -0.5, east: 0.5, north: 0.5 },
@@ -720,15 +719,15 @@ test('another layer refreshing never reads the costly moving layer again', (t) =
   const clock = { ms: 0 };
   t.mock.method(Date, 'now', () => now);
   t.mock.method(performance, 'now', () => clock.ms);
-  const satellites = costlySatellites(clock, 300);
+  const transit = costlyTransit(clock, 300);
   const vessels = {
-    id: 'ais-live-vessels',
+    id: 'rail',
     name: 'Vessels',
     enabled: true,
     stats: { lastUpdate: 1, count: 1 },
     records: [{ mmsi: '1', name: 'SHIP', lat: 2, lon: 2 }],
   };
-  const { store } = harness([satellites, vessels]);
+  const { store } = harness([transit, vessels]);
   store.setView({ ...GLOBE });
   // Context asks every 4 s for two minutes; Vessels refresh on every tick.
   for (let tick = 0; tick < 30; tick++) {
@@ -737,7 +736,7 @@ test('another layer refreshing never reads the costly moving layer again', (t) =
     now += 4_000;
   }
   // 300 ms reads wait 30 s each: about four reads in two minutes.
-  assert.ok(satellites.reads <= 5, `${satellites.reads} satellite reads`);
+  assert.ok(transit.reads <= 5, `${transit.reads} satellite reads`);
   assert.equal(store.inView().length, 2, 'both layers still listed');
 });
 
@@ -747,17 +746,17 @@ test('a very costly read still has its rows read again within the cap', (t) => {
   t.mock.method(Date, 'now', () => now);
   t.mock.method(performance, 'now', () => clock.ms);
   // 2 s per read would wait 200 s at 1%; the cap holds it to a minute.
-  const satellites = costlySatellites(clock, 2_000);
-  const { store } = harness([satellites]);
+  const transit = costlyTransit(clock, 2_000);
+  const { store } = harness([transit]);
   store.setView({ ...GLOBE });
   store.inView();
-  assert.equal(satellites.reads, 1);
+  assert.equal(transit.reads, 1);
   now += MOVING_REFRESH_MAX_MS - 1_000;
   store.inView();
-  assert.equal(satellites.reads, 1, 'kept until the cap');
+  assert.equal(transit.reads, 1, 'kept until the cap');
   now += 2_000;
   store.inView();
-  assert.equal(satellites.reads, 2, 'read again at the cap');
+  assert.equal(transit.reads, 2, 'read again at the cap');
 });
 
 test('while the camera moves, a costly layer keeps its rows; a settled view reads it at once', (t) => {
@@ -765,11 +764,11 @@ test('while the camera moves, a costly layer keeps its rows; a settled view read
   const clock = { ms: 0 };
   t.mock.method(Date, 'now', () => now);
   t.mock.method(performance, 'now', () => clock.ms);
-  const satellites = costlySatellites(clock, 300);
-  const { store } = harness([satellites]);
+  const transit = costlyTransit(clock, 300);
+  const { store } = harness([transit]);
   store.setView({ ...GLOBE });
   store.inView();
-  assert.equal(satellites.reads, 1);
+  assert.equal(transit.reads, 1);
   // A drag: a new view about every second, none of them settled.
   for (let step = 1; step <= 10; step++) {
     now += 1_000;
@@ -779,10 +778,10 @@ test('while the camera moves, a costly layer keeps its rows; a settled view read
     );
     store.inView();
   }
-  assert.equal(satellites.reads, 1, 'not read for each step of the drag');
+  assert.equal(transit.reads, 1, 'not read for each step of the drag');
   store.setView({ ...GLOBE, center: { lat: 10, lon: 10 } });
   store.inView();
-  assert.equal(satellites.reads, 2, 'the settled view is read at once');
+  assert.equal(transit.reads, 2, 'the settled view is read at once');
 });
 
 test('the same globe search keeps costly rows while moving and refreshes on settle', (t) => {
@@ -790,8 +789,8 @@ test('the same globe search keeps costly rows while moving and refreshes on sett
   const clock = { ms: 0 };
   t.mock.method(Date, 'now', () => now);
   t.mock.method(performance, 'now', () => clock.ms);
-  const satellites = costlySatellites(clock, 300);
-  const { store } = harness([satellites]);
+  const transit = costlyTransit(clock, 300);
+  const { store } = harness([transit]);
   const matching = { query: 'sat', perLayer: 12 };
   const empty = { query: 'no match xyz', perLayer: 12 };
   store.setView({ ...GLOBE });
@@ -805,7 +804,7 @@ test('the same globe search keeps costly rows while moving and refreshes on sett
     store.inView(matching);
   }
   assert.equal(
-    satellites.reads,
+    transit.reads,
     1,
     'an unchanged search is not read per moving view',
   );
@@ -814,20 +813,20 @@ test('the same globe search keeps costly rows while moving and refreshes on sett
     [],
     'a new query takes effect immediately',
   );
-  assert.equal(satellites.reads, 2);
+  assert.equal(transit.reads, 2);
   store.inView(matching);
-  assert.equal(satellites.reads, 3);
+  assert.equal(transit.reads, 3);
   store.setView({ ...GLOBE, center: { lat: 11, lon: 11 } }, { settled: false });
   store.inView(matching);
-  assert.equal(satellites.reads, 3);
+  assert.equal(transit.reads, 3);
   store.setView({ ...GLOBE, center: { lat: 11, lon: 11 } });
   store.inView(matching);
-  assert.equal(satellites.reads, 4, 'settled view reads the search again');
+  assert.equal(transit.reads, 4, 'settled view reads the search again');
 });
 
 test('a cheap layer is read for each step of a moving camera', () => {
   const flights = {
-    id: 'flights',
+    id: 'traffic',
     name: 'Flights',
     enabled: true,
     stats: { lastUpdate: 1 },
@@ -846,83 +845,39 @@ test("Nearby reuses a fresh layer's rows when another layer refreshes or the sam
   const clock = { ms: 0 };
   t.mock.method(Date, 'now', () => now);
   t.mock.method(performance, 'now', () => clock.ms);
-  const satellites = costlySatellites(clock, 300);
+  const transit = costlyTransit(clock, 300);
   const vessels = {
-    id: 'ais-live-vessels',
+    id: 'rail',
     name: 'Vessels',
     enabled: true,
     stats: { lastUpdate: 1, count: 1 },
     records: [{ mmsi: '1', name: 'SHIP', lat: 1.1, lon: 1 }],
   };
-  const { store, scans } = harness([satellites, vessels]);
+  const { store, scans } = harness([transit, vessels]);
   const ask = (options = {}) =>
     store.nearbyLayers(1, 1, { radiusKm: 250, limit: 3, ...options });
   const first = ask();
   assert.deepEqual(
     first.map((list) => list.layerId),
-    ['satellites', 'ais-live-vessels'],
+    ['transit', 'rail'],
   );
-  assert.equal(satellites.reads, 1);
+  assert.equal(transit.reads, 1);
   assert.equal(ask(), first, 'the same answer for the same ask');
   for (let tick = 0; tick < 10; tick++) {
     vessels.stats = { lastUpdate: 2 + tick, count: 1 };
     ask();
     now += 500;
   }
-  assert.equal(satellites.reads, 1, 'vessels refreshing read no satellites');
+  assert.equal(transit.reads, 1, 'vessels refreshing read no transit');
   const vesselScans = scans();
   ask({ radiusKm: 500 });
-  assert.equal(satellites.reads, 2, 'a new radius reads again');
+  assert.equal(transit.reads, 2, 'a new radius reads again');
   assert.ok(scans() > vesselScans);
   assert.equal(
-    ask({ excludeLayers: ['satellites'], radiusKm: 500 }).length,
+    ask({ excludeLayers: ['transit'], radiusKm: 500 }).length,
     1,
     'a layer left out is not listed',
   );
-});
-
-test('Nearby shows a renamed stationary Contacts subject without a pan', (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
-  // Real Contacts controls: a stationary subject whose label is enriched after selection
-  // (awareness/subject.js replaces subject.label without re-evaluating results).
-  const layerState = {
-    enabled: true,
-    passive: false,
-    subject: {
-      layerId: 'flights',
-      id: 'abc123',
-      label: 'ABC123',
-      position: { x: 6378137, y: 0, z: 0 },
-    },
-    results: {
-      evaluatedAt: 1,
-      radiusM: 250_000,
-      cohorts: [{ id: 'flights', summary: { count: 1 } }],
-    },
-  };
-  const { methods } = createControls({
-    state: layerState,
-    services: {},
-    parts: { dependencies: {} },
-    source: {},
-  });
-  const row = {
-    id: 'military-awareness',
-    name: 'Contacts',
-    enabled: true,
-    module: methods,
-  };
-  Object.defineProperty(row, 'stats', { get: () => methods.getStats() });
-  const { store } = harness([row]);
-  const titles = () =>
-    store
-      .nearbyLayers(0, 0, { radiusKm: 25 })
-      .flatMap((g) => g.items.map((i) => i.title));
-  assert.deepEqual(titles(), ['ABC123']);
-  layerState.subject = { ...layerState.subject, label: 'N123AB' };
-  layerState.results.subject = layerState.subject;
-  t.mock.timers.tick(10_000);
-  assert.deepEqual(titles(), ['N123AB']);
 });
 
 test('Omnibar In view counts a road that crosses the viewport with its middle vertex outside', () => {

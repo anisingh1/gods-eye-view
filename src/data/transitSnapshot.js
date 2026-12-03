@@ -1,5 +1,5 @@
 /**
- * What the Transit and Rail cockpit snapshots share: part reuse, the ground
+ * What the Transit and Rail selected snapshots share: part reuse, the ground
  * lift, and the feed and motion fields both describe the same way.
  */
 

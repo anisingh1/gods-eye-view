@@ -4,40 +4,23 @@ import { attachVoiceResult } from './speech.js';
 import { resolveDeicticArgs } from './deixis.js';
 import { createReferentRegistry, referentsFromResult } from './referents.js';
 
-const aircraft = {
+const feature = {
   fresh: true,
   at: 'speech_start',
   target: 'entity',
-  entity: { layerId: 'flights', id: 'a1b2c3', label: 'UPS793', kind: 'aircraft' },
+  entity: { layerId: 'local-datacenters', id: 'a1b2c3', label: 'Data Center 2', kind: 'feature' },
   lat: 30.2,
   lon: -97.7,
   radiusKm: 20,
 };
 const ground = { fresh: true, at: 'keydown', target: 'ground', entity: null, lat: 30.27, lon: -97.74, radiusKm: 8 };
-const datacenter = {
-  ...aircraft,
-  entity: { layerId: 'local-datacenters', id: 'dc-7', label: 'Data Center 7', kind: 'feature' },
-};
-
-test('track_entity: "track that one" follows the pointed aircraft by identity', () => {
-  const out = resolveDeicticArgs('track_entity', { query: 'pointer' }, { pointer: aircraft });
-  assert.equal(out.error, null);
-  assert.deepEqual(out.args, { query: 'a1b2c3', layerId: 'flights' });
-  assert.deepEqual(out.used, { source: 'pointer', label: 'UPS793', layerId: 'flights' });
-});
-
-test('track_entity: pointer misses are plain errors the model can say', () => {
-  assert.match(resolveDeicticArgs('track_entity', { query: 'Pointer' }, { pointer: null }).error, /Nothing is under the pointer/);
-  assert.match(resolveDeicticArgs('track_entity', { query: 'pointer' }, { pointer: ground }).error, /on the ground/);
-  assert.match(resolveDeicticArgs('track_entity', { query: 'pointer' }, { pointer: datacenter }).error, /cannot be followed/);
-});
 
 test('names are untouched: a real query never reads the pointer', () => {
-  const args = { query: 'UAL428' };
-  const out = resolveDeicticArgs('track_entity', args, { pointer: aircraft });
+  const args = { query: 'Austin' };
+  const out = resolveDeicticArgs('fly_to_location', args, { pointer: feature });
   assert.equal(out.args, args);
   assert.equal(out.used, null);
-  assert.equal(resolveDeicticArgs('set_hud', { enabled: true }, { pointer: aircraft }).used, null);
+  assert.equal(resolveDeicticArgs('set_detection', { enabled: true }, { pointer: feature }).used, null);
 });
 
 test('fly_to_location: "take me there" flies to the pointed ground point', () => {
@@ -47,7 +30,7 @@ test('fly_to_location: "take me there" flies to the pointed ground point', () =>
 });
 
 test('get_entity_context: pointer scope targets the entity; no pointer falls back to auto', () => {
-  const out = resolveDeicticArgs('get_entity_context', { scope: 'pointer' }, { pointer: aircraft });
+  const out = resolveDeicticArgs('get_entity_context', { scope: 'pointer' }, { pointer: feature });
   assert.equal(out.args.scope, 'target');
   assert.equal(out.args.target.id, 'a1b2c3');
   assert.equal(out.args.target.lat, 30.2);
@@ -57,10 +40,10 @@ test('get_entity_context: pointer scope targets the entity; no pointer falls bac
   assert.equal(fallback.used.missing, true);
 });
 
-test('analyst_query: "how many flights around here" becomes a radius at the pointer', () => {
+test('analyst_query: "how many local-datacenters around here" becomes a radius at the pointer', () => {
   const out = resolveDeicticArgs(
     'analyst_query',
-    { layers: ['flights'], scope: { kind: 'pointer' } },
+    { layers: ['local-datacenters'], scope: { kind: 'pointer' } },
     { pointer: ground },
   );
   assert.deepEqual(out.args.scope, { kind: 'radius', center: { lat: 30.27, lon: -97.74 }, km: 8 });
@@ -79,39 +62,39 @@ test('annotate_map: pointer targets become coordinates and keep the label', () =
         { type: 'route', points: [{ target: 'Zilker Park' }, { target: 'pointer' }] },
       ],
     },
-    { pointer: aircraft },
+    { pointer: feature },
   );
   const [pin, arrow, route] = out.args.annotations;
-  assert.deepEqual(pin, { type: 'pin', latitude: 30.2, longitude: -97.7, label: 'UPS793' });
+  assert.deepEqual(pin, { type: 'pin', latitude: 30.2, longitude: -97.7, label: 'Data Center 2' });
   assert.deepEqual(arrow, { type: 'arrow', target: 'Texas State Capitol', toLatitude: 30.2, toLongitude: -97.7 });
   assert.deepEqual(route.points[1], { latitude: 30.2, longitude: -97.7 });
 });
 
-test('referents: numbered items resolve for track, fly and context', () => {
+test('referents: numbered items resolve for fly and context', () => {
   const referents = createReferentRegistry();
-  referents.recordResult('frame_overhead', {
+  referents.recordResult('search_places', {
     ok: true,
-    display: { title: '3 aircraft in frame' },
+    display: { title: '3 data centers in frame' },
     referents: [
-      { n: 1, id: 'aaa111', label: 'SWA12', layerId: 'flights' },
-      { n: 2, id: 'bbb222', label: 'UPS793', layerId: 'flights' },
-      { n: 3, id: 'ccc333', label: 'AAL9', layerId: 'flights' },
+      { n: 1, id: 'aaa111', label: 'Data Center 1', layerId: 'local-datacenters' },
+      { n: 2, id: 'bbb222', label: 'Data Center 2', layerId: 'local-datacenters' },
+      { n: 3, id: 'ccc333', label: 'Data Center 3', layerId: 'local-datacenters' },
     ],
   });
-  const track = resolveDeicticArgs('track_entity', { query: 'second one', referent: 2 }, { referents });
-  assert.deepEqual(track.args, { query: 'bbb222', layerId: 'flights' });
-  assert.equal(track.used.source, 'referent');
-  const last = resolveDeicticArgs('track_entity', { query: 'x', referent: -1 }, { referents });
-  assert.equal(last.args.query, 'ccc333', '-1 is the last one');
+  const second = resolveDeicticArgs('fly_to_location', { referent: 2 }, { referents });
+  assert.equal(second.args.entity.id, 'bbb222');
+  assert.equal(second.used.source, 'referent');
+  const last = resolveDeicticArgs('get_entity_context', { referent: -1 }, { referents });
+  assert.equal(last.args.target.id, 'ccc333', '-1 is the last one');
   const fly = resolveDeicticArgs('fly_to_location', { referent: 1 }, { referents });
-  assert.deepEqual(fly.args, { entity: { layerId: 'flights', id: 'aaa111', label: 'SWA12' } }, 'moving contacts are located at run time');
+  assert.deepEqual(fly.args, { entity: { layerId: 'local-datacenters', id: 'aaa111', label: 'Data Center 1' } }, 'entities are located at run time');
   const context = resolveDeicticArgs('get_entity_context', { referent: 3 }, { referents });
   assert.equal(context.args.scope, 'target');
-  assert.equal(context.args.target.label, 'AAL9');
-  assert.match(resolveDeicticArgs('track_entity', { query: 'x', referent: 7 }, { referents }).error, /no item 7/);
+  assert.equal(context.args.target.label, 'Data Center 3');
+  assert.match(resolveDeicticArgs('fly_to_location', { referent: 7 }, { referents }).error, /no item 7/);
 });
 
-test('referents: map marks fly by name and cannot be tracked', () => {
+test('referents: map marks fly by name', () => {
   const referents = createReferentRegistry();
   referents.recordResult('annotate_map', {
     ok: true,
@@ -122,7 +105,6 @@ test('referents: map marks fly by name and cannot be tracked', () => {
     ],
   });
   assert.deepEqual(resolveDeicticArgs('fly_to_location', { referent: 2 }, { referents }).args, { query: 'Zilker Park' });
-  assert.match(resolveDeicticArgs('track_entity', { query: 'x', referent: 1 }, { referents }).error, /cannot be followed/);
 });
 
 test('registry: mirrors the card, records analyst items, clears per session', () => {
@@ -136,13 +118,13 @@ test('registry: mirrors the card, records analyst items, clears per session', ()
   referents.recordResult('analyst_query', {
     ok: true,
     items: [
-      { layerKey: 'flights', id: 'abc', callsign: 'DAL1', latitude: 1, longitude: 2 },
-      { layerKey: 'military', id: 'def' },
+      { layerKey: 'local-datacenters', id: 'abc', name: 'Data Center 1', latitude: 1, longitude: 2 },
+      { layerKey: 'local-dams', id: 'def' },
     ],
   });
-  assert.deepEqual(referents.get(1), { n: 1, id: 'abc', label: 'DAL1', layerId: 'flights', lat: 1, lon: 2 });
+  assert.deepEqual(referents.get(1), { n: 1, id: 'abc', label: 'Data Center 1', layerId: 'local-datacenters', lat: 1, lon: 2 });
   assert.equal(referents.get(2).label, 'def');
-  assert.equal(referents.recordResult('track_entity', { ok: true, label: 'DAL1' }), false, 'results without a list keep it');
+  assert.equal(referents.recordResult('fly_to_location', { ok: true, label: 'Data Center 1' }), false, 'results without a list keep it');
   assert.equal(referents.list().length, 2);
   referents.clear();
   assert.equal(referents.get(1), null);
@@ -155,9 +137,9 @@ test('registry: hidden card rows never resolve and last means displayed item fiv
     ok: true,
     count: 6,
     scopeLabel: 'anywhere',
-    coverage: { layersQueried: [{ layerKey: 'flights' }] },
+    coverage: { layersQueried: [{ layerKey: 'local-datacenters' }] },
     items: Array.from({ length: 6 }, (_, index) => ({
-      layerKey: 'flights',
+      layerKey: 'local-datacenters',
       id: `F${index + 1}`,
     })),
   });

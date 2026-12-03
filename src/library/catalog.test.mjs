@@ -31,11 +31,8 @@ test('every manifest file is imported, named after its id', () => {
 test('every switchable entry owns a permanent share token', () => {
   const ledger = readLibraryLedger(LIBRARY_LEDGER);
   assert.deepEqual(ledger.errors, []);
-  for (const entry of LIBRARY_ENTRIES.filter(({ kind }) => kind !== 'pack'))
+  for (const entry of LIBRARY_ENTRIES)
     assert.ok(ledger.tokenById.has(entry.id), `${entry.id} has no token`);
-  // Packs are switched by their host, never by a share link.
-  for (const entry of LIBRARY_ENTRIES.filter(({ kind }) => kind === 'pack'))
-    assert.equal(ledger.tokenById.has(entry.id), false, entry.id);
 });
 
 test('nothing in the library is bundled: every source is a live https upstream', () => {

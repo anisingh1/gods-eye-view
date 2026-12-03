@@ -1,16 +1,14 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useLayerFinderStore } from '../stores/layerFinder.js';
+import { useDisplayStore } from '../stores/display.js';
 import { storeToRefs } from 'pinia';
 import { t } from '../../i18n/index.js';
 import UiButton from '../kit/UiButton.vue';
 import RailPanel from '../rail/RailPanel.vue';
 import { useSceneSharingStore } from '../stores/sceneSharing.js';
 import { useSceneStore } from '../stores/scenes.js';
-import { useStoriesStore } from '../stores/stories.js';
-import { STORY_TAG_LIMIT, STORY_TAGS } from '../../scenes/storyTags.js';
 import { vClassToggle } from '../rail/classToggle.js';
-import { followRootClass } from '../rail/rootClass.js';
 import SceneDialog from './panels/SceneDialog.vue';
 import SceneOptions from './SceneOptions.vue';
 import SceneShotList from './SceneShotList.vue';
@@ -24,6 +22,8 @@ import LayerFinder from './panels/LayerFinder.vue';
 import DataLibraryBrowse from './panels/DataLibraryBrowse.vue';
 
 const finder = useLayerFinderStore();
+const display = useDisplayStore();
+const { sky } = storeToRefs(display);
 const toggleList = ref(null);
 let detachFinderControls;
 onMounted(() => {
@@ -37,15 +37,8 @@ const { toolbar, dialog } = storeToRefs(useSceneSharingStore());
 // SceneControls presents the Scene panel's buttons, status and progress and
 // answers the buttons through the store.
 const scenes = useSceneStore();
-const stories = useStoriesStore();
-const { panel: scene, currentScene } = storeToRefs(scenes);
+const { panel: scene } = storeToRefs(scenes);
 const off = (name) => scene.value?.disabled[name] ?? false;
-// The current scene's Stories tags; a chip not yet on is off at the limit.
-const tagOn = (tag) => currentScene.value?.storyTags?.includes(tag) ?? false;
-const tagOff = (tag) =>
-  off('tags') ||
-  (!tagOn(tag) &&
-    (currentScene.value?.storyTags?.length ?? 0) >= STORY_TAG_LIMIT);
 // The hidden file input is the IMPORT button's chooser, open only while an
 // owner presents the panel. It is cleared once the import settles, so the same
 // file can be chosen again, unless the owner went away meanwhile.
@@ -59,38 +52,22 @@ async function importChosen(event) {
   await scenes.act('importFile', file);
   if (scenes.attached) input.value = '';
 }
-// The Cockpit's pitch ladder gives way while a panel in the stack is open
-// (cockpit.css), through a class on the page root (src/ui/rail/rootClass.js).
-// Panels move in and out of the stack at run time, so its children are
-// followed as they come and go.
-const stack = ref(null);
-let stopOpenClass = null;
-onMounted(() => {
-  const el = stack.value;
-  stopOpenClass = followRootClass(
-    el.ownerDocument,
-    'left-panel-open',
-    () =>
-      el.isConnected &&
-      [...el.children].some((child) =>
-        child.matches('.panel-collapsible:not(.collapsed)'),
-      ),
-    (observer) => {
-      observer.observe(el, { childList: true });
-      for (const child of el.children)
-        observer.observe(child, { attributes: true, attributeFilter: ['class'] });
-    },
-  );
-});
-onBeforeUnmount(() => stopOpenClass?.());
 </script>
 
 <template>
-  <div id="left-panel-stack" ref="stack" class="ui-scroll">
+  <div id="left-panel-stack" class="ui-scroll">
   <!-- Data Layer Toggle Panel -->
   <RailPanel id="data-panel" start-collapsed class="active" :title="t('DATA LAYERS')">
     <template #actions><LayerFinder part="buttons" /></template>
     <LayerFinder part="bar" />
+    <div v-if="sky" class="data-toggle-row">
+      <div class="data-toggle-top">
+        <div class="data-toggle-left"><span class="data-name">{{ t('Day & Night') }}</span></div>
+        <div class="data-toggle-right">
+          <UiButton id="day-night-toggle" class="data-toggle-btn" :class="{ active: sky.switches.lighting }" :pressed="sky.switches.lighting" :aria-label="t('Day & Night')" @click="display.act('setSkySwitch', 'lighting', !sky.switches.lighting)">{{ sky.switches.lighting ? t('ON') : t('OFF') }}</UiButton>
+        </div>
+      </div>
+    </div>
     <div id="data-toggles" ref="toggleList" class="data-toggle-list ui-scroll"></div>
     <LayerSectionIndex />
     <!-- Data Library: Browse and its dialog (src/ui/libraryBrowser.js). -->
@@ -129,15 +106,6 @@ onBeforeUnmount(() => stopOpenClass?.());
         <UiButton id="scene-next-btn" type="button" :disabled="off('next')" @click="scenes.act('next')" class="gev-action-button scene-btn" :title="t('Play the shot after the selected one, moving on to the next scene when needed')">{{ t('NEXT') }}</UiButton>
       </div>
       <p class="scene-step-heading">{{ t('SAVE & SHARE') }}</p>
-      <div v-if="stories.available" class="scene-controls scene-tag-chips" role="group" :aria-label="t('Stories tags')">
-        <UiButton v-for="tag in STORY_TAGS" :key="tag" type="button" class="scene-tag-chip" :pressed="tagOn(tag)" pressed-class="active" :disabled="tagOff(tag)" @click="scenes.act('tag', tag)">{{ t(tag) }}</UiButton>
-      </div>
-      <div v-if="stories.available" class="scene-controls scene-story-controls">
-        <img v-if="currentScene?.storyThumb" id="scene-thumb-preview" class="scene-thumb-preview" :src="currentScene.storyThumb" :alt="t('Story thumbnail')" width="64" height="36" />
-        <span v-else class="scene-thumb-preview scene-thumb-empty" aria-hidden="true"></span>
-        <UiButton id="scene-thumb-btn" type="button" :disabled="off('thumb')" @click="scenes.act('thumb')" class="gev-action-button scene-btn" :title="t('Use the current view as the Stories card image')">{{ t('THUMBNAIL') }}</UiButton>
-        <UiButton id="scene-stories-btn" type="button" :disabled="off('stories')" @click="scenes.act('stories')" class="gev-action-button scene-btn" :title="scene?.inStories ? t('Take this scene off the Stories page') : t('Show this scene on the Stories page')">{{ scene?.inStories ? t('REMOVE FROM STORIES') : t('SAVE TO STORIES') }}</UiButton>
-      </div>
       <div class="scene-controls scene-file-controls">
         <UiButton id="scene-export-btn" type="button" :disabled="off('export')" @click="scenes.act('export')" class="gev-action-button scene-btn" :title="t('Download every scene as a JSON file you can import later')">{{ t('EXPORT') }}</UiButton>
         <UiButton id="scene-import-btn" type="button" :disabled="off('import')" @click="chooseImport($refs.sceneFile)" class="gev-action-button scene-btn" :title="t('Load scenes from an exported JSON file')">{{ t('IMPORT') }}</UiButton>

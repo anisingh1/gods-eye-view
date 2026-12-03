@@ -9,7 +9,7 @@ import { createViewport } from './viewport.js';
 import { createQueries } from './queries.js';
 import { createLifecycle } from './lifecycle.js';
 import { createTesting } from './testing.js';
-import { createTransitCockpitSubject } from './cockpitSubject.js';
+import { createSelectedVehicle } from './selectedVehicle.js';
 import { TRANSIT_POLL_MS } from './policy.js';
 
 /**
@@ -53,13 +53,13 @@ export function createTransitLayer({
   parts.queries = createQueries(context);
   parts.lifecycle = createLifecycle(context);
   parts.testing = createTesting(context);
-  parts.cockpit = createTransitCockpitSubject(context);
+  parts.selectedVehicle = createSelectedVehicle(context);
 
   const layer = Object.assign(
     { updateInterval: TRANSIT_POLL_MS },
     parts.lifecycle.methods,
     parts.queries.methods,
-    parts.cockpit.methods,
+    parts.selectedVehicle.methods,
     {
       /**
        * Select a vehicle by the id its card has, as a click on it does.

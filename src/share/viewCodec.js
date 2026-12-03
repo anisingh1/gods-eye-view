@@ -20,8 +20,6 @@ import {
   LAYER_STATE_REGISTRY,
   LAYER_STATE_TOKEN_ALPHABET,
   REGISTRY_BY_ID,
-  SHARE_TRACKING_RESTORE_POLICIES,
-  TRACKING_ID_GRAMMAR,
   normalizeLayerState,
   optionSpecs,
 } from '../data/layerState.js';
@@ -29,20 +27,9 @@ import {
   migrateDetectionState,
   normalizeAllocationStrategy,
 } from '../data/detectionPolicy.js';
-import { clampScopeFeatherPct } from '../scopeMaskPolicy.js';
-import { RETIRED_STYLES, VIEW_STYLES } from '../view/index.js';
+
 import { isWorldTime } from '../time/worldClock.js';
-import {
-  GLOBAL_POST_DEFAULTS,
-  STYLE_PRESET_DEFAULTS,
-  STYLES,
-} from '../ui/visualPresets.js';
-import {
-  SHARE_VIEW_ENTITY_KINDS,
-  SHARE_VIEW_FOLLOW_OFFSET_DEFAULT,
-  SHARE_VIEW_FOLLOW_RANGE_MAX_M,
-  followCameraFor,
-} from './follow.js';
+
 import {
   MAX_ZIGZAG_MAGNITUDE,
   ShareWireError,
@@ -60,16 +47,6 @@ import {
 } from './wire.js';
 import { clamp } from '../geo/vector.js';
 
-export {
-  SHARE_VIEW_ENTITY_KINDS,
-  SHARE_VIEW_FOLLOW_OFFSET_DEFAULT,
-  SHARE_VIEW_FOLLOW_RANGE_MAX_M,
-  followCameraFor,
-  followOffsetFor,
-  followOffsetFromEnu,
-  followOffsetToEnu,
-} from './follow.js';
-
 /** First payload byte. Bump only for a change older decoders must refuse. */
 export const SHARE_VIEW_FORMAT_VERSION = 1;
 /** Input bound, checked before any decoding work (1536 payload bytes). */
@@ -81,32 +58,15 @@ export const SHARE_VIEW_EPOCH_S = Date.UTC(2026, 0, 1) / 1000;
 /** Coordinates are stored as integer multiples of this many degrees (≈11 m). */
 const COORDINATE_SCALE = 1e4;
 const MAX_ALTITUDE_M = 1e9;
-const MAX_UNSIGNED_SETTING = 1e6;
-/** Terminus pin range; mirrors SCOPE_TERMINUS_MIN/MAX_PCT in scopeMask.js. */
-const SCOPE_TERMINUS_MIN_PCT = 94;
-const SCOPE_TERMINUS_MAX_PCT = 100;
+
 const NAME_GRAMMAR = /^[A-Za-z0-9_-]{1,32}$/;
 const MAX_OPTION_VALUE_CHARS = 256;
 
 const freezeAll = (rows) =>
   Object.freeze(rows.map((row) => Object.freeze(row)));
-
-/**
- * Enum code tables. A code is permanent: append new names, never renumber or
- * reuse. A name missing from its table still travels, as text in the same
- * field (wire type LEN), so the app can grow faster than this table.
- */
 export const SHARE_VIEW_ENUMS = Object.freeze({
-  viewKind: Object.freeze(['place', 'thing']),
-  style: Object.freeze([
-    'normal',
-    'retro',
-    'surveillance',
-    'thermal',
-    'anime',
-    'noir',
-    'snow', // retired (RETIRED_STYLES): decodes as Normal
-  ]),
+  viewKind: Object.freeze(['place']),
+  style: Object.freeze(['normal']),
   mapStack: Object.freeze([
     'photoreal',
     'bing-aerial',
@@ -114,17 +74,9 @@ export const SHARE_VIEW_ENUMS = Object.freeze({
     'esri-imagery',
     'osm',
   ]),
-  // Removed layouts keep their index so old links decode: Operator opens in
-  // Tactical. Cyber means Tactical with the Sonar style on; the app still
-  // writes it for that state.
-  hudVariant: Object.freeze(['tactical', 'operator', 'minimal', 'cyber']),
   detectionMode: Object.freeze(['OFF', 'SPARSE', 'BALANCED', 'DENSE']),
   detectionAllocation: Object.freeze(['ELASTIC', 'WEIGHTED']),
 });
-
-const ENTITY_BY_KIND = new Map(SHARE_VIEW_ENTITY_KINDS.map((e) => [e.kind, e]));
-const VESSEL_KIND = 'vessel';
-const ENTITY_BY_CODE = new Map(SHARE_VIEW_ENTITY_KINDS.map((e) => [e.code, e]));
 
 /**
  * Shareable panels, numbered permanently. `collapsed` and `pinned` are the
@@ -151,7 +103,7 @@ export const SHARE_VIEW_PANELS = freezeAll([
     collapsed: true,
   },
   { number: 2, id: 'data-panel', token: 'd', pinnable: false, collapsed: true },
-  { number: 3, id: 'cctv-panel', token: 'v', pinnable: false, collapsed: true },
+
   {
     number: 4,
     id: 'recent-imagery-panel',
@@ -188,58 +140,9 @@ export const SHARE_VIEW_PANELS = freezeAll([
     collapsed: true,
   },
   { number: 9, id: 'pp-toggles', token: 'p', pinnable: false, collapsed: true },
-  {
-    number: 10,
-    id: 'param-slider-panel',
-    token: 'm',
-    pinnable: false,
-    collapsed: false,
-  },
-  {
-    number: 11,
-    id: 'space-missions-panel',
-    token: 'n',
-    pinnable: false,
-    collapsed: true,
-  },
 ]);
 const PANEL_BY_NUMBER = new Map(SHARE_VIEW_PANELS.map((p) => [p.number, p]));
 const PANEL_BY_ID = new Map(SHARE_VIEW_PANELS.map((p) => [p.id, p]));
-
-/**
- * Shareable visual-preset parameters per style, as in the long form's `sp`
- * parameter: values are stored ×100 after clamping to [min, max]. A
- * parameter's token is permanent within its style.
- */
-export const SHARE_VIEW_STYLE_PARAMS = Object.freeze({
-  retro: freezeAll([
-    { key: 'pixelation', token: 'p', min: 1, max: 10 },
-    { key: 'distortion', token: 'd', min: 0, max: 1 },
-    { key: 'instability', token: 'i', min: 0, max: 1 },
-  ]),
-  surveillance: freezeAll([
-    { key: 'gain', token: 'g', min: 0, max: 1 },
-    { key: 'bloom', token: 'b', min: 0, max: 1 },
-    { key: 'scanlineStr', token: 's', min: 0, max: 1 },
-    { key: 'pixelation', token: 'p', min: 1, max: 6 },
-  ]),
-  thermal: freezeAll([
-    { key: 'sensitivity', token: 's', min: 0, max: 1 },
-    { key: 'bloom', token: 'b', min: 0, max: 1 },
-    { key: 'mode', token: 'm', min: 0, max: 1 },
-    { key: 'pixelation', token: 'p', min: 1, max: 6 },
-    { key: 'palette', token: 'a', min: 0, max: 1 },
-  ]),
-  anime: freezeAll([
-    { key: 'saturation', token: 's', min: 0, max: 2 },
-    { key: 'edgeThick', token: 'e', min: 0, max: 1 },
-  ]),
-  noir: freezeAll([
-    { key: 'contrastAmt', token: 'c', min: 0, max: 2 },
-    { key: 'grainAmt', token: 'g', min: 0, max: 1 },
-    { key: 'vignetteAmt', token: 'v', min: 0, max: 1 },
-  ]),
-});
 
 /**
  * The default of a setting a style applies when it is selected: the value
@@ -247,22 +150,6 @@ export const SHARE_VIEW_STYLE_PARAMS = Object.freeze({
  * keeps its style's look costs nothing for it.
  */
 export const BY_STYLE = 'by-style';
-
-/**
- * Booleans share one varint (field 9). Bit `bit` is set when the value
- * DIFFERS from `default`, so an absent field means "all defaults" and a bit
- * an older decoder does not know is harmless. Bits are permanent.
- */
-export const SHARE_VIEW_FLAGS = freezeAll([
-  { bit: 0, key: 'bloom', default: BY_STYLE },
-  { bit: 1, key: 'sharpen', default: BY_STYLE },
-  { bit: 2, key: 'hudVisible', default: BY_STYLE },
-  { bit: 3, key: 'celestialRing', default: BY_STYLE },
-  { bit: 4, key: 'scopeEnabled', default: true },
-  // Sonar on beside a HUD layout whose code cannot say so (Minimal). Tactical
-  // with Sonar stays the `cyber` layout code alone.
-  { bit: 5, key: 'hudSonar', default: false },
-]);
 
 /**
  * What an omitted layer option means, per option owner and key. Frozen like
@@ -273,15 +160,7 @@ export const SHARE_VIEW_FLAGS = freezeAll([
  */
 export const SHARE_VIEW_LAYER_OPTION_ABSENT = Object.freeze({
   'air-quality': Object.freeze({ view: 'aqi' }),
-  'ais-live-vessels': Object.freeze({
-    tankers: true,
-    cargo: true,
-    passenger: true,
-    fishing: true,
-    service: true,
-    leisure: true,
-    other: true,
-  }),
+
   'local-firms': Object.freeze({ minFrp: 0, confidence: 'all' }),
   traffic: Object.freeze({ roadMode: null, lines: false, dots: true }),
   'weather-lightning': Object.freeze({ opacity: 'strong' }),
@@ -297,29 +176,7 @@ export const SHARE_VIEW_LAYER_OPTION_ABSENT = Object.freeze({
     units: 'km/h',
     paused: false,
   }),
-  flights: Object.freeze({
-    models3d: true,
-    models3dMode: 'proximity',
-    selectedFlightsTrackingId: null,
-    selectedMilitaryTrackingId: null,
-    airliners: true,
-    regional: true,
-    bizjets: true,
-    light: true,
-    helicopters: true,
-    ground: true,
-    other: true,
-  }),
-  satellites: Object.freeze({
-    catalog: 'core',
-    selectedSatTrackingId: null,
-    classes: 'sitpd',
-  }),
-  cctv: Object.freeze({
-    coverageMode: 'on',
-    showProjection: true,
-    autoHop: false,
-  }),
+
   'recent-imagery': Object.freeze({
     west: null,
     south: null,
@@ -375,11 +232,11 @@ export const SHARE_VIEW_FIELDS = freezeAll([
   { number: 6, key: 'pitch', type: 'sint', default: -35 },
   { number: 7, key: 'roll', type: 'angle', default: 0 },
   { number: 8, key: 'sharedAtMs', type: 'epoch', default: null },
-  { number: 9, key: 'flags', type: 'flags', default: 0 },
+
   { number: 10, key: 'layerState', type: 'bytes', default: null },
   { number: 11, key: 'layerOptions', type: 'bytes', default: null },
   { number: 12, key: 'panelState', type: 'bytes', default: null },
-  { number: 13, key: 'thing', type: 'bytes', default: null },
+
   { number: 14, key: 'style', type: 'enum', enum: 'style', default: 'normal' },
   {
     number: 15,
@@ -388,16 +245,7 @@ export const SHARE_VIEW_FIELDS = freezeAll([
     enum: 'mapStack',
     default: 'photoreal',
   },
-  {
-    number: 16,
-    key: 'hudVariant',
-    type: 'enum',
-    enum: 'hudVariant',
-    default: BY_STYLE,
-  },
-  { number: 17, key: 'bloomIntensity', type: 'uint', default: BY_STYLE },
-  { number: 18, key: 'bloomVersion', type: 'uint', default: 2 },
-  { number: 19, key: 'sharpenIntensity', type: 'uint', default: BY_STYLE },
+
   {
     number: 20,
     key: 'detectionMode',
@@ -420,47 +268,14 @@ export const SHARE_VIEW_FIELDS = freezeAll([
     type: 'uint',
     default: BY_STYLE,
   },
-  { number: 25, key: 'scopeFeatherPct', type: 'uint', default: 100 },
-  { number: 26, key: 'scopeTerminusPct', type: 'uint', default: null },
-  { number: 27, key: 'styleParams', type: 'bytes', default: BY_STYLE },
+
   { number: 28, key: 'worldTime', type: 'epoch', default: null },
   // Data Library entries switched on, as their two-character ledger tokens
   // concatenated (src/library/ledger.json). Absent means none.
   { number: 29, key: 'library', type: 'bytes', default: null },
-  { number: 30, key: 'scopeOpacityPct', type: 'uint', default: 100 },
 ]);
 const FIELD_BY_KEY = new Map(SHARE_VIEW_FIELDS.map((f) => [f.key, f]));
 const fieldNumber = (key) => FIELD_BY_KEY.get(key).number;
-
-/**
- * Fields inside the thing message (top-level field 13). Permanent. Fields 1–4
- * are the entity ids, one per SHARE_VIEW_ENTITY_KINDS code, and field 13 is a
- * vessel id that is a UUID, as its 16 bytes; exactly one of them is present.
- * The follow offset and the last-known fix are flat fields here, not
- * sub-messages, to save their tag and length bytes.
- */
-export const SHARE_VIEW_THING_FIELDS = Object.freeze({
-  range: 5, // uint metres from the entity to the camera
-  heading: 6, // angle, the camera's heading while following
-  pitch: 7, // sint whole degrees, the camera's pitch while following
-  lat: 8, // coord, the entity's last-known latitude
-  lon: 9, // coord, its last-known longitude
-  alt: 10, // sint metres, its last-known altitude
-  ageS: 11, // sint, seconds the fix predates the created-at time (field 8)
-  observedAt: 12, // epoch, when the fix was taken; only without a created-at
-  vesselUuid: 13, // LEN, 16 bytes: a vessel id that is a UUID
-  // uint 1: the camera follows the vessel. Absent (every link before it):
-  // the vessel is selected, not followed. Other kinds are always followed.
-  followed: 14,
-});
-
-/**
- * A vessel id that is a UUID, as a source's stable id may be: lowercase,
- * dashed. It travels as its 16 bytes (thing field 13), not as text.
- */
-export const SHARE_VIEW_UUID_GRAMMAR =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const UUID_BYTES = 16;
 
 /** The default of a field or flag for a view in `style`. */
 function defaultOf(entry, style) {
@@ -469,21 +284,12 @@ function defaultOf(entry, style) {
     SHARE_VIEW_STYLE_DEFAULTS[style] ?? SHARE_VIEW_STYLE_DEFAULTS.normal;
   return defaults[entry.key];
 }
-
-/**
- * The complete default state for a view in `style` (Normal when omitted):
- * what a payload with only that style decodes to.
- */
-export function createDefaultShareViewState(requested = 'normal') {
-  const style = VIEW_STYLES.includes(requested) ? requested : 'normal';
+export function createDefaultShareViewState() {
   const state = { view: { kind: 'place' } };
   for (const field of SHARE_VIEW_FIELDS) {
-    if (field.key === 'view' || field.key === 'flags') continue;
-    if (field.key === 'thing' || field.key === 'layerOptions') continue;
-    state[field.key] =
-      field.key === 'style' ? style : structuredClone(defaultOf(field, style));
+    if (field.key === 'view' || field.key === 'layerOptions') continue;
+    state[field.key] = structuredClone(defaultOf(field, 'normal'));
   }
-  for (const flag of SHARE_VIEW_FLAGS) state[flag.key] = defaultOf(flag, style);
   return state;
 }
 
@@ -568,88 +374,15 @@ function nameOr(value, fallback) {
     : fallback;
 }
 
-function normalizeEntityId(entry, value) {
-  if (value === null || value === undefined) return null;
-  const raw =
-    typeof value === 'number' && Number.isFinite(value)
-      ? String(value)
-      : typeof value === 'string'
-        ? value.trim().toLowerCase()
-        : null;
-  if (raw === null) return null;
-  // A vessel's source may key it by a UUID, longer than the id grammar.
-  if (entry.kind === 'vessel' && SHARE_VIEW_UUID_GRAMMAR.test(raw)) return raw;
-  if (!TRACKING_ID_GRAMMAR.test(raw)) return null;
-  if (entry.kind === 'satellite' && !/^[1-9]\d{0,14}$/.test(raw)) return null;
-  return raw;
-}
-
-function normalizeStyleParams(style, values) {
-  const registry = SHARE_VIEW_STYLE_PARAMS[style];
-  if (!registry || !values || typeof values !== 'object') return null;
-  const out = {};
-  for (const spec of registry) {
-    if (!Object.hasOwn(values, spec.key) || !finite(values[spec.key])) continue;
-    out[spec.key] =
-      Math.round(clamp(Number(values[spec.key]), spec.min, spec.max) * 100) /
-      100;
-  }
-  return Object.keys(out).length ? out : null;
-}
-
-/**
- * What each style leaves the shareable settings at when it is selected in a
- * fresh session: the app's first-load baseline (GLOBAL_POST_DEFAULTS), with
- * the style's own preset (STYLE_PRESET_DEFAULTS) on top, and its shader
- * parameters at their defaults (the preset's, else the shader's). Read from
- * the tables the app applies, so a fresh view in any style encodes as its
- * camera and style alone.
- *
- * These are format v1's frozen meanings. If the app's tables move, the test
- * that pins this table fails: freeze the old values here then, rather than
- * letting old links change meaning.
- */
-export const SHARE_VIEW_STYLE_DEFAULTS = Object.freeze(
-  Object.fromEntries(
-    VIEW_STYLES.map((style) => {
-      const g = GLOBAL_POST_DEFAULTS;
-      const preset = STYLE_PRESET_DEFAULTS[style] ?? {};
-      const detection = migrateDetectionState(
-        preset.detection?.mode?.toUpperCase?.() ?? g.detectionMode,
-        preset.detection?.densityPct ?? g.detectionDensity,
-        g.detectionDensity,
-      );
-      const params = {};
-      for (const spec of SHARE_VIEW_STYLE_PARAMS[style] ?? []) {
-        const value =
-          preset.styleParams?.[style]?.[spec.key] ??
-          STYLES[style]?.uniforms?.[spec.key]?.default;
-        if (finite(value)) params[spec.key] = value;
-      }
-      return [
-        style,
-        Object.freeze({
-          bloom: preset.bloom?.enabled ?? g.bloom.enabled,
-          bloomIntensity: preset.bloom?.intensity ?? g.bloom.intensity,
-          sharpen: preset.sharpen?.enabled ?? g.sharpen.enabled,
-          sharpenIntensity: preset.sharpen?.intensity ?? g.sharpen.intensity,
-          hudVariant: preset.hudVariant ?? g.hudVariant,
-          hudVisible: preset.hudVisible ?? g.hudVisible,
-          detectionMode: detection.enabled ? detection.profile : 'OFF',
-          detectionDensity: detection.densityPct,
-          detectionAllocation: normalizeAllocationStrategy(
-            g.detectionAllocation,
-          ),
-          detectionFadePct: g.detectionFadePct,
-          detectionOutsideOpacityPct: g.detectionOutsideOpacityPct,
-          // Leaving Normal switches the ring off (VisualSettings.setStyle).
-          celestialRing: style === 'normal' ? g.celestialRing : false,
-          styleParams: Object.freeze(normalizeStyleParams(style, params)),
-        }),
-      ];
-    }),
-  ),
-);
+export const SHARE_VIEW_STYLE_DEFAULTS = Object.freeze({
+  normal: Object.freeze({
+    detectionMode: 'DENSE',
+    detectionDensity: 75,
+    detectionAllocation: 'ELASTIC',
+    detectionFadePct: 7,
+    detectionOutsideOpacityPct: 1,
+  }),
+});
 
 function normalizePanelState(panelState) {
   if (!panelState || !Array.isArray(panelState.specs)) return null;
@@ -672,136 +405,9 @@ function normalizePanelState(panelState) {
   return specs.length ? { specs } : null;
 }
 
-function normalizeFollowOffset(offset) {
-  const d = SHARE_VIEW_FOLLOW_OFFSET_DEFAULT;
-  const source = offset && typeof offset === 'object' ? offset : {};
-  return {
-    range: intOr(source.range, d.range, 1, SHARE_VIEW_FOLLOW_RANGE_MAX_M),
-    heading: wrapAngle(source.heading, d.heading),
-    pitch: intOr(source.pitch, d.pitch, -90, 90),
-  };
-}
-
-function normalizeLastKnown(fix) {
-  if (!fix || typeof fix !== 'object') return null;
-  if (!finite(fix.lat) || !finite(fix.lon)) return null;
-  return {
-    lat: latitudeOr(fix.lat, 0),
-    lon: longitudeOr(fix.lon, 0),
-    alt: intOr(fix.alt, 0, -MAX_ALTITUDE_M, MAX_ALTITUDE_M),
-    observedAtMs: epochMsOr(fix.observedAtMs),
-  };
-}
-
-function thingView(
-  kind,
-  id,
-  offset = null,
-  lastKnown = null,
-  followed = false,
-) {
-  return {
-    kind: 'thing',
-    entity: { kind, id },
-    offset: normalizeFollowOffset(offset),
-    lastKnown: normalizeLastKnown(lastKnown),
-    // A vessel is only selected unless the view says it is followed; every
-    // other kind a view names is followed.
-    ...(kind === VESSEL_KIND && followed === true && { followed: true }),
-  };
-}
-
-function normalizeView(view) {
-  if (view?.kind !== 'thing') return { kind: 'place' };
-  const entry = ENTITY_BY_KIND.get(view.entity?.kind);
-  const id = entry ? normalizeEntityId(entry, view.entity?.id) : null;
-  if (!id) return { kind: 'place' };
-  return thingView(
-    entry.kind,
-    id,
-    view.offset,
-    view.lastKnown,
-    view.followed === true,
-  );
-}
-
-/** The camera fields of `state`, at the format's precision. */
-function setCamera(state, camera) {
-  state.lat = latitudeOr(camera.lat, 0);
-  state.lon = longitudeOr(camera.lon, 0);
-  state.alt = intOr(camera.alt, 0, -MAX_ALTITUDE_M, MAX_ALTITUDE_M);
-  state.heading = wrapAngle(camera.heading, 0);
-  state.pitch = intOr(camera.pitch, 0, -90, 90);
-  state.roll = wrapAngle(camera.roll, 0);
-}
-
-/**
- * Lift a long-form tracking selection out of the layer options into a thing
- * view. In this format the view, not a layer option, says what is followed.
- */
-function liftTrackedEntity(layerState, view) {
-  let lifted = view;
-  for (const entry of SHARE_VIEW_ENTITY_KINDS) {
-    const policy = entry.tracking
-      ? SHARE_TRACKING_RESTORE_POLICIES[entry.tracking]
-      : null;
-    if (!policy) continue;
-    const options = layerState.options[policy.optionOwner];
-    const id = normalizeEntityId(entry, options[policy.optionKey]);
-    options[policy.optionKey] = null;
-    if (id && lifted.kind === 'place') lifted = thingView(entry.kind, id);
-  }
-  return lifted;
-}
-
-/**
- * The canonical form of a share-view state. Missing or invalid fields take
- * their defaults, numbers take the format's precision, and a long-form
- * tracking selection becomes a thing view. A thing view with a last-known fix
- * takes its camera from the fix and the follow offset, and a thing view's
- * layer is always on. `decodeShareView` returns this
- * form, and `encodeShareView(state)` decodes back to `normalizeShareViewState(state)`.
- */
 export function normalizeShareViewState(input = {}) {
   const source = input && typeof input === 'object' ? input : {};
-  const style = VIEW_STYLES.includes(source.style) ? source.style : 'normal';
-  // Style-applied settings default to what this style applies.
-  const d = createDefaultShareViewState(style);
-  const state = {};
-  state.lat = latitudeOr(source.lat, d.lat);
-  state.lon = longitudeOr(source.lon, d.lon);
-  state.alt = intOr(source.alt, d.alt, -MAX_ALTITUDE_M, MAX_ALTITUDE_M);
-  state.heading = wrapAngle(source.heading, d.heading);
-  state.pitch = intOr(source.pitch, d.pitch, -90, 90);
-  state.roll = wrapAngle(source.roll, d.roll);
-  state.style = style;
-  // The style's own parameters, with any valid ones the source sets on top.
-  state.styleParams = normalizeStyleParams(style, {
-    ...d.styleParams,
-    ...normalizeStyleParams(style, source.styleParams),
-  });
-  for (const flag of SHARE_VIEW_FLAGS)
-    state[flag.key] =
-      typeof source[flag.key] === 'boolean' ? source[flag.key] : d[flag.key];
-  state.bloomIntensity = intOr(
-    source.bloomIntensity,
-    d.bloomIntensity,
-    0,
-    MAX_UNSIGNED_SETTING,
-  );
-  state.bloomVersion = intOr(
-    source.bloomVersion,
-    d.bloomVersion,
-    0,
-    MAX_UNSIGNED_SETTING,
-  );
-  state.sharpenIntensity = intOr(
-    source.sharpenIntensity,
-    d.sharpenIntensity,
-    0,
-    MAX_UNSIGNED_SETTING,
-  );
-  state.hudVariant = nameOr(source.hudVariant, d.hudVariant);
+  const d = createDefaultShareViewState();
   const detection = migrateDetectionState(
     typeof source.detectionMode === 'string' && source.detectionMode
       ? source.detectionMode
@@ -811,67 +417,39 @@ export function normalizeShareViewState(input = {}) {
       : d.detectionDensity,
     d.detectionDensity,
   );
-  state.detectionMode = detection.enabled ? detection.profile : 'OFF';
-  state.detectionDensity = detection.densityPct;
-  state.detectionAllocation = normalizeAllocationStrategy(
-    source.detectionAllocation,
-    d.detectionAllocation,
-  );
-  state.detectionFadePct = intOr(
-    source.detectionFadePct,
-    d.detectionFadePct,
-    0,
-    40,
-  );
-  state.detectionOutsideOpacityPct = intOr(
-    source.detectionOutsideOpacityPct,
-    d.detectionOutsideOpacityPct,
-    0,
-    100,
-  );
-  state.scopeFeatherPct = finite(source.scopeFeatherPct)
-    ? clampScopeFeatherPct(Number(source.scopeFeatherPct))
-    : d.scopeFeatherPct;
-  state.scopeOpacityPct = intOr(
-    source.scopeOpacityPct,
-    d.scopeOpacityPct,
-    0,
-    100,
-  );
-  state.scopeTerminusPct = intOr(
-    source.scopeTerminusPct,
-    null,
-    SCOPE_TERMINUS_MIN_PCT,
-    SCOPE_TERMINUS_MAX_PCT,
-  );
-  state.mapStack = nameOr(source.mapStack, d.mapStack);
-  state.layerState = source.layerState
-    ? normalizeLayerState(source.layerState)
-    : null;
-  state.panelState = normalizePanelState(source.panelState);
-  state.library = normalizeLibraryTokens(source.library);
-  state.sharedAtMs = epochMsOr(source.sharedAtMs);
-  state.worldTime = isWorldTime(source.worldTime)
-    ? Math.floor(source.worldTime / 1000) * 1000
-    : null;
-  let view = normalizeView(source.view);
-  if (state.layerState) view = liftTrackedEntity(state.layerState, view);
-  if (view.kind === 'thing') {
-    // A fix without its own time is as of the link's creation.
-    if (view.lastKnown?.observedAtMs === null && state.sharedAtMs !== null)
-      view.lastKnown.observedAtMs = state.sharedAtMs;
-    // A thing view's camera is where following it puts the camera, and its
-    // layer is on: neither is stored separately.
-    if (view.lastKnown)
-      setCamera(state, followCameraFor(view.lastKnown, view.offset));
-    const { layerId } = ENTITY_BY_KIND.get(view.entity.kind);
-    if (state.layerState && !state.layerState.enabledLayerIds.includes(layerId))
-      state.layerState = normalizeLayerState({
-        ...state.layerState,
-        enabledLayerIds: [...state.layerState.enabledLayerIds, layerId],
-      });
-  }
-  return { view, ...state };
+  return {
+    view: { kind: 'place' },
+    lat: latitudeOr(source.lat, d.lat),
+    lon: longitudeOr(source.lon, d.lon),
+    alt: intOr(source.alt, d.alt, -MAX_ALTITUDE_M, MAX_ALTITUDE_M),
+    heading: wrapAngle(source.heading, d.heading),
+    pitch: intOr(source.pitch, d.pitch, -90, 90),
+    roll: wrapAngle(source.roll, d.roll),
+    style: 'normal',
+    mapStack: nameOr(source.mapStack, d.mapStack),
+    detectionMode: detection.enabled ? detection.profile : 'OFF',
+    detectionDensity: detection.densityPct,
+    detectionAllocation: normalizeAllocationStrategy(
+      source.detectionAllocation,
+      d.detectionAllocation,
+    ),
+    detectionFadePct: intOr(source.detectionFadePct, d.detectionFadePct, 0, 40),
+    detectionOutsideOpacityPct: intOr(
+      source.detectionOutsideOpacityPct,
+      d.detectionOutsideOpacityPct,
+      0,
+      100,
+    ),
+    layerState: source.layerState
+      ? normalizeLayerState(source.layerState)
+      : null,
+    panelState: normalizePanelState(source.panelState),
+    library: normalizeLibraryTokens(source.library),
+    sharedAtMs: epochMsOr(source.sharedAtMs),
+    worldTime: isWorldTime(source.worldTime)
+      ? Math.floor(source.worldTime / 1000) * 1000
+      : null,
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -905,40 +483,6 @@ const REGISTRY_BY_TOKEN = new Map(
 );
 const charNumber = (char) => LAYER_STATE_TOKEN_ALPHABET.indexOf(char);
 const CANONICAL_INTEGER = /^(0|-?[1-9]\d{0,14})$/;
-
-/** The 16 bytes of a UUID in SHARE_VIEW_UUID_GRAMMAR. */
-function uuidBytes(id) {
-  const hex = id.replaceAll('-', '');
-  return Array.from({ length: UUID_BYTES }, (_, i) =>
-    Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16),
-  );
-}
-
-/** The lowercase dashed UUID that `bytes` spell. */
-function uuidText(bytes) {
-  const hex = Array.from(bytes, (byte) =>
-    byte.toString(16).padStart(2, '0'),
-  ).join('');
-  return [
-    hex.slice(0, 8),
-    hex.slice(8, 12),
-    hex.slice(12, 16),
-    hex.slice(16, 20),
-    hex.slice(20),
-  ].join('-');
-}
-
-const isVesselUuid = (entry, id) =>
-  entry.kind === 'vessel' && SHARE_VIEW_UUID_GRAMMAR.test(id);
-
-function writeEntityId(writer, entry, id) {
-  const field = entry.code;
-  if (entry.idForm === 'hex24' && /^[0-9a-f]{6}$/.test(id))
-    return writer.uintField(field, Number.parseInt(id, 16));
-  if (entry.idForm === 'decimal' && /^[1-9]\d{0,14}$/.test(id))
-    return writer.uintField(field, Number(id));
-  return writer.textField(field, id);
-}
 
 /* ------------------------------------------------------------------ */
 /* Encoder.                                                            */
@@ -1005,58 +549,9 @@ function encodePanels(writer, panelState) {
   }
   writer.bytesField(fieldNumber('panelState'), blob.finish());
 }
-
-function encodeStyleParams(writer, style, values) {
-  const defaults = SHARE_VIEW_STYLE_DEFAULTS[style].styleParams ?? {};
-  const blob = new WireWriter();
-  for (const spec of SHARE_VIEW_STYLE_PARAMS[style]) {
-    // Only the parameters that differ from the style's own.
-    if (!Object.hasOwn(values, spec.key)) continue;
-    if (values[spec.key] === defaults[spec.key]) continue;
-    blob
-      .varint(charNumber(spec.token))
-      .varint(Math.round(values[spec.key] * 100));
-  }
-  if (blob.bytes.length)
-    writer.bytesField(fieldNumber('styleParams'), blob.finish());
-}
-
-const CAMERA_KEYS = new Set(['lat', 'lon', 'alt', 'heading', 'pitch', 'roll']);
 const coordinateInt = (degrees) => Math.round(degrees * COORDINATE_SCALE);
 const signedAngle = (degrees) => (degrees > 180 ? degrees - 360 : degrees);
 const epochSeconds = (ms) => ms / 1000 - SHARE_VIEW_EPOCH_S;
-
-function encodeThing(writer, view, state) {
-  const entry = ENTITY_BY_KIND.get(view.entity.kind);
-  const f = SHARE_VIEW_THING_FIELDS;
-  const d = SHARE_VIEW_FOLLOW_OFFSET_DEFAULT;
-  const thing = new WireWriter();
-  const uuid = isVesselUuid(entry, view.entity.id);
-  if (!uuid) writeEntityId(thing, entry, view.entity.id);
-  const { range, heading, pitch } = view.offset;
-  if (range !== d.range) thing.uintField(f.range, range);
-  if (heading !== d.heading) thing.sintField(f.heading, signedAngle(heading));
-  if (pitch !== d.pitch) thing.sintField(f.pitch, pitch);
-  const fix = view.lastKnown;
-  if (fix) {
-    // Both coordinates are always written: their presence marks the fix.
-    thing.sintField(f.lat, coordinateInt(fix.lat));
-    thing.sintField(f.lon, coordinateInt(fix.lon));
-    if (fix.alt) thing.sintField(f.alt, fix.alt);
-    const observed = fix.observedAtMs;
-    // An absent age is 0: a fix taken as the link is made costs nothing.
-    if (observed !== null && state.sharedAtMs !== null) {
-      if (observed !== state.sharedAtMs)
-        thing.sintField(f.ageS, (state.sharedAtMs - observed) / 1000);
-    } else if (observed !== null)
-      thing.sintField(f.observedAt, epochSeconds(observed));
-  }
-  // Fields go in ascending order, so the UUID id (field 13) comes after the
-  // rest, and a vessel's follow (field 14) after it.
-  if (uuid) thing.bytesField(f.vesselUuid, uuidBytes(view.entity.id));
-  if (view.followed === true) thing.uintField(f.followed, 1);
-  writer.bytesField(fieldNumber('thing'), thing.finish());
-}
 
 /** The base64url text for `bytes` followed by their CRC-8. */
 function sealPayload(bytes) {
@@ -1065,29 +560,13 @@ function sealPayload(bytes) {
   sealed[bytes.length] = crc8(bytes);
   return encodeBase64Url(sealed);
 }
-
-/**
- * Encode a share-view state as its share code: base64url text, the `<code>`
- * in `/share/<code>`. The state is normalized first; omitted or default
- * fields cost nothing.
- */
 export function encodeShareView(input) {
   const state = normalizeShareViewState(input);
-  const thing = state.view.kind === 'thing' ? state.view : null;
-  // A thing view with a fix derives its camera from it (followCameraFor).
-  const cameraDerived = Boolean(thing?.lastKnown);
-  const impliedLayerId = thing
-    ? ENTITY_BY_KIND.get(thing.entity.kind).layerId
-    : null;
   const writer = new WireWriter();
   writer.bytes.push(SHARE_VIEW_FORMAT_VERSION);
   for (const field of SHARE_VIEW_FIELDS) {
-    if (cameraDerived && CAMERA_KEYS.has(field.key)) continue;
     switch (field.key) {
       case 'view':
-        // Absent means `thing` when field 13 is present, else `place`.
-        if (state.view.kind !== (thing ? 'thing' : 'place'))
-          writeEnum(writer, field, state.view.kind);
         break;
       case 'lat':
       case 'lon':
@@ -1104,36 +583,20 @@ export function encodeShareView(input) {
         if (state[field.key] !== null)
           writer.sintField(field.number, epochSeconds(state[field.key]));
         break;
-      case 'flags': {
-        let bits = 0;
-        for (const flag of SHARE_VIEW_FLAGS)
-          if (state[flag.key] !== defaultOf(flag, state.style))
-            bits += 2 ** flag.bit;
-        if (bits) writer.uintField(field.number, bits);
-        break;
-      }
       case 'layerState':
-        if (state.layerState)
-          encodeLayers(writer, state.layerState, impliedLayerId);
+        if (state.layerState) encodeLayers(writer, state.layerState);
         break;
       case 'layerOptions':
-        break; // written together with layerState
+        break;
       case 'panelState':
         if (state.panelState) encodePanels(writer, state.panelState);
         break;
       case 'library':
-        if (state.library?.length)
+        if (state.library !== null)
           writer.textField(field.number, state.library.join(''));
         break;
-      case 'thing':
-        if (thing) encodeThing(writer, thing, state);
-        break;
-      case 'styleParams':
-        if (state.styleParams)
-          encodeStyleParams(writer, state.style, state.styleParams);
-        break;
       default:
-        if (state[field.key] === defaultOf(field, state.style)) break;
+        if (state[field.key] === defaultOf(field, 'normal')) break;
         if (field.type === 'enum') writeEnum(writer, field, state[field.key]);
         else if (field.type === 'sint')
           writer.sintField(field.number, state[field.key]);
@@ -1205,12 +668,6 @@ const TOP_LEVEL_WIRE_TYPES = new Map(
     WIRE_TYPES_BY_TYPE[f.type],
   ]),
 );
-const THING_WIRE_TYPES = new Map([
-  ...SHARE_VIEW_ENTITY_KINDS.map((e) => [e.code, [WIRE_VARINT, WIRE_LEN]]),
-  ...Object.values(SHARE_VIEW_THING_FIELDS).map((n) => [n, [WIRE_VARINT]]),
-  [SHARE_VIEW_THING_FIELDS.vesselUuid, [WIRE_LEN]],
-]);
-const VESSEL_ENTRY = SHARE_VIEW_ENTITY_KINDS.find((e) => e.kind === 'vessel');
 
 const unz = unzigzag;
 const CLOSED_ENUMS = new Set(['detectionMode', 'detectionAllocation']);
@@ -1342,106 +799,6 @@ function decodePanels(reader, unknown) {
   return { specs };
 }
 
-function decodeStyleParams(reader, style, unknown) {
-  const registry = SHARE_VIEW_STYLE_PARAMS[style] || [];
-  const values = {};
-  const seen = new Set();
-  while (!reader.done) {
-    const index = reader.varint();
-    const token = LAYER_STATE_TOKEN_ALPHABET[index];
-    const scaled = reader.varint();
-    if (seen.has(index))
-      throw new ShareWireError('duplicate-entry', 'style parameter');
-    seen.add(index);
-    const spec = registry.find((candidate) => candidate.token === token);
-    if (!spec) {
-      unknown.code('style-param', `${style}.${token ?? '?'}`);
-      continue;
-    }
-    values[spec.key] = clamp(scaled / 100, spec.min, spec.max);
-  }
-  return values;
-}
-
-function decodeEntityId(entry, value) {
-  if (!entry) return null;
-  if (value.len) return normalizeEntityId(entry, asciiText(value.len.rest()));
-  if (entry.idForm === 'hex24')
-    return value.varint <= 0xffffff
-      ? value.varint.toString(16).padStart(6, '0')
-      : null;
-  return normalizeEntityId(entry, String(value.varint));
-}
-
-function decodeThing(reader, createdAtS, unknown) {
-  const unknownBefore = unknown.entries.length;
-  const fields = readMessage(reader, THING_WIRE_TYPES, 'thing', unknown);
-  const F = SHARE_VIEW_THING_FIELDS;
-  const d = SHARE_VIEW_FOLLOW_OFFSET_DEFAULT;
-  const signed = (n) => unz(fields.get(n)?.varint ?? 0);
-  const offset = {
-    range: fields.get(F.range)?.varint ?? d.range,
-    heading: fields.has(F.heading) ? signed(F.heading) : d.heading,
-    pitch: fields.has(F.pitch) ? signed(F.pitch) : d.pitch,
-  };
-  let lastKnown = null;
-  if (fields.has(F.lat) || fields.has(F.lon)) {
-    let observedAtMs = null;
-    if (fields.has(F.observedAt))
-      observedAtMs = (SHARE_VIEW_EPOCH_S + signed(F.observedAt)) * 1000;
-    else if (createdAtS !== null)
-      observedAtMs = (createdAtS - signed(F.ageS)) * 1000;
-    lastKnown = {
-      lat: signed(F.lat) / COORDINATE_SCALE,
-      lon: signed(F.lon) / COORDINATE_SCALE,
-      alt: signed(F.alt),
-      observedAtMs,
-    };
-    if (Math.abs(lastKnown.lat) > 90 || Math.abs(lastKnown.lon) > 180)
-      throw new ShareWireError('out-of-range', 'thing fix');
-  }
-  // The camera this view falls back to, whatever happens to the entity.
-  const camera = lastKnown
-    ? followCameraFor(lastKnown, normalizeFollowOffset(offset))
-    : null;
-  const present = SHARE_VIEW_ENTITY_KINDS.filter((e) => fields.has(e.code));
-  const uuid = fields.get(F.vesselUuid);
-  // Any value but 1 is read as absent: the vessel is selected.
-  const followed = fields.get(F.followed)?.varint === 1;
-  if (present.length + (uuid ? 1 : 0) > 1)
-    throw new ShareWireError('duplicate-field', 'thing entity id');
-  if (uuid) {
-    const bytes = uuid.len.rest();
-    if (bytes.length !== UUID_BYTES)
-      throw new ShareWireError('bad-length', 'thing vessel id');
-    return {
-      camera,
-      view: thingView(
-        VESSEL_ENTRY.kind,
-        uuidText(bytes),
-        offset,
-        lastKnown,
-        followed,
-      ),
-    };
-  }
-  const entry = present[0];
-  if (!entry) {
-    // A newer app's entity kind uses a thing field this decoder skipped.
-    const newerKind = unknown.entries.length > unknownBefore;
-    return {
-      camera,
-      fallback: newerKind ? 'unknown-entity-kind' : 'missing-entity-kind',
-    };
-  }
-  const id = decodeEntityId(entry, fields.get(entry.code));
-  if (!id) return { camera, fallback: 'invalid-entity-id' };
-  return {
-    camera,
-    view: thingView(entry.kind, id, offset, lastKnown, followed),
-  };
-}
-
 /**
  * Decode a share code (the `<code>` in `/share/<code>`).
  *
@@ -1498,27 +855,10 @@ export function decodeShareView(code, { nowMs = Date.now() } = {}) {
         return { ok: false, reason: 'out-of-range' };
     }
 
-    // A retired style's code stays reserved: the view opens on Normal, and
-    // parameters written for it are dropped rather than reported as unknown.
-    const retiredStyle = RETIRED_STYLES.includes(raw.style);
-    if (raw.style !== undefined && !VIEW_STYLES.includes(raw.style)) {
-      if (get('style').len && !retiredStyle)
-        unknown.code('enum:style', raw.style);
-      raw.style = undefined;
-    }
-    for (const key of ['hudVariant', 'mapStack']) {
-      if (raw[key] !== undefined && !NAME_GRAMMAR.test(raw[key]))
-        unknown.code(`enum:${key}`, raw[key]);
-    }
-
-    const flags = get('flags')?.varint ?? 0;
-    for (const flag of SHARE_VIEW_FLAGS)
-      raw[flag.key] =
-        (Math.floor(flags / 2 ** flag.bit) % 2 === 1) !==
-        defaultOf(flag, raw.style ?? 'normal');
-    const knownBits = 2 ** SHARE_VIEW_FLAGS.length - 1;
-    if (flags > knownBits)
-      unknown.code('flags', flags - (flags % (knownBits + 1)));
+    if (raw.style !== undefined && raw.style !== 'normal')
+      unknown.code('enum:style', raw.style);
+    if (raw.mapStack !== undefined && !NAME_GRAMMAR.test(raw.mapStack))
+      unknown.code('enum:mapStack', raw.mapStack);
 
     let createdAtS = null;
     if (get('sharedAtMs')) {
@@ -1551,39 +891,25 @@ export function decodeShareView(code, { nowMs = Date.now() } = {}) {
         if (!LIBRARY_TOKEN.test(token)) unknown.code('library', token);
       raw.library = normalizeLibraryTokens(tokens);
     }
-    if (get('styleParams') && !retiredStyle)
-      raw.styleParams = decodeStyleParams(
-        get('styleParams').len,
-        raw.style ?? 'normal',
-        unknown,
-      );
-
-    let fallback;
-    const thing = get('thing')
-      ? decodeThing(get('thing').len, createdAtS, unknown)
-      : null;
-    // A thing with a last-known fix carries the view's camera.
-    if (thing?.camera) Object.assign(raw, thing.camera);
+    if (
+      unknown.entries.some(
+        (entry) => entry.scope === 'view' && entry.field === 13,
+      )
+    )
+      return { ok: false, reason: 'unsupported-view-kind' };
     const viewEntry = get('view');
-    const viewKind = viewEntry
-      ? viewEntry.len
-        ? asciiText(viewEntry.len.rest())
-        : (SHARE_VIEW_ENUMS.viewKind[viewEntry.varint] ?? viewEntry.varint)
-      : thing
-        ? 'thing'
-        : 'place';
-    if (viewKind === 'thing') {
-      if (thing?.view) raw.view = thing.view;
-      else fallback = thing?.fallback ?? 'missing-thing';
-    } else if (viewKind !== 'place') {
-      unknown.code('enum:view', viewKind);
-      fallback = 'unknown-view-kind';
-    }
+    if (
+      viewEntry &&
+      (viewEntry.len
+        ? asciiText(viewEntry.len.rest()) !== 'place'
+        : viewEntry.varint !== 0)
+    )
+      return { ok: false, reason: 'unsupported-view-kind' };
 
     const state = normalizeShareViewState(raw);
     const result = { ok: true, state };
     if (unknown.entries.length) result.unknownFields = unknown.entries;
-    if (fallback) result.fallback = fallback;
+
     return result;
   } catch (error) {
     if (error instanceof ShareWireError)

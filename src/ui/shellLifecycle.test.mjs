@@ -214,39 +214,27 @@ test('feedback disposal clears toast and polling work and rejects retained notic
   }
 });
 
-test('recording restores the original HUD after repeated entry and revokes retained controls', () => {
+test('recording leaves the fixed HUD layout alone and revokes retained controls', () => {
   const f = fixture();
   try {
-    let mode = 'auto',
-      variant = 'tactical';
     const hudSyncs = [];
     const frames = [];
     const owner = new RecordingControls({
       syncShareState() {},
-      syncHudControls: () => hudSyncs.push(variant),
       publishSafeFrame: (frame) => frames.push(frame),
     });
     owner.hud = {
-      getMode: () => mode,
-      getVariant: () => variant,
-      setMode: (value) => {
-        mode = value;
-      },
-      setVariant: (value) => {
-        variant = value;
-      },
+      setRecording: (value) => hudSyncs.push(value),
       visible: true,
     };
     owner.setRecordingMode(true, { hudMode: 'minimal', safeFrame: '9:16' });
     owner.setRecordingMode(true, { hudMode: 'off' });
     owner.destroy();
     owner.setRecordingMode(true);
-    assert.equal(mode, 'auto');
-    assert.equal(variant, 'tactical');
     assert.deepEqual(
       hudSyncs,
-      ['minimal', 'minimal', 'tactical'],
-      'each change shows the HUD layout it leaves',
+      [true, true, false],
+      'recording state reaches the fixed HUD without a layout override',
     );
     assert.equal(document.body.classList.contains('recording-mode'), false);
     assert.deepEqual(
@@ -259,7 +247,7 @@ test('recording restores the original HUD after repeated entry and revokes retai
   }
 });
 
-test('Context leads the right rail, weather follows CCTV, observes and presents chrome', (t) => {
+test('Context leads the right rail, weather follows Visual, observes and presents chrome', (t) => {
   const f = fixture();
   const observed = new Set();
   const previousResizeObserver = globalThis.ResizeObserver;
@@ -286,12 +274,7 @@ test('Context leads the right rail, weather follows CCTV, observes and presents 
       stack.children.splice(index, 0, panel);
     };
     stack.prepend = (panel) => stack.insertBefore(panel, stack.children[0]);
-    for (const id of [
-      'pp-toggles',
-      'cctv-panel',
-      'weather-panel',
-      'global-context-panel',
-    ]) {
+    for (const id of ['pp-toggles', 'weather-panel', 'global-context-panel']) {
       const panel = f.nodes.get(id) || f.element();
       panel.id = id;
       panel.style = {};
@@ -319,7 +302,7 @@ test('Context leads the right rail, weather follows CCTV, observes and presents 
     owner._initRightPanelAdaptiveLayout();
     assert.deepEqual(
       stack.children.map((panel) => panel.id),
-      ['global-context-panel', 'pp-toggles', 'cctv-panel', 'weather-panel'],
+      ['global-context-panel', 'pp-toggles', 'weather-panel'],
     );
     assert.ok(observed.has(weather));
     // Moving a panel into the rail leaves its state as it was.

@@ -8,7 +8,6 @@ import { createApp, nextTick } from 'vue';
 import { createPinia } from 'pinia';
 import { useGlobeActionsStore } from './stores/globeActions.js';
 import GlobeActions from './views/panels/GlobeActions.vue';
-import CockpitView from './views/CockpitView.vue';
 
 function mount(t) {
   document.body.replaceChildren();
@@ -20,6 +19,7 @@ function mount(t) {
     share: () => calls.push('share'),
     tilt: () => calls.push('tilt'),
     northUp: () => calls.push('northUp'),
+    locate: () => calls.push('locate'),
     reset: () => calls.push('reset'),
   });
   const app = createApp(GlobeActions).use(pinia);
@@ -29,39 +29,58 @@ function mount(t) {
 }
 const $ = (id) => document.getElementById(id);
 
-test('every button calls its owner', (t) => {
+test('the top bar offers Clear Layers, North Up and My Location through their owners', (t) => {
   const { calls } = mount(t);
+  assert.deepEqual(
+    [...document.querySelectorAll('#top-center-actions button')].map(
+      (button) => button.id,
+    ),
+    ['clear-selected-layers', 'north-up-view', 'my-location-view'],
+  );
+  for (const id of ['share-btn', 'tilt-map-view', 'reset-globe-view'])
+    assert.equal($(id), null);
   $('clear-selected-layers').click();
-  $('share-btn').click();
-  $('tilt-map-view').click();
   $('north-up-view').click();
-  $('reset-globe-view').click();
-  assert.deepEqual(calls, ['clear', 'share', 'tilt', 'northUp', 'reset']);
+  $('my-location-view').click();
+  assert.deepEqual(calls, ['clear', 'northUp', 'locate']);
 });
 
-test('the tilt and compass buttons show the published camera', async (t) => {
+test('a location request stays focusable, announces progress and ignores repeat clicks', async (t) => {
+  const { calls, store, token } = mount(t);
+  const button = $('my-location-view');
+  assert.equal(button.getAttribute('aria-label'), 'Go to my location');
+  store.publishLocateBusy(token, true);
+  await nextTick();
+  assert.equal(button.getAttribute('aria-busy'), 'true');
+  assert.equal(button.getAttribute('aria-disabled'), 'true');
+  assert.equal(button.getAttribute('aria-label'), 'Finding your location');
+  assert.equal(button.disabled, false);
+  button.click();
+  assert.deepEqual(calls, []);
+  store.publishLocateBusy(token, false);
+  await nextTick();
+  button.click();
+  assert.deepEqual(calls, ['locate']);
+  store.publishLocateBusy(token, true);
+  store.detach(token);
+  await nextTick();
+  assert.equal(button.getAttribute('aria-busy'), null);
+});
+
+test('the compass shows the published camera', async (t) => {
   const { store } = mount(t);
-  const tilt = $('tilt-map-view');
   const north = $('north-up-view');
-  assert.equal(tilt.getAttribute('aria-pressed'), 'false');
-  assert.equal(tilt.getAttribute('aria-label'), 'Tilt map to oblique view');
   assert.equal(north.getAttribute('aria-label'), 'Reset map to north up');
   assert.equal(north.hasAttribute('data-north-up'), false);
   assert.equal(north.style.getPropertyValue('--camera-heading'), '');
 
   store.publishCamera({ tilted: true, heading: 0 });
   await nextTick();
-  assert.equal(tilt.getAttribute('aria-pressed'), 'true');
-  assert.equal(
-    tilt.getAttribute('aria-label'),
-    'Return map to straight-down view',
-  );
   assert.equal(north.getAttribute('data-north-up'), 'true');
   assert.equal(north.style.getPropertyValue('--camera-heading'), '0deg');
 
   store.publishCamera({ tilted: false, heading: 47 });
   await nextTick();
-  assert.equal(tilt.getAttribute('aria-pressed'), 'false');
   assert.equal(north.getAttribute('data-north-up'), 'false');
   assert.equal(north.style.getPropertyValue('--camera-heading'), '47deg');
   assert.equal(
@@ -116,11 +135,11 @@ test('a clear under way marks the button busy and keeps it focusable', async (t)
 
 test('a detached owner no longer answers', (t) => {
   const { calls, store } = mount(t);
-  const token = store.connect({ share: () => calls.push('newer share') });
-  $('share-btn').click();
+  const token = store.connect({ clear: () => calls.push('newer clear') });
+  $('clear-selected-layers').click();
   store.detach(token);
-  $('share-btn').click();
-  assert.deepEqual(calls, ['newer share', 'share']);
+  $('clear-selected-layers').click();
+  assert.deepEqual(calls, ['newer clear', 'clear']);
 });
 
 test('the same camera state again changes nothing', () => {
@@ -134,42 +153,13 @@ test('the same camera state again changes nothing', () => {
   assert.deepEqual(store.camera, { tilted: true, heading: 13 });
 });
 
-test('a reset under way relabels the reset button for its owner', async (t) => {
+test('publishing reset and tilt state does not restore removed buttons', async (t) => {
   const { store, token } = mount(t);
-  const reset = $('reset-globe-view');
-  assert.equal(reset.getAttribute('aria-label'), 'Reset to full globe view');
   store.publishResetting(token, true);
+  store.publishCamera({ tilted: true, heading: 47 });
   await nextTick();
-  assert.equal(
-    reset.getAttribute('aria-label'),
-    'Resetting to full globe view',
-  );
   assert.equal(store.clearBusy, null, 'a reset is not a clear');
+  for (const id of ['share-btn', 'tilt-map-view', 'reset-globe-view'])
+    assert.equal($(id), null);
   store.detach(token);
-  await nextTick();
-  assert.equal(reset.getAttribute('aria-label'), 'Reset to full globe view');
-});
-
-test('the cockpit reset asks the reset owner and shows its reset', async (t) => {
-  document.body.replaceChildren();
-  const pinia = createPinia();
-  const store = useGlobeActionsStore(pinia);
-  const calls = [];
-  const token = store.connect({ reset: () => calls.push('reset') });
-  const app = createApp(CockpitView).use(pinia);
-  app.mount(document.body.appendChild(document.createElement('div')));
-  t.after(() => app.unmount());
-  const reset = $('cockpit-reset-globe');
-  assert.equal(
-    reset.getAttribute('aria-label'),
-    'Reset cockpit to full globe view',
-  );
-  reset.click();
-  assert.deepEqual(calls, ['reset']);
-  store.publishResetting(token, true);
-  await nextTick();
-  assert.equal(
-    reset.getAttribute('aria-label'),
-    'Resetting cockpit to full globe view',
-  );
 });

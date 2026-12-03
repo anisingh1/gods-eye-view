@@ -14,7 +14,6 @@
  */
 
 import { msg } from './i18n/marker.js';
-import { isProviderEnabledInApp } from './featurePolicy.js';
 import {
   hasProxySignals,
   isExactOrigin,
@@ -79,14 +78,6 @@ export const KEY_SETUP_KEYS = Object.freeze([
     tier: 'metered',
   }),
   Object.freeze({
-    id: 'aisstream',
-    title: 'AISSTREAM', // i18n-ignore: provider product name
-    unlocks: msg('Live ships, worldwide'),
-    getUrl: 'https://aisstream.io',
-    envVars: Object.freeze(['AISSTREAM_API_KEY']),
-    tier: 'free',
-  }),
-  Object.freeze({
     id: 'firms',
     title: 'NASA FIRMS', // i18n-ignore: provider product name
     unlocks: msg('Live active-fire detections'),
@@ -142,14 +133,6 @@ export const KEY_SETUP_KEYS = Object.freeze([
     clientExposed: true,
   }),
   Object.freeze({
-    id: 'opensky',
-    title: 'OPENSKY', // i18n-ignore: provider product name
-    unlocks: msg('More flight-polling credits (anonymous works without)'),
-    getUrl: 'https://opensky-network.org',
-    envVars: Object.freeze(['OPENSKY_CLIENT_ID', 'OPENSKY_CLIENT_SECRET']),
-    tier: 'free',
-  }),
-  Object.freeze({
     id: 'mapillary',
     title: 'MAPILLARY', // i18n-ignore: provider product name
     unlocks: msg(
@@ -160,17 +143,7 @@ export const KEY_SETUP_KEYS = Object.freeze([
     tier: 'free',
     clientExposed: true,
   }),
-  Object.freeze({
-    id: 'launch-library',
-    title: 'LAUNCH LIBRARY', // i18n-ignore: provider product name
-    unlocks: msg(
-      'Public space-missions access needs no key. Leave blank for standard use; paid tokens only raise request limits.',
-    ),
-    getUrl: 'https://thespacedevs.com/supportus',
-    envVars: Object.freeze(['LL2_API_TOKEN']),
-    tier: 'paid',
-  }),
-].filter(isProviderEnabledInApp));
+]);
 
 /** Hostnames a Provider Settings request may arrive under or originate from. */
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);

@@ -5,7 +5,7 @@ import * as Cesium from 'cesium';
 import test from 'node:test';
 import { createCesiumDraw } from './draw.js';
 import { iconAtlas } from '../../data/iconAtlas.js';
-import { AIRCRAFT_VIEWS } from '../../data/aircraftViews.js';
+import { TRANSIT_VIEWS } from '../../data/transitViews.js';
 import { fakeDrawScene } from '../../testSupport/fakeDrawScene.mjs';
 
 const AT = Cesium.Cartesian3.fromDegrees(4.1, 51.95, 2);
@@ -16,14 +16,14 @@ test('a view row waits on its loading sheet even once its fallback is ready', ()
     report: (e) => assert.fail(e),
   });
   const draw = part.port;
-  draw.views(AIRCRAFT_VIEWS.id, AIRCRAFT_VIEWS.sheet);
+  draw.views(TRANSIT_VIEWS.id, TRANSIT_VIEWS.sheet);
   const set = draw.icons({ id: 'pending-sheet' });
   set.set([
     {
       id: 'a',
       pos: { x: AT.x, y: AT.y, z: AT.z },
       image: {
-        views: AIRCRAFT_VIEWS.id,
+        views: TRANSIT_VIEWS.id,
         first: 0,
         fallback: 'pending-sheet-fallback.png',
       },
@@ -42,7 +42,11 @@ test('a view row waits on its loading sheet even once its fallback is ready', ()
   assert.equal(record.gpu.imageState(), 'loading');
   // Control: once the sheet fails for good, the ready fallback is final.
   record.host._viewsFrom = record.host._views();
-  record.host._viewEntry = { state: 'failed', texture: null, listeners: new Set() };
+  record.host._viewEntry = {
+    state: 'failed',
+    texture: null,
+    listeners: new Set(),
+  };
   assert.equal(record.gpu.imageState(), 'settled');
   set.dispose();
 });

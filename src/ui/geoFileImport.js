@@ -202,10 +202,6 @@ export function initGeoFileImport({
     return true;
   };
 
-  /**
-   * Fly the camera to one imported file: an immediate navigation, so Cockpit
-   * can refuse it and the current follow/track owner is released first.
-   */
   function flyTo(id) {
     const item = find(id);
     if (!item) return false;

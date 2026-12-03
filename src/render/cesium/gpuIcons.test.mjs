@@ -14,7 +14,7 @@ import {
   ICON_TINT_TO_MODEL,
   ICON_VIEWS,
 } from '../../data/iconSet.js';
-import { AIRCRAFT_VIEWS } from '../../data/aircraftViews.js';
+import { TRANSIT_VIEWS } from '../../data/transitViews.js';
 import { viewLayout } from '../../data/viewSheet.js';
 import {
   iconCourse,
@@ -225,7 +225,7 @@ test('a live set whose owner asks for its frames asks for none itself', () => {
   });
   assert.equal(scene.renders, moving, 'a new delay asks for no frame');
   // A row restyled in place, as the owner does when a frame begins (a
-  // helicopter's rotor), asks for none either: that frame draws it.
+  // animated sprite), asks for none either: that frame draws it.
   set.upsert([
     icon('a', {
       scale: 2,
@@ -1064,9 +1064,8 @@ test('an SVG takes the atlas at its own size, other images at the item’s', asy
   );
 });
 
-test('an image switch in CSS pixels stands for the aircraft layers’ 76 device pixels', async () => {
-  const { nearImageSwitchPx } =
-    await import('../../data/iconAtlas.js');
+test('an image switch preserves the 76-device-pixel threshold in CSS pixels', async () => {
+  const { nearImageSwitchPx } = await import('../../data/iconAtlas.js');
   assert.equal(nearImageSwitchPx(2), 38);
   const display = globalThis.devicePixelRatio;
   globalThis.devicePixelRatio = 2;
@@ -1204,10 +1203,10 @@ test('a live motion clock reads the date the draw port is given', () => {
   );
 });
 
-/** An item drawn from the aircraft view sheet's subject at `first`. */
-const viewIcon = (id, first = AIRCRAFT_VIEWS.subjects.widebody, extra = {}) =>
+/** An item drawn from the transit view sheet's subject at `first`. */
+const viewIcon = (id, first = TRANSIT_VIEWS.subjects.city_bus, extra = {}) =>
   icon(id, {
-    image: { views: AIRCRAFT_VIEWS.id, first },
+    image: { views: TRANSIT_VIEWS.id, first },
     rotationMode: 'course',
     course: 30,
     ...extra,
@@ -1215,7 +1214,7 @@ const viewIcon = (id, first = AIRCRAFT_VIEWS.subjects.widebody, extra = {}) =>
 
 test('a view takes its set onto the GPU, its row flagged and drawing its subject’s first cell once the sheet is registered', () => {
   const { scene, part, draw } = drawOver();
-  draw.views(AIRCRAFT_VIEWS.id, AIRCRAFT_VIEWS.sheet);
+  draw.views(TRANSIT_VIEWS.id, TRANSIT_VIEWS.sheet);
   const set = draw.icons({ id: 'gpu:views' });
   set.set([viewIcon('a')]);
   assert.ok(scene.added[0] instanceof IconSetPrimitive, 'a GPU icon set');
@@ -1224,28 +1223,25 @@ test('a view takes its set onto the GPU, its row flagged and drawing its subject
   assert.equal(s.flags(a) & ICON_VIEWS, ICON_VIEWS);
   assert.equal(s.flags(a) & ICON_ROTATES, ICON_ROTATES, 'along its course');
   const host = part.sets.get('gpu:views').host;
-  assert.equal(s.imageFar(a), AIRCRAFT_VIEWS.subjects.widebody);
+  assert.equal(s.imageFar(a), TRANSIT_VIEWS.subjects.city_bus);
   assert.equal(s.imageNear(a), -1, 'no fallback given');
   assert.equal(s.imageSwitch(a), 0, 'one image at any size');
   const sheet = host._views();
-  assert.equal(sheet.image, AIRCRAFT_VIEWS.sheet.image);
-  assert.deepEqual(
-    sheet.layout.firsts,
-    viewLayout(AIRCRAFT_VIEWS.sheet).firsts,
-  );
-  assert.equal(sheet.layout.frames, AIRCRAFT_VIEWS.frames);
+  assert.equal(sheet.image, TRANSIT_VIEWS.sheet.image);
+  assert.deepEqual(sheet.layout.firsts, viewLayout(TRANSIT_VIEWS.sheet).firsts);
+  assert.equal(sheet.layout.frames, TRANSIT_VIEWS.frames);
   // Registered again: a new sheet the host reads afresh.
-  draw.views(AIRCRAFT_VIEWS.id, AIRCRAFT_VIEWS.sheet);
+  draw.views(TRANSIT_VIEWS.id, TRANSIT_VIEWS.sheet);
   assert.notEqual(host._views(), sheet);
   // A row added once it is registered draws at once.
-  set.upsert([viewIcon('b', AIRCRAFT_VIEWS.subjects.helicopter2)]);
-  assert.equal(s.imageFar(s.row('b')), AIRCRAFT_VIEWS.subjects.helicopter2);
+  set.upsert([viewIcon('b', TRANSIT_VIEWS.subjects.articulated_bus)]);
+  assert.equal(s.imageFar(s.row('b')), TRANSIT_VIEWS.subjects.articulated_bus);
   set.dispose();
 });
 
 test('a row switching between a view and a flat image changes its flag and its image', () => {
   const { part, draw } = drawOver();
-  draw.views(AIRCRAFT_VIEWS.id, AIRCRAFT_VIEWS.sheet);
+  draw.views(TRANSIT_VIEWS.id, TRANSIT_VIEWS.sheet);
   const set = draw.icons({ id: 'gpu:view-flat' });
   set.set([viewIcon('a')]);
   const { set: s } = rows(part, 'gpu:view-flat');
@@ -1263,9 +1259,9 @@ test('a row switching between a view and a flat image changes its flag and its i
   assert.ok(s.imageFar(a) >= 0, 'an atlas slot');
   assert.notEqual(s.imageNear(a), s.imageFar(a));
   assert.equal(s.imageSwitch(a), 60);
-  set.upsert([viewIcon('a', AIRCRAFT_VIEWS.subjects.glider)]);
+  set.upsert([viewIcon('a', TRANSIT_VIEWS.subjects.tram)]);
   assert.equal(s.flags(a) & ICON_VIEWS, ICON_VIEWS, 'a view again');
-  assert.equal(s.imageFar(a), AIRCRAFT_VIEWS.subjects.glider);
+  assert.equal(s.imageFar(a), TRANSIT_VIEWS.subjects.tram);
   assert.equal(s.imageNear(a), -1, 'no fallback given');
   assert.equal(s.imageSwitch(a), 0);
   set.dispose();
@@ -1273,21 +1269,21 @@ test('a row switching between a view and a flat image changes its flag and its i
 
 test('a view’s fallback is the atlas image its row draws until the sheet is', () => {
   const { part, draw } = drawOver();
-  draw.views(AIRCRAFT_VIEWS.id, AIRCRAFT_VIEWS.sheet);
+  draw.views(TRANSIT_VIEWS.id, TRANSIT_VIEWS.sheet);
   const set = draw.icons({ id: 'gpu:view-fallback' });
   const view = (first) => ({
-    views: AIRCRAFT_VIEWS.id,
+    views: TRANSIT_VIEWS.id,
     first,
     fallback: 'glyph.png',
   });
-  set.set([{ ...viewIcon('a'), image: view(AIRCRAFT_VIEWS.subjects.light) }]);
+  set.set([{ ...viewIcon('a'), image: view(TRANSIT_VIEWS.subjects.coach) }]);
   const { set: s } = rows(part, 'gpu:view-fallback');
   const a = s.row('a');
   assert.equal(s.flags(a) & ICON_VIEWS, ICON_VIEWS);
   const slot = s.imageNear(a);
   assert.ok(slot >= 0, 'the fallback has an atlas slot');
   assert.equal(s.imageSwitch(a), 0);
-  assert.equal(s.imageFar(a), AIRCRAFT_VIEWS.subjects.light);
+  assert.equal(s.imageFar(a), TRANSIT_VIEWS.subjects.coach);
   assert.equal(s.imageNear(a), slot, 'kept for a sheet that fails to load');
   // A view cannot be what a view falls back to.
   assert.throws(
@@ -1296,11 +1292,11 @@ test('a view’s fallback is the atlas image its row draws until the sheet is', 
         {
           ...viewIcon('b'),
           image: {
-            views: AIRCRAFT_VIEWS.id,
+            views: TRANSIT_VIEWS.id,
             first: 0,
             fallback: {
-              views: AIRCRAFT_VIEWS.id,
-              first: AIRCRAFT_VIEWS.subjects.widebody,
+              views: TRANSIT_VIEWS.id,
+              first: TRANSIT_VIEWS.subjects.city_bus,
             },
           },
         },
@@ -1313,15 +1309,15 @@ test('a view’s fallback is the atlas image its row draws until the sheet is', 
 
 test('a GPU icon set refuses, changing nothing, views it cannot draw', () => {
   const { part, draw } = drawOver();
-  draw.views(AIRCRAFT_VIEWS.id, AIRCRAFT_VIEWS.sheet);
-  draw.views('other-views', AIRCRAFT_VIEWS.sheet);
+  draw.views(TRANSIT_VIEWS.id, TRANSIT_VIEWS.sheet);
+  draw.views('other-views', TRANSIT_VIEWS.sheet);
   const set = draw.icons({ id: 'gpu:view-refuse' });
   set.set([viewIcon('a')]);
   const refused = [
     [viewIcon('b', 1.5), /first cell is a whole number/],
     [viewIcon('b', -1), /first cell is a whole number/],
     [
-      viewIcon('b', String(AIRCRAFT_VIEWS.frames)),
+      viewIcon('b', String(TRANSIT_VIEWS.frames)),
       /first cell is a whole number/,
     ],
     // The last block that fits ends at the sheet's last cell; one cell on
@@ -1329,8 +1325,8 @@ test('a GPU icon set refuses, changing nothing, views it cannot draw', () => {
     [
       viewIcon(
         'b',
-        AIRCRAFT_VIEWS.sheet.columns * AIRCRAFT_VIEWS.sheet.rows -
-          AIRCRAFT_VIEWS.frames +
+        TRANSIT_VIEWS.sheet.columns * TRANSIT_VIEWS.sheet.rows -
+          TRANSIT_VIEWS.frames +
           1,
       ),
       /run past its sheet/,
@@ -1345,7 +1341,7 @@ test('a GPU icon set refuses, changing nothing, views it cannot draw', () => {
       icon('b', {
         motion: { kind: 'hold' },
         imageLod: {
-          near: { views: AIRCRAFT_VIEWS.id, first: 0 },
+          near: { views: TRANSIT_VIEWS.id, first: 0 },
           switchPx: 30,
         },
       }),
@@ -1366,8 +1362,15 @@ test('a GPU icon set refuses, changing nothing, views it cannot draw', () => {
 
   // Two sheets in one write to a fresh set.
   const fresh = draw.icons({ id: 'gpu:view-two' });
-  assert.throws(() => fresh.set([viewIcon('a', 0, { image: { views: 'missing', first: 0 } })]), /call views\(\) first/);
-  assert.throws(() => fresh.set([viewIcon('a', 0, { rotationMode: 'screen' })]), /views but along a course/);
+  assert.throws(
+    () =>
+      fresh.set([viewIcon('a', 0, { image: { views: 'missing', first: 0 } })]),
+    /call views\(\) first/,
+  );
+  assert.throws(
+    () => fresh.set([viewIcon('a', 0, { rotationMode: 'screen' })]),
+    /views but along a course/,
+  );
   assert.equal(fresh.size(), 0);
   assert.throws(
     () =>
@@ -1402,18 +1405,18 @@ test('without viewSheets the draw port has no views(), and refuses a view', () =
 test('a view sheet is checked when it is registered', () => {
   const { draw } = drawOver();
   assert.throws(
-    () => draw.views('bad', { ...AIRCRAFT_VIEWS.sheet, rings: [2, 3] }),
+    () => draw.views('bad', { ...TRANSIT_VIEWS.sheet, rings: [2, 3] }),
     TypeError,
   );
   assert.throws(
-    () => draw.views('bad', { ...AIRCRAFT_VIEWS.sheet, image: '' }),
+    () => draw.views('bad', { ...TRANSIT_VIEWS.sheet, image: '' }),
     TypeError,
   );
 });
 
 test('view rows load with their sheet: loading until it is ready, failed when it cannot load', () => {
   const { part, draw } = drawOver();
-  draw.views(AIRCRAFT_VIEWS.id, AIRCRAFT_VIEWS.sheet);
+  draw.views(TRANSIT_VIEWS.id, TRANSIT_VIEWS.sheet);
   const set = draw.icons({ id: 'gpu:view-load' });
   set.set([viewIcon('a')]);
   const record = part.sets.get('gpu:view-load');

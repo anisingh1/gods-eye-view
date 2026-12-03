@@ -342,6 +342,7 @@ function pinchFixture({ zoomEventTypes } = {}) {
     clientX: 0,
     clientY: 0,
     ctrlKey: false,
+    target: canvas,
     defaultPrevented: false,
     propagationStopped: false,
     preventDefault() {
@@ -355,7 +356,7 @@ function pinchFixture({ zoomEventTypes } = {}) {
   return { viewer, controller, container, handlers, relayed, createEvent };
 }
 
-test('the trackpad pinch relay leaves the zoom bindings and plain or line-mode wheels alone', () => {
+test('the trackpad zoom relay leaves bindings, line/page wheels and modified scrolling alone', () => {
   const original = [1, 2, 3];
   const f = pinchFixture({ zoomEventTypes: original });
   const dispose = installTrackpadPinchRelay(f.viewer, {
@@ -363,12 +364,21 @@ test('the trackpad pinch relay leaves the zoom bindings and plain or line-mode w
   });
   assert.equal(f.controller.zoomEventTypes, original);
 
-  const plain = f.createEvent({ deltaY: 2 });
-  f.container.emit(plain);
-  assert.equal(plain.defaultPrevented, false);
-  const lineMode = f.createEvent({ ctrlKey: true, deltaY: 2, deltaMode: 1 });
-  f.container.emit(lineMode);
-  assert.equal(lineMode.defaultPrevented, false);
+  for (const init of [
+    { deltaMode: 1 },
+    { deltaMode: 2, ctrlKey: true },
+    { shiftKey: true },
+    { altKey: true },
+    { metaKey: true },
+    { target: {} },
+    { deltaY: 0 },
+    { deltaY: NaN },
+    { deltaY: Infinity },
+  ]) {
+    const event = f.createEvent({ deltaY: 2, ...init });
+    f.container.emit(event);
+    assert.equal(event.defaultPrevented, false);
+  }
   assert.equal(f.relayed.length, 0);
 
   dispose();
@@ -388,16 +398,39 @@ test('trackpad pinch relays pixel deltas once with bounded amplification', () =>
   assert.equal(small.defaultPrevented, true);
   assert.equal(small.propagationStopped, true);
   assert.equal(f.relayed.length, 1);
-  assert.equal(f.relayed[0].deltaY, 16);
+  assert.equal(f.relayed[0].deltaY, 72);
   assert.equal(f.relayed[0].ctrlKey, true);
 
   const large = f.createEvent({ ctrlKey: true, deltaY: -100 });
   f.container.emit(large);
   assert.equal(f.relayed.length, 2);
-  assert.equal(f.relayed[1].deltaY, -120);
+  assert.equal(f.relayed[1].deltaY, -540);
 });
 
-test('trackpad pinch falls back to the original event when relay construction fails', () => {
+test('smooth trackpad scrolling relays once at 4.5 times the native speed without becoming a pinch', () => {
+  const f = pinchFixture();
+  installTrackpadPinchRelay(f.viewer, {
+    createWheelEvent: (_type, init) => f.createEvent(init),
+  });
+  for (const deltaY of [2, -2, 0.5, -1000]) {
+    const event = f.createEvent({ deltaY, clientX: 35, clientY: 70 });
+    f.container.emit(event);
+    assert.equal(event.defaultPrevented, true);
+    assert.equal(event.propagationStopped, true);
+    const relayed = f.relayed.at(-1);
+    assert.equal(
+      relayed.deltaY,
+      Math.sign(deltaY) * Math.min(Math.abs(deltaY) * 4.5, 540),
+    );
+    assert.equal(relayed.ctrlKey, false);
+    assert.equal(relayed.clientX, 35);
+    assert.equal(relayed.clientY, 70);
+  }
+  assert.equal(f.relayed.length, 4);
+});
+
+test('trackpad pinch logs and keeps the original event when relay construction fails', (t) => {
+  const warning = t.mock.method(console, 'warn', () => {});
   const f = pinchFixture({ zoomEventTypes: [1, 2, 3] });
   installTrackpadPinchRelay(f.viewer, {
     createWheelEvent() {
@@ -409,6 +442,7 @@ test('trackpad pinch falls back to the original event when relay construction fa
   assert.equal(event.defaultPrevented, false);
   assert.equal(event.propagationStopped, false);
   assert.equal(f.relayed.length, 0);
+  assert.equal(warning.mock.calls.length, 1);
 });
 
 function freeLookFixture({ enableLook = true, height = 0 } = {}) {

@@ -13,45 +13,6 @@ export function createLifecycle({ state, services, parts }) {
   const { registerPickOwner, unregisterPickOwner } = services.picking;
   const { releaseContinuousRender } = services.render;
 
-  /**
-   * Follow the active post-FX style so the sprites can be restyled for it.
-   * The map style arrives on `gev:style-change`; a cockpit vision override
-   * (NVG/thermal inside the cockpit view, which sets no map style) arrives on
-   * `gev:vision-change` with the effective style and wins while it lasts.
-   * Bound once per instance and removed on destroy. Read the document's
-   * current style first: a persisted style restores before layers register.
-   */
-  function bindStyleEvents() {
-    if (typeof window === 'undefined') return;
-    if (state._styleListeners.length > 0) return;
-    parts.rendering.setStylePreset(
-      document?.documentElement?.dataset?.gevStyle || 'normal',
-    );
-    const onStyle = (event) => {
-      if (state._cockpitVision) return;
-      parts.rendering.setStylePreset(event?.detail?.style);
-    };
-    const onVision = (event) => {
-      state._cockpitVision = event?.detail?.cockpit === true;
-      parts.rendering.setStylePreset(event?.detail?.style);
-    };
-    window.addEventListener('gev:style-change', onStyle);
-    window.addEventListener('gev:vision-change', onVision);
-    state._styleListeners.push(
-      ['gev:style-change', onStyle],
-      ['gev:vision-change', onVision],
-    );
-  }
-
-  function unbindStyleEvents() {
-    if (typeof window === 'undefined') return;
-    for (const [name, listener] of state._styleListeners) {
-      window.removeEventListener(name, listener);
-    }
-    state._styleListeners.length = 0;
-    state._cockpitVision = false;
-  }
-
   let visibilityDocument = null,
     hidden = false;
   function onVisibilityChange() {
@@ -92,7 +53,6 @@ export function createLifecycle({ state, services, parts }) {
       state._panel = panel;
       parts.rendering.createMarkers(viewer);
       state._overlayHost.setVisible(TRANSIT_SELECTED_OVERLAY_SOURCE_ID, false);
-      bindStyleEvents();
       console.log(
         `[Data:Transit] Initialized with ${TRANSIT_ENABLED_FEEDS.length} GTFS-RT feeds`,
       );
@@ -143,8 +103,6 @@ export function createLifecycle({ state, services, parts }) {
       state._visible.clear();
       clearTimeout(state._cameraDebounceTimer);
       state._cameraDebounceTimer = null;
-      // A hold ends with the layer (cockpitSubject.js).
-      state._cockpitSubjectKey = null;
       parts.selection.clearSelection();
       state._overlayHost.setVisible(TRANSIT_SELECTED_OVERLAY_SOURCE_ID, false);
       parts.selection.removeClickHandler();
@@ -204,7 +162,6 @@ export function createLifecycle({ state, services, parts }) {
       parts.rendering.destroyMarkers(viewer);
       state._overlayHost.clearSource(TRANSIT_SELECTED_OVERLAY_SOURCE_ID);
       parts.height.clear();
-      unbindStyleEvents();
       state._panel = null;
       state._viewer = null;
     },

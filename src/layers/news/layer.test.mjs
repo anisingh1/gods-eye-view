@@ -15,7 +15,7 @@ import {
 import '../../data/trailRenderer.js';
 import { getSelectedEntityContext } from '../../data/contextStore.js';
 import {
-  MISSION_LABEL,
+  OVERLAY_LABEL,
   fakeInputUnderLabel,
 } from '../../input/testDoubles.mjs';
 import { NEWS_OVERLAY_SOURCE_ID } from './model.js';
@@ -160,9 +160,9 @@ function fixture(
     fake = fakeInputUnderLabel(viewer);
   }
   // The card on top at a click, as the host answers the pick registry: a
-  // mission label painted over the map comes first.
+  // An overlay label painted over the map comes first.
   setClickCardHitTest((x, y) =>
-    fake?.label.over ? MISSION_LABEL : hitTestOverlay(x, y),
+    fake?.label.over ? OVERLAY_LABEL : hitTestOverlay(x, y),
   );
   const layer = createNewsLayer({
     source,

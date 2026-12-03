@@ -105,16 +105,10 @@
 /* In clean view the screen-edge gutters stay empty: the HUD's vertical edge
    readouts (ONA / COLL on the left, BAND / BITS / LVL on the right) are not
    shown. */
-:root body.ui-clean-view #intel-hud .hud-edge {
-  display: none !important;
-}
 
 /* The bottom-right readout (GSD / ALT / AIS) has one more line than the
    bottom-left one (MGRS / coordinates); it drops by that line so the two
    corners start level. */
-#intel-hud[data-variant='tactical'] .hud-bottom-right {
-  bottom: calc(2vh + 6.5rem - 26px);
-}
 
 /* From 1200px the dock sits 74px up (command-dock.css) and clears both
    corners, which are at most ~340px wide beside a ~500px dock. The readout
@@ -123,21 +117,10 @@
    World Timeline sits on the dock's floor between the corners (44rem
    narrower than the screen), so the corners stay put while it shows. */
 @media (min-width: 1200px) {
-  #intel-hud[data-variant='tactical'] .hud-bottom-right {
-    bottom: 3.375rem;
-  }
-
   /* Right to left the attribution row takes the bottom right
      (command-dock-trays.css): the readout clears two lines of it. */
-  html[dir='rtl'] #intel-hud[data-variant='tactical'] .hud-bottom-right {
-    bottom: calc(3.375rem + 1.5rem);
-  }
 
-  #intel-hud:is([data-variant='tactical'], [data-variant='minimal'])
-    .hud-bottom-left,
-  :root[data-scope-mask='off']
-    #intel-hud[data-variant='minimal']
-    .hud-bottom-left {
+  #intel-hud:is([data-variant='minimal']) .hud-bottom-left {
     bottom: calc(3.375rem + 26px);
   }
 
@@ -157,7 +140,7 @@
     );
   }
 
-  body:not(.ui-clean-view):not(.recording-mode):not(.cockpit-mode) #toast {
+  body:not(.recording-mode) #toast {
     bottom: calc(148px + var(--world-timeline-lift, 0px));
   }
 }

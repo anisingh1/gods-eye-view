@@ -12,6 +12,9 @@
  * pinch on macOS. Other platforms are left as they are.
  */
 
+import { isMacPlatform } from '../../input/platform.js';
+export { isMacPlatform } from '../../input/platform.js';
+
 /** The pointer and mouse events Cesium's handler reads a modifier from. */
 const DRAG_EVENTS = Object.freeze([
   'pointerdown',
@@ -24,16 +27,6 @@ const DRAG_EVENTS = Object.freeze([
 ]);
 const ENDS = new Set(['pointerup', 'pointercancel', 'mouseup']);
 const STARTS = new Set(['pointerdown', 'mousedown']);
-
-/**
- * Whether the browser runs on macOS (or an iPad or iPhone with a keyboard),
- * where Command takes Ctrl's place.
- * @param {{platform?: string, userAgentData?: {platform?: string}}} [nav]
- */
-export function isMacPlatform(nav = globalThis.navigator) {
-  const platform = nav?.userAgentData?.platform || nav?.platform || '';
-  return /mac|iphone|ipad|ipod/i.test(String(platform));
-}
 
 /**
  * Make Command+drag on a viewer's canvas count as Ctrl+drag on macOS;

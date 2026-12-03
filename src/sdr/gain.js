@@ -1,13 +1,8 @@
 /**
- * Tuner gain settings for the local RTL-SDR, remembered per receiver mode.
+ * Tuner gain settings for local RTL-SDR FM reception.
  *
  * `'auto'` hands gain to the tuner's AGC. Manual values are the R820T gain
- * steps librtlsdr and dump1090 expose, in dB. Receivers with an onboard LNA
- * (for example a Nooelec FlyCatcher with its LNA on) overload at AGC or high
- * gain, so the ADS-B default is a fixed step. It is 28.0 dB rather than the
- * lower steps dump1090 users pick because the WebUSB library maps dB to tuner
- * gain stages differently from librtlsdr: on a FlyCatcher, 20.7 dB here gave
- * about 1 msg/s and 28.0 dB about 9 msg/s on the same antenna.
+ * steps listed by librtlsdr, in dB.
  */
 
 const SDR_GAIN_AUTO = 'auto';
@@ -21,7 +16,6 @@ export const R820T_GAIN_STEPS_DB = Object.freeze([
 
 export const SDR_GAIN_DEFAULTS = Object.freeze({
   fm: SDR_GAIN_AUTO,
-  adsb: 28.0,
 });
 
 export const SDR_GAIN_STORAGE_KEY = 'gev:sdr:gain:v1';
@@ -46,9 +40,9 @@ export function normalizeSdrGain(value) {
 }
 
 /**
- * Read per-mode gain settings, falling back to the defaults.
+ * Read FM gain settings, falling back to the default.
  * @param {Storage|null} storage Browser storage or a test double.
- * @returns {{fm:'auto'|number, adsb:'auto'|number}}
+ * @returns {{fm:'auto'|number}}
  */
 export function readSdrGainSettings(storage) {
   let stored = null;
@@ -57,25 +51,20 @@ export function readSdrGainSettings(storage) {
   } catch {
     stored = null;
   }
-  return Object.fromEntries(
-    Object.entries(SDR_GAIN_DEFAULTS).map(([mode, fallback]) => [
-      mode,
-      normalizeSdrGain(stored?.[mode]) ?? fallback,
-    ]),
-  );
+  return { fm: normalizeSdrGain(stored?.fm) ?? SDR_GAIN_DEFAULTS.fm };
 }
 
 /**
- * Persist per-mode gain settings. Storage failures are ignored.
+ * Persist FM gain settings. Storage failures are ignored.
  * @param {Storage|null} storage Browser storage or a test double.
- * @param {{fm:'auto'|number, adsb:'auto'|number}} settings Settings to save.
+ * @param {{fm:'auto'|number}} settings Settings to save.
  * @returns {boolean} Whether the write succeeded.
  */
 export function writeSdrGainSettings(storage, settings) {
   try {
     storage?.setItem?.(
       SDR_GAIN_STORAGE_KEY,
-      JSON.stringify({ fm: settings.fm, adsb: settings.adsb }),
+      JSON.stringify({ fm: settings.fm }),
     );
     return Boolean(storage?.setItem);
   } catch {

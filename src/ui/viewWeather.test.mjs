@@ -393,7 +393,7 @@ for (const layersOn of [false, true]) {
     let reads = 0;
     const f = mountInspector(t, {
       layers: layersOn
-        ? [{ id: 'flights', name: 'Flights', enabled: true }]
+        ? [{ id: 'transit', name: 'Transit', enabled: true }]
         : [],
       async spotWeather() {
         reads++;

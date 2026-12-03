@@ -71,23 +71,16 @@ const FALLS_BACK = new Set(['src/data/followed.js']);
  */
 const DRAW_FROM_CALLER = new Set([
   './layers/earthquakes',
-  './layers/bikeshare',
   './layers/gnss',
   './layers/perimeters',
   './layers/drone-airspace',
-  './layers/awareness',
   './layers/submarine-cables',
-  './layers/alpr',
-  './layers/vessels',
   './layers/street-level',
   './layers/street-level/mapillary',
   './layers/street-level/kartaview',
   './layers/street-level/panoramax',
   './layers/air-quality',
   './layers/directions',
-  // Its icons, wireframes, volumes, plane and gizmo draw through `drawOf`;
-  // it picks, projects and reads the eye and the globe through the ports.
-  './layers/cctv',
   // Its heat cells and fire glows draw through `drawOf`; its cards and LOD
   // watcher read the eye, projection and frames through the ports.
   './layers/firms',
@@ -97,24 +90,12 @@ const DRAW_FROM_CALLER = new Set([
   // Its site dots, outlines and selected fill draw through `drawOf`; it
   // follows a site and reads the globe through the camera and globe ports.
   './layers/installations',
-  // Its dots, tracked dot and orbit rings draw through `drawOf`; it follows,
-  // ticks, projects and reads the eye through the ports.
-  './layers/satellites',
-  // Its data packs draw through `drawOf`; its flights ask `cameraOf`, which
-  // throws until then too.
-  './scenes',
   // Asks `findQuery` instead, and answers null rather than throw until the
   // caller has loaded the factory.
   './queries/heights',
-  // Their fleet icons draw through `drawOf`; they take clicks through the
-  // dispatcher (`findInput`, `findQuery`).
-  './layers/flights',
-  './layers/military',
   // Its layers draw, size, fly and take clicks through the ports alone.
   './infrastructure',
   './infrastructure/geojson',
-  // Its missions draw, pick and fly through the ports alone.
-  './layers/launches',
   // Its world marks draw through `drawOf` and probe heights through
   // `heightsOf`; its screen marks project through the camera and query ports.
   './annotations',
@@ -145,13 +126,9 @@ const DRAW_FROM_CALLER = new Set([
   // The application's tools (scene director, annotations, embed views,
   // Import): they draw, fly and take clicks through the ports.
   './application/tools',
-  // It loads no factory: Cockpit moves the camera on the frame port's
-  // preUpdate (`frameOf` throws, naming the export, until the caller has
-  // loaded it), and its orbital view draws the sensor's swath and reach
-  // through `findDraw`, drawing nothing without a draw port.
-  './ui/cockpit',
-  // The application shell and what assembles it reach Cockpit's swath; their
-  // own controls fly, read the eye and shade the globe through the ports.
+  // The scene director draws annotations and moves the caller's bound camera.
+  './scenes',
+  // The application shell and its controls read the eye and shade the globe.
   './ui/shell',
   './ui/composition',
   './application/controls',
@@ -168,13 +145,9 @@ const CAMERA_FROM_CALLER = new Set([
   // `findInput`, `findQuery` and the adapter's native clicks.
   './input',
   './ui/navigation',
-  // Its Quebec camera overlay reads the eye, projects and redraws through
-  // `findCamera`, `findQuery` and `findFrame`, and shows nothing without them.
-  './ui/cctv',
   './voice/commands',
   './voice/controller',
-  // It loaded the camera factory only through the CCTV layer it took a
-  // constant from.
+  // The host binds the renderer used by voice actions.
   './voice/actions',
   './voice/realtime-session',
   // It flies through `findCamera` and drapes through `findGlobe`; the
@@ -214,6 +187,8 @@ const CAMERA_FROM_CALLER = new Set([
 ]);
 
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+const moduleSpecifiers = new Map();
+const reachableGraphs = new Map();
 
 /** The browser module an export resolves to, or null for Node-only ones. */
 function browserTarget(declaration) {
@@ -227,6 +202,7 @@ function browserTarget(declaration) {
 }
 
 function specifiersOf(file) {
+  if (moduleSpecifiers.has(file)) return moduleSpecifiers.get(file);
   let code = readFileSync(path.join(root, file), 'utf8');
   if (file.endsWith('.vue')) {
     const { descriptor } = parseSfc(code, { filename: file });
@@ -261,6 +237,7 @@ function specifiersOf(file) {
       if (key !== 'loc' && key !== 'start' && key !== 'end') walk(node[key]);
   };
   walk(parsers.babel.parse(code));
+  moduleSpecifiers.set(file, found);
   return found;
 }
 
@@ -284,6 +261,8 @@ function resolve(from, specifier) {
  * what has loaded once the entry has, before any lazy import resolves.
  */
 function reachable(entry, { eager = false } = {}) {
+  const key = `${eager}:${entry}`;
+  if (reachableGraphs.has(key)) return reachableGraphs.get(key);
   const seen = new Set([entry]);
   const queue = [entry];
   while (queue.length) {
@@ -299,6 +278,7 @@ function reachable(entry, { eager = false } = {}) {
       }
     }
   }
+  reachableGraphs.set(key, seen);
   return seen;
 }
 

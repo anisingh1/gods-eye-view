@@ -135,8 +135,7 @@ export function staticLibraryAvailability(entries) {
   return new Map(
     entries.map((entry) => {
       let reason = null;
-      if (entry.kind === 'pack' || entry.licence.operatorOptIn)
-        reason = 'operator-opt-in';
+      if (entry.licence.operatorOptIn) reason = 'operator-opt-in';
       else if (entry.source.fetch === 'proxied') reason = 'server-unavailable';
       return [entry.id, { available: reason === null, reason }];
     }),

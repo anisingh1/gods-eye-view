@@ -37,12 +37,12 @@ function chatInput(t) {
 
 test('Up and Down step through sent messages and restore the unsent draft', (t) => {
   const { field, prefs, press, type } = chatInput(t);
-  for (const text of ['Fly to Tokyo', 'Show live flights', 'Show earthquakes'])
+  for (const text of ['Fly to Tokyo', 'Show buses', 'Show earthquakes'])
     prefs.remember(text);
   type('Reset', 0);
   for (const expected of [
     'Show earthquakes',
-    'Show live flights',
+    'Show buses',
     'Fly to Tokyo',
     'Fly to Tokyo',
   ]) {
@@ -52,7 +52,7 @@ test('Up and Down step through sent messages and restore the unsent draft', (t) 
     assert.equal(field.value, expected);
     assert.equal(field.selectionStart, 0);
   }
-  for (const expected of ['Show live flights', 'Show earthquakes']) {
+  for (const expected of ['Show buses', 'Show earthquakes']) {
     assert.equal(press('ArrowDown').used, true);
     assert.equal(field.value, expected);
   }
@@ -88,17 +88,17 @@ test('arrow keys stay native away from the start, with modifiers or a selection'
 test('editing a recalled message ends recall, and sending resets it', (t) => {
   const { field, prefs, press, type } = chatInput(t);
   prefs.remember('Fly to Tokyo');
-  prefs.remember('Show live flights');
+  prefs.remember('Show buses');
   press('ArrowUp');
-  assert.equal(field.value, 'Show live flights');
+  assert.equal(field.value, 'Show buses');
   // An edit makes the text a new draft; Down no longer recalls.
-  type('Show live flights now', 0);
+  type('Show buses now', 0);
   prefs.render();
   assert.equal(press('ArrowDown').used, false);
-  prefs.remember('Show live flights now');
+  prefs.remember('Show buses now');
   type('', 0);
   press('ArrowUp');
-  assert.equal(field.value, 'Show live flights now');
+  assert.equal(field.value, 'Show buses now');
 });
 
 test('autocomplete ignores Arabic short vowels and shadda', (t) => {
