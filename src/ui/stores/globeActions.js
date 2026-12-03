@@ -28,6 +28,7 @@ export const useGlobeActionsStore = defineStore('gev-globe-actions', () => {
   }
   const clearing = ownedBusy('clear');
   const resetting = ownedBusy('reset');
+  const locating = ownedBusy('locate');
   /** Whether a clear of the selected data layers is under way. */
   const clearBusy = clearing.busy;
   const publishClearBusy = clearing.publish;
@@ -69,6 +70,7 @@ export const useGlobeActionsStore = defineStore('gev-globe-actions', () => {
     owners.detach(token);
     clearing.byOwner.delete(token);
     resetting.byOwner.delete(token);
+    locating.byOwner.delete(token);
     ownership.value += 1;
   }
 
@@ -81,6 +83,8 @@ export const useGlobeActionsStore = defineStore('gev-globe-actions', () => {
     publishClearBusy,
     resetBusy,
     publishResetting,
+    locateBusy: locating.busy,
+    publishLocateBusy: locating.publish,
     camera,
     publishCamera,
     connect,

@@ -274,6 +274,7 @@ export class StyleManager extends ShellFacade {
         trafficLayer: services.trafficLayer,
         flyToPresetLocation: services.flyToPresetLocation,
         flyToPOI: services.flyToPOI,
+        flyToLandmark: services.flyToLandmark,
         GLOBE_VIEW: services.GLOBE_VIEW,
         flyToGlobeView: services.flyToGlobeView,
         interruptCameraMotion: services.interruptCameraMotion,
@@ -286,6 +287,7 @@ export class StyleManager extends ShellFacade {
           useLocationStore(applicationPinia()).connect(controls),
         _connectGlobeReset: (controls) => this._connectGlobeReset(controls),
         _publishGlobeResetting: (busy) => this._publishGlobeResetting(busy),
+        _publishLocateBusy: (busy) => this._publishLocateBusy(busy),
         _beginDeferredNavigation: (...args) =>
           this._beginDeferredNavigation(...args),
         _reassertNavigationHandoff: (...args) =>
@@ -966,6 +968,7 @@ export class StyleManager extends ShellFacade {
     this._resetToken = controls
       ? store.connect({
           reset: () => controls.reset(),
+          locate: () => this._locationNavigation.goToCurrentLocation(),
           home: () => {
             if (!this._disposed) void this.returnToStart();
           },
@@ -974,6 +977,18 @@ export class StyleManager extends ShellFacade {
     // A reset under way as the controls are replaced stays on the buttons.
     if (this._resetToken && this._globeResetting != null)
       store.publishResetting(this._resetToken, this._globeResetting);
+    if (this._resetToken && this._locateBusy != null)
+      store.publishLocateBusy(this._resetToken, this._locateBusy);
+  }
+
+  _publishLocateBusy(busy) {
+    if (this._disposed) return;
+    this._locateBusy = Boolean(busy);
+    if (this._resetToken)
+      useGlobeActionsStore(applicationPinia()).publishLocateBusy(
+        this._resetToken,
+        busy,
+      );
   }
 
   /** Publish a reset to the full globe view under way. */

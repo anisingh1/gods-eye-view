@@ -18,13 +18,15 @@ function replaceWindow(t, value) {
   });
 }
 
-function location(t, { homeView = null } = {}) {
+function location(t, { homeView = null, geolocation = null } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   replaceWindow(t, { setTimeout });
   const calls = [];
+  const flights = [];
   let hooks;
   const owner = new LocationNavigation({
     homeView,
+    geolocation,
     viewer: {
       camera: {
         cancelFlight() {},
@@ -48,6 +50,10 @@ function location(t, { homeView = null } = {}) {
         );
         return {};
       },
+      flyToLandmark(_viewer, lat, lon, options) {
+        flights.push({ lat, lon, options });
+        return { targetPosition: { x: 1, y: 2, z: 3 } };
+      },
       interruptCameraMotion() {},
       militaryAwarenessLayer: {},
       satellitesLayer: {},
@@ -68,9 +74,18 @@ function location(t, { homeView = null } = {}) {
       },
     },
     elements: {},
-    navigation: {},
+    navigation: { _navigationGeneration: 0 },
     readCockpit: () => null,
     operations: {
+      _beginDeferredNavigation() {
+        return ++this.navigation._navigationGeneration;
+      },
+      _publishLocateBusy(busy) {
+        calls.push(['locating', busy]);
+      },
+      _showToast(message) {
+        calls.push(['toast', message]);
+      },
       _stampNavigation() {},
       _updateTrafficSyncChip() {},
       _runExplicitNavigation(_noun, run) {
@@ -78,8 +93,120 @@ function location(t, { homeView = null } = {}) {
       },
     },
   });
-  return { owner, calls, readHooks: () => hooks };
+  return { owner, calls, flights, readHooks: () => hooks };
 }
+
+test('My Location requests permission only on demand, ignores duplicate requests and flies to valid zero coordinates', async (t) => {
+  let success;
+  let requests = 0;
+  const { owner, calls, flights } = location(t, {
+    geolocation: {
+      getCurrentPosition(onSuccess, _onError, options) {
+        requests++;
+        success = onSuccess;
+        assert.ok(options.timeout > 0);
+      },
+    },
+  });
+  assert.equal(requests, 0);
+  const pending = owner.goToCurrentLocation();
+  await owner.goToCurrentLocation();
+  assert.equal(requests, 1);
+  assert.deepEqual(calls, [['locating', true]]);
+  success({ coords: { latitude: 0, longitude: 0 } });
+  await pending;
+  assert.equal(flights.length, 1);
+  assert.equal(flights[0].lat, 0);
+  assert.equal(flights[0].lon, 0);
+  assert.equal(flights[0].options.pitch, -90);
+  assert.deepEqual(owner._currentTarget, { x: 1, y: 2, z: 3 });
+  assert.deepEqual(calls.filter(Array.isArray), [
+    ['locating', true],
+    ['locating', false],
+  ]);
+  flights[0].options.onComplete();
+  owner.destroy();
+});
+
+for (const [code, message] of [
+  [
+    1,
+    'Location access denied. Allow location access in your browser and try again.',
+  ],
+  [2, 'Unable to determine your location. Please try again.'],
+  [3, 'Location request timed out. Please try again.'],
+]) {
+  test(`My Location reports geolocation error ${code} and permits retry`, async (t) => {
+    let requests = 0;
+    const { owner, calls, flights } = location(t, {
+      geolocation: {
+        getCurrentPosition(_success, failure) {
+          requests++;
+          failure({ code });
+        },
+      },
+    });
+    await owner.goToCurrentLocation();
+    assert.ok(calls.some((call) => call[0] === 'toast' && call[1] === message));
+    assert.deepEqual(calls.at(-1), ['locating', false]);
+    assert.equal(flights.length, 0);
+    await owner.goToCurrentLocation();
+    assert.equal(requests, 2);
+    owner.destroy();
+  });
+}
+
+test('My Location explains unsupported or insecure browsers without starting navigation', async (t) => {
+  const { owner, calls } = location(t);
+  await owner.goToCurrentLocation();
+  assert.deepEqual(calls, [
+    [
+      'toast',
+      'Location requires HTTPS or localhost and a browser that supports geolocation.',
+    ],
+  ]);
+  assert.equal(owner._navigationGeneration, 0);
+  owner.destroy();
+});
+
+for (const disposed of [false, true]) {
+  test(`My Location ignores a result after ${disposed ? 'disposal' : 'newer navigation'}`, async (t) => {
+    let success;
+    const { owner, flights, calls } = location(t, {
+      geolocation: {
+        getCurrentPosition(onSuccess) {
+          success = onSuccess;
+        },
+      },
+    });
+    const pending = owner.goToCurrentLocation();
+    if (disposed) owner.destroy();
+    else owner.navigation._navigationGeneration++;
+    success({ coords: { latitude: 12, longitude: 34 } });
+    await pending;
+    assert.equal(flights.length, 0);
+    assert.equal(
+      calls.some((call) => call[0] === 'toast'),
+      false,
+    );
+    owner.destroy();
+  });
+}
+
+test('My Location rejects invalid coordinates instead of moving the camera', async (t) => {
+  const { owner, flights, calls } = location(t, {
+    geolocation: {
+      getCurrentPosition(success) {
+        success({ coords: { latitude: 91, longitude: NaN } });
+      },
+    },
+  });
+  await owner.goToCurrentLocation();
+  assert.equal(flights.length, 0);
+  assert.ok(calls.some((call) => call[0] === 'toast'));
+  assert.deepEqual(calls.at(-1), ['locating', false]);
+  owner.destroy();
+});
 
 test('shell disposal settles a pending globe reset once and revokes its timeout', async (t) => {
   const { owner, calls, readHooks } = location(t);

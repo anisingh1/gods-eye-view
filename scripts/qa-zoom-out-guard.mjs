@@ -260,11 +260,16 @@ try {
       Number.isFinite(targetPitchBeforeClick),
       'UI tilt fixture must have a ground target under the canvas center',
     );
-    // Programmatic fixture resets precede moveEnd, so the button's published
-    // aria state may still describe the previous view. The action toggles the
-    // current target frame: angles shallower than -60 degrees are tilted.
+    // The search action toggles the current target frame: angles shallower
+    // than -60 degrees are tilted.
     const wasTilted = targetPitchBeforeClick > -Math.PI / 3;
-    await page.click('#tilt-map-view');
+    await page.locator('#gev-omnibar-input').fill('> tilt');
+    await page.waitForFunction(() =>
+      [
+        ...document.querySelectorAll('#gev-omnibar-list .omnibar-item-label'),
+      ].some((el) => el.textContent === 'Tilt / 3D view'),
+    );
+    await page.keyboard.press('Enter');
     const uiTilt = await page.evaluate(
       async (desiredDegrees) => {
         const qa = window.__zoomGuardQa;

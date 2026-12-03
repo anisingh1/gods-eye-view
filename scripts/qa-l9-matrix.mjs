@@ -2242,22 +2242,20 @@ async function runBrowserGroup(record) {
 
   await step('C16', async () => {
     await quiesce();
-    // L6 shipped two entry points into one release route: the map control
-    // (#reset-globe-view) in the fixed-view UI.
+    // The globe action is retained in search, not in the top toolbar.
     const foundR = await mustEval(() => {
-      const el = document.getElementById('reset-globe-view');
+      const el = document.getElementById('gev-omnibar-input');
       if (!el) return null;
       return {
-        label: el.getAttribute('aria-label') || el.title || 'reset-globe-view',
+        label: 'Globe view',
+        removed: !document.getElementById('reset-globe-view'),
       };
     });
-    if (!foundR.ok)
-      return crash(
-        `could not look for the reset-to-globe control: ${foundR.reason}`,
-      );
+    if (!foundR.ok) return crash(`could not look for search: ${foundR.reason}`);
     const found = foundR.value;
-    if (!found)
-      return fail('#reset-globe-view is missing from the DOM (L6 shipped it)');
+    if (!found) return fail('#gev-omnibar-input is missing from the DOM');
+    if (!found.removed)
+      return fail('#reset-globe-view should no longer be in the toolbar');
     // Drop to a city altitude first so "back to the globe" is a real assertion.
     // Uses the app's own camera facade rather than a Cesium global.
     //
@@ -2294,15 +2292,31 @@ async function runBrowserGroup(record) {
       );
     }
     const clickR = await mustEval(
-      () => {
-        const el = document.getElementById('reset-globe-view');
+      async () => {
+        const el = document.getElementById('gev-omnibar-input');
         if (!el)
           return {
             clicked: false,
-            reason: 'control vanished before the click',
+            reason: 'search vanished before the command',
           };
-        el.click();
-        return { clicked: true };
+        el.focus();
+        el.value = '> globe';
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        const deadline = performance.now() + 5000;
+        while (performance.now() < deadline) {
+          const label = [
+            ...document.querySelectorAll(
+              '#gev-omnibar-list .omnibar-item-label',
+            ),
+          ].find((item) => item.textContent === 'Globe view');
+          if (label) {
+            label.closest('.omnibar-item').click();
+            return { clicked: true };
+          }
+          // eslint-disable-next-line no-await-in-loop
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        return { clicked: false, reason: 'Globe view command did not appear' };
       },
       null,
       45000,

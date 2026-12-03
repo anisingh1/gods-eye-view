@@ -43,7 +43,7 @@
   transform: scale(0.95);
 }
 
-#top-center-actions button:disabled {
+#top-center-actions button:is(:disabled, [aria-busy='true']) {
   cursor: wait;
   opacity: 0.55;
   transform: none;
@@ -51,12 +51,6 @@
 
 #top-center-actions .material-symbols-outlined {
   font-size: 18px;
-}
-
-#tilt-map-view[aria-pressed='true'] {
-  border-color: var(--accent);
-  color: var(--accent);
-  box-shadow: 0 0 14px rgba(0, 212, 255, 0.18);
 }
 
 #north-up-view {

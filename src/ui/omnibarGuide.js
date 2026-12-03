@@ -14,7 +14,7 @@
 // own. The walk works the same for all of them.
 
 import { h, render as renderVue } from 'vue';
-import { t } from '../i18n/index.js';
+import { msg, t } from '../i18n/index.js';
 import { exclusiveSurfaceActive } from '../exclusiveSurfaces.js';
 import { LABEL_LAYERS } from './contextLayerTabs.js';
 import OmnibarGuide from './views/panels/OmnibarGuide.vue';
@@ -201,19 +201,9 @@ export function layerGuide(
       done: () => isEnabled(layer.id),
     },
     {
-      // Too close to see them: zoom out (any way) or press the globe view.
-      targets: () => [$('#reset-globe-view')],
+      targets: () => [$('#cesiumContainer')],
       text: () =>
-        VIEW_ALTITUDE[layer.id] >= GLOBE_ALTITUDE
-          ? t('{layer} are easiest to see from the globe view', {
-              layer: layer.shown,
-            })
-          : t(
-              '{layer} spread over a wide area, so few are in view this close. Zoom out, or press the globe view.',
-              {
-                layer: layer.shown,
-              },
-            ),
+        `${t('{layer} are easiest to see from the globe view', { layer: layer.shown })}. ${t('Zoom out to the whole globe')}`,
       skip: () =>
         !VIEW_ALTITUDE[layer.id] || readAltitude() >= VIEW_ALTITUDE[layer.id],
       done: () => readAltitude() >= VIEW_ALTITUDE[layer.id],
@@ -228,6 +218,30 @@ export function layerGuide(
         label: () => t('Show settings'),
         steps: () => layerSettingsGuide(layer),
       },
+    },
+  ];
+}
+
+/** Guide a retained command through search rather than a removed toolbar button. */
+function commandGuide(command, label, description) {
+  const option = () =>
+    [
+      ...(globalThis.document?.querySelectorAll(
+        '#gev-omnibar-list .omnibar-item',
+      ) || []),
+    ].find(
+      (row) =>
+        row.querySelector('.omnibar-item-label')?.textContent === t(label),
+    );
+  return [
+    {
+      targets: () => [$('#gev-omnibar-input')],
+      text: () => t('Type {layer}', { layer: `> ${command}` }),
+      done: () => Boolean(option()),
+    },
+    {
+      targets: () => [option()],
+      text: () => t(description),
     },
   ];
 }
@@ -324,24 +338,24 @@ export const FEATURE_GUIDES = Object.freeze({
       text: () => t('Press the compass to face north'),
     },
   ],
-  tilt: () => [
-    {
-      targets: () => [$('#tilt-map-view')],
-      text: () => t('Tilt the camera for a 3D view'),
-    },
-  ],
-  globe: () => [
-    {
-      targets: () => [$('#reset-globe-view')],
-      text: () => t('Zoom out to the whole globe'),
-    },
-  ],
-  share: () => [
-    {
-      targets: () => [$('#share-btn')],
-      text: () => t('Copy a link to exactly this view'),
-    },
-  ],
+  tilt: () =>
+    commandGuide(
+      'tilt',
+      msg('Tilt / 3D view'),
+      msg('Tilt the camera for a 3D view'),
+    ),
+  globe: () =>
+    commandGuide(
+      'globe',
+      msg('Globe view'),
+      msg('Zoom out to the whole globe'),
+    ),
+  share: () =>
+    commandGuide(
+      'share',
+      msg('Share this view'),
+      msg('Copy a link to exactly this view'),
+    ),
   clear: () => [
     {
       targets: () => [$('#clear-selected-layers')],
