@@ -146,6 +146,7 @@ export async function createApplicationScene({
     installKeyboardNavigation({
       camera: renderer.camera,
       canvas: renderer.canvas,
+      query: renderer.query,
       onActive: (active) => {
         if (active) holdContinuousRender('keyboard-navigation');
         else releaseContinuousRender('keyboard-navigation');

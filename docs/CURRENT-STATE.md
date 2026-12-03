@@ -31,13 +31,30 @@ Context keep their dedicated layouts.
 
 Hold the arrow keys to pan the map in the corresponding screen direction.
 Movement runs at twice the original keyboard speed, follows the camera heading
-and scales with camera height; diagonal
-movement has the same speed as a single direction. Releasing the keys stops
+and scales with camera height and tilt. Straight-down speed is unchanged;
+tilted views compensate for the longer ground range and foreshortened forward
+motion, with up to 2x sideways and 4x forward ground travel. Compensation stops
+increasing below a 30-degree downward pitch to keep near-horizon panning bounded.
+Diagonal input is normalized before tilt compensation so it does not add
+screen-space speed. Releasing the keys stops
 movement. Keyboard navigation releases an active follow before panning.
 Unmodified arrows always pan, including while inputs, buttons, panels or modal
 widgets have focus; they do not also move a text caret or change a widget.
-Focus changes do not interrupt a held arrow. Modified arrows and composition
-are left alone. Scene playback, recording and suspended camera input still
+Focus changes do not interrupt a held arrow. Hold **Command on macOS** or
+**Ctrl on Windows/Linux** with the arrows to turn the camera instead:
+Up tilts toward the horizon, Down tilts toward straight down, and Left/Right
+rotate left/right. Both swing the camera around the map point at the center
+of the canvas, picked once per held-key gesture (depth, then terrain, then
+ellipsoid). The point remains centered and its distance stays fixed; camera
+position and altitude change during tilt. Orbit rates remain 37.5 degrees/second
+for tilt and 56.25 degrees/second for rotation. Input controls, pitch limits and
+a clearance above the pivot's ground plane bound the motion; it cannot tilt
+through straight down or past the pivot's horizon. Diagonal input is normalized.
+When the center is over sky with no map hit, the turn is ignored with a console
+warning rather than reverting to an in-place turn.
+Releasing the modifier stops the turn, including when macOS omits an arrow's
+key release. Other modified arrows and composition are left alone.
+Scene playback, recording and suspended camera input still
 block panning. Blur and hiding the page stop held keys.
 
 ## Satellite road labels and zoom-dependent traffic
