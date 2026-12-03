@@ -39,14 +39,11 @@ import {
   videoProvider,
 } from './imageryFrames.js';
 import { withTileRequestHook } from './tileRequests.js';
-import { createIonImagery } from './mapImagery.js';
 
 const SPLITS = { none: 'NONE', left: 'LEFT', right: 'RIGHT' };
 const DRAPES = new Set(['surface', 'objects', 'all']);
 /** Delay before the one frame that asks again for deferred tiles. */
 export const TILE_RETRY_DELAY_MS = 250;
-/** Ion's world imagery assets, by contract style. */
-const WORLD_ASSETS = { aerial: 2, aerialLabels: 3 };
 
 const rectangleOf = (rect) =>
   rect &&
@@ -154,9 +151,8 @@ export function layerOptions(spec) {
  * The Cesium provider a spec describes; a promise for the kinds Cesium
  * builds from metadata it fetches first.
  * @param {import('../contract/globe').ImagerySpec} spec
- * @param {{worldDataToken?: string}} options
  */
-export function providerFor(spec, { worldDataToken } = {}) {
+export function providerFor(spec) {
   const common = {
     rectangle: rectangleOf(spec.rectangle),
     minimumLevel: spec.minLevel,
@@ -179,19 +175,6 @@ export function providerFor(spec, { worldDataToken } = {}) {
     case 'single-image':
       if (spec.image && !spec.url) return imageProvider(spec);
       return Cesium.SingleTileImageryProvider.fromUrl(resourceOf(spec), common);
-    case 'world': {
-      const accessToken = String(worldDataToken || '').trim();
-      if (!accessToken)
-        throw new TypeError(
-          'World imagery needs the renderer’s world data token',
-        );
-      // Bing through ion, its tiles over HTTPS on any page, with ion's
-      // credits, as the map stacks have always drawn it.
-      return createIonImagery(
-        WORLD_ASSETS[spec.worldStyle ?? 'aerial'] ?? WORLD_ASSETS.aerial,
-        accessToken,
-      );
-    }
     case 'canvas':
       if (typeof spec.drawTile !== 'function')
         throw new TypeError('Canvas imagery needs drawTile');
@@ -377,19 +360,12 @@ export function hookProvider(provider, spec, ctx) {
  * The imagery layers of one globe port.
  * @param {object} scene Cesium Scene.
  * @param {{capabilities: ReadonlySet<string>, requestRender: (reason: string) => void,
- *   report: (error: unknown) => void, objects: () => object|null,
- *   worldDataToken?: () => string|undefined}} options
+ *   report: (error: unknown) => void, objects: () => object|null}} options
  *   `objects`: the drawn base tileset imagery drapes onto, or null.
  */
 export function createCesiumImagery(
   scene,
-  {
-    capabilities,
-    requestRender,
-    report,
-    objects,
-    worldDataToken = () => undefined,
-  },
+  { capabilities, requestRender, report, objects },
 ) {
   /** Port layers, bottom to top. */
   const layers = [];
@@ -596,7 +572,7 @@ export function createCesiumImagery(
     record.listeners = listeners;
     record.ctx = ctx;
     record.watchErrors = watchErrors;
-    const made = providerFor(spec, { worldDataToken: worldDataToken() });
+    const made = providerFor(spec);
     if (typeof made?.then === 'function') {
       record.providerPromise = Promise.resolve(made).then((provider) => {
         const hooked = hookProvider(provider, spec, ctx);
@@ -778,7 +754,7 @@ export function createCesiumImagery(
           })
         : timed.video
           ? videoProvider(record.spec, frame, timed.videos)
-          : providerFor(spec, { worldDataToken: worldDataToken() });
+          : providerFor(spec);
     } catch (error) {
       report(error);
       made = Promise.reject(error);

@@ -256,13 +256,7 @@ const schemas = [
       properties: {
         stack: {
           type: 'string',
-          enum: [
-            'photoreal',
-            'bing-aerial',
-            'bing-labels',
-            'esri-imagery',
-            'osm',
-          ],
+          enum: ['photoreal', 'esri-imagery', 'osm'],
         },
       },
       required: ['stack'],

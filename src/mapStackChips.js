@@ -16,8 +16,6 @@ import { t } from './i18n/index.js';
 
 export const PRESENTED_MAP_STACK_IDS = Object.freeze([
   'photoreal',
-  'bing-aerial',
-  'bing-labels',
   'esri-imagery',
   'osm',
 ]);

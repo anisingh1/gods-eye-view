@@ -117,9 +117,9 @@ export const CORE_PHRASES = Object.freeze([
     ],
   },
   {
-    phrase: 'Switch to Bing aerial',
+    phrase: 'Switch to Esri satellite',
     expect: 'set_map_stack',
-    typedArgs: [where('set_map_stack', (a) => a.stack === 'bing-aerial')],
+    typedArgs: [where('set_map_stack', (a) => a.stack === 'esri-imagery')],
   },
   {
     phrase: 'Switch the basemap to OSM',

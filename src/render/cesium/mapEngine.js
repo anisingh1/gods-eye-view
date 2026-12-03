@@ -13,19 +13,13 @@ import * as Cesium from 'cesium';
 import { provideMapEngine } from '../../maps/engine.js';
 import { loadPhotorealisticTileset } from './google3d.js';
 import { viewerBehind } from './viewers.js';
-import {
-  createEsriImagery,
-  createIonImagery,
-  createOsmImagery,
-} from './mapImagery.js';
+import { createEsriImagery, createOsmImagery } from './mapImagery.js';
 import { createKeylessTerrain, createWorldTerrain } from './mapTerrain.js';
 
 export const cesiumMapEngine = Object.freeze({
   imagery: Object.freeze({
     osm: createOsmImagery,
     esri: createEsriImagery,
-    /** `style`: the ion world imagery asset (`MAP_STACKS`' `style`). */
-    ion: createIonImagery,
   }),
   terrain: Object.freeze({
     world: createWorldTerrain,

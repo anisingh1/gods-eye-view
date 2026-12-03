@@ -353,6 +353,56 @@ test('TomTom vector maps use a separate 24-hour cache, all map zooms, and the sh
   );
 });
 
+test('TomTom roads and labels use age-bounded browser caching without caching traffic, stale tiles or failures', async (t) => {
+  isolate(t, { TOMTOM_API_KEY: 'fixture-key', TOMTOM_DAILY_TILE_BUDGET: '20' });
+  let now = Date.UTC(2026, 11, 2);
+  let failed = false;
+  let calls = 0;
+  t.mock.method(Date, 'now', () => now);
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    calls++;
+    if (failed) throw new Error('fixture upstream outage');
+    return new Response(
+      new URL(url).pathname.endsWith('.png') ? png : new Uint8Array([26, 0]),
+    );
+  });
+  const request = install(tomtomProxy());
+  const maps = ['/map/8/1/1.pbf', '/hybrid/8/1/1.png', '/labels/8/1/1.png'];
+  for (const route of maps) {
+    const tile = await request(route);
+    assert.equal(tile.headers['Cache-Control'], 'private, max-age=86400');
+    assert.equal(tile.headers['x-tomtom-cache'], 'MISS');
+  }
+  for (const route of ['/flow/8/1/1.pbf', '/traffic/8/1/1.png'])
+    assert.equal((await request(route)).headers['Cache-Control'], 'no-store');
+  now += 3_600_123;
+  for (const route of maps) {
+    const tile = await request(route);
+    assert.equal(tile.headers['Cache-Control'], 'private, max-age=82799');
+    assert.equal(tile.headers['x-tomtom-cache'], 'HIT');
+  }
+  assert.equal(calls, 5, 'server cache hits do not fetch upstream again');
+  failed = true;
+  now += 86_400_000;
+  for (const route of maps) {
+    const tile = await request(route);
+    assert.equal(tile.headers['x-tomtom-cache'], 'STALE-ERROR');
+    assert.equal(tile.headers['Cache-Control'], 'no-store');
+  }
+  const failure = await request('/map/8/2/2.pbf');
+  assert.equal(failure.status, 502);
+  assert.equal(failure.headers['Cache-Control'], 'no-store');
+  process.env.TOMTOM_DAILY_TILE_BUDGET = '1';
+  const overBudget = await request(maps[0]);
+  assert.equal(overBudget.headers['x-tomtom-cache'], 'STALE-BUDGET');
+  assert.equal(overBudget.headers['Cache-Control'], 'no-store');
+  assert.equal((await request('/status')).headers['Cache-Control'], 'no-store');
+});
+
 test('traffic middleware answers 502 to an oversized tile without caching it', async (t) => {
   isolate(t, { TOMTOM_API_KEY: 'fixture-key', TOMTOM_DAILY_TILE_BUDGET: '' });
   const bodies = [];

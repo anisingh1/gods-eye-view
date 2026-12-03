@@ -69,7 +69,7 @@ export const SHARE_VIEW_ENUMS = Object.freeze({
   style: Object.freeze(['normal']),
   mapStack: Object.freeze([
     'photoreal',
-    'bing-aerial',
+    'bing-aerial', // Retired: preserve the frozen wire-code slots.
     'bing-labels',
     'esri-imagery',
     'osm',

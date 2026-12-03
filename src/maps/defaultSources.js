@@ -52,11 +52,9 @@ export function createDefaultMapSources({
           tileset: googleTileset,
         };
       const imagery =
-        descriptor.kind === 'ion'
-          ? () => engineOf().imagery.ion(descriptor.style, ionToken)
-          : descriptor.id === 'osm'
-            ? () => engineOf().imagery.osm()
-            : () => engineOf().imagery.esri();
+        descriptor.id === 'osm'
+          ? () => engineOf().imagery.osm()
+          : () => engineOf().imagery.esri();
       return {
         ...common,
         imagery,

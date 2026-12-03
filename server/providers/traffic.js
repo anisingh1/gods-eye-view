@@ -24,6 +24,8 @@ import { admitSameSite } from './common/same-site.js';
  * Cache: memory + disk (.gev-cache/tomtom/), TTL 120 s (traffic is fresh
  * data), single-flight per tile, serve-stale-on-failure — the celestrakProxy
  * pattern. Cache hits never count against the budget.
+ * Fresh map/road/label tiles also allow private browser disk caching for the
+ * remainder of their 24-hour lifetime; traffic and stale tiles stay no-store.
  *
  * Budget governor (mirrors the OpenSky credit-governor philosophy — last-good
  * data beats a dead layer): a persistent counter (.gev-cache/tomtom/budget.json,
@@ -54,6 +56,7 @@ import { admitSameSite } from './common/same-site.js';
  */
 export function tomtomProxy() {
   const TILE_TTL_MS = 120_000;
+  const MAP_TILE_TTL_MS = 86_400_000;
   const CACHE_DIR = path.join(process.cwd(), '.gev-cache', 'tomtom');
   const BUDGET_PATH = path.join(CACHE_DIR, 'budget.json');
   // 200,000/month free tier / 31 days = 6,451. Rounded down for headroom.
@@ -201,11 +204,18 @@ export function tomtomProxy() {
       };
       // x-tomtom-fetched-at is when the proxy fetched the tile (ms since the
       // epoch), so a client handed a STALE-* copy can say how old it is.
-      const sendTile = (entry, cacheStatus, raster = false) => {
+      const sendTile = (entry, cacheStatus, raster = false, browserTtl = 0) => {
         if (res.headersSent) return;
+        const maxAge = Math.max(
+          0,
+          Math.floor(
+            Math.min(browserTtl, entry.at + browserTtl - Date.now()) / 1000,
+          ),
+        );
         res.writeHead(200, {
           'Content-Type': raster ? 'image/png' : 'application/x-protobuf',
-          'Cache-Control': 'no-store',
+          'Cache-Control':
+            maxAge > 0 ? `private, max-age=${maxAge}` : 'no-store',
           'x-tomtom-cache': cacheStatus,
           'x-tomtom-fetched-at': String(Math.round(entry.at)),
         });
@@ -262,9 +272,9 @@ export function tomtomProxy() {
             ? `${z}/${x}/${y}.pbf`
             : `${kind}-${z}/${x}/${y}.${raster ? 'png' : 'pbf'}`;
         const now = Date.now();
-        const ttl = ['map', 'hybrid', 'labels'].includes(kind)
-          ? 86_400_000
-          : TILE_TTL_MS;
+        const mapTile = ['map', 'hybrid', 'labels'].includes(kind);
+        const ttl = mapTile ? MAP_TILE_TTL_MS : TILE_TTL_MS;
+        const browserTtl = mapTile ? ttl : 0;
 
         let entry = mem.get(key);
         if (!entry) {
@@ -273,7 +283,7 @@ export function tomtomProxy() {
         }
         // Fresh cache hit — never counts against the budget.
         if (entry && now - entry.at < ttl) {
-          sendTile(entry, 'HIT', raster);
+          sendTile(entry, 'HIT', raster, browserTtl);
           return;
         }
 
@@ -309,7 +319,7 @@ export function tomtomProxy() {
         }
         const fresh = await inflight.get(key);
         if (fresh) {
-          sendTile(fresh, 'MISS', raster);
+          sendTile(fresh, 'MISS', raster, browserTtl);
         } else if (entry) {
           sendTile(entry, 'STALE-ERROR', raster); // upstream down — stale beats empty
         } else {

@@ -17,7 +17,7 @@ import {
 } from './mapStackChips.js';
 import { createMapSourceControls } from './ui/mapSourceControls.js';
 
-// Shaped exactly like MapStackController.getStacks() output.
+// Includes retired sources to verify they cannot leak back into the chip row.
 const CONTROLLER_STACKS = [
   {
     id: 'photoreal',
@@ -76,20 +76,18 @@ function publishedChips(stacks, activeId) {
   return views.at(-1).chips;
 }
 
-test('the row presents exactly the five owner-approved sources', () => {
+test('the row presents only Google 3D, Esri and OSM, excluding retired Bing sources', () => {
   const chips = mapStackChipModels(CONTROLLER_STACKS, 'photoreal');
   assert.deepEqual(
     chips.map((chip) => chip.id),
-    ['photoreal', 'bing-aerial', 'bing-labels', 'esri-imagery', 'osm'],
+    ['photoreal', 'esri-imagery', 'osm'],
   );
   assert.deepEqual(
     chips.map((chip) => chip.label),
-    ['Google 3D', 'Bing Aerial', 'Bing Labels', 'Esri Satellite', 'OSM'],
+    ['Google 3D', 'Esri Satellite', 'OSM'],
   );
   assert.deepEqual(PRESENTED_MAP_STACK_IDS, [
     'photoreal',
-    'bing-aerial',
-    'bing-labels',
     'esri-imagery',
     'osm',
   ]);
@@ -104,45 +102,46 @@ test('internal and future stacks stay outside the approved presentation set', ()
   ];
   const chips = mapStackChipModels(withHybrid, 'photoreal');
 
-  assert.equal(chips.length, 5);
+  assert.equal(chips.length, 3);
   assert.ok(chips.every((chip) => chip.id !== 'hybrid'));
 });
 
 test('the active chip is the only active chip', () => {
   assert.deepEqual(
-    mapStackChipModels(CONTROLLER_STACKS, 'bing-labels')
+    mapStackChipModels(CONTROLLER_STACKS, 'esri-imagery')
       .filter((chip) => chip.active)
       .map((chip) => chip.id),
-    ['bing-labels'],
+    ['esri-imagery'],
   );
 });
 
 test('keyless ion stacks are unavailable, badged, and say why', () => {
-  const keyless = CONTROLLER_STACKS.map((stack) =>
-    stack.requiresIon
-      ? {
-          ...stack,
-          available: false,
-          unavailableReason:
-            'Needs CESIUM_ION_TOKEN — add it in Provider Settings',
-        }
-      : stack,
-  );
+  const keyless = [
+    ...CONTROLLER_STACKS,
+    {
+      id: 'custom-ion',
+      label: 'Custom imagery',
+      requiresIon: true,
+      presented: true,
+      available: false,
+      unavailableReason: 'Needs CESIUM_ION_TOKEN — add it in Provider Settings',
+    },
+  ];
   const chips = publishedChips(keyless, 'photoreal');
-  const bingAerial = chips[1];
+  const ion = chips.at(-1);
 
-  assert.equal(bingAerial.available, false);
-  assert.equal(bingAerial.requirement, 'ION');
+  assert.equal(ion.available, false);
+  assert.equal(ion.requirement, 'ION');
   assert.equal(
-    bingAerial.ariaLabel,
-    'Bing Aerial unavailable: Needs CESIUM_ION_TOKEN — add it in Provider Settings',
+    ion.ariaLabel,
+    'Custom imagery unavailable: Needs CESIUM_ION_TOKEN — add it in Provider Settings',
   );
   assert.equal(
-    bingAerial.title,
+    ion.title,
     'Needs CESIUM_ION_TOKEN — add it in Provider Settings',
   );
-  assert.equal(chips[3].available, true, 'Esri stays selectable');
-  assert.equal(chips[3].ariaLabel, null);
+  assert.equal(chips[1].available, true, 'Esri stays selectable');
+  assert.equal(chips[1].ariaLabel, null);
 });
 
 test('a non-ion stack that fails never claims an ion token is required', () => {
@@ -175,7 +174,7 @@ test('a non-ion stack that fails never claims an ion token is required', () => {
     google.title,
     'Needs GOOGLE_MAPS_API_KEY — add it in Provider Settings',
   );
-  assert.equal(chips[1].requirement, '', 'available ion stacks stay unbadged');
+  assert.equal(chips[1].requirement, '', 'available sources stay unbadged');
 });
 
 test("models carry the stack's own reason and never invent an active chip", () => {
@@ -197,8 +196,8 @@ test("models carry the stack's own reason and never invent an active chip", () =
     [
       mapStackChipModel(
         {
-          id: 'bing-aerial',
-          label: 'Bing Aerial',
+          id: 'custom-ion',
+          label: 'Custom imagery',
           requiresIon: true,
           available: false,
         },
@@ -308,7 +307,7 @@ test('a registered source marked presented shows after the approved ones', () =>
   );
   assert.deepEqual(
     chips.map((chip) => chip.id),
-    ['photoreal', 'bing-aerial', 'bing-labels', 'esri-imagery', 'osm', 'plain'],
+    ['photoreal', 'esri-imagery', 'osm', 'plain'],
   );
   assert.equal(chips.at(-1).active, true);
 });

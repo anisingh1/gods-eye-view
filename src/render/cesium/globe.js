@@ -213,7 +213,6 @@ export function createCesiumGlobe(
     requestRender,
     report,
     objects: drawnBase,
-    worldDataToken: () => credentials.worldDataToken,
   });
 
   function destroyTileset(tileset) {

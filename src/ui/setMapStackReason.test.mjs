@@ -11,7 +11,7 @@ test('an unavailable map stack reports the controller’s own reason, not always
         available: false,
         unavailableReason: 'Google 3D needs GOOGLE_MAPS_API_KEY',
       },
-      { id: 'bing-aerial', label: 'Bing aerial', available: false },
+      { id: 'custom-ion', label: 'Custom imagery', available: false },
     ],
     getActiveId: () => 'osm',
   };
@@ -25,9 +25,9 @@ test('an unavailable map stack reports the controller’s own reason, not always
     error: 'Google 3D needs GOOGLE_MAPS_API_KEY',
     activeStack: 'osm',
   });
-  const bing = await StyleManager.prototype.setMapStack.call(
+  const custom = await StyleManager.prototype.setMapStack.call(
     shell,
-    'bing-aerial',
+    'custom-ion',
   );
-  assert.equal(bing.error, 'Bing aerial requires a Cesium ion token');
+  assert.equal(custom.error, 'Custom imagery requires a Cesium ion token');
 });

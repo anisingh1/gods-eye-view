@@ -202,7 +202,7 @@ test('cable ground lines drape on exactly the active surface on every stack', ()
   // Photorealistic tiles render with the globe hidden — the tiles only.
   assert.equal(cableClassificationTypeForStack('photoreal'), 'tiles');
   // Every globe stack renders imagery on the shown globe — terrain only.
-  for (const stackId of ['bing-aerial', 'bing-labels', 'esri-imagery', 'osm']) {
+  for (const stackId of ['esri-imagery', 'osm']) {
     assert.equal(
       cableClassificationTypeForStack(stackId),
       'terrain',

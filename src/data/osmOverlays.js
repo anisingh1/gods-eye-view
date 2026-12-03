@@ -19,7 +19,7 @@ import { findGlobe } from '../render/rendererOf.js';
  *    needs a vector-tile rendering pipeline, not an imagery-layer drop-in.
  *
  * Each overlay is an imagery layer of the renderer's globe port, draped on
- * whatever is drawn: the globe on the OSM and Bing stacks, the Google
+ * whatever is drawn: the globe on the OSM and Esri stacks, the Google
  * Photorealistic tiles on Google 3D. The map stack's own record says which
  * (`getDrapeSurface`); only a stack with neither leaves them hidden, and the
  * row says so.

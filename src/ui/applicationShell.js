@@ -579,7 +579,7 @@ export class StyleManager extends ShellFacade {
 
   /**
    * Renders the owner-approved map stack chip row from the matching controller
-   * entries. Cesium ion/Bing chips remain keyboard-focusable but unavailable,
+   * entries. Unavailable chips remain keyboard-focusable,
    * with an accessible explanation, until a CESIUM_ION_TOKEN is configured.
    * @returns {void}
    */

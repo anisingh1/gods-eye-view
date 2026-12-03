@@ -156,7 +156,7 @@ const CITY_ALIASES = new Map([
 ]);
 
 // Basemap stack vocabulary. Switching requires an explicit stack name
-// ("Bing aerial", "road map", "OSM", "Google 3D").
+// ("Esri satellite", "road map", "OSM", "Google 3D").
 //
 // Road phrasings resolve to OSM, the one shipped road basemap. Every alias
 // must name a live `MAP_STACKS` id: an alias for a retired stack would resolve
@@ -168,12 +168,6 @@ const STACK_ALIASES = new Map([
   ['google', 'photoreal'],
   ['3d', 'photoreal'],
   ['photorealistic', 'photoreal'],
-  ['bing-aerial', 'bing-aerial'],
-  ['bing aerial', 'bing-aerial'],
-  ['bing-labels', 'bing-labels'],
-  ['bing labels', 'bing-labels'],
-  ['labels', 'bing-labels'],
-  ['aerial with labels', 'bing-labels'],
   ['esri-imagery', 'esri-imagery'],
   ['esri', 'esri-imagery'],
   ['esri imagery', 'esri-imagery'],

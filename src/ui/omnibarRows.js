@@ -82,7 +82,7 @@ const GUIDE_TOPICS = [
   {
     id: 'map-source',
     words:
-      /\bmap (source|imagery|layer)|\b(base ?map|imagery)\b|\b(google 3d|bing|esri|osm|openstreetmap)\b/,
+      /\bmap (source|imagery|layer)|\b(base ?map|imagery)\b|\b(google 3d|esri|osm|openstreetmap)\b/,
   },
 ];
 // The words people use for the features that have their own walk
@@ -93,7 +93,7 @@ const FEATURE_TOPICS = [
   {
     id: 'map-source',
     words:
-      /^(?:base ?)?maps?$|\b(?:base ?map|map (?:type|view|provider)|satellite (?:view|imagery)|google 3d|bing|esri|osm|openstreetmap|photoreal)\b/,
+      /^(?:base ?)?maps?$|\b(?:base ?map|map (?:type|view|provider)|satellite (?:view|imagery)|google 3d|esri|osm|openstreetmap|photoreal)\b/,
   },
   { id: 'north', words: /\bnorth\b|\bcompass\b|\bheading\b/ },
   {
@@ -385,7 +385,6 @@ export const titleCase = (text) =>
 
 const STACK_LABELS = {
   osm: msg('Map: OpenStreetMap'),
-  'bing-aerial': msg('Map: Bing aerial'),
   photoreal: msg('Map: Photoreal 3D'),
   'esri-imagery': msg('Map: Esri imagery'),
 };
@@ -542,10 +541,6 @@ const COMMANDS = Object.freeze([
     'satellite_alt',
     { kind: 'stack', stack: 'esri-imagery' },
   ),
-  cmd('map-bing', msg('Map: Bing aerial'), 'bing aerial map', 'satellite_alt', {
-    kind: 'stack',
-    stack: 'bing-aerial',
-  }),
   cmd(
     'map-osm',
     msg('Map: OpenStreetMap'),

@@ -13,7 +13,6 @@ import { parseCoordinateQuery } from '../search/coordinateParser.js';
 /** Map stacks. */
 const STACKS = [
   [/\b(osm|openstreetmap|street map)\b/, 'osm'],
-  [/\bbing( aerial)?\b/, 'bing-aerial'],
   [/\b(photo ?real(istic)?|3d tiles)\b/, 'photoreal'],
   [/\b(esri|satellite imagery)\b/, 'esri-imagery'],
 ];

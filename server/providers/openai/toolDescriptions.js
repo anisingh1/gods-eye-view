@@ -177,7 +177,7 @@ export const ACTION_DESCRIPTIONS = {
       properties: {
         stack: {
           description:
-            'photoreal = Google 3D; bing-aerial = Bing aerial; bing-labels = aerial with labels; esri-imagery = Satellite or Esri imagery; osm = road map.',
+            'photoreal = Google 3D; esri-imagery = Satellite or Esri imagery; osm = road map.',
           $position: 2,
         },
       },

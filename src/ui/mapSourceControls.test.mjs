@@ -7,8 +7,9 @@ function fixture() {
     { id: 'osm', label: 'OSM' },
     { id: 'esri-imagery', label: 'Esri' },
     {
-      id: 'bing-aerial',
-      label: 'Bing',
+      id: 'custom-ion',
+      label: 'Custom imagery',
+      presented: true,
       available: false,
       unavailableReason: 'Unavailable for this test',
     },
@@ -79,14 +80,14 @@ test('initial presentation uses actual state and retains unavailable chip semant
   assert.deepEqual(f.view().status, { text: 'OSM', warn: false });
   assert.deepEqual(
     f.view().chips.map((model) => model.id),
-    ['bing-aerial', 'esri-imagery', 'osm'],
+    ['esri-imagery', 'osm', 'custom-ion'],
   );
-  const unavailable = f.chip('bing-aerial');
+  const unavailable = f.chip('custom-ion');
   assert.equal(unavailable.available, false);
   assert.equal(unavailable.title, 'Unavailable for this test');
   assert.equal(
     unavailable.ariaLabel,
-    'Bing unavailable: Unavailable for this test',
+    'Custom imagery unavailable: Unavailable for this test',
   );
   assert.equal(f.chip('osm').ariaLabel, null);
   f.controls.destroy();
@@ -173,9 +174,9 @@ test('availability is read on refresh, and destruction removes the subscription'
   const f = fixture();
   f.sources[2].available = true;
   f.emit();
-  assert.equal(f.chip('bing-aerial').available, false);
+  assert.equal(f.chip('custom-ion').available, false);
   f.controls.refresh();
-  assert.equal(f.chip('bing-aerial').available, true);
+  assert.equal(f.chip('custom-ion').available, true);
   f.controls.destroy();
   f.controls.destroy();
   assert.equal(f.listeners.size, 0);

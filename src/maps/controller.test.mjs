@@ -328,18 +328,14 @@ test('one Esri tile failure stays put, two fall back, and stale errors cannot re
   env.controller.destroy();
 });
 
-test('tooltips and rejected selection share the registry reason, including retired map IDs', async () => {
-  const errors = [],
-    env = publicFixture();
-  env.controller._onError = (message) => errors.push(message);
-  const reason = env.controller
-    .getStacks()
-    .find((stack) => stack.id === 'bing-aerial').unavailableReason;
-  await env.controller.setStack('bing-aerial');
-  assert.deepEqual(errors, [reason]);
-  assert.match(reason, /CESIUM_ION_TOKEN/);
-  await env.controller.setStack('bing-road');
-  assert.equal(env.controller.getActiveId(), 'photoreal');
+test('retired Bing map selections use the existing fallback without creating imagery', async () => {
+  const env = publicFixture();
+  for (const id of ['bing-aerial', 'bing-labels', 'bing-road']) {
+    assert.equal(env.controller.getStack(id), null);
+    await env.controller.setStack(id);
+    assert.equal(env.controller.getActiveId(), 'photoreal');
+    assert.equal(env.imagery.length, 0);
+  }
   env.controller.destroy();
 });
 

@@ -198,11 +198,6 @@ test('terrain is the port’s world terrain, or the keyless quantized mesh witho
   assert.deepEqual(calls(renderer, 'setTerrain').at(-1).args, [
     { kind: 'quantizedMesh', url: KEYLESS_TERRAIN_URL },
   ]);
-  await assert.rejects(engine.imagery.ion(2, ''), /token/);
-  assert.deepEqual(await engine.imagery.ion(3, 'token'), {
-    kind: 'world',
-    worldStyle: 'aerialLabels',
-  });
 });
 
 test('a token ion refuses refuses the switch with ion’s message, as Cesium’s own route did', async () => {
@@ -213,22 +208,8 @@ test('a token ion refuses refuses the switch with ion’s message, as Cesium’s
         401,
       ),
     async (asked) => {
-      await assert.rejects(
-        engine.imagery.ion(2, 'bad'),
-        /Invalid access token/,
-      );
       await assert.rejects(engine.terrain.world('bad'), /Invalid access token/);
-      assert.match(asked[0], /\/v1\/assets\/2\/endpoint\?access_token=bad$/);
-      assert.match(asked[1], /\/v1\/assets\/1\/endpoint\?access_token=bad$/);
-    },
-  );
-  await withFetch(
-    () => jsonResponse({ type: 'IMAGERY', externalType: 'GOOGLE_2D_MAPS' }),
-    async () => {
-      await assert.rejects(
-        engine.imagery.ion(2, 'token'),
-        /Bing imagery endpoint/,
-      );
+      assert.match(asked[0], /\/v1\/assets\/1\/endpoint\?access_token=bad$/);
     },
   );
   await withFetch(

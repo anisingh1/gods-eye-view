@@ -4,7 +4,7 @@ import { CABLE_GLOBE_STACK_IDS } from './policy.js';
 /**
  * What cable ground lines drape on for one map stack. The photoreal stack
  * renders Google 3D tiles with the globe HIDDEN, so cable ground lines only
- * need to drape on the tiles there; every other known stack (the bing
+ * need to drape on the tiles there; every other known stack (the Esri
  * stacks and osm) renders imagery on the shown globe, so only the terrain
  * applies.
  * Draping on just the active surface halves the ground lines' draw

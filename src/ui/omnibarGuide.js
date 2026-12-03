@@ -256,7 +256,7 @@ export const FEATURE_GUIDES = Object.freeze({
       targets: () => [$('#pp-toggles .visual-presets')],
       text: () =>
         t(
-          'Under Map source, pick the map underneath: Google 3D, Bing, Esri or OpenStreetMap',
+          'Under Map source, pick the map underneath: Google 3D, Esri or OpenStreetMap',
         ),
     },
   ],

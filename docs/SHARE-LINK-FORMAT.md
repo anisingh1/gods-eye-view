@@ -119,6 +119,8 @@ Absent field 1 means place. The only style is fixed `normal`.
 
 Map enum codes remain, in order: **0 photoreal, 1 bing-aerial, 2 bing-labels,
 3 esri-imagery, 4 osm**. No retained enum or panel number is renumbered.
+Codes 1 and 2 are retired compatibility slots, not selectable map sources;
+opening a legacy Bing selection uses the controller's existing unknown-map fallback.
 
 Latitude/longitude have 10⁻⁴-degree precision (about 11 m); altitude and
 camera angles round to whole units. Heading and roll wrap to [0, 360) and

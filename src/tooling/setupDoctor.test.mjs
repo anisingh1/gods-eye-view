@@ -174,7 +174,7 @@ test('doctor describes the credential ladder without exposing values', () => {
     capabilities.map,
     /Google Photorealistic 3D Tiles through Cesium ion/,
   );
-  assert.match(capabilities.map, /Bing and world-terrain stacks/);
+  assert.match(capabilities.map, /world terrain available/);
   assert.equal(capabilities.voice, 'available');
   assert.equal(
     buildCapabilitySummary({

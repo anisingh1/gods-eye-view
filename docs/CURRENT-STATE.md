@@ -64,7 +64,7 @@ block panning. Blur and hiding the page stop held keys.
 The standalone app offers **Visual → Roads and place names**: Off,
 TomTom Labels, or TomTom Roads and labels (the initial choice).
 This uses TomTom vector map data over satellite imagery and Google
-Photorealistic 3D Tiles without switching to Bing. Roads follow the visible
+Photorealistic 3D Tiles without switching basemaps. Roads follow the visible
 globe or base tileset, rendered as thin, muted transparent lines without baked-in
 text. Labels are painted in screen space above traffic, with light Arial text
 and a subtle dark outline. Three place-name tiers are **16 px bold** for major
@@ -96,8 +96,16 @@ All TomTom tile routes keep the key server-side and share the daily request
 budget and same-origin gate. `/api/tomtom/map/{z}/{x}/{y}.pbf` serves vector
 map data at zooms 0–22. Label acquisition uses CSS-pixel map zoom, at most
 48 tiles per viewport and four concurrent requests; the client cache is
-bounded to 96 decoded tiles / 32 MiB. Map/label tiles cache for 24 hours; traffic
-tiles cache for 120 seconds and refresh every two minutes. Cached traffic
+bounded to 96 decoded tiles / 32 MiB. Map/label tiles cache on the server for
+24 hours. Fresh map, road and label responses also permit private browser disk
+caching for the remaining part of that lifetime, so revisiting tiles or reloading
+the app can reuse local data without an API request. Browser storage eviction,
+private browsing, hard reloads and disabled browser caching can require a new
+request; the server's disk cache still avoids another provider download while
+fresh. New areas and zoom levels still need their own tiles.
+Traffic tiles cache on the server for 120 seconds and refresh every two minutes.
+Traffic, stale tiles, errors and provider status remain `no-store` in the browser,
+so caching does not conceal stale-data notices or prevent recovery. Cached traffic
 served after an outage or budget exhaustion is reported as stale, not live.
 
 ## Render pacing and the render governor
@@ -1773,7 +1781,7 @@ clears `scene.fog.renderable` and leaves `fog.enabled` — and the fog density
 that drives 3D Tiles screen-space-error scaling — intact. Sky atmosphere and the
 ground-atmosphere fragment path route through locals and are unaffected.
 Affected devices lose distance fog on 3D tiles and on globe basemaps (Esri,
-Bing, keyless), since the globe fog shader uses the same `renderable` flag.
+OSM, keyless), since the globe fog shader uses the same `renderable` flag.
 The probe releases its throwaway WebGL2 context immediately.
 
 Detection is a WebGL2 link probe of the same out-parameter/varying pattern, so a
@@ -5392,8 +5400,8 @@ request viewbox and continues searching without that geographic preference.
 
 ### Map Stack Switcher
 
-- `src/mapStackController.js` switches between Google Photorealistic 3D (`photoreal`, the default when a Google or ion key is present), keyless Esri World Imagery (the zero-key default landing, with keyless terrain), Bing Aerial / Aerial-with-Labels via Cesium ion world imagery (require `CESIUM_ION_TOKEN`), and OSM tile fallback. There is no Bing Road stack: it is not in `MAP_STACKS`, the `set_map_stack` enum or the voice aliases (road phrasings resolve to OSM, the one shipped road basemap). A `map=bing-road` link is an unknown id and takes `setStack()`'s photoreal fallback with the Google 3D tile lit.
-- The Visual panel presents a **five-tile Map source row** (`VisualPresets.vue`, `src/mapStackChips.js`): Google 3D, Esri Satellite, Bing Aerial, Bing Labels, and OSM. The five tiles share one row on desktop and two rows on narrow screens, carry `aria-pressed` on the active source, and remain keyboard-reachable with a visible focus outline.
+- The map controller switches between Google Photorealistic 3D (`photoreal`, the default when a Google or ion key is present), keyless Esri World Imagery (the zero-key default landing, with keyless terrain), and OSM tile fallback. Bing map sources are retired; legacy Bing selections use the existing unknown-map fallback without constructing a Bing provider.
+- The Visual panel presents a **three-source Map source row** (`VisualPresets.vue`, `src/mapStackChips.js`): Google 3D, Esri Satellite, and OSM. The chips wrap on narrow screens, carry `aria-pressed` on the active source, and remain keyboard-reachable with a visible focus outline.
 - The lit tile follows controller state, not the click: a rejected switch (no ion token) or a superseded one (rapid A→B) leaves the genuinely active source lit.
 - Ion stacks remain visible and keyboard-focusable when no ion token is configured, but expose `aria-disabled="true"` and do not switch. Their accessible label and tooltip quote `getStacks().unavailableReason` — the same string `setStack()` puts in the toast. OSM works keyless. The `ION` badge is gated on the stack's own `requiresIon`, so a `photoreal` chip unavailable because the Google tileset failed says so instead of falsely demanding an ion token.
 - Stack choice participates in share links (`src/sharelink.js`) and falls back to the best available stack when the requested one is unavailable (keyless boots land on Esri; OSM takes over automatically if Esri is unreachable; while that construction fallback is on screen Esri is retried in the background, 30 s doubling to a 10-minute cap with each attempt abandoned after 60 s, and replaces OSM once it loads. The switch to OSM after repeated Esri tile failures is not retried; selecting Esri again tries it). Share-link restore, the `set_map_stack` voice tool, and the chip row all land on the same `_setMapStack()` path.
@@ -6281,7 +6289,7 @@ both a matching name and containment of the geocoded point.
 ## Map source factories and coordination
 
 Map selection is composed from separate imagery, terrain and 3D factories.
-The default registry holds Google 3D, Bing Aerial/Labels, Esri Satellite and
+The default registry holds Google 3D, Esri Satellite and
 OSM, with their setup guidance and preset/share IDs. Esri falls back to OSM
 on construction failure or two active tile failures, and
 credits follow the source actually displayed. Terrain stays lazy while the
@@ -6295,11 +6303,11 @@ same, so scene handoffs keep loaded tiles.
 
 Map credentials are passed to each source constructor rather than changing SDK-wide Google or ion defaults.
 
-Bing Aerial and Bing Labels resolve their ion imagery endpoint with the supplied
-token, then construct the Bing provider with `tileProtocol: 'https'`. Both styles
-request HTTPS tiles even on HTTP localhost, within the Content Security Policy.
-Ion attribution and Bing's per-tile credits are preserved;
-other ion imagery assets go through the SDK's standard ion factory.
+Bing Aerial and Bing Labels are retired. Their chips, search/voice commands,
+source factories and renderer world-imagery path are removed. Cesium ion remains
+available for Google 3D fallback and world terrain. Legacy share-link enum slots
+are reserved without renumbering Esri or OSM; retired selections follow the
+existing unknown-map fallback and never construct Bing imagery.
 
 The catalog, the default registry and the controller are Cesium-free: they
 reach the map sources, and the scene operations a switch makes (imagery
@@ -6313,9 +6321,6 @@ unless its plugin hands the application a map engine of its own
   data not yet available" picture is answered as a missing tile, so the
   parent's imagery stays, and a refused tile counts toward the fallback to
   OSM. OSM as `xyz` imagery to level 19.
-- Cesium ion's world imagery as `world` imagery; on Cesium that is Bing
-  through ion, its tiles over HTTPS on any page, with ion's credits
-  (`src/render/cesium/mapImagery.js`).
 - Photoreal as the port's photoreal base, through the Google key, else
   Google's session tokens, else the ion copy
   (`src/render/cesium/google3d.js`). Turned off, Cesium's globe port keeps the

@@ -206,7 +206,7 @@ export function buildCapabilitySummary(credentials) {
       route === 'google-direct'
         ? 'Google Photorealistic 3D Tiles (direct)'
         : route === 'google-ion'
-          ? 'Google Photorealistic 3D Tiles through Cesium ion; Bing and world-terrain stacks available'
+          ? 'Google Photorealistic 3D Tiles through Cesium ion; world terrain available'
           : 'Esri World Imagery (keyless satellite basemap) with keyless terrain',
     voice: configured('OPENAI_API_KEY')
       ? 'available'

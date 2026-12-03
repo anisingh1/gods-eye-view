@@ -45,8 +45,8 @@ export const CABLE_SWEEP_MOTION_PROBE_INTERVAL_MS = 2000;
 export const CABLE_SWEEP_MOTION_EPSILON_M = 250;
 
 /**
- * `MAP_STACKS` ids that render imagery on the SHOWN Cesium globe (the ion
- * Bing stacks + OSM). Deliberately an explicit allowlist, not "anything that
+ * `MAP_STACKS` ids that render imagery on the SHOWN Cesium globe (Esri
+ * and OSM). Deliberately an explicit allowlist, not "anything that
  * is not photoreal": an id this module has never heard of is UNKNOWN, and
  * unknown must reach the documented BOTH fallback rather than being asserted
  * onto the terrain surface. A stack added to `MAP_STACKS` without being added
@@ -56,7 +56,7 @@ export const CABLE_SWEEP_MOTION_EPSILON_M = 250;
  */
 
 export const CABLE_GLOBE_STACK_IDS = Object.freeze(
-  new Set(['bing-aerial', 'bing-labels', 'esri-imagery', 'osm']),
+  new Set(['esri-imagery', 'osm']),
 );
 
 /** Landing-point pins: CSS pixels square, anchored at the bottom tip. */

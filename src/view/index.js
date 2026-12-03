@@ -15,13 +15,7 @@ import { encodeIdSwitches } from '../data/idSwitches.js';
 import { clamp, wrapLongitude } from '../geo/vector.js';
 
 /** Map imagery stacks accepted by a view. */
-export const VIEW_MAPS = Object.freeze([
-  'photoreal',
-  'bing-aerial',
-  'bing-labels',
-  'esri-imagery',
-  'osm',
-]);
+export const VIEW_MAPS = Object.freeze(['photoreal', 'esri-imagery', 'osm']);
 
 /**
  * Street-level imagery sources a view can open, the layer that shows them and

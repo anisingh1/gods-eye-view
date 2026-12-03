@@ -3,8 +3,8 @@
  * @description The map engine (`engine.js`) over the renderer contract's
  * globe port, for when the renderer's plugin hands the application no map
  * engine of its own (`src/render/applicationHooks.js`). The map stacks'
- * sources become the port's specs: Esri and OSM as `xyz` imagery, Cesium
- * ion's world imagery as `world` imagery, the photoreal stack as the port's
+ * sources become the port's specs: Esri and OSM as `xyz` imagery,
+ * the photoreal stack as the port's
  * photoreal base, and terrain as `world` terrain (or the ellipsoid where the
  * port has no keyless terrain to offer).
  *
@@ -27,8 +27,6 @@ const ESRI_MISSING_TILE =
 const OSM_MAX_LEVEL = 19;
 const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const OSM_CREDIT = '© OpenStreetMap contributors';
-/** Cesium ion's world imagery assets (`MAP_STACKS`' `style`). */
-const WORLD_STYLES = { 2: 'aerial', 3: 'aerialLabels' };
 
 /** Values this engine released: never used again. */
 const released = new WeakSet();
@@ -228,19 +226,6 @@ export const globeMapEngine = Object.freeze({
         fetchTile: fetchEsriTile,
         credit: { text: ESRI_IMAGERY_CREDIT, inline: true },
       }),
-    async ion(style, accessToken, { signal } = {}) {
-      const token = String(accessToken || '').trim();
-      if (!token) throw new Error('Ion imagery requires an explicit token');
-      const endpoint = await ionEndpoint(style, token, signal);
-      if (endpoint?.type !== 'IMAGERY' || endpoint.externalType !== 'BING')
-        throw new Error(
-          'Ion world imagery did not return a Bing imagery endpoint',
-        );
-      return Object.freeze({
-        kind: 'world',
-        worldStyle: WORLD_STYLES[style] ?? 'aerial',
-      });
-    },
   }),
   terrain: Object.freeze({
     world: async (accessToken, { signal } = {}) => {
