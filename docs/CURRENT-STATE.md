@@ -21,7 +21,7 @@ Left and right icon rails use the language selector's 0.9rem screen-edge gap
 (14.4 px at the default root font size) for both their top and side margins.
 Open panels sit beside the rails with 48 px of rail clearance; panel edge
 mode retains its horizontal icon row above the panel.
-Layout collision avoidance can move them down. The top-center icon bar and
+Layout collision avoidance can move them down. The top-right icon bar and
 bottom search/command bar also use the 0.9rem gap; the search bar rises to
 clear attribution that reaches its lane or
 the World Timeline when shown. Phone sheets and expanded full-height
@@ -931,11 +931,21 @@ Detection starts at DENSE 75, ELASTIC allocation, fade 7% and outside opacity
 
 ## Side rails and the screen edge
 
+The standalone page does not mount the right-side panel area: Context,
+Weather, News and Recent Imagery panels are absent, including their rail.
+The phone tab bar omits Context rather than opening an empty sheet.
+Map data layers remain available through Data Layers; this removes their
+right-side readout panels, not the layers. Host applications can still mount
+the optional `context` view. Visual and Street Level remain in the left tools.
+
 Visual (`#pp-toggles`, the display settings, rail item `palette`) is the last
-panel of the left column, after Data Layers, Utilities and Authoring, and
+panel of the left column, after Data Layers, Utilities, Street Level and Authoring, and
 opens from the left rail like them (`PanelLayoutController`, falling back to
 the right column in a host without a left stack). Context leads the right
-column, followed by Street Level and the other right panels. An open
+column, followed by the other right panels, but has no top-right rail shortcut.
+Contextual selections and the phone Context tab still open its details.
+Street Level opens from the left
+rail alongside the other tools. An open
 Context panel takes the column's full height; the other right panels
 keep the content-sized layout and its hysteresis band. With nothing open, a
 rail's icons and their names show as two glass pieces side by side; once a
@@ -2080,11 +2090,12 @@ live viewport changes keep the complete tray inside the screen.
 
 ## Panel rails
 
-On desktop each side stack has a floating icon rail (`src/ui/panelNavigation.js`,
+On desktop each mounted side stack has a floating icon rail (`src/ui/panelNavigation.js`,
 rendered by the Vue `PanelRailView` and the kit's `UiRail`) in the screen-edge
 gutter beside it. The rail lists every panel the side currently offers, in stack
-order: Data Layers and Authoring on the left; Display, Weather and Recent
-Imagery (while shown), Street Level and Context on the right. Selecting an item
+order: Data Layers, Utilities, Street Level, Authoring and Visual on the left;
+Weather, News and Recent Imagery (while shown) on the right. Context retains
+its panel for contextual details without a right-rail item. Selecting an item
 opens its panel through `setPanelCollapsed(id, false, {explicit: true})`;
 selecting the open panel's item closes it. The item of the open panel is
 pressed (`aria-pressed`), and its tooltip is suppressed while the panel is open.
@@ -2970,16 +2981,21 @@ mask an earlier failure. A participating producer's terminal error or
 unavailable status also outranks generic completion without requiring a
 separate manager failure event; a source deadline therefore ends as a real failure rather than a false completion.
 
-## Top-center actions and Reset Globe
+## Top-right actions and Reset Globe
 
-The top-center action group contains Clear Layers, North Up and My Location.
+The top-right action group contains only North Up and My Location.
+It uses the locale button's cyan gradient, border, glow and 1 px lift on hover
+or keyboard focus. Clicking keeps those colors without a lighter flash;
+busy-state and pressed-size feedback remain unchanged. Its
+desktop corner gap matches the locale button; right-to-left layouts mirror it.
+The existing `top-center-actions` element ID is retained for integrations.
 My Location requests browser geolocation only when clicked, then flies to a
 straight-down neighbourhood view (1,500 m range). It needs HTTPS or localhost
 and location permission. While locating, the button announces progress and
 ignores repeat clicks. Denied permission, timeouts and unavailable locations
 produce a toast; a late result cannot override newer navigation or a disposed
 shell. Location is requested once per click, not continuously tracked.
-Share, Tilt Map and Reset Globe no longer have toolbar buttons. Their underlying
+Clear Layers, Share, Tilt Map and Reset Globe no longer have toolbar buttons. Their underlying
 actions remain available through search, and their guided walks use search
 instead of pointing at removed buttons. Keyboard tilt/rotation is unchanged.
 Reset and the voice action release prior continuous/point-of-interest/entity
@@ -2995,11 +3011,11 @@ keeping the pitch. Its needle shows the current bearing. Both decline
 without moving the camera when nothing is under the centre of the view (a
 camera facing the sky), and both are explicit camera actions, so either one
 releases prior camera ownership through the same navigation path.
-During an active Scene run, Clear Selected Layers, North Up and My Location
+During an active Scene run, North Up and My Location
 remain hidden until playback stops or completes because the
 Scene transport owns layer and camera sequencing for that interval.
 
-Clear Layers turns off the currently
+Clear Layers remains available through search (`> clear`). It turns off the currently
 selected manager-owned data layers, while retaining detection, map and panel settings. A disabled layer may
 still release camera work that it owns through its normal teardown.
 
@@ -3464,7 +3480,7 @@ Polygons keep holes; pick ownership is deliberately unregistered so sibling
 cards still work over a zone. The row legend and selected card state that the
 layer is informational only and not a substitute for B4UFLY / LAANC.
 
-Street Level is a docked, collapsible right-rail panel (`#street-level-panel`,
+Street Level is a docked, collapsible left-rail panel (`#street-level-panel`,
 layer token `0`, option owner `street-level`, panel `ui` token `t`) that starts
 collapsed. It opens itself only when the user, voice or a tool switches the
 layer on or a photo opens, never on a restore, and those opens are not stored.

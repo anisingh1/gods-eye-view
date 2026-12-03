@@ -115,6 +115,7 @@ const PANEL_IDS = [...new Set(Object.values(MOBILE_SHEET_PANELS).flat())];
 function fixture({
   mobile = true,
   expanded = [],
+  omittedPanels = [],
   afterPublish,
   visualViewport = null,
 } = {}) {
@@ -143,6 +144,7 @@ function fixture({
     document.body.append(rails[id]);
   }
   for (const id of PANEL_IDS) {
+    if (omittedPanels.includes(id)) continue;
     const panel = element('section', document);
     panel.id = id;
     if (!expanded.includes(id)) panel.classList.add('collapsed');
@@ -153,7 +155,7 @@ function fixture({
     const collapse = element('button', document);
     collapse.className = 'panel-collapse-btn';
     panel.append(toggle, collapse, element('button', document));
-    const root = ['data-panel', 'pp-toggles'].includes(id)
+    const root = ['data-panel', 'pp-toggles', 'street-level-panel'].includes(id)
       ? 'left-panel-stack'
       : 'right-context-rail';
     rails[root].append(panel);
@@ -271,6 +273,22 @@ test('every tab names a sheet and every sheet panel maps back to its sheet', () 
   for (const [sheet, panels] of Object.entries(MOBILE_SHEET_PANELS))
     for (const panelId of panels) assert.equal(sheetForPanelId(panelId), sheet);
   assert.equal(sheetForPanelId('unknown-panel'), null);
+});
+
+test('a page without right-side panels offers no empty Context sheet', () => {
+  const { shell, views, calls } = fixture({
+    omittedPanels: ['global-context-panel'],
+  });
+  assert.deepEqual(
+    views.at(-1).tabs.map((tab) => tab.sheet),
+    ['layers', 'cameras', 'more'],
+  );
+  shell.setSheet('context');
+  assert.equal(shell.getSheet(), null);
+  assert.deepEqual(calls, []);
+  shell.setSheet('cameras');
+  assert.equal(shell.getSheet(), 'cameras');
+  shell.destroy();
 });
 
 test('pressing a tab opens its sheet, pressing it again closes it', () => {

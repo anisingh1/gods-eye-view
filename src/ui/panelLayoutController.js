@@ -63,7 +63,6 @@ export class PanelLayoutController {
     this._weatherPanel = document.getElementById('weather-panel');
     this._newsPanel = document.getElementById('news-panel');
     this._recentImageryPanel = document.getElementById('recent-imagery-panel');
-    this._streetLevelPanel = document.getElementById('street-level-panel');
   }
   _scheduleAdaptivePanelLayout({ settle = false } = {}) {
     if (this.destroyed) return;
@@ -82,19 +81,19 @@ export class PanelLayoutController {
   _initRightPanelAdaptiveLayout() {
     if (this.destroyed) return;
     const stack = this._rightPanelStack;
-    if (!stack || !this._ppToggles) return;
+    if (!this._ppToggles) return;
 
     // Visual (presets and display settings) is the last panel of the left
     // column, after the other tools, and opens from the left rail like them.
     if (typeof this._leftPanelStack?.append === 'function')
       this._leftPanelStack.append(this._ppToggles);
-    else stack.prepend(this._ppToggles);
+    else if (stack) stack.prepend(this._ppToggles);
+    if (!stack) return;
     const globalContextPanel = document.getElementById('global-context-panel');
     for (const panel of [
       this._weatherPanel,
       this._newsPanel,
       this._recentImageryPanel,
-      this._streetLevelPanel,
     ]) {
       if (!panel) continue;
       stack.insertBefore(panel, globalContextPanel);
@@ -112,7 +111,6 @@ export class PanelLayoutController {
         this._weatherPanel,
         this._newsPanel,
         this._recentImageryPanel,
-        this._streetLevelPanel,
         globalContextPanel,
         document.getElementById('radio-panel'),
       ]) {

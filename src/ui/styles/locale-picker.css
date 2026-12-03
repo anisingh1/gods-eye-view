@@ -58,18 +58,29 @@
 
 .locale-picker-button:hover,
 .locale-picker-button:focus-visible,
-.locale-picker.is-open .locale-picker-button {
+.locale-picker.is-open .locale-picker-button,
+#top-center-actions
+  button:where(:not(:disabled, [aria-busy='true'])):is(:hover, :focus-visible) {
   background: linear-gradient(
     145deg,
     rgba(14, 38, 51, 0.95),
     rgba(9, 18, 28, 0.93)
   );
   border-color: rgba(54, 220, 255, 0.7);
+  color: rgba(225, 244, 248, 0.92);
+  box-shadow:
+    0 0.4rem 1.6rem rgba(0, 0, 0, 0.5),
+    0 0 1.2rem rgba(0, 212, 255, 0.07);
   outline: none;
 }
 
 .locale-picker-button:hover,
-.locale-picker-button:focus-visible {
+.locale-picker-button:focus-visible,
+#top-center-actions
+  button:where(:not(:disabled, [aria-busy='true'], :active)):is(
+    :hover,
+    :focus-visible
+  ) {
   transform: translateY(-1px);
 }
 

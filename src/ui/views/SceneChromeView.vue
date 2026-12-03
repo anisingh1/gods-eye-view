@@ -71,7 +71,7 @@ const vToastText = {
     <div v-if="fps" class="frame-rate-readout scene-text-holdout" :hidden="!fps.visible" :title="t('Rendered globe frames per second · toggle with `')">{{ fps.text }}</div>
   </div>
 
-  <!-- Top-center layer clear, compass and current location -->
+  <!-- Top-right compass and current location -->
   <GlobeActions />
   <Omnibar />
   <div id="global-loading-status" role="status" aria-live="polite" aria-atomic="true" :hidden="loading ? loading.hidden : true" :data-state="loading?.state ?? undefined">

@@ -354,12 +354,12 @@ export const FEATURE_GUIDES = Object.freeze({
       msg('Share this view'),
       msg('Copy a link to exactly this view'),
     ),
-  clear: () => [
-    {
-      targets: () => [$('#clear-selected-layers')],
-      text: () => t('Turn off every layer at once'),
-    },
-  ],
+  clear: () =>
+    commandGuide(
+      'clear',
+      msg('Clear all layers'),
+      msg('Turn off every layer at once'),
+    ),
   // Drawing, and measuring with it: a line shows its length and an area its
   // size while it is drawn (src/annotations/drawMode.js).
   draw: () => [

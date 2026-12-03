@@ -18,8 +18,8 @@
 
   #top-center-actions {
     top: max(12px, env(safe-area-inset-top));
-    right: 16px;
-    left: auto;
+    inset-inline-end: 16px;
+    inset-inline-start: auto;
     transform: none;
   }
 

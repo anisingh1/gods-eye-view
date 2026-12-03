@@ -80,7 +80,7 @@ async function importChosen(event) {
     <div class="utilities-tools"><DrawControls /><GeoImport /></div>
   </RailPanel>
 
-  <!-- Street Level Panel (moved into #right-context-rail at runtime) -->
+  <!-- Street Level stays in the left tool rail. -->
   <StreetLevelPanel />
   <StreetLevelPhotoViewer />
 

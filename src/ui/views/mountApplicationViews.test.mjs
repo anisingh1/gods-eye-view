@@ -3,6 +3,7 @@
 import '../../testSupport/registerDom.mjs';
 import '../../testSupport/stubMgrs.mjs';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { nextTick } from 'vue';
 import { createApplication } from 'gods-eye-view/application';
@@ -34,6 +35,33 @@ const hostNames = () =>
   [...document.querySelectorAll('[data-gev-view]')].map((host) =>
     host.getAttribute('data-gev-view'),
   );
+
+test('the standalone page mounts left tools without the right-side panel area', async (t) => {
+  const html = readFileSync(
+    new URL('../../../index.html', import.meta.url),
+    'utf8',
+  );
+  const names = [...html.matchAll(/data-gev-view="([^"]+)"/g)].map(
+    (match) => match[1],
+  );
+  page(names);
+  t.after(async () => {
+    mountApplicationViews(document, { omit: names });
+    await nextTick();
+  });
+  mountApplicationViews(document);
+  await nextTick();
+  for (const id of [
+    'right-context-rail',
+    'global-context-panel',
+    'weather-panel',
+    'news-panel',
+    'recent-imagery-panel',
+  ])
+    assert.equal(document.getElementById(id), null, id);
+  assert.ok(document.querySelector('#left-panel-stack #street-level-panel'));
+  assert.ok(document.getElementById('pp-toggles'));
+});
 
 test('scene authoring remains without retired Stories publishing controls', () => {
   page(['layer-panels']);
