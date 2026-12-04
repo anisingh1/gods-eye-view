@@ -1,7 +1,8 @@
 import { createTextChatHandler } from '../common/textChat.js';
 import { preferCodexOAuth } from './codex-auth.js';
 import { OPENAI_DEFAULT_PER_MIN } from './rate-limit.js';
-import { invalidCalls } from '../common/textTools.js';
+import { invalidCalls, chatSchema } from '../common/textTools.js';
+export { chatSchema } from '../common/textTools.js';
 import { textInstructions } from '../common/textInstructions.js';
 import { GEV_REALTIME_TOOLS, offeredTools } from './tools.js';
 import { resolveOverpassUpstreams } from '../overpass/constants.js';
@@ -62,30 +63,6 @@ function validMessages(messages) {
     } else return false;
   }
   return !pending.length;
-}
-
-/**
- * A tool schema without the `pattern`s Chat Completions refuses: it answers
- * 400 for a whole request whose tool uses Unicode property classes (`\p{L}`),
- * as `resolve_area`'s area ids do. Every argument is still checked against
- * the action's own contract before the tool runs, so the model loses a hint,
- * not a rule. Realtime voice refuses them too now (#1618) and uses this as well.
- */
-export function chatSchema(schema) {
-  if (Array.isArray(schema)) return schema.map(chatSchema);
-  if (!object(schema)) return schema;
-  return Object.fromEntries(
-    Object.entries(schema)
-      .filter(
-        ([key, value]) =>
-          !(
-            key === 'pattern' &&
-            typeof value === 'string' &&
-            /\\[pP]\{/.test(value)
-          ),
-      )
-      .map(([key, value]) => [key, chatSchema(value)]),
-  );
 }
 
 export function createOpenAiChatHandler({
@@ -161,7 +138,7 @@ export function createOpenAiChatHandler({
         },
       };
     },
-    parse(data) {
+    parse(data, activeTools) {
       const choice = data?.choices?.[0];
       const raw = choice?.message;
       if (!raw) return null;
@@ -190,7 +167,8 @@ export function createOpenAiChatHandler({
         finishReason: choice.finish_reason,
         invalidCalls: invalidCalls(
           calls,
-          offeredTools(tools, { overpass: overpassConfigured() }),
+          activeTools ??
+            offeredTools(tools, { overpass: overpassConfigured() }),
         ),
       };
     },

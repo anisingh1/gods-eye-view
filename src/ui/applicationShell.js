@@ -20,7 +20,6 @@ import { RecordingControls } from './recordingControls.js';
 import { readShellElements } from './shellElements.js';
 import { ContextControls } from './context.js';
 import { StreetLevelControls } from './streetLevelControls.js';
-import { createWildlifeSightingCard } from './wildlifeSightingCard.js';
 import { RadioControls } from './radio.js';
 import { LocalSdrControls } from './localSdrControls.js';
 import { LocationNavigation } from './locationNavigation.js';
@@ -401,7 +400,6 @@ export class StyleManager extends ShellFacade {
     this._initRightPanelAdaptiveLayout();
     this._initRadioPanel();
     this._initStreetLevelPanel();
-    this._initWildlifeSightingCard();
     this._initGlobalContextPanel();
     this._initLocationControls();
     this._initMobileShell();
@@ -684,19 +682,6 @@ export class StyleManager extends ShellFacade {
           this._preservePanelStateDuringLayerClear,
         scheduleLayout: () => this._scheduleRightPanelLayout(),
       },
-    });
-  }
-
-  /** Keep one compact card anchored to the selected wildlife sighting. */
-  _initWildlifeSightingCard() {
-    this._wildlifeSightingCard?.destroy();
-    this._wildlifeSightingCard = null;
-    const layer = this.services.wildlifeSightingsLayer;
-    if (!layer) return;
-    this._wildlifeSightingCard = createWildlifeSightingCard({
-      layer,
-      ui: this._ui,
-      viewer: this.viewer,
     });
   }
 
@@ -1117,7 +1102,6 @@ export class StyleManager extends ShellFacade {
     this._recording.destroy();
     this._mobileShell?.destroy();
     this._panelNavigation?.destroy();
-    this._wildlifeSightingCard?.destroy();
     this._ui.destroy();
     this._panelChrome.destroy();
     this._offPlacePacks();

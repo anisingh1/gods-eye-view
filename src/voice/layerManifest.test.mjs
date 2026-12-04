@@ -187,8 +187,8 @@ test('spoken aliases resolve to retained layers, keep retained legacy phrases an
     }
 });
 
-test('drone airspace and wildlife sightings stay out of voice and the analyst', () => {
-  for (const id of ['drone-airspace', 'wildlife-sightings']) {
+test('drone airspace stays out of voice and the analyst', () => {
+  for (const id of ['drone-airspace']) {
     assert.ok(Object.hasOwn(VOICE_OFF_LAYERS, id), `${id} is voice-off`);
     assert.ok(
       !Object.hasOwn(ANALYST_LAYERS, id),

@@ -21,9 +21,8 @@ To use them from Claude or Codex, see [MCP setup](MCP_SETUP.md).
 Dependencies point downward only. `gods-eye-view/tools` and
 `gods-eye-view/tools/mcp` are portable exports: they reach no application,
 rendering, Node, Cesium or browser-global code, which
-`npm run check:boundaries` enforces. In the application, only voice reaches
-them: `withToolCatalog` in `src/voice/gevRealtime.js` imports the
-function-calling adapter, and the standalone entry supplies the catalog.
+`npm run check:boundaries` enforces. Voice uses the function-calling adapter;
+typed chat uses the Node MCP composition described below.
 
 ## Definitions and composition
 
@@ -54,10 +53,9 @@ as `structuredContent`, for clients that read only one of them.
 
 `src/tools/surfaces.js` lists which tools MCP and voice offer. A tool is on
 both unless `TOOL_SURFACES` turns it off; edit an entry to turn a tool on or
-off for one surface. MCP leaves out place search, routing, plain
-weather and wind, the regional brief, radio and
-transit, which assistants already cover or which add little without the
-globe. `catalogForSurface(catalog, surface, overrides)` is the
+off for one surface. MCP now includes all data queries, including place
+search, routing, weather, wind, regional briefs, radio and transit.
+`catalogForSurface(catalog, surface, overrides)` is the
 view a surface exposes: it lists and calls only the tools it offers, while
 composite tools still reach the whole catalog. `toolsForSurface` gives the
 same selection as a list of definitions, such as for the voice session's tool
@@ -67,6 +65,86 @@ repeat what its app actions answer.
 Expected failures throw `ToolError` with one of `invalid_arguments`,
 `unavailable`, `unsupported`, `malformed` or `retry_later`. Other errors are
 reported to clients without details.
+
+## Backend chat agent
+
+Typed chat follows `browser -> chat route -> model -> MCP -> source`.
+Both OpenAI and Gemini chat routes initialize an MCP client, discover tools
+with `tools/list`, and execute data queries with `tools/call`. The transport
+is in-process JSON-RPC to the same MCP server used by stdio and HTTP clients;
+it does not bypass MCP with direct catalog calls.
+
+The backend runs successive model/tool rounds before returning an answer.
+Browser-only actions, such as moving the camera, are handed back to the
+existing UI runner. Mixed batches include receipts for already completed
+MCP calls so the browser never executes them twice. Completed MCP exchanges
+remain in page-owned conversation history for follow-up questions.
+Voice orchestration is unchanged.
+
+Each backend request has a 60-second deadline and at most eight model rounds.
+The current user turn is limited to 16 tool calls, including calls carried
+over through UI handoffs. Disconnects cancel the model and MCP work.
+Usage is summed across backend model requests; missing usage stays unknown.
+Every backend model round consumes the existing chat cost throttle, not just
+the initial browser request.
+
+### Source discovery
+
+`list_data_sources` lists current application sources, their layers and
+query tools. Pass `source` for the exact operation parameter schemas.
+`read_data_source` exposes the previously map-only acquisition feeds:
+OpenAQ stations, configured air-quality model samples, GNSS integrity,
+GhostMaps product catalog, shipwrecks, drone airspace, news, rail,
+NOAA/EUMETSAT weather history and images, street-photo discovery, Data Library
+datasets, basemap metadata and raster overlays. The other domain tools
+continue using their existing source adapters. No layer must be enabled.
+
+Read operations accept only fixed routes and validated parameters, never
+arbitrary URLs. `limit` defaults to 25 and is capped at 200; `offset` pages
+top-level record collections. `truncated_paths` reports omitted records and
+next offsets. An optional `area` filters point collections before pagination;
+`spatially_filtered: false` explicitly means the area could not be applied.
+Use provider parameters such as OpenAQ `view` or library `bbox` to bound the
+upstream request too. Source staleness and observation metadata are retained.
+Listing a source is not proof that its key is configured or its feed is online.
+
+Wildlife is available **only to backend MCP consumers**, with no map layer or UI
+toggle. Discover it with `list_data_sources({source: "wildlife-sightings"})`.
+Use `read_data_source` with `source: "wildlife-sightings"`, operation
+`observations` (iNaturalist; requires `area`) or `marine-mammals` (Acartia;
+Salish Sea only). iNaturalist accepts `taxon_name`/`taxon_id`, `research_only`,
+`days` (1–30, default 7) and `page`; Acartia accepts `days` (1–7, default 7).
+For example:
+
+```json
+{"source":"wildlife-sightings","operation":"observations","area":{"bbox":[-123.5,47,-122,49]},"parameters":{"taxon_name":"Orcinus orca","days":7},"limit":25}
+```
+
+`offset` pages within an iNaturalist provider page of 200; inspect
+`provider_next_page` for more upstream pages (at most 50 pages/10,000 results;
+narrow the query when `provider_truncated` is true). Split antimeridian-crossing areas
+into two queries. Counts describe reports, not animal populations or absence.
+Private records are excluded; obscured iNaturalist positions become 0.2-degree
+cell centres with date only, and Acartia coordinates are rounded to 0.01 degree.
+Comments, private coordinates and photos are not returned. Source links,
+per-record licences and attribution accompany the records. Respect the source
+terms in [Data Sources](../DATA_SOURCES.md), including noncommercial restrictions.
+
+Projected wildlife data is cached in memory for 10 minutes (40 entries), shared
+across chat requests, never written to disk. Fixed provider URLs, response caps,
+20-second deadlines, per-process 30-request/minute provider limits and an
+8,000-request/rolling-day iNaturalist budget bound acquisition; provider
+`Retry-After` is honoured. Failures are explicit tool errors, not empty feeds.
+
+Capabilities remain honest: basemaps expose descriptors, not invented feature
+records; GhostMaps exposes product metadata, not searchable KMZ placemarks.
+MCP image tools return images to image-capable external clients. Typed chat
+currently receives their metadata and an explicit omitted-image notice, not
+pixels, and must not infer visual conditions from those results. Google
+Street View metadata requires `GOOGLE_MAPS_SERVER_API_KEY`.
+
+The source registry is checked against every application acquisition contract
+and layer, so a newly added source needs an explicit MCP coverage entry.
 
 ## Services
 

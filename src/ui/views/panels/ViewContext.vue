@@ -295,11 +295,6 @@ const tiles = computed(() => {
       ...liveLayers.value.map((layer) => {
         // Fields, overlays and incident scenes use their state here.
         if (INCIDENT_SCENES.has(layer.id) || layerKind(layer.id) !== 'items') return { ...layer, count: null, state: stateText(layer) };
-        // The density grid loads separately, so the tile counts only selectable observations.
-        if (layer.id === 'wildlife-sightings') {
-          const count = store.layerModule(layer.id)?.getInspectableCount?.() ?? null;
-          return { ...layer, count };
-        }
         if (layer.total !== null) lastCounts.set(layer.id, layer.total);
         else if (layer.updatedAt === null) lastCounts.delete(layer.id);
         const count = lastCounts.get(layer.id) ?? null;

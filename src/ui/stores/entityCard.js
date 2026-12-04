@@ -119,12 +119,11 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
   const card = shallowRef(null);
   /** True once a moving item has dropped out of its feed. */
   const lost = ref(false);
-  /** Withhold a sighting's position if the feed lost it, or any position the feed no longer confirms. */
+  /** Withhold any position the feed no longer confirms. */
   const locationWithheld = computed(
     () =>
       Boolean(card.value) &&
-      ((lost.value && card.value.layerId === 'wildlife-sightings') ||
-        card.value.positionUnconfirmed === true),
+      card.value.positionUnconfirmed === true,
   );
   /** Bumped on each refresh, so ages shown on the card tick. */
   const tick = ref(0);
@@ -311,8 +310,7 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
    * update time, count and optional records revision. A refresh from another
    * layer never rereads it. Moving items (satellites, aircraft)
    * are also read again once their answer expires, since satellites stamp a
-   * revision only when new orbits arrive. Wildlife also ages out without a
-   * feed revision. Nearby limits the adaptive wait for both cases.
+   * revision only when new orbits arrive. Nearby limits the adaptive wait.
    * While the camera is still moving, a costly layer (its last read over
    * COSTLY_READ_MS) whose revision and options are unchanged keeps its
    * answer for movingWait(costMs) too; a settled view reads it at once.
@@ -337,8 +335,7 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
     for (const row of rows) {
       const revision = `${row.stats?.lastUpdate ?? ''}:${row.stats?.count ?? ''}:${row.stats?.recordsRevision ?? ''}`;
       const kept = cache.get(row.id);
-      const refreshByAge =
-        entityKind(row.id).moving || row.id === 'wildlife-sightings';
+      const refreshByAge = entityKind(row.id).moving;
       const fresh =
         kept &&
         now - kept.at <

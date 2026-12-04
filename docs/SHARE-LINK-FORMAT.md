@@ -33,6 +33,10 @@ The satellite product option additionally accepts `clouds-eumetsat` (wire code
 codes and frozen absent meanings are unchanged.
 Lightning density restores retired Soft selections as fixed Vivid opacity;
 the original opacity wire codes remain readable.
+Wildlife Sightings has been removed. Its published token `9` stays reserved;
+stored wildlife preferences are discarded. Links enabling the retired token
+are rejected by the existing unknown-layer validation rather than enabling a
+different layer.
 
 Restore ownership is generation-scoped: newer navigation, user camera input,
 or a superseding restore prevents stale camera work from taking over. Layer,

@@ -724,7 +724,7 @@ on (no `renderer.id`, no engine type, no engine object's presence).
   application on the stub with no capability at all. It fails when the page
   requests any Cesium module or asset, when the credits line is not shown
   with its data credits, on a page or console error, or when a
-  data layer (transit, traffic, weather, wind, FIRMS, wildlife, shipwrecks, news) fails to
+  data layer (transit, traffic, weather, wind, FIRMS, shipwrecks, news) fails to
   turn on or off; `--strict` also fails
   a layer that draws nothing on the stub (it needs the live feeds).
   `src/app/scene.test.mjs` runs the scene itself on the stub in Node.

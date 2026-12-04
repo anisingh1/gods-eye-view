@@ -130,8 +130,8 @@ function encode(state) {
 
 test('production registry is exact, canonical, and rejects incomplete contracts', async () => {
   assert.equal(validateLayerStateRegistry(), true);
-  assert.equal(REGISTERED_LAYER_IDS.length, 30);
-  assert.equal(new Set(REGISTERED_LAYER_IDS).size, 30);
+  assert.equal(REGISTERED_LAYER_IDS.length, 29);
+  assert.equal(new Set(REGISTERED_LAYER_IDS).size, 29);
   assert.ok(REGISTERED_LAYER_IDS.includes('transit'));
   assert.deepEqual(REGISTERED_LAYER_IDS, [...REGISTERED_LAYER_IDS].sort());
   assert.deepEqual(LEGACY_LAYER_STATE_TOKENS, {
@@ -923,30 +923,15 @@ test('the recent-imagery split is share-link only: never stored locally, and a s
   );
 });
 
-test('wildlife confirmed and every taxa preset round-trip through the full share codec', () => {
-  assert.equal(
-    LAYER_STATE_REGISTRY.find(({ id }) => id === 'wildlife-sightings').token,
-    '9',
-  );
-  for (const taxa of [
-    'all',
-    'Aves',
-    'Mammalia',
-    'whales',
-    'Insecta',
-    'Plantae',
-  ]) {
-    const state = normalizeLayerState({
-      enabledLayerIds: ['wildlife-sightings'],
-      options: { 'wildlife-sightings': { confirmed: true, taxa } },
-    });
-    const encoded = encode(state);
-    assert.doesNotMatch(encoded, /undefined/);
-    assert.deepEqual(
-      decodeLayerStateParams(new URLSearchParams(encoded)),
-      state,
-    );
-  }
+test('retired wildlife state is discarded without reusing its published token', () => {
+  const state = normalizeLayerState({
+    enabledLayerIds: ['wildlife-sightings', 'weather-lightning'],
+    options: { 'wildlife-sightings': { confirmed: true, taxa: 'whales' } },
+  });
+  assert.deepEqual(state.enabledLayerIds, ['weather-lightning']);
+  assert.equal(state.options['wildlife-sightings'], undefined);
+  assert.equal(LAYER_STATE_TOKEN_RESERVATIONS['wildlife-sightings'], '9');
+  assert.equal(decodeLayerStateParams(new URLSearchParams('v=2&l=9')), null);
 });
 
 test('drone restrictions uses digit 8 without colliding with fire perimeters', () => {

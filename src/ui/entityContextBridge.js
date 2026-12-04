@@ -1,7 +1,3 @@
-import {
-  ACARTIA_PRECISION_DEG,
-  OBSCURED_CELL_DEG,
-} from '../layers/wildlifeSightings/records.js';
 import { ref, shallowRef, watch } from 'vue';
 import { resolvePickedContext } from '../data/pickedContext.js';
 import { onScreen } from '../data/locate.js';
@@ -16,7 +12,6 @@ import {
   isTrackingSelectionGesture,
 } from '../data/trackingClickGesture.js';
 import { findCamera } from '../render/rendererOf.js';
-import { WORLD_FOCUS_FRAMING } from '../worldFocus.js';
 import { isGlobeView, useEntityCardStore } from './stores/entityCard.js';
 import { usePanelChromeStore } from './stores/panelChrome.js';
 import { useVoiceStore } from './stores/voice.js';
@@ -103,9 +98,8 @@ export function installEntityContext({
     if (!port || !Number.isFinite(card?.lat) || !Number.isFinite(card?.lon))
       return null;
     const height = card.pinHeightM ?? card.altitudeM ?? 0;
-    const framing = card.obscured ? WORLD_FOCUS_FRAMING['sighting-area'] : null;
-    const pitchDeg = framing?.pitchDeg ?? -45;
-    const range = framing?.rangeM ?? FRAME_RANGE[card.kind] ?? DEFAULT_RANGE;
+    const pitchDeg = -45;
+    const range = FRAME_RANGE[card.kind] ?? DEFAULT_RANGE;
     const fly = () =>
       port.flyToBounds(
         {
@@ -114,7 +108,7 @@ export function installEntityContext({
             y: 0,
             z: 0,
           }),
-          radius: framing?.radiusM ?? 1,
+          radius: 1,
         },
         {
           offset: {
@@ -197,34 +191,23 @@ export function installEntityContext({
   }
 
   function mapItemReference(card) {
-    // A sighting gone from the feed, or a position no longer confirmed, may have been hidden.
+    // A position no longer confirmed must not be shared.
     const hidden = store.locationWithheld;
-    // Acartia rounds observation coordinates to ACARTIA_PRECISION_DEG.
-    const rounded = !hidden && card.source === 'Acartia';
-    const digits = rounded ? 2 : 3;
     const coordinates = {
-      ...(rounded && { roundedToDegrees: ACARTIA_PRECISION_DEG }),
       lat:
         !hidden && Number.isFinite(card.lat)
-          ? Number(card.lat.toFixed(digits))
+          ? Number(card.lat.toFixed(3))
           : null,
       lon:
         !hidden && Number.isFinite(card.lon)
-          ? Number(card.lon.toFixed(digits))
+          ? Number(card.lon.toFixed(3))
           : null,
     };
     return {
       name: card.title,
       kind: card.kind,
       layer: card.layerName,
-      ...(!hidden && card.obscured
-        ? {
-            approximateCellCenter: {
-              ...coordinates,
-              cellSizeDegrees: OBSCURED_CELL_DEG,
-            },
-          }
-        : coordinates),
+      ...coordinates,
     };
   }
 

@@ -2,6 +2,8 @@ import { NO_IMAGERY_HOST } from '../maps/imageryHost.js';
 // The application's renderer gives the globe port; a viewer with no
 // renderer bound gets one from the factory its Cesium side loads.
 import { findGlobe } from '../render/rendererOf.js';
+import { OSM_OVERLAYS } from '../sources/mapOverlays.js';
+export { OSM_OVERLAYS } from '../sources/mapOverlays.js';
 
 /**
  * @file Open-data raster overlays: OpenSeaMap sea marks and OpenSnowMap ski
@@ -25,32 +27,6 @@ import { findGlobe } from '../render/rendererOf.js';
  * row says so.
  * @module data/osmOverlays
  */
-
-/** @type {ReadonlyArray<{id:string,name:string,icon:string,source:string,urlTemplate:string,credit:string,maximumLevel:number}>} */
-export const OSM_OVERLAYS = Object.freeze([
-  Object.freeze({
-    id: 'sea-marks',
-    name: 'Sea Marks',
-    icon: '⚓',
-    source: 'OpenSeaMap',
-    urlTemplate: 'https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png',
-    // Chart tiles CC BY-SA 2.0; the underlying data is OpenStreetMap (ODbL).
-    credit:
-      'Sea marks © OpenSeaMap contributors (CC BY-SA 2.0) · Data © OpenStreetMap contributors (ODbL)',
-    maximumLevel: 18,
-  }),
-  Object.freeze({
-    id: 'ski-pistes',
-    name: 'Ski Pistes',
-    icon: '⛷',
-    source: 'OpenSnowMap',
-    urlTemplate: 'https://www.opensnowmap.org/pistes/{z}/{x}/{y}.png',
-    // OpenSnowMap asks for "(c)www.opensnowmap.org" wherever its tiles appear.
-    credit:
-      'Ski pistes © www.opensnowmap.org (CC BY-SA) · Data © OpenStreetMap contributors (ODbL)',
-    maximumLevel: 18,
-  }),
-]);
 
 /** Why an enabled overlay is showing nothing, or null. */
 export function osmOverlayHiddenReason(enabled, hostKind) {

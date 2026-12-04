@@ -260,6 +260,7 @@ export function createTextChat({
           throw Object.assign(new Error('Request failed'), {
             status: response.status,
             code: typeof data?.code === 'string' ? data.code : undefined,
+            tooManySteps: data?.code === 'TOOL_LIMIT',
             retryAfter: Number(response.headers?.get?.('retry-after')) || 0,
           });
         if (!current()) return;
@@ -269,6 +270,10 @@ export function createTextChat({
           calls,
           finished,
         } = protocol.decode(data);
+        if (Array.isArray(data.exchanges)) {
+          contents.push(...data.exchanges);
+          settled = contents.length;
+        }
         contents.push(content);
         answer += textPart ? (answer ? '\n\n' : '') + textPart : '';
         if (textPart)
@@ -310,6 +315,9 @@ export function createTextChat({
         const invalid = new Map(
           (data.invalidCalls || []).map((item) => [item.index, item.error]),
         );
+        const serverResults = new Map(
+          (data.toolResults || []).map(({ index, result }) => [index, result]),
+        );
         for (const [index, call] of calls.entries()) {
           if (!current()) return;
           const callId = `${id}-${round}-${index}`;
@@ -322,6 +330,8 @@ export function createTextChat({
                 'Not run: another call in this batch was invalid. Reissue the plan.',
               invalidArguments: true,
             };
+          } else if (serverResults.has(index)) {
+            result = serverResults.get(index);
           } else if (
             blocked ||
             (resetFailed &&

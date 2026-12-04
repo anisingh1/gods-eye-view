@@ -252,10 +252,7 @@ async function countInspector(t, requestServices, constructControls) {
           defer,
           services,
           catalog: {
-            get: (id) =>
-              id === 'wildlife-sightings'
-                ? { subscribeSelection: () => noop }
-                : { id, endTuning: noop },
+            get: (id) => ({ id, endTuning: noop }),
           },
           loaderStatus: document.createElement('span'),
         });

@@ -204,6 +204,7 @@ export const SHARE_VIEW_LAYER_OPTION_ABSENT = Object.freeze({
     national: true,
     international: true,
   }),
+  // Retired layer: keep its frozen historical omitted-option meaning.
   'wildlife-sightings': Object.freeze({ confirmed: false, taxa: 'all' }),
 });
 

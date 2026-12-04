@@ -3535,7 +3535,7 @@ test('reject then selected history backfill cannot resurrect a 111 km displaceme
   assert.equal(entry.track.resets, 0);
 });
 
-test('moving and stationary transit draw next to each other, above wildlife and under rail', (t) => {
+test('moving and stationary transit draw next to each other, above fires and under rail', (t) => {
   const app = harness(t);
   app.layer.enable(app.viewer);
   app.layer.testing._loadTransitFleetForTest(1, BOSTON, 70);
@@ -3545,7 +3545,7 @@ test('moving and stationary transit draw next to each other, above wildlife and 
   assert.equal(still, spriteDrawOrder('transit'));
   assert.equal(moving, spriteDrawOrder('transit-motion'));
   assert.equal(moving - still, 1, 'adjacent, the moving ones over the still');
-  assert.ok(still > spriteDrawOrder('wildlife-sightings'), 'over wildlife');
+  assert.ok(still > spriteDrawOrder('firms'), 'over fire markers');
   assert.ok(moving < spriteDrawOrder('rail'), 'under rail');
 });
 

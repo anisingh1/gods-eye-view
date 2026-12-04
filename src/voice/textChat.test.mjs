@@ -89,6 +89,43 @@ function harness(provider, replies, options = {}) {
 for (const provider of ['openai', 'gemini']) {
   const w = wire[provider];
 
+  test(`${provider}: backend MCP receipts are not re-executed and source exchanges survive followups`, async () => {
+    const intermediate = w.calls(1, 'server-call');
+    const protocol = (await import('./textProtocol.js')).textProtocols[
+      provider
+    ];
+    const exchanges = [
+      intermediate.content,
+      ...protocol.results([
+        {
+          call: protocol.decode(intermediate).calls[0],
+          result: { ok: true, data: { source: 'news' } },
+        },
+      ]),
+    ];
+    const h = harness(provider, (n) =>
+      n === 1
+        ? {
+            ...w.calls(2),
+            exchanges,
+            toolResults: [
+              { index: 0, result: { ok: true, data: { source: 'rail' } } },
+            ],
+          }
+        : w.final('Done'),
+    );
+    h.chat.start();
+    h.chat.sendText('Read sources and move the map');
+    await settle(20);
+    assert.equal(h.actions.length, 1, 'only the UI call runs in the browser');
+    assert.equal(h.completions().length, 1);
+    assert.match(JSON.stringify(h.requests[1]), /"source\\?":\\?"news/);
+    h.chat.sendText('Continue');
+    await settle(20);
+    assert.match(JSON.stringify(h.requests.at(-1)), /server-call/);
+    h.chat.stop();
+  });
+
   test(`${provider}: a failed turn keeps the conversation for the next message`, async () => {
     const h = harness(provider, (n) =>
       n === 2
@@ -283,6 +320,12 @@ for (const provider of ['openai', 'gemini']) {
     });
 
   for (const [status, body, headers, expected] of [
+    [
+      422,
+      { error: 'Agent limit', code: 'TOOL_LIMIT' },
+      {},
+      () => t('That request needed too many steps. Try a simpler request.'),
+    ],
     [
       502,
       { error: 'Refused', code: 'API_KEY_REJECTED' },

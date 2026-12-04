@@ -473,14 +473,13 @@ test('a refresh updates the Directions row in the Utilities list', async () => {
   }
 });
 
-test('the panel lists Transit and Rail between Street Traffic and Bike Share, and Wildlife between Events and Weather, once each', async () => {
+test('the panel lists Transit and Rail between Street Traffic and Bike Share, and Weather after Events, once each', async () => {
   // Deliberately shuffled.
   const { container, headings, rowIds, restore } = await utilitiesFixture({
     ids: [
       'air-quality',
       'news',
       'rail',
-      'wildlife-sightings',
       'traffic',
       'transit',
       'earthquakes',
@@ -494,14 +493,12 @@ test('the panel lists Transit and Rail between Street Traffic and Bike Share, an
       'rail',
       'earthquakes',
       'news',
-      'wildlife-sightings',
       'air-quality',
       'wind',
     ]);
     assert.deepEqual(headings(container), [
       'Movement',
       'Events',
-      'Wildlife',
       'Weather',
     ]);
   } finally {

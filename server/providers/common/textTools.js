@@ -1,5 +1,23 @@
 import { validateValue } from '../../../src/tools/schema.js';
 
+/** Provider wire schemas omit unsupported Unicode patterns; execution still validates them. */
+export function chatSchema(schema) {
+  if (Array.isArray(schema)) return schema.map(chatSchema);
+  if (!schema || typeof schema !== 'object') return schema;
+  return Object.fromEntries(
+    Object.entries(schema)
+      .filter(
+        ([key, value]) =>
+          !(
+            key === 'pattern' &&
+            typeof value === 'string' &&
+            /\\[pP]\{/.test(value)
+          ),
+      )
+      .map(([key, value]) => [key, chatSchema(value)]),
+  );
+}
+
 export function invalidCalls(calls, tools) {
   const schemas = new Map(tools.map((tool) => [tool.name, tool.parameters]));
   return calls.flatMap((call, index) => {

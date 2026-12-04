@@ -130,7 +130,6 @@ test('controls bind catalog instances rather than similarly named defaults', () 
     'transit',
     'military-installations',
     'street-level',
-    'wildlife-sightings',
   ];
   const layers = ids.map((id) => ({ id }));
   const catalog = createLayerCatalog(layers, metadata(layers));
@@ -138,7 +137,6 @@ test('controls bind catalog instances rather than similarly named defaults', () 
   assert.equal(services.trafficLayer, layers[0]);
   assert.equal(services.transitLayer, layers[2]);
   assert.equal(services.militaryInstallationsLayer, layers[3]);
-  assert.equal(services.wildlifeSightingsLayer, layers[5]);
   assert.equal(new Set(Object.values(services)).size, layers.length);
   assert.throws(
     () => catalogControlServices(createLayerCatalog([], [])),

@@ -7,8 +7,6 @@ import { OrbitController } from '../orbit.js';
 import { bhoteKoshiPlaceRecords } from '../data/bhoteKoshiLocator.js';
 import { INCIDENT_OVERVIEW_PLACES } from '../data/bhoteKoshiIncidentPlaces.js';
 import { toLonLatH } from '../geo/ellipsoid.js';
-import { createControls as createWildlifeControls } from '../layers/wildlifeSightings/controls.js';
-import { normalizeInatObservations } from '../layers/wildlifeSightings/records.js';
 import { LocationSearch } from './locationSearch.js';
 import { NavigationController } from './navigationController.js';
 import { installEntityContext } from './entityContextBridge.js';
@@ -315,41 +313,12 @@ test('opening a far piece of a multi-piece cable from Nearby flies to that piece
   assert.ok(Math.abs(landed.lon - far.lon) < 1e-6, `lon ${landed.lon}`);
 });
 
-test('Nearby rows give the navigation owner the wildlife cell and locator pin frames', async (t) => {
-  const nowMs = Date.UTC(2026, 10, 24, 12);
-  const [sighting] = normalizeInatObservations(
-    [
-      {
-        id: 1,
-        geojson: { coordinates: [-97.743, 30.271] },
-        obscured: true,
-        observed_on: '2026-11-24',
-        quality_grade: 'research',
-      },
-    ],
-    { nowMs },
-  );
-  const { methods: wildlife } = createWildlifeControls({
-    state: {
-      enabled: true,
-      rows: new Map([[sighting.stableId, sighting]]),
-    },
-    services: { now: () => nowMs },
-    parts: {},
-  });
+test('Nearby rows give the navigation owner the locator pin frame', async (t) => {
   const place = INCIDENT_OVERVIEW_PLACES.find(
     ({ id }) => id === 'immediate-collapse-viewpoint',
   );
 
   for (const { id, module, center, height, radius, range } of [
-    {
-      id: 'wildlife-sightings',
-      module: wildlife,
-      center: { lat: 30.3, lon: -97.7 },
-      height: 0,
-      radius: 11_000,
-      range: 60_000,
-    },
     {
       id: 'bhote-koshi-locator',
       module: { getAnalystRecords: () => bhoteKoshiPlaceRecords([place]) },

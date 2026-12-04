@@ -11,7 +11,6 @@ export const WORLD_CLICK_FOCUS_DURATION_SEC = 1.9;
 export const WORLD_FOCUS_FRAMING = Object.freeze({
   vessel: Object.freeze({ radiusM: 150, rangeM: 1200, pitchDeg: -30 }),
   fire: Object.freeze({ radiusM: 400, rangeM: 3000, pitchDeg: -35 }),
-  sighting: Object.freeze({ radiusM: 250, rangeM: 2500, pitchDeg: -40 }),
   // A train's focus (src/layers/rail/focus.js): the train and the track
   // either side, for a request that does not keep the view.
   train: Object.freeze({ radiusM: 200, rangeM: 2500, pitchDeg: -35 }),
@@ -19,11 +18,6 @@ export const WORLD_FOCUS_FRAMING = Object.freeze({
   // 6 km at M2.5 and 64 km at M6) and the ground around it. A larger quake
   // passes its own radius and range (never less than these).
   earthquake: Object.freeze({ radiusM: 20000, rangeM: 220000, pitchDeg: -45 }),
-  'sighting-area': Object.freeze({
-    radiusM: 11000,
-    rangeM: 60000,
-    pitchDeg: -55,
-  }),
 });
 
 /** Validate a layer-owned focus target before camera policy can release tracking. */

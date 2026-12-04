@@ -10,6 +10,8 @@ import {
   realtimeInstructions,
 } from '../openai/instructions.js';
 import { TEXT_WORDING, textInstructions } from './textInstructions.js';
+import { connectChatMcp } from './mcpChat.js';
+import { createLocalMcpServer } from '../../mcp/server.js';
 
 const tools = [
   {
@@ -81,6 +83,340 @@ const providers = {
     }),
   },
 };
+
+function agentReply(name, calls = [], text = 'Answer from source data') {
+  const response = providers[name].reply();
+  if (name === 'openai') {
+    response.choices[0] = {
+      message: {
+        role: 'assistant',
+        content: calls.length ? null : text,
+        ...(calls.length
+          ? {
+              tool_calls: calls.map((call, index) => ({
+                id: `agent-${index}`,
+                type: 'function',
+                function: {
+                  name: call.name,
+                  arguments: JSON.stringify(call.args),
+                },
+              })),
+            }
+          : {}),
+      },
+      finish_reason: calls.length ? 'tool_calls' : 'stop',
+    };
+  } else
+    response.candidates[0] = {
+      content: {
+        role: 'model',
+        parts: calls.length
+          ? calls.map((call, index) => ({
+              functionCall: { ...call, id: `agent-${index}` },
+            }))
+          : [{ text }],
+      },
+      finishReason: 'STOP',
+    };
+  return response;
+}
+
+for (const [name, provider] of Object.entries(providers)) {
+  test(`${name}: each backend model round consumes the existing cost throttle`, async (t) => {
+    let requests = 0;
+    const f = await fixture(
+      t,
+      provider,
+      async () => {
+        requests++;
+        return Response.json(
+          agentReply(name, [{ name: 'list_data_sources', args: {} }]),
+        );
+      },
+      { resolveRateLimit: () => '1' },
+    );
+    const response = await f.send();
+    assert.equal(response.status, 429);
+    const body = await response.json();
+    assert.equal(body.code, 'RATE_LIMITED');
+    assert.equal(body.usage.totalTokens, 10);
+    assert.equal(
+      requests,
+      1,
+      'internal rounds cannot amplify the provider request allowance',
+    );
+  });
+  test(`${name}: backend MCP call budget stops oversized plans before execution`, async (t) => {
+    const f = await fixture(t, provider, async () =>
+      Response.json(
+        agentReply(
+          name,
+          Array.from({ length: 17 }, () => ({
+            name: 'list_data_sources',
+            args: {},
+          })),
+        ),
+      ),
+    );
+    const response = await f.send();
+    assert.equal(response.status, 422);
+    assert.equal((await response.json()).code, 'TOOL_LIMIT');
+  });
+
+  test(`${name}: cancellation interrupts an MCP call even when its transport never settles`, async (t) => {
+    let started = false;
+    let sourceSignal;
+    const f = await fixture(
+      t,
+      provider,
+      async () =>
+        Response.json(
+          agentReply(name, [{ name: 'list_data_sources', args: {} }]),
+        ),
+      {
+        timeoutMs: 40,
+        connectMcp: (options) =>
+          connectChatMcp({
+            ...options,
+            createServer(settings) {
+              const server = createLocalMcpServer(settings);
+              return {
+                handle(message, context) {
+                  if (message.method !== 'tools/call')
+                    return server.handle(message, context);
+                  started = true;
+                  sourceSignal = context.signal;
+                  return new Promise(() => {});
+                },
+              };
+            },
+          }),
+      },
+    );
+    const response = await f.send();
+    assert.equal(response.status, 504);
+    assert.equal(started, true);
+    assert.equal(sourceSignal.aborted, true);
+  });
+
+  test(`${name}: backend discovers MCP tools and completes a multi-source-tool turn without browser execution`, async (t) => {
+    const methods = [];
+    const sourceRequests = [];
+    const bodies = [];
+    const calls = [
+      { name: 'list_data_sources', args: { source: 'gnss-integrity' } },
+      {
+        name: 'read_data_source',
+        args: {
+          source: 'gnss-integrity',
+          operation: 'snapshot',
+          parameters: { lat: 10, lon: 20 },
+        },
+      },
+    ];
+    const f = await fixture(
+      t,
+      provider,
+      async (_url, init) => {
+        const body = JSON.parse(init.body);
+        bodies.push(body);
+        return Response.json(
+          agentReply(
+            name,
+            bodies.length <= 2 ? [calls[bodies.length - 1]] : [],
+          ),
+        );
+      },
+      {
+        connectMcp: (options) =>
+          connectChatMcp({
+            ...options,
+            createServer(settings) {
+              const server = createLocalMcpServer({
+                ...settings,
+                fetchImpl: async (url) => {
+                  sourceRequests.push(String(url));
+                  return Response.json({
+                    rows: [{ lat: 10, lon: 20, score: 0.3 }],
+                    stale: true,
+                  });
+                },
+              });
+              return {
+                handle(message, context) {
+                  methods.push(message.method);
+                  return server.handle(message, context);
+                },
+              };
+            },
+          }),
+      },
+    );
+    const response = await f.send();
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(bodies.length, 3);
+    const offered =
+      name === 'openai'
+        ? bodies[0].tools.map(({ function: tool }) => tool.name)
+        : bodies[0].tools[0].functionDeclarations.map(({ name }) => name);
+    assert.ok(offered.includes('read_data_source'));
+    assert.ok(
+      !offered.includes('panel_request'),
+      'app-only MCP tools cannot be invoked by the model',
+    );
+    assert.equal(body.exchanges.length, 4);
+    assert.equal(body.usage.totalTokens, 30);
+    assert.deepEqual(
+      body.toolTrace,
+      calls.map(({ name: tool }) => ({ tool, transport: 'mcp', ok: true })),
+    );
+    assert.deepEqual(methods, [
+      'initialize',
+      'notifications/initialized',
+      'tools/list',
+      'tools/call',
+      'tools/call',
+    ]);
+    assert.deepEqual(sourceRequests, [
+      `${f.origin}/api/gnss-integrity?lat=10&lon=20`,
+    ]);
+    assert.match(JSON.stringify(bodies[2]), /"stale\\?":true/);
+    const followup =
+      name === 'openai'
+        ? {
+            messages: [
+              ...provider.input.messages,
+              ...body.exchanges,
+              body.content,
+              { role: 'user', content: 'And now?' },
+            ],
+          }
+        : {
+            contents: [
+              ...provider.input.contents,
+              ...body.exchanges,
+              body.content,
+              { role: 'user', parts: [{ text: 'And now?' }] },
+            ],
+          };
+    assert.equal(
+      (await f.send(followup)).status,
+      200,
+      'server-owned exchanges remain valid conversation history',
+    );
+  });
+
+  test(`${name}: the backend agent reads wildlife through MCP without a map layer`, async (t) => {
+    const bodies = [];
+    const f = await fixture(
+      t,
+      provider,
+      async (_url, init) => {
+        bodies.push(JSON.parse(init.body));
+        return Response.json(
+          agentReply(
+            name,
+            bodies.length === 1
+              ? [
+                  {
+                    name: 'read_data_source',
+                    args: {
+                      source: 'wildlife-sightings',
+                      operation: 'observations',
+                      area: { bbox: [-124, 47, -122, 49] },
+                      parameters: { taxon_name: 'Orcinus orca' },
+                    },
+                  },
+                ]
+              : [],
+          ),
+        );
+      },
+      {
+        connectMcp: (options) =>
+          connectChatMcp({
+            ...options,
+            createServer: (settings) =>
+              createLocalMcpServer({
+                ...settings,
+                fetchImpl: async (url) => {
+                  assert.equal(
+                    new URL(url).origin,
+                    'https://api.inaturalist.org',
+                  );
+                  const time = new Date(Date.now() - 3_600_000).toISOString();
+                  return Response.json({
+                    total_results: 1,
+                    results: [
+                      {
+                        id: 123,
+                        geojson: { type: 'Point', coordinates: [-123, 48] },
+                        quality_grade: 'research',
+                        observed_on: time.slice(0, 10),
+                        time_observed_at: time,
+                        taxon: { name: 'Orcinus orca' },
+                        private_location: 'never expose',
+                      },
+                    ],
+                  });
+                },
+              }),
+          }),
+      },
+    );
+    const response = await f.send();
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.deepEqual(result.toolTrace, [
+      { tool: 'read_data_source', transport: 'mcp', ok: true },
+    ]);
+    assert.equal(bodies.length, 2);
+    assert.match(JSON.stringify(bodies[1]), /inaturalist:123/);
+    assert.doesNotMatch(JSON.stringify(bodies[1]), /never expose/);
+    assert.equal(result.exchanges.length, 2);
+    assert.equal(
+      result.toolResults,
+      undefined,
+      'no wildlife action needs browser execution',
+    );
+  });
+
+  test(`${name}: mixed UI and MCP calls execute data only on the backend and return receipts`, async (t) => {
+    const f = await fixture(t, provider, async () =>
+      Response.json(
+        agentReply(name, [
+          { name: 'list_data_sources', args: { source: 'news' } },
+          { name: 'fly_to', args: { lat: 1 } },
+        ]),
+      ),
+    );
+    const response = await f.send();
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.toolResults.length, 1);
+    assert.equal(result.toolResults[0].index, 0);
+    assert.equal(result.toolResults[0].result.ok, true);
+    assert.deepEqual(
+      result.toolTrace.map(({ tool }) => tool),
+      ['list_data_sources'],
+    );
+  });
+
+  test(`${name}: invalid mixed batches cannot execute their valid MCP calls`, async (t) => {
+    const f = await fixture(t, provider, async () =>
+      Response.json(
+        agentReply(name, [
+          { name: 'list_data_sources', args: { source: 'news' } },
+          { name: 'fly_to', args: { lat: 100 } },
+        ]),
+      ),
+    );
+    const result = await (await f.send()).json();
+    assert.equal(result.invalidCalls.length, 1);
+    assert.deepEqual(result.toolTrace, []);
+  });
+}
 async function fixture(t, provider, fetchImpl, overrides = {}) {
   const calls = [];
   const handler = provider.create({

@@ -73,10 +73,6 @@ const PANEL_GROUPS = [
     ],
   },
   {
-    label: msg('Wildlife'),
-    ids: ['wildlife-sightings'],
-  },
-  {
     label: msg('Weather'),
     ids: WEATHER_PANEL_LAYER_IDS,
   },

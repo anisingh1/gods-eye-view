@@ -136,7 +136,7 @@ export function createGeminiChatHandler({
         },
       };
     },
-    parse(data) {
+    parse(data, activeTools) {
       const candidate = data?.candidates?.[0];
       const content = candidate?.content;
       if (
@@ -153,7 +153,8 @@ export function createGeminiChatHandler({
         finishReason: candidate.finishReason,
         invalidCalls: invalidCalls(
           calls,
-          offeredTools(tools, { overpass: overpassConfigured() }),
+          activeTools ??
+            offeredTools(tools, { overpass: overpassConfigured() }),
         ),
       };
     },

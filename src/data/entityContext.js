@@ -67,7 +67,6 @@ const KINDS = Object.freeze({
     icon: 'pentagon',
     headline: ['lowerAltitude', 'upperAltitude'],
   },
-  'wildlife-sightings': { kind: msg('sighting'), icon: 'pets' },
   rail: {
     kind: msg('train'),
     icon: 'train',
@@ -121,8 +120,6 @@ const SEARCH_FIELDS = [
 
 /** Fields that the card uses separately or does not show. */
 const HIDDEN_FACTS = new Set([
-  // Used for a wildlife sighting's viewing guidance.
-  'cetacean',
   // Locator pin placement guides the camera.
   'pinHeightM',
   // Shown as the card's route line instead.
@@ -158,7 +155,7 @@ const HIDDEN_FACTS = new Set([
   'description',
   // Repeats of what another fact already says, and feed bookkeeping.
   'parts',
-  // Controls whether a sighting's position can be shared.
+  // Controls whether a position can be shared.
   'positionUnconfirmed',
   'roads',
   'link',
@@ -1110,9 +1107,6 @@ export function describeEntity(
       Number.isFinite(record?.pinHeightM) && {
         pinHeightM: record.pinHeightM,
       }),
-    obscured:
-      layerId === 'wildlife-sightings' &&
-      (record?.obscured ?? stored?.properties?.obscured) === true,
     positionUnconfirmed: record?.positionUnconfirmed === true,
     facts: facts.filter((fact) => fact.value !== title),
     warnings: warnings.map((entry) => entry.value),
@@ -1150,21 +1144,6 @@ export function describeEntity(
     // nothing.
     description: recordDescription(record, stored?.properties),
     links: recordLinks(record, stored?.properties),
-    observationHref:
-      layerId === 'wildlife-sightings' &&
-      record?.source === 'iNaturalist' &&
-      /^https:\/\/www\.inaturalist\.org\/observations\/\d+$(?![\s\S])/.test(
-        record.link,
-      )
-        ? record.link
-        : null,
-    acartiaProvider:
-      layerId === 'wildlife-sightings'
-        ? (record?.acartiaProvider ?? null)
-        : null,
-    wildlifeViewingGuidance:
-      layerId === 'wildlife-sightings' &&
-      (record?.source === 'Acartia' || record?.cetacean === true),
     source: text(stored?.source) || text(record?.source) || null,
     // What the card was built from: the layer's own record, the store's
     // properties, or only the click's identity.

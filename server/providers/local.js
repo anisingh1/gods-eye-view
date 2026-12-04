@@ -23,8 +23,6 @@ import { ghostMapsProxy } from './ghostMaps.js';
 import { shipwrecksProxy } from './shipwrecks.js';
 import { droneAirspaceProxy } from './droneAirspace.js';
 import { newsProxy } from './news.js';
-import { inaturalistProxy } from './inaturalist/observations.js';
-import { acartiaProxy } from './acartia.js';
 import { cycloneProxy } from './cyclones.js';
 import { windProxy } from './wind.js';
 import { libraryProxy } from './library.js';
@@ -74,8 +72,6 @@ function localProviderPlugins({
     shipwrecksProxy(),
     droneAirspaceProxy(),
     newsProxy(),
-    inaturalistProxy(),
-    acartiaProxy(),
     layerCountsEndpoint(countReaders),
     keySetupEndpoint(),
   ];

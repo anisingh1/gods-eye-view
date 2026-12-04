@@ -281,23 +281,6 @@ const OPTION_GROUPS = Object.freeze({
     booleanOption('national', 'n', true),
     booleanOption('international', 'i', true),
   ]),
-  'wildlife-sightings': Object.freeze([
-    booleanOption('confirmed', 'c', false),
-    enumOption(
-      'taxa',
-      't',
-      'all',
-      ['all', 'Aves', 'Mammalia', 'whales', 'Insecta', 'Plantae'],
-      {
-        all: 'a',
-        Aves: 'b',
-        Mammalia: 'm',
-        whales: 'w',
-        Insecta: 'i',
-        Plantae: 'p',
-      },
-    ),
-  ]),
   traffic: Object.freeze([
     enumOption('roadMode', 'r', null, ['tomtom', 'osm', 'hybrid'], {
       tomtom: 't',
@@ -622,12 +605,6 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     token: 'o',
     disposition: 'enabled+options',
     optionOwner: 'weather-satellite',
-  }),
-  Object.freeze({
-    id: 'wildlife-sightings',
-    token: '9',
-    disposition: 'enabled+options',
-    optionOwner: 'wildlife-sightings',
   }),
   Object.freeze({
     id: 'wind',

@@ -27,7 +27,6 @@ import { createApplicationDroneAirspace } from './layers/droneAirspace.js';
 import { createNewsLayer } from '../layers/news/index.js';
 import * as context from '../data/contextStore.js';
 import { overlayHost } from './layers/overlayHost.js';
-import { createApplicationWildlifeSightings } from './layers/wildlifeSightings.js';
 import { createApplicationCables } from './layers/submarineCables.js';
 import { createOsmOverlayLayers } from '../data/osmOverlays.js';
 import { createApplicationStreetLevel } from './layers/streetLevel.js';
@@ -122,10 +121,6 @@ export function createApplicationCatalog({
           now: worldClock.timeFor(NEWS_LAYER_ID),
           ...newsOptions,
           source: sources.news,
-        }),
-        createApplicationWildlifeSightings({
-          source: sources['wildlife-sightings'],
-          groundFloor: surface.groundFloor,
         }),
         createApplicationStreetLevel({
           surface,

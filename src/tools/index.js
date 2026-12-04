@@ -19,6 +19,7 @@ import { placesNearby, planRoute, searchPlaces } from './queries/places.js';
 import { panelRequest } from './queries/panelRequest.js';
 import { showInGodsEyeView } from './queries/share.js';
 import { findRadioStations } from './queries/media.js';
+import { listDataSources, readDataSource } from './queries/sources.js';
 
 export {
   defineTool,
@@ -50,6 +51,8 @@ export {
 
 /** Every query Core defines, in a stable order. */
 export const coreTools = Object.freeze([
+  listDataSources,
+  readDataSource,
   getEarthquakes,
   getActiveFires,
   findRadioStations,

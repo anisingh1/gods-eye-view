@@ -7,7 +7,9 @@ import {
 import { waitForSignal } from '../../../src/sources/requestDeadline.js';
 import { readResponseJsonCapped } from '../../../src/sources/httpBody.js';
 import { isGeminiRequestOriginAllowed } from '../gemini/request.js';
-import { parseUsage } from './textTools.js';
+import { parseUsage, chatSchema } from './textTools.js';
+import { connectChatMcp, MCP_CHAT_GUIDANCE } from './mcpChat.js';
+import { textProtocols } from '../../../src/voice/textProtocol.js';
 
 const MAX_BYTES = 512 * 1024;
 const FAILURE = 'Could not connect. Try again.';
@@ -65,6 +67,7 @@ export function createTextChatHandler({
   refuse = () => null,
   now = Date.now,
   timeoutMs = 60000,
+  connectMcp = connectChatMcp,
 } = {}) {
   let limiter;
   let rejected = null;
@@ -77,13 +80,18 @@ export function createTextChatHandler({
       if (req.aborted || res.destroyed || res.writableEnded) return;
       res.statusCode = status;
       if (status >= 400) res.setHeader('Connection', 'close');
-      res.end(
-        JSON.stringify(
-          typeof value === 'string'
-            ? { error: value, ...(code ? { code } : {}) }
-            : value,
-        ),
+      let serialized = JSON.stringify(
+        typeof value === 'string'
+          ? { error: value, ...(code ? { code } : {}) }
+          : value,
       );
+      if (Buffer.byteLength(serialized) > MAX_BYTES) {
+        res.statusCode = 413;
+        serialized = JSON.stringify({
+          error: 'Agent response exceeded the response budget',
+        });
+      }
+      res.end(serialized);
     };
     if (req.method !== 'POST') {
       res.setHeader('Allow', 'POST');
@@ -148,59 +156,199 @@ export function createTextChatHandler({
       if (!prepared) return reply(400, FAILURE);
       if (prepared.errorStatus) return reply(prepared.errorStatus, FAILURE);
       const { endpoint, body, headers } = prepared;
-      lifetime.signal.throwIfAborted();
-      const acquisition = Promise.resolve(
-        fetchImpl(endpoint, {
-          method: 'POST',
-          redirect: 'error',
-          signal: lifetime.signal,
-          headers: { 'Content-Type': 'application/json', ...headers(apiKey) },
-          body: JSON.stringify(body),
-        }),
-      );
-      void acquisition.then(
-        (late) => {
-          response = late;
-          if (lifetime.signal.aborted) void late.body?.cancel().catch(() => {});
-        },
-        () => {},
-      );
-      response = await waitForSignal(acquisition, lifetime.signal);
-      lifetime.signal.throwIfAborted();
-      if (response.redirected || (response.url && response.url !== endpoint))
-        throw new Error('Unexpected destination');
-      if (!response.ok) {
-        const refusal = await upstreamRefusal(response, lifetime.signal);
-        if (refusal) {
-          void response.body?.cancel().catch(() => {});
-          rejected = {
-            key: apiKey,
-            code: refusal,
-            until: now() + REJECTED_KEY_COOLDOWN_MS,
-          };
-          return reply(502, FAILURE, refusal);
-        }
-        void response.body?.cancel().catch(() => {});
-        if (![429, 503].includes(response.status)) return reply(502, FAILURE);
-        const retryAfter = upstreamRetryAfter(response);
-        if (retryAfter) res.setHeader('Retry-After', retryAfter);
-        return reply(
-          response.status,
-          FAILURE,
-          response.status === 429 ? 'RATE_LIMITED' : undefined,
-        );
+      // Use the socket's own endpoint, never a caller-provided Host.
+      const { localAddress, localPort, encrypted } = req.socket;
+      const address = localAddress.includes(':')
+        ? `[${localAddress}]`
+        : localAddress;
+      const mcp = await connectMcp({
+        apiBase: `${encrypted ? 'https' : 'http'}://${address}:${localPort}`,
+        signal: lifetime.signal,
+      });
+      const nativeTools =
+        provider === 'openai'
+          ? body.tools.map(({ function: tool }) => ({ ...tool }))
+          : body.tools[0].functionDeclarations.map(
+              ({ parametersJsonSchema, ...tool }) => ({
+                ...tool,
+                parameters: parametersJsonSchema,
+              }),
+            );
+      const activeTools = [
+        ...new Map(
+          [
+            ...nativeTools.filter(({ name }) => name !== 'analyst_query'),
+            ...mcp.definitions,
+          ].map((tool) => [tool.name, tool]),
+        ).values(),
+      ];
+      if (provider === 'openai') {
+        body.tools = activeTools.map(({ name, description, parameters }) => ({
+          type: 'function',
+          function: {
+            name,
+            description,
+            parameters: chatSchema(parameters),
+            strict: false,
+          },
+        }));
+        body.messages[0].content += MCP_CHAT_GUIDANCE;
+      } else {
+        body.tools = [
+          {
+            functionDeclarations: activeTools.map(
+              ({ name, description, parameters }) => ({
+                name,
+                description,
+                parametersJsonSchema: parameters,
+              }),
+            ),
+          },
+        ];
+        body.systemInstruction.parts[0].text += MCP_CHAT_GUIDANCE;
       }
-      const data = await readResponseJsonCapped(
-        response,
-        MAX_BYTES,
-        lifetime.signal,
+      const protocol = textProtocols[provider];
+      const conversation =
+        provider === 'openai' ? body.messages : body.contents;
+      const exchanges = [];
+      const toolTrace = [];
+      const lastUser = conversation.findLastIndex((item) =>
+        protocol.isUser(item),
       );
-      lifetime.signal.throwIfAborted();
-      usage = parseUsage(provider, data);
-      const result = parse(data);
-      if (!result || JSON.stringify(result).includes(apiKey))
-        return reply(502, { error: FAILURE, usage });
-      reply(200, { ...result, usage });
+      let totalCalls = conversation
+        .slice(lastUser + 1)
+        .reduce(
+          (count, item) =>
+            count +
+            (provider === 'openai'
+              ? (item.tool_calls?.length ?? 0)
+              : (item.parts?.filter((part) => part.functionCall).length ?? 0)),
+          0,
+        );
+      let unknownUsage = false;
+      for (let round = 0; round < 8; round++) {
+        if (round > 0 && limiter && !limiter(clientKey(req))) {
+          res.setHeader('Retry-After', '60');
+          return reply(429, { error: FAILURE, code: 'RATE_LIMITED', usage });
+        }
+        if (Buffer.byteLength(JSON.stringify(body)) > MAX_BYTES)
+          return reply(413, {
+            error: 'Agent context exceeded the request budget',
+            usage,
+          });
+        lifetime.signal.throwIfAborted();
+        const acquisition = Promise.resolve(
+          fetchImpl(endpoint, {
+            method: 'POST',
+            redirect: 'error',
+            signal: lifetime.signal,
+            headers: { 'Content-Type': 'application/json', ...headers(apiKey) },
+            body: JSON.stringify(body),
+          }),
+        );
+        void acquisition.then(
+          (late) => {
+            response = late;
+            if (lifetime.signal.aborted)
+              void late.body?.cancel().catch(() => {});
+          },
+          () => {},
+        );
+        response = await waitForSignal(acquisition, lifetime.signal);
+        lifetime.signal.throwIfAborted();
+        if (response.redirected || (response.url && response.url !== endpoint))
+          throw new Error('Unexpected destination');
+        if (!response.ok) {
+          const refusal = await upstreamRefusal(response, lifetime.signal);
+          if (refusal) {
+            void response.body?.cancel().catch(() => {});
+            rejected = {
+              key: apiKey,
+              code: refusal,
+              until: now() + REJECTED_KEY_COOLDOWN_MS,
+            };
+            return reply(
+              502,
+              usage ? { error: FAILURE, code: refusal, usage } : FAILURE,
+              refusal,
+            );
+          }
+          void response.body?.cancel().catch(() => {});
+          if (![429, 503].includes(response.status))
+            return reply(502, usage ? { error: FAILURE, usage } : FAILURE);
+          const retryAfter = upstreamRetryAfter(response);
+          if (retryAfter) res.setHeader('Retry-After', retryAfter);
+          return reply(response.status, {
+            error: FAILURE,
+            ...(usage ? { usage } : {}),
+            ...(response.status === 429 ? { code: 'RATE_LIMITED' } : {}),
+          });
+        }
+        const data = await readResponseJsonCapped(
+          response,
+          MAX_BYTES,
+          lifetime.signal,
+        );
+        lifetime.signal.throwIfAborted();
+        const nextUsage = parseUsage(provider, data);
+        unknownUsage ||= nextUsage === null;
+        usage = unknownUsage
+          ? null
+          : usage
+            ? Object.fromEntries(
+                Object.keys(nextUsage).map((key) => [
+                  key,
+                  usage[key] + nextUsage[key],
+                ]),
+              )
+            : nextUsage;
+        const result = parse(data, activeTools);
+        if (!result || JSON.stringify(result).includes(apiKey))
+          return reply(502, { error: FAILURE, usage });
+        const { content, calls } = protocol.decode(result);
+        if (!calls.length || result.invalidCalls?.length)
+          return reply(200, { ...result, usage, exchanges, toolTrace });
+        totalCalls += calls.length;
+        if (totalCalls > 16)
+          return reply(422, {
+            error: 'Agent tool-call limit reached; narrow the question',
+            code: 'TOOL_LIMIT',
+            usage,
+          });
+        const toolResults = [];
+        for (const [index, call] of calls.entries()) {
+          if (!mcp.has(call.name)) continue;
+          const result = await mcp.call(call.name, call.args ?? {});
+          if (JSON.stringify(result).includes(apiKey))
+            return reply(502, { error: FAILURE, usage });
+          toolResults.push({ index, result });
+          toolTrace.push({ tool: call.name, transport: 'mcp', ok: result.ok });
+        }
+        if (toolResults.length !== calls.length)
+          return reply(200, {
+            ...result,
+            usage,
+            exchanges,
+            toolTrace,
+            toolResults,
+          });
+        const completed = [
+          content,
+          ...protocol.results(
+            calls.map((call, index) => ({
+              call,
+              result: toolResults[index].result,
+            })),
+          ),
+        ];
+        exchanges.push(...completed);
+        conversation.push(...completed);
+      }
+      reply(422, {
+        error: 'Agent step limit reached; narrow the question',
+        code: 'TOOL_LIMIT',
+        usage,
+      });
     } catch (error) {
       reply(
         error?.code === 'BODY_TOO_LARGE'

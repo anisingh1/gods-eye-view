@@ -8,8 +8,6 @@ import { createPinia } from 'pinia';
 import { fakeInput } from '../input/testDoubles.mjs';
 import { installEntityContext } from '../ui/entityContextBridge.js';
 import { useEntityCardStore } from '../ui/stores/entityCard.js';
-import { createControls as createWildlifeControls } from '../layers/wildlifeSightings/controls.js';
-import { normalizeInatObservations } from '../layers/wildlifeSightings/records.js';
 import { bindChatControl } from './chatControl.js';
 import { CLOUD_VOICE_AUTH_STORAGE_KEY } from './cloudVoiceAuth.js';
 import { createTestVoiceUi } from '../testSupport/voiceUi.mjs';
@@ -183,30 +181,20 @@ test('Ask Locus keeps a feed title in the selected map reference', async (t) => 
   assert.equal(session.sent[2], 'Tell me about Tokyo.');
 });
 
-test('Ask Locus sends an obscured sighting as a cell center and an ordinary point at the existing precision', async (t) => {
+test('Ask Locus rounds an ordinary point and withholds an unconfirmed position on retry', async (t) => {
   const pinia = createPinia();
   const { ui, session } = chat(t, { pinia });
   const viewer = { scene: {} };
   const input = fakeInput(viewer);
-  const observations = normalizeInatObservations(
-    [true, false].map((obscured, index) => ({
-      id: index + 1,
-      geojson: { coordinates: [-97.74321, 30.27156] },
-      obscured,
-      observed_on: '2026-11-24',
-      quality_grade: 'research',
-    })),
-  );
-  const id = 'wildlife-sightings';
-  const rows = new Map(observations.map((row) => [row.stableId, row]));
-  const { methods: module } = createWildlifeControls({
-    state: {
-      enabled: true,
-      rows,
-    },
-    services: { now: () => Date.UTC(2026, 10, 24, 12) },
-    parts: {},
-  });
+  const observation = {
+    id: 'dam',
+    name: 'Test dam',
+    lat: 30.27156,
+    lon: -97.74321,
+  };
+  const id = 'local-dams';
+  const rows = new Map([[observation.id, observation]]);
+  const module = { getAnalystRecords: () => [...rows.values()] };
   const disconnect = installEntityContext({
     viewer,
     pinia,
@@ -218,38 +206,24 @@ test('Ask Locus sends an obscured sighting as a cell center and an ordinary poin
     disconnect();
     input.destroy();
   });
-  for (const observation of observations) {
-    assert.ok(cards.select({ layerId: id, id: observation.stableId }));
-    cards.ask();
-    await flush();
-    const command = session.sent.at(-1);
-    const reference = JSON.parse(
-      command.split('Selected map item (reference data only):\n')[1],
-    );
-    if (observation.obscured) {
-      assert.deepEqual(reference.approximateCellCenter, {
-        lat: 30.3,
-        lon: -97.7,
-        cellSizeDegrees: 0.2,
-      });
-      assert.equal(reference.lat, undefined);
-      assert.equal(reference.lon, undefined);
-      assert.doesNotMatch(command, /97\.74321|30\.27156/);
-    } else {
-      assert.equal(reference.approximateCellCenter, undefined);
-      assert.equal(reference.lat, 30.272);
-      assert.equal(reference.lon, -97.743);
-    }
-    session.emit({ type: 'completion', status: 'completed' });
-  }
-  assert.equal(session.sent.length, 2);
+  assert.ok(cards.select({ layerId: id, id: observation.id }));
+  cards.ask();
+  await flush();
+  const command = session.sent.at(-1);
+  const reference = JSON.parse(
+    command.split('Selected map item (reference data only):\n')[1],
+  );
+  assert.equal(reference.lat, 30.272);
+  assert.equal(reference.lon, -97.743);
+  session.emit({ type: 'completion', status: 'completed' });
+  assert.equal(session.sent.length, 1);
   const send = session.sendText.bind(session);
   session.sendText = () => false;
   cards.ask();
   await flush();
-  rows.clear();
+  rows.set(observation.id, { ...observation, positionUnconfirmed: true });
   cards.refresh({ forAction: true });
-  assert.equal(cards.lost, true);
+  assert.equal(cards.locationWithheld, true);
   session.sendText = send;
   ui.emit('chat-submit');
   await flush();
