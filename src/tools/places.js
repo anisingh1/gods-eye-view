@@ -2,7 +2,8 @@
  * Place services backed by the app's own routes. Applications with different
  * providers can supply any objects with the same contracts:
  *
- * - `places.resolve(name, { signal })` turns a name into bounds (`/api/geocode`).
+ * - `places.resolve(name, { signal })` turns a name into bounds using the
+ *   shared Google/Photon/configured Nominatim geocoding chain.
  * - `placeSearch.search(query, near, { signal })` and
  *   `placeSearch.nearby(near, { signal })` find points of interest
  *   (`/api/google/*`), reporting whether search is configured.
@@ -10,6 +11,7 @@
  */
 
 import { ToolError } from './catalog.js';
+import { createDefaultPlaceSearch } from '../search/defaultPlaceSearch.js';
 
 const POINT_RADIUS_DEGREES = 0.25;
 
@@ -20,6 +22,13 @@ const POINT_RADIUS_DEGREES = 0.25;
  */
 export function createGeocodePlaceService({
   fetchImpl = (...args) => globalThis.fetch(...args),
+  resolveApiKey,
+  endpoints,
+  geocoder = createDefaultPlaceSearch({
+    fetchImpl,
+    resolveApiKey,
+    endpoints,
+  }),
   cacheSize = 200,
   cacheMs = 10 * 60_000,
   timeoutMs = 15_000,
@@ -31,11 +40,22 @@ export function createGeocodePlaceService({
   // caller has given up, and only a successful answer stays cached.
   const cache = new Map();
   async function lookup(name, signal) {
-    const query = new URLSearchParams({ q: name });
-    const response = await fetchImpl(`/api/geocode?${query}`, { signal });
-    if (!response.ok) throw new Error(`Geocode HTTP ${response.status}`);
-    const payload = await response.json();
-    return placeFromGeocodeResult(payload?.results?.[0]);
+    const { place, answered } = await geocoder.geocode(name, { signal });
+    signal.throwIfAborted();
+    if (!place && !answered)
+      throw new ToolError(
+        'unavailable',
+        'Place-name lookup is unavailable; geocoding providers did not answer. Retry or supply latitude/longitude.',
+      );
+    return place
+      ? placeFromGeocodeResult({
+          formatted_address: place.label || place.name,
+          geometry: {
+            location: { lat: place.lat, lng: place.lng },
+            viewport: place.viewport,
+          },
+        })
+      : null;
   }
   function start(key, name) {
     const controller = new AbortController();

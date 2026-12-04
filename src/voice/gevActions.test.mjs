@@ -192,6 +192,37 @@ test('zoom to globe adopts the shared visible reset route and returns its result
   assert.equal(calls, 1);
 });
 
+test('location actions retain the camera tilt for coordinates and deferred searches', async () => {
+  const { viewer, styleManager } = createVoiceNavigationHarness();
+  const pitch = viewer.camera.pitch;
+  let flight;
+  viewer.camera.flyToBoundingSphere = (_sphere, options) => {
+    flight = options;
+  };
+  let searchOptions;
+  const runner = createGevActionRunner({
+    viewer,
+    styleManager,
+    dataManager: fakeVoiceManager(),
+    searchNavigation: async (_viewer, _query, options) => {
+      searchOptions = options;
+      return { label: 'Mukteshwar', latitude: 29.47, longitude: 79.65 };
+    },
+  });
+  assert.equal((await runner('fly_to_location', { latitude: 29.47, longitude: 79.65 })).ok, true);
+  assert.equal(flight.offset.pitch, pitch);
+  viewer.camera.setView = ({ orientation }) => {
+    viewer.camera.pitch = orientation.pitch;
+  };
+  viewer.camera.lookAt = () => {};
+  viewer.camera.lookAtTransform = () => {};
+  viewer.camera.pitch = pitch - 0.0004;
+  flight.complete();
+  assert.equal(viewer.camera.pitch, pitch);
+  assert.equal((await runner('fly_to_location', { query: 'Mukteshwar' })).ok, true);
+  assert.equal(Cesium.Math.toRadians(searchOptions.pitch), pitch);
+});
+
 test('dependent voice navigation waits for the destination viewport to arrive', async () => {
   const { viewer, styleManager } = createVoiceNavigationHarness();
   let completeFlight = null;

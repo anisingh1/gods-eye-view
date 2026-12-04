@@ -39,6 +39,7 @@ export function geometryOutputBox(lat, lon, halfSizeM) {
  */
 export function createOverpassFeatureSource({
   boundarySource,
+  focusSource,
   signal: lifetime,
 } = {}) {
   if (typeof boundarySource?.query !== 'function')
@@ -89,9 +90,9 @@ export function createOverpassFeatureSource({
     }
   }
   return {
-    getFocusFootprints({ lat, lon }, options = {}) {
+    async getFocusFootprints({ lat, lon }, options = {}) {
       validPoint(lat, lon);
-      return query(
+      const records = await query(
         `
     [out:json][timeout:10];
     (
@@ -107,6 +108,24 @@ export function createOverpassFeatureSource({
         6000,
         { ...options, focus: true },
       );
+      if ((Array.isArray(records) && records.length) || !focusSource)
+        return records;
+      const signal = AbortSignal.any(
+        [lifetime, options.signal].filter(Boolean),
+      );
+      signal.throwIfAborted();
+      try {
+        const fallback = await focusSource.getFocusFootprints(
+          { lat, lon },
+          { ...options, signal },
+        );
+        signal.throwIfAborted();
+        return fallback?.length ? fallback : records;
+      } catch (error) {
+        signal.throwIfAborted();
+        console.warn('[Features] Building outline fallback unavailable', error);
+        return records;
+      }
     },
     getAdministrativeAreas({ lat, lon }, options = {}) {
       validPoint(lat, lon);

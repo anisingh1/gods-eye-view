@@ -499,10 +499,12 @@ test('a row its layer cannot select now is still framed', (t) => {
     isEnabled: () => true,
   };
   const pinia = createPinia();
+  const revealed = [];
   const disconnect = installEntityContext({
     viewer,
     pinia,
     getDataManager: () => dm,
+    revealPanel: (panelId) => revealed.push(panelId),
   });
   const store = useEntityCardStore(pinia);
   t.after(() => {
@@ -521,6 +523,11 @@ test('a row its layer cannot select now is still framed', (t) => {
   };
   assert.ok(store.select(target, { fly: true }));
   assert.equal(flights.length, 2, 'thrown: framed all the same');
+  assert.deepEqual(
+    revealed,
+    ['global-context-panel', 'global-context-panel'],
+    'every explicit selection reveals Context even when its desktop rail is already open',
+  );
 });
 
 test('closing the card deselects its item in its layer, followed or only selected', (t) => {

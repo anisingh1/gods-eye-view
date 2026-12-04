@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import {
   buildingFromTiles,
   createOpenFreeMapOutlineSource,
+  createTileFootprintSource,
   decodeOpenFreeMapOutlineTile,
   enclosingAreaFromTiles,
   normalizeStreetName,
@@ -34,6 +35,36 @@ const fixture = (y) =>
   );
 const TILES = [fixture(6745), fixture(6746)];
 const CAPITOL = { lat: 30.27472, lon: -97.74035 };
+
+test('focus navigation can read a containing building from the shared outline tiles', async () => {
+  const source = createTileFootprintSource({
+    tiles: {
+      fetchBounds: async () => ({ tiles: TILES, partial: false }),
+    },
+  });
+  const [building] = await source.getFocusFootprints(CAPITOL);
+  assert.ok(building.coordinates.length > 3);
+  assert.equal(building.provenance.source, 'openfreemap');
+  assert.ok(
+    building.coordinates.every(
+      (point) => Number.isFinite(point.lat) && Number.isFinite(point.lon),
+    ),
+  );
+  const partial = createTileFootprintSource({
+    tiles: {
+      fetchBounds: async () => ({
+        tiles: TILES,
+        partial: true,
+        loadedTiles: [],
+      }),
+    },
+  });
+  assert.deepEqual(
+    await partial.getFocusFootprints(CAPITOL),
+    [],
+    'a missing anchor tile cannot substitute a nearby building',
+  );
+});
 
 test('tiles decode named street lines and building polygons', () => {
   const names = new Set(TILES.flatMap((t) => t.streets.map((s) => s.name)));

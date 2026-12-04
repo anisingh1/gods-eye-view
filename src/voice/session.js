@@ -3,7 +3,7 @@
  * An adapter receives { emit, runAction, signal } and supplies start, stop,
  * sendText and sendMapEvent. It owns its microphone/connection and wire messages.
  * Events: state, transcript, action-call, progress, action-result, interruption,
- * completion, turn-metrics.
+ * completion, turn-metrics, map-results.
  */
 export function createVoiceSession({
   createAdapter,

@@ -1,4 +1,5 @@
 import { createOverpassFeatureSource } from '../sources/overpassFeatures.js';
+import { createTileFootprintSource } from '../sources/openFreeMapOutlines.js';
 import { FEATURE_SOURCE_METHODS } from '../sources/featureSource.js';
 import { requestWithDeadline } from '../sources/requestDeadline.js';
 import { createSourceSlot } from '../sources/sourceSlot.js';
@@ -22,7 +23,10 @@ const slots = Object.fromEntries(
   ]),
 );
 slots.features = createSourceSlot(
-  createOverpassFeatureSource({ boundarySource: slots.boundaries.source }),
+  createOverpassFeatureSource({
+    boundarySource: slots.boundaries.source,
+    focusSource: createTileFootprintSource(),
+  }),
   FEATURE_SOURCE_METHODS,
   'features service',
 );

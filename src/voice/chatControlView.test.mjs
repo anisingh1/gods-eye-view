@@ -131,6 +131,27 @@ test('the chat renders Locus branding in its heading and accessible input', asyn
   );
 });
 
+test('place results uncover the map without losing the conversation', async (t) => {
+  const frames = manualFrames(t);
+  const { ui, session, send, reply } = chat(t);
+  await send('Find hotels in Delhi');
+  reply('Five hotels in Delhi.', { final: true });
+  session.emit({ type: 'map-results', count: 5 });
+  for (let i = 0; i < 100 && frames.pending; i++) frames.step();
+  assert.equal(ui.state.chat.minimized, true);
+  assert.equal(ui.state.chat.miniReply, '');
+  assert.ok(
+    ui.chatMessages.some((message) => message.text === 'Five hotels in Delhi.'),
+  );
+  session.emit({ type: 'completion', status: 'completed' });
+  ui.emit('chat-restore');
+  assert.equal(ui.state.chat.minimized, false);
+  await send('Tell me more');
+  reply('Hotel details.', { final: true });
+  for (let i = 0; i < 100 && frames.pending; i++) frames.step();
+  assert.equal(ui.state.chat.miniReply, 'Hotel details.');
+});
+
 test('Ask Locus keeps a feed title in the selected map reference', async (t) => {
   const { ui, session, texts } = chat(t);
   const question = 'Tell me about this map item and what is around it.';

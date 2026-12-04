@@ -13,7 +13,7 @@ import {
   STREET_RADIUS_M,
   boxAround,
   buildingFromTiles,
-  createOpenFreeMapOutlineSource,
+  sharedOutlineTiles,
   enclosingAreaFromTiles,
   groundsClassesFor,
   streetFromTiles,
@@ -122,12 +122,6 @@ export function streetFootprint(street) {
     synthesized: false,
   };
 }
-
-// Rungs built without their own tiles share one outline source, so a second
-// resolver instance cannot add another outline cache to the tile budget.
-let defaultOutlineTiles = null;
-const sharedOutlineTiles = () =>
-  (defaultOutlineTiles ??= createOpenFreeMapOutlineSource());
 
 export function createOutlineRungs({
   tiles = sharedOutlineTiles(),

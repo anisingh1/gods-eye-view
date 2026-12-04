@@ -2659,6 +2659,7 @@ async function flyToRequestedLocation(
     onFlightEnd = null,
   } = {},
 ) {
+  const pitch = toDegrees(cameraOf(viewer).pose().pitch);
   const requestedRangeM = Number(args.rangeM);
   const rangeM = Number.isFinite(requestedRangeM)
     ? clampNumber(requestedRangeM, 100, 20000000, 900)
@@ -2680,19 +2681,28 @@ async function flyToRequestedLocation(
           settleArrival = resolve;
         })
       : null;
-  const arrivalHooks =
-    arrival || onFlightEnd
-      ? {
-          onComplete: () => {
-            settleArrival?.('arrived');
-            onFlightEnd?.('arrived');
+  const arrivalHooks = {
+    onComplete: () => {
+      const camera = cameraOf(viewer);
+      const pose = camera.pose();
+      const desiredPitch = toRadians(pitch);
+      // Target-relative orbit pitch differs slightly from the eye's local tilt.
+      if (Math.abs(pose.pitch - desiredPitch) > 1e-10)
+        camera.setView({
+          orientation: {
+            heading: pose.heading,
+            pitch: desiredPitch,
+            roll: pose.roll,
           },
-          onCancel: () => {
-            settleArrival?.('cancelled');
-            onFlightEnd?.('cancelled');
-          },
-        }
-      : {};
+        });
+      settleArrival?.('arrived');
+      onFlightEnd?.('arrived');
+    },
+    onCancel: () => {
+      settleArrival?.('cancelled');
+      onFlightEnd?.('cancelled');
+    },
+  };
   const afterArrival = async (result, label) => {
     if (!arrival || result?.ok !== true) return result;
     onProgress('fly', label);
@@ -2706,6 +2716,7 @@ async function flyToRequestedLocation(
   if (locationId) {
     const result = immediate(() =>
       flyToPresetLocation(viewer, locationId, {
+        pitch,
         ...(rangeM || args.viewMode === 'close'
           ? { range: rangeM || 250 }
           : { viewMode: 'overview' }),
@@ -2760,7 +2771,7 @@ async function flyToRequestedLocation(
       flyToPickedPlace(
         viewer,
         { lat: latitude, lon: longitude, ...picked },
-        { duration: 2.2, onStart: immediateOnStart, ...arrivalHooks },
+        { pitch, duration: 2.2, onStart: immediateOnStart, ...arrivalHooks },
       ),
     );
     if (result === false) return cancelled(label);
@@ -2779,7 +2790,7 @@ async function flyToRequestedLocation(
     const result = immediate(() =>
       flyToLandmark(viewer, latitude, longitude, {
         range: rangeM || 250,
-        pitch: -35,
+        pitch,
         heading: 0,
         buildingHeight: 0,
         duration: 2.2,
@@ -2810,6 +2821,7 @@ async function flyToRequestedLocation(
     if (poiMatch) {
       const result = immediate(() =>
         flyToPOI(viewer, poiMatch.cityId, poiMatch.index, {
+          pitch,
           duration: 2.2,
           onStart: immediateOnStart,
           ...arrivalHooks,
@@ -2836,6 +2848,7 @@ async function flyToRequestedLocation(
     onProgress('search', query);
     const managedDeferred = typeof reassertDeferred === 'function';
     const destination = await searchNavigation(viewer, query, {
+      pitch,
       placeSearch,
       signal,
       ...(rangeM ? { range: rangeM } : {}),

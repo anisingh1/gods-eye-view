@@ -861,6 +861,9 @@ export function createContextCardOpener(pinia) {
   const store = () => useEntityCardStore(pinia);
   return {
     generation: () => store().selectionGeneration(),
+    clear(layerId) {
+      if (store().card?.layerId === layerId) store().clear();
+    },
     show(identity, { since = null } = {}) {
       if (!identity?.layerId || identity.id == null || identity.id === '')
         return false;

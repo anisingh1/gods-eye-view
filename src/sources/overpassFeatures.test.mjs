@@ -15,6 +15,58 @@ const geometry = [
   { lat: 30.001, lon: -97 },
   { lat: 30, lon: -97 },
 ];
+
+test('a configured footprint source still answers when Overpass is unavailable', async () => {
+  const fallback = [{ names: {}, building: true, coordinates: geometry }];
+  const source = createOverpassFeatureSource({
+    boundarySource: {
+      query: async () => ({
+        unavailable: true,
+        retryable: false,
+        code: 'OVERPASS_NOT_CONFIGURED',
+      }),
+    },
+    focusSource: { getFocusFootprints: async () => fallback },
+  });
+  assert.deepEqual(
+    await source.getFocusFootprints({ lat: 30, lon: -97 }),
+    fallback,
+  );
+});
+
+test('a tile miss preserves the unavailable capability instead of inventing an outline', async () => {
+  const unavailable = {
+    unavailable: true,
+    retryable: false,
+    code: 'OVERPASS_NOT_CONFIGURED',
+  };
+  const source = createOverpassFeatureSource({
+    boundarySource: { query: async () => unavailable },
+    focusSource: { getFocusFootprints: async () => [] },
+  });
+  assert.deepEqual(
+    await source.getFocusFootprints({ lat: 30, lon: -97 }),
+    unavailable,
+  );
+});
+
+test('late footprint fallback results cannot survive source cancellation', async () => {
+  const lifetime = new AbortController();
+  const source = createOverpassFeatureSource({
+    signal: lifetime.signal,
+    boundarySource: { query: async () => [] },
+    focusSource: {
+      getFocusFootprints: async (_point, { signal }) => {
+        lifetime.abort();
+        assert.equal(signal.aborted, true);
+        return [{ names: {}, building: true, coordinates: geometry }];
+      },
+    },
+  });
+  await assert.rejects(source.getFocusFootprints({ lat: 30, lon: -97 }), {
+    name: 'AbortError',
+  });
+});
 const raw = {
   type: 'way',
   id: 42,

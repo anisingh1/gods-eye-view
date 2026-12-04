@@ -81,6 +81,78 @@ MCP calls so the browser never executes them twice. Completed MCP exchanges
 remain in page-owned conversation history for follow-up questions.
 Voice orchestration is unchanged.
 
+Every typed-chat LLM call includes the complete retained conversation for the
+current chat session: user messages, assistant replies, tool calls and their
+paired results, followed by the new message and any current tool exchanges.
+This applies to OpenAI, Azure OpenAI and Gemini, including every backend MCP
+round and browser-action continuation. Earlier turns are not silently dropped
+or their stored tool receipts shortened as the chat grows. Individual source
+and tool responses still have their existing result-size bounds.
+
+The browser and server retain the 512 KiB request-body limit. If the full
+conversation exceeds it, chat reports an explicit conversation-limit error
+instead of sending partial history. Model-specific context limits also apply.
+History is held only in the current page/session, not persisted across reloads;
+stopping the chat session clears it.
+
+Chat location navigation retains the current camera tilt. Successful
+`search_places` and `places_nearby` queries also return source-owned map results
+to the browser, independent of the model's written answer. The latest search
+replaces the previous search's numbered pins and frames them without changing
+tilt. Source-result framing follows any browser map actions in the turn so those
+actions cannot leave the map somewhere unrelated to the results. Chat collapses
+to its input bar, keeping the complete answer available through Restore; framing
+leaves room above that bar so it does not hide pins. Clicking a pin opens Context
+with the returned name, address, category, coordinates and distance when provided;
+on phones it opens the Context sheet. Pins live for the page session; they
+require no layer toggle. Empty results clear earlier pins. No ratings, prices,
+opening hours or availability are inferred when the source has not provided them.
+
+Typed chat keeps the latest place-search references for follow-up directions,
+alongside the full conversation history. The chat-only browser tool
+`resolve_chat_location` resolves a source ID or name against those results,
+accepting a single-character typo and requiring clarification for ambiguous
+matches. Backend MCP routing also resolves matching named endpoints against
+the previous search receipts instead of geocoding the same hotel globally.
+
+For "my current location", this tool requests fresh browser geolocation with
+permission (HTTPS or localhost required). It never substitutes the camera or
+map centre. Denied, unavailable or timed-out location requests are reported;
+the user must allow access or provide an explicit starting address.
+Coordinates are sent to the backend and routing provider to calculate directions.
+Successful MCP `plan_route` receipts draw a blue, terrain-clamped route, retaining
+hotel pins and camera tilt. A new search clears the previous route. Unavailable
+routing is reported, not replaced with a straight line presented as directions.
+
+Named tool locations use the map's shared geocoding chain: offline coordinate
+and Alps lookup, configured Google Geocoding, keyless Photon, then the local
+Nominatim route only when configured. Backend Google lookups use the server
+credential. A disabled Nominatim endpoint does not prevent hotel or other
+place searches. Geocoding failures are reported separately from empty matches;
+business searches still require Google Places credentials.
+`PHOTON_URL` applies to backend lookups too: unset uses the existing public
+default, an HTTPS URL selects that instance, and empty or `off` disables Photon.
+
+Detailed outlines have separate coverage and configuration from place search.
+Configure operator-approved `OVERPASS_UPSTREAMS` and `NOMINATIM_URL` endpoints
+in the server environment; neither has an implicit public default. For local,
+light usage with public-provider approval, an example is:
+
+```dotenv
+OVERPASS_UPSTREAMS=https://overpass.private.coffee/api/interpreter
+NOMINATIM_URL=https://nominatim.openstreetmap.org/search
+NOMINATIM_DAILY_CAP=50
+```
+
+Public services may be unavailable or throttled; keep the existing request
+gates, caching and cooldowns, follow each operator's terms, and use a dedicated
+provider for production. Default building navigation now falls back to the
+same bounded OpenFreeMap tile cache as annotation outlines when Overpass cannot
+answer. It accepts only complete footprints containing the target point, not
+an arbitrary nearby building. The outline warning remains when no provider
+has suitable real geometry; a working place search does not guarantee an
+outline for every hotel.
+
 Each backend request has a 60-second deadline and at most eight model rounds.
 The current user turn is limited to 16 tool calls, including calls carried
 over through UI handoffs. Disconnects cancel the model and MCP work.

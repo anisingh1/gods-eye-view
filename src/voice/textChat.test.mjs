@@ -89,6 +89,72 @@ function harness(provider, replies, options = {}) {
 for (const provider of ['openai', 'gemini']) {
   const w = wire[provider];
 
+  test(`${provider}: source place framing follows native navigation in a mixed tool round`, async () => {
+    const order = [];
+    const result = {
+      tool: 'search_places',
+      data: {
+        rows: [{ id: 'hotel', name: 'Delhi Hotel', lat: 28.63, lon: 77.22 }],
+      },
+    };
+    const h = harness(
+      provider,
+      (n) =>
+        n === 1
+          ? { ...w.calls(1), mapResults: [result] }
+          : w.final('Found a hotel'),
+      {
+        runAction: async () => {
+          order.push('native-navigation');
+          return { ok: true };
+        },
+        chat: {
+          presentPlaces: (places) => {
+            assert.deepEqual(places, result);
+            order.push('source-framing');
+          },
+        },
+      },
+    );
+    h.chat.start();
+    h.chat.sendText('Find hotels in Delhi');
+    await settle(20);
+    assert.deepEqual(order, ['native-navigation', 'source-framing']);
+    assert.equal(
+      h.events.filter((event) => event.type === 'map-results')[0].count,
+      1,
+    );
+    assert.equal(h.completions().length, 1);
+    h.chat.stop();
+  });
+
+  test(`${provider}: backend place results are mapped even when the response has no browser actions`, async () => {
+    const mapped = [];
+    const result = {
+      tool: 'search_places',
+      data: { rows: [{ id: 'hotel', name: 'Hotel', lat: 29.47, lon: 79.65 }] },
+    };
+    const h = harness(
+      provider,
+      () => ({ ...w.final('Found a hotel'), mapResults: [result] }),
+      {
+        chat: {
+          presentPlaces: (places, { signal }) => {
+            assert.equal(signal.aborted, false);
+            mapped.push(places);
+          },
+        },
+      },
+    );
+    h.chat.start();
+    h.chat.sendText('Find hotels in Mukteshwar');
+    await settle();
+    assert.deepEqual(mapped, [result]);
+    assert.equal(h.actions.length, 0);
+    assert.equal(h.completions().length, 1);
+    h.chat.stop();
+  });
+
   test(`${provider}: backend MCP receipts are not re-executed and source exchanges survive followups`, async () => {
     const intermediate = w.calls(1, 'server-call');
     const protocol = (await import('./textProtocol.js')).textProtocols[
@@ -480,86 +546,135 @@ for (const provider of ['openai', 'gemini']) {
   });
 }
 
-test('long history shortens old tool results and keeps every call paired', async () => {
-  const w = wire.openai;
-  let turn = 0;
-  const h = harness(
-    'openai',
-    (n, body) => {
-      const last = body.messages.at(-1);
-      return last.role === 'user'
-        ? w.calls(1, `turn-${++turn}`)
-        : w.final('Ok');
-    },
-    {
-      runAction: async () => ({
-        ok: true,
-        say: 'Found',
-        records: ['x'.repeat(11000)],
-      }),
-    },
-  );
-  h.chat.start();
-  for (let i = 1; i <= 20; i++) {
-    assert.equal(h.chat.sendText(`Turn ${i}`), true);
-    await settle();
-  }
-  assert.equal(h.completions().length, 20);
-  const messages = h.requests.at(-1).messages;
-  assert.equal(messages[0].role, 'user');
-  assert.ok(messages.length <= 64 + 3);
-  const calls = new Set();
-  for (const message of messages) {
-    for (const call of message.tool_calls || []) calls.add(call.id);
-    if (message.role === 'tool') {
-      assert.ok(calls.delete(message.tool_call_id), message.tool_call_id);
-      const result = JSON.parse(message.content);
-      assert.equal(result.ok, true);
-      assert.equal(result.say, 'Found');
+for (const provider of ['openai', 'gemini']) {
+  test(`${provider}: every request retains all earlier turns and unshortened tool receipts`, async () => {
+    const w = wire[provider];
+    let turn = 0;
+    const sourceResult = {
+      ok: true,
+      say: 'Found Hotel Star Villa in Delhi',
+      records: ['x'.repeat(11000)],
+    };
+    const h = harness(
+      provider,
+      (n, body) => {
+        const last = w.items(body).at(-1);
+        return w.userTexts([last]).length
+          ? w.calls(1, `turn-${++turn}`)
+          : w.final('Ok');
+      },
+      {
+        runAction: async () => sourceResult,
+      },
+    );
+    h.chat.start();
+    for (let i = 1; i <= 28; i++) {
+      assert.equal(h.chat.sendText(`Turn ${i}`), true);
+      await settle();
     }
-  }
-  assert.deepEqual([...calls], []);
-  const results = messages.filter((message) => message.role === 'tool');
-  // Earlier turns are compact; the latest turns keep their full result.
-  assert.ok(results.slice(0, -2).every((item) => bytes(item.content) <= 1500));
-  assert.ok(results.slice(-2).every((item) => bytes(item.content) > 10000));
-});
-
-test('a request over the size cap drops old turns instead of failing', async () => {
-  const w = wire.gemini;
-  const big = (char, size) => char.repeat(size);
-  let turn = 0;
-  const h = harness('gemini', (n, body) => {
-    const last = body.contents.at(-1);
-    const text = last.parts[0].text;
-    if (text && turn < 4) {
-      turn++;
-      return w.final(big('a', 40000));
+    assert.equal(h.errors().length, 0);
+    assert.equal(h.completions().length, 28);
+    let prior = [];
+    const receipts = [];
+    for (const request of h.requests) {
+      const messages = w.items(request);
+      assert.deepEqual(
+        messages.slice(0, prior.length),
+        prior,
+        'each next LLM call includes every preceding message unchanged',
+      );
+      prior = messages;
+      assert.ok(bytes(request) <= 512 * 1024);
     }
-    if (text)
-      return {
-        content: {
-          role: 'model',
-          parts: [
-            { text: big('b', 380000) },
-            { functionCall: { name: 'fly_to', args: {}, id: 'large' } },
-          ],
-        },
-      };
-    return w.final('Done');
+    const messages = w.items(h.requests.at(-1));
+    assert.ok(messages.length > 96);
+    assert.deepEqual(
+      w.userTexts(messages),
+      Array.from({ length: 28 }, (_, i) => `Turn ${i + 1}`),
+    );
+    const calls = new Set();
+    for (const message of messages) {
+      if (provider === 'openai') {
+        for (const call of message.tool_calls || []) calls.add(call.id);
+        if (message.role === 'tool') {
+          assert.ok(calls.delete(message.tool_call_id));
+          receipts.push(JSON.parse(message.content));
+        }
+      } else {
+        for (const part of message.parts) {
+          if (part.functionCall) calls.add(part.functionCall.id);
+          if (part.functionResponse) {
+            assert.ok(calls.delete(part.functionResponse.id));
+            receipts.push(part.functionResponse.response);
+          }
+        }
+      }
+    }
+    assert.deepEqual([...calls], []);
+    assert.equal(receipts.length, 28);
+    for (const result of receipts)
+      assert.deepEqual(
+        result.records,
+        sourceResult.records,
+        'even the oldest source details remain available for follow-up questions',
+      );
+    h.chat.stop();
   });
-  h.chat.start();
-  for (let i = 1; i <= 5; i++) {
-    h.chat.sendText(`Turn ${i}`);
+
+  test(`${provider}: an oversized conversation reports the limit without sending truncated history`, async () => {
+    const w = wire[provider];
+    const big = (char, size) => char.repeat(size);
+    let turn = 0;
+    const h = harness(provider, (n, body) => {
+      const last = w.items(body).at(-1);
+      const text = w.userTexts([last])[0];
+      if (text && turn < 4) {
+        turn++;
+        return w.final(big('a', 40000));
+      }
+      if (text) {
+        const reply = w.calls(1, 'large');
+        if (provider === 'openai') reply.content.content = big('b', 380000);
+        else reply.content.parts.unshift({ text: big('b', 380000) });
+        return reply;
+      }
+      return w.final('Done');
+    });
+    h.chat.start();
+    for (let i = 1; i <= 5; i++) {
+      h.chat.sendText(`Turn ${i}`);
+      await settle();
+    }
+    assert.equal(h.errors().length, 1);
+    assert.equal(
+      h.errors()[0].detail,
+      t(
+        'This conversation is too long to send in full. Start a new chat to continue. Earlier messages have not been removed.',
+      ),
+    );
+    assert.equal(h.completions().length, 4);
+    assert.equal(
+      h.requests.length,
+      5,
+      'the oversized continuation never reaches the provider',
+    );
+    const request = h.requests.at(-1);
+    assert.ok(bytes(request) <= 512 * 1024);
+    assert.deepEqual(w.userTexts(w.items(request)), [
+      'Turn 1',
+      'Turn 2',
+      'Turn 3',
+      'Turn 4',
+      'Turn 5',
+    ]);
+    h.chat.sendText('Continue');
     await settle();
-  }
-  assert.equal(h.errors().length, 0);
-  assert.equal(h.completions().length, 5);
-  const request = h.requests.at(-1);
-  assert.ok(bytes(request) <= 512 * 1024);
-  const texts = w.userTexts(request.contents);
-  assert.equal(texts.at(-1), 'Turn 5');
-  assert.ok(!texts.includes('Turn 1'));
-  assert.equal(request.contents[0].role, 'user');
-  assert.ok(request.contents[0].parts[0].text);
-});
+    assert.equal(
+      h.requests.length,
+      5,
+      'retrying must not silently clear the earlier conversation',
+    );
+    assert.equal(h.errors().length, 2);
+    h.chat.stop();
+  });
+}

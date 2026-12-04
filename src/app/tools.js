@@ -30,6 +30,8 @@ import {
   releaseContinuousRender,
 } from '../renderGovernor.js';
 import { entityRecord, readEntityRecord } from '../data/entityRecords.js';
+import { createChatPlaces } from '../ui/chatPlaces.js';
+import { nextTick } from 'vue';
 
 /**
  * Attach map tools, rendering listeners and the application debug handle.
@@ -275,6 +277,13 @@ export function createApplicationTools({
   defer(() => {
     if (window.__godsEyeView === debug) delete window.__godsEyeView;
   });
+  const contextCard = createContextCardOpener(applicationPinia());
+  const chatPlaces = createChatPlaces({
+    viewer,
+    contextCard,
+    navigate: (fly) => styleManager.runImmediateNavigation('voice', fly),
+  });
+  defer(() => chatPlaces.destroy());
   const voiceCommands = initGevVoiceCommands({
     ...voice,
     floorServices: operations.surface.groundFloor,
@@ -287,7 +296,15 @@ export function createApplicationTools({
     dataManager,
     annotations,
     // A voice or chat selection opens its card in Context, as a click does.
-    contextCard: createContextCardOpener(applicationPinia()),
+    contextCard,
+    presentPlaces: async (result, options) => {
+      await nextTick();
+      // Let the assistant panel's scheduled placement finish before framing.
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+      chatPlaces.show(result, options);
+    },
   });
   defer(() => {
     voiceCommands.stop({ removeUi: true });

@@ -148,6 +148,7 @@ export class StyleManager extends ShellFacade {
     const layerCounts = useLayerCountsStore(pinia);
     this._removeEntityContext = installEntityContext({
       viewer,
+      revealPanel: (panelId) => this.revealPanel(panelId),
       navigateToSelection: (fly) => this.runImmediateNavigation('target', fly),
       getDataManager: () => this._dataManager,
       pinia,

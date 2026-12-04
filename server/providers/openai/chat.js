@@ -39,8 +39,7 @@ function assistantShape(message) {
   );
 }
 function validMessages(messages) {
-  if (!Array.isArray(messages) || !messages.length || messages.length > 96)
-    return false;
+  if (!Array.isArray(messages) || !messages.length) return false;
   let pending = [];
   for (const message of messages) {
     if (!object(message)) return false;

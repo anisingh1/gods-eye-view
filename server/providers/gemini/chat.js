@@ -18,7 +18,6 @@ function validChatContents(contents, names) {
   return (
     Array.isArray(contents) &&
     contents.length > 0 &&
-    contents.length <= 96 &&
     contents.every(
       (content) =>
         object(content) &&

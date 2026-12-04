@@ -84,6 +84,168 @@ const providers = {
   },
 };
 
+for (const [name, provider] of Object.entries(providers)) {
+  test(`${name}: all earlier chat messages reach every backend LLM round beyond 96 messages`, async (t) => {
+    const protocol = (await import('../../../src/voice/textProtocol.js'))
+      .textProtocols[name];
+    const history = Array.from({ length: 55 }, (_, i) => [
+      protocol.user(i === 0 ? 'Find hotels in Delhi' : `Follow-up ${i}`),
+      protocol.note(i === 0 ? 'Hotel Star Villa is in Delhi.' : `Answer ${i}`),
+    ]).flat();
+    history.push(protocol.user('Give me directions to that hotel'));
+    const bodies = [];
+    const f = await fixture(t, provider, async (_url, init) => {
+      const body = JSON.parse(init.body);
+      bodies.push(body);
+      const conversation =
+        name === 'openai' ? body.messages.slice(1) : body.contents;
+      assert.deepEqual(conversation.slice(0, history.length), history);
+      return Response.json(
+        agentReply(
+          name,
+          bodies.length === 1
+            ? [
+                {
+                  name: 'list_data_sources',
+                  args: {},
+                },
+              ]
+            : [],
+        ),
+      );
+    });
+    const response = await f.send(protocol.request(history));
+    assert.equal(response.status, 200);
+    await response.json();
+    assert.equal(bodies.length, 2);
+    const conversation =
+      name === 'openai' ? bodies[1].messages.slice(1) : bodies[1].contents;
+    assert.ok(
+      conversation.length > history.length,
+      'the next model round also includes the current MCP exchange',
+    );
+  });
+
+  test(`${name}: successful MCP directions reach the browser with source geometry`, async (t) => {
+    let rounds = 0;
+    const geometry = [
+      [77.2197, 28.6328],
+      [77.218, 28.64],
+      [77.217754, 28.642178],
+    ];
+    const f = await fixture(
+      t,
+      provider,
+      async () =>
+        Response.json(
+          agentReply(
+            name,
+            ++rounds === 1
+              ? [
+                  {
+                    name: 'plan_route',
+                    args: {
+                      from: { lat: 28.6328, lon: 77.2197 },
+                      to: { lat: 28.642178, lon: 77.217754 },
+                      mode: 'drive',
+                    },
+                  },
+                ]
+              : [],
+          ),
+        ),
+      {
+        connectMcp: (options) =>
+          connectChatMcp({
+            ...options,
+            createServer: (settings) =>
+              createLocalMcpServer({
+                ...settings,
+                fetchImpl: async (url) => {
+                  assert.equal(new URL(url).pathname, '/api/route');
+                  return Response.json({
+                    ok: true,
+                    geometry,
+                    distanceM: 1612,
+                    durationS: 152,
+                  });
+                },
+              }),
+          }),
+      },
+    );
+    const response = await f.send();
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.mapResults[0].tool, 'plan_route');
+    assert.deepEqual(result.mapResults[0].data.path_lon_lat, [
+      [77.2197, 28.6328],
+      [77.218, 28.64],
+      [77.21775, 28.64218],
+    ]);
+    assert.equal(result.mapResults[0].data.distance_m, 1612);
+    assert.equal(rounds, 2);
+  });
+
+  test(`${name}: successful MCP place searches reach the browser as map results`, async (t) => {
+    let rounds = 0;
+    const f = await fixture(
+      t,
+      provider,
+      async () =>
+        Response.json(
+          agentReply(
+            name,
+            ++rounds === 1
+              ? [
+                  {
+                    name: 'search_places',
+                    args: {
+                      query: 'hotels',
+                      area: { lat: 29.47, lon: 79.65, radius_km: 5 },
+                    },
+                  },
+                ]
+              : [],
+          ),
+        ),
+      {
+        connectMcp: (options) =>
+          connectChatMcp({
+            ...options,
+            createServer: (settings) =>
+              createLocalMcpServer({
+                ...settings,
+                fetchImpl: async (url) => {
+                  assert.equal(
+                    new URL(url).pathname,
+                    '/api/google/text-search',
+                  );
+                  return Response.json({
+                    places: [
+                      {
+                        id: 'hotel',
+                        name: 'Hotel',
+                        latitude: 29.47,
+                        longitude: 79.65,
+                      },
+                    ],
+                  });
+                },
+              }),
+          }),
+      },
+    );
+    const response = await f.send();
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.mapResults[0].tool, 'search_places');
+    assert.equal(result.mapResults[0].data.rows[0].id, 'hotel');
+    assert.equal(result.mapResults[0].data.rows[0].lat, 29.47);
+    assert.equal(rounds, 2);
+  });
+}
+
 function agentReply(name, calls = [], text = 'Answer from source data') {
   const response = providers[name].reply();
   if (name === 'openai') {
@@ -1056,7 +1218,18 @@ test('Azure chat completes backend MCP source calls without an OpenAI key on the
         }),
     },
   );
-  const response = await f.send();
+  const history = Array.from({ length: 55 }, (_, i) => [
+    {
+      role: 'user',
+      content: i === 0 ? 'Find hotels in Delhi' : `Follow-up ${i}`,
+    },
+    {
+      role: 'assistant',
+      content: i === 0 ? 'Hotel Star Villa is in Delhi.' : `Answer ${i}`,
+    },
+  ]).flat();
+  history.push({ role: 'user', content: 'Give me directions to that hotel' });
+  const response = await f.send({ messages: history });
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.equal(upstreams.length, 3);
@@ -1068,6 +1241,11 @@ test('Azure chat completes backend MCP source calls without an OpenAI key on the
     assert.equal(headers['api-key'], AZURE_CHAT_ENV.AZURE_OPENAI_API_KEY);
     assert.equal(headers.Authorization, undefined);
     assert.equal(body.model, AZURE_CHAT_ENV.AZURE_OPENAI_DEPLOYMENT);
+    assert.deepEqual(
+      body.messages.slice(1, history.length + 1),
+      history,
+      'every Azure model round carries the complete prior conversation',
+    );
     assert.ok(
       body.tools.some(({ function: tool }) => tool.name === 'read_data_source'),
     );

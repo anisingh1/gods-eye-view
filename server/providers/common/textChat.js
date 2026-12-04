@@ -8,7 +8,12 @@ import { waitForSignal } from '../../../src/sources/requestDeadline.js';
 import { readResponseJsonCapped } from '../../../src/sources/httpBody.js';
 import { isGeminiRequestOriginAllowed } from '../gemini/request.js';
 import { parseUsage, chatSchema } from './textTools.js';
-import { connectChatMcp, MCP_CHAT_GUIDANCE } from './mcpChat.js';
+import {
+  connectChatMcp,
+  MCP_CHAT_GUIDANCE,
+  previousChatPlaces,
+} from './mcpChat.js';
+import { CHAT_LOCATION_TOOL } from '../../../src/voice/chatLocations.js';
 import { textProtocols } from '../../../src/voice/textProtocol.js';
 
 const MAX_BYTES = 512 * 1024;
@@ -166,9 +171,12 @@ export function createTextChatHandler({
       const address = localAddress.includes(':')
         ? `[${localAddress}]`
         : localAddress;
+      const conversation =
+        provider === 'openai' ? body.messages : body.contents;
       const mcp = await connectMcp({
         apiBase: `${encrypted ? 'https' : 'http'}://${address}:${localPort}`,
         signal: lifetime.signal,
+        placeResults: previousChatPlaces(conversation, provider),
       });
       const nativeTools =
         provider === 'openai'
@@ -183,6 +191,7 @@ export function createTextChatHandler({
         ...new Map(
           [
             ...nativeTools.filter(({ name }) => name !== 'analyst_query'),
+            CHAT_LOCATION_TOOL,
             ...mcp.definitions,
           ].map((tool) => [tool.name, tool]),
         ).values(),
@@ -213,10 +222,9 @@ export function createTextChatHandler({
         body.systemInstruction.parts[0].text += MCP_CHAT_GUIDANCE;
       }
       const protocol = textProtocols[provider];
-      const conversation =
-        provider === 'openai' ? body.messages : body.contents;
       const exchanges = [];
       const toolTrace = [];
+      const mapResults = [];
       const lastUser = conversation.findLastIndex((item) =>
         protocol.isUser(item),
       );
@@ -312,7 +320,13 @@ export function createTextChatHandler({
           return reply(502, { error: FAILURE, usage });
         const { content, calls } = protocol.decode(result);
         if (!calls.length || result.invalidCalls?.length)
-          return reply(200, { ...result, usage, exchanges, toolTrace });
+          return reply(200, {
+            ...result,
+            usage,
+            exchanges,
+            toolTrace,
+            mapResults,
+          });
         totalCalls += calls.length;
         if (totalCalls > 16)
           return reply(422, {
@@ -327,6 +341,11 @@ export function createTextChatHandler({
           if (JSON.stringify(result).includes(apiKey))
             return reply(502, { error: FAILURE, usage });
           toolResults.push({ index, result });
+          if (
+            result.ok &&
+            ['search_places', 'places_nearby', 'plan_route'].includes(call.name)
+          )
+            mapResults.push({ tool: call.name, data: result.data });
           toolTrace.push({ tool: call.name, transport: 'mcp', ok: result.ok });
         }
         if (toolResults.length !== calls.length)
@@ -336,6 +355,7 @@ export function createTextChatHandler({
             exchanges,
             toolTrace,
             toolResults,
+            mapResults,
           });
         const completed = [
           content,

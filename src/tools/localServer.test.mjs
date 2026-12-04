@@ -88,6 +88,102 @@ test('command-line arguments are strict', () => {
   assert.throws(() => parseArgs(['--port', '1']), /Unknown argument/);
 });
 
+test('MCP hotel search resolves named areas without a configured Nominatim endpoint', async () => {
+  const requested = [];
+  const server = createLocalMcpServer({
+    apiBase: 'http://127.0.0.1:5000',
+    fetchImpl: async (input) => {
+      const url = new URL(input);
+      requested.push(url);
+      if (url.pathname === '/api/google/geocode')
+        return Response.json({ status: 'REQUEST_DENIED', results: [] });
+      if (url.pathname === '/api/geocode/status')
+        return Response.json({ configured: false });
+      if (url.hostname === 'photon.komoot.io') {
+        assert.equal(url.searchParams.get('q'), 'Mukteshwar');
+        return Response.json({
+          features: [
+            {
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: [79.648, 29.472] },
+              properties: { name: 'Mukteshwar' },
+            },
+          ],
+        });
+      }
+      assert.equal(url.origin, 'http://127.0.0.1:5000');
+      assert.equal(url.pathname, '/api/google/text-search');
+      assert.equal(url.searchParams.get('q'), 'hotels');
+      assert.equal(Number(url.searchParams.get('lat')), 29.472);
+      assert.equal(Number(url.searchParams.get('lon')), 79.648);
+      return Response.json({
+        places: [
+          {
+            id: 'hotel-1',
+            name: 'Mukteshwar hotel',
+            latitude: 29.48,
+            longitude: 79.64,
+          },
+        ],
+      });
+    },
+  });
+  const { result } = await server.handle({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: {
+      name: 'search_places',
+      arguments: { query: 'hotels', area: { place: 'Mukteshwar' } },
+    },
+  });
+  assert.equal(result.isError, false);
+  assert.equal(result.structuredContent.rows[0].name, 'Mukteshwar hotel');
+  assert.ok(requested.some((url) => url.hostname === 'photon.komoot.io'));
+  assert.ok(!requested.some((url) => url.pathname === '/api/geocode'));
+});
+
+test('backend geocoding honours disabled and custom Photon configuration', async (t) => {
+  const previous = process.env.PHOTON_URL;
+  t.after(() => {
+    if (previous === undefined) delete process.env.PHOTON_URL;
+    else process.env.PHOTON_URL = previous;
+  });
+  for (const setting of ['off', 'https://photon.example.test/api/']) {
+    process.env.PHOTON_URL = setting;
+    const requested = [];
+    const server = createLocalMcpServer({
+      apiBase: 'http://127.0.0.1:5000',
+      fetchImpl: async (input) => {
+        const url = new URL(input);
+        requested.push(url);
+        if (url.pathname === '/api/geocode/status')
+          return Response.json({ configured: false });
+        if (url.pathname === '/api/google/geocode')
+          return Response.json({ configured: false, results: [] });
+        assert.equal(url.hostname, 'photon.example.test');
+        return Response.json({ features: [] });
+      },
+    });
+    const { result } = await server.handle({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name: 'search_places',
+        arguments: { query: 'hotels', area: { place: 'Mukteshwar' } },
+      },
+    });
+    assert.equal(result.isError, true);
+    assert.ok(!requested.some((url) => url.hostname === 'photon.komoot.io'));
+    assert.equal(
+      requested.some((url) => url.hostname === 'photon.example.test'),
+      setting !== 'off',
+    );
+    assert.ok(!requested.some((url) => url.pathname === '/api/geocode'));
+  }
+});
+
 test('the stdio log names methods, tools and resources but never arguments', async () => {
   const { describeRequest } = await import('../../server/mcp/stdio.js');
   assert.equal(describeRequest({ method: 'tools/list' }), 'tools/list');

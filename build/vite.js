@@ -6,6 +6,7 @@ import { DEFAULT_ALLOWED_HOSTS, hostCheckPlugin } from './allowedHosts.js';
 import { embedFramingPlugin } from './embed-framing.js';
 import { panelBuildPlugin } from './panel.js';
 import { localeChunksPlugin } from './localeChunks.js';
+import { photonEndpointSetting } from '../src/search/photonSetting.js';
 
 /**
  * The repository root (this file lives at `<root>/build/vite.js`), as a
@@ -25,32 +26,6 @@ export function escapeFsDenyPath(path) {
 }
 
 const REPO_ROOT_GLOB = escapeFsDenyPath(REPO_ROOT);
-
-/**
- * Browser-safe form of the optional Photon endpoint build input. Only https
- * is accepted: the page's connect-src allows no plain-http origin, so an
- * http endpoint would only fail later, silently, in the browser.
- */
-function photonEndpointSetting(value) {
-  if (value === undefined) return undefined;
-  const text = String(value ?? '').trim();
-  if (!text || ['off', 'none', 'disabled'].includes(text.toLowerCase()))
-    return null;
-  try {
-    const url = new URL(text);
-    if (
-      url.protocol !== 'https:' ||
-      url.username ||
-      url.password ||
-      url.search ||
-      url.hash
-    )
-      return null;
-    return url.href;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Content-Security-Policy for every document the dev/preview server serves.

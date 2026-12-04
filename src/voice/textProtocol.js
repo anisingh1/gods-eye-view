@@ -42,26 +42,6 @@ export const textProtocols = {
         })),
       },
     ],
-    compactResult: (item, maxBytes) =>
-      item.role === 'user' && item.parts.some((part) => part.functionResponse)
-        ? {
-            ...item,
-            parts: item.parts.map((part) =>
-              part.functionResponse
-                ? {
-                    ...part,
-                    functionResponse: {
-                      ...part.functionResponse,
-                      response: boundedToolResult(
-                        part.functionResponse.response,
-                        maxBytes,
-                      ),
-                    },
-                  }
-                : part,
-            ),
-          }
-        : item,
   },
   openai: {
     endpoint: '/api/openai/chat',
@@ -99,19 +79,6 @@ export const textProtocols = {
         tool_call_id: call.id,
         content: JSON.stringify(result),
       })),
-    compactResult(item, maxBytes) {
-      if (item.role !== 'tool') return item;
-      let result;
-      try {
-        result = JSON.parse(item.content);
-      } catch {
-        result = { ok: false, error: 'Tool result could not be read' };
-      }
-      return {
-        ...item,
-        content: JSON.stringify(boundedToolResult(result, maxBytes)),
-      };
-    },
   },
 };
 

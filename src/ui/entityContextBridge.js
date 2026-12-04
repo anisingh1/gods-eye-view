@@ -50,6 +50,7 @@ const DEFAULT_RANGE = 8_000;
  * @param {(lat: number, lon: number, options?: {signal?: AbortSignal}) => Promise<object>} [options.spotWeather]
  *   The weather-only service for the unselected view.
  * @param {(fly: () => void) => unknown} [options.navigateToSelection] Hand an explicit row flight to the navigation owner.
+ * @param {(panelId: string) => void} [options.revealPanel] Reveal the selected card's phone sheet.
  * @param {{counts: object}} [options.inspector] The Inspector count owner (createLayerCounts).
  * @returns {() => void} disconnects
  */
@@ -61,6 +62,7 @@ export function installEntityContext({
   regionalBrief,
   spotWeather,
   inspector,
+  revealPanel,
   navigateToSelection = (fly) => fly(),
 }) {
   const store = useEntityCardStore(pinia);
@@ -87,6 +89,7 @@ export function installEntityContext({
     );
     if (button && button.getAttribute('aria-pressed') !== 'true')
       button.click();
+    revealPanel?.('global-context-panel');
   }
 
   /**

@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { createToolServices } from '../../src/tools/services.js';
 import { createSourceDataService } from './sourceData.js';
 import { sharedWildlifeSource } from './wildlife.js';
+import { googleServerApiKey } from '../providers/places/google-key.js';
+import { photonEndpointSetting } from '../../src/search/photonSetting.js';
 
 // Bundled data some sources read by module-relative URL.
 const BUNDLED_DATA = new URL('../../src/data/local_data/', import.meta.url);
@@ -64,6 +66,10 @@ export function createLocalToolServices(options = {}) {
       fetchImpl,
       appUrl: options.apiBase ?? DEFAULT_API_BASE,
       panelKey: options.panelKey,
+      resolveApiKey: googleServerApiKey,
+      geocodingEndpoints: {
+        photon: photonEndpointSetting(process.env.PHOTON_URL),
+      },
     }),
     sourceData: createSourceDataService({
       fetchImpl,

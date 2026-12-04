@@ -219,6 +219,7 @@ export function flyToPresetLocation(viewer, locationId, options = {}) {
     city.viewBounds
   ) {
     return flyToViewportBounds(viewer, city.viewBounds, {
+      pitch: options.pitch,
       duration: options.duration,
       onStart: options.onStart,
       onComplete: options.onComplete,
@@ -367,7 +368,7 @@ export async function searchAndFlyTo(viewer, query, options = {}) {
       if (!mayFly()) return CANCELLED_SEARCH;
       flyToLandmark(viewer, swath.centerLat, swath.centerLng, {
         range: swath.rangeM,
-        pitch: swath.pitchDeg,
+        pitch: options.pitch ?? swath.pitchDeg,
         heading: swath.headingDeg,
         buildingHeight: 0,
         ground: options.ground || null,
@@ -404,6 +405,7 @@ export async function searchAndFlyTo(viewer, query, options = {}) {
       ? placeFramingViewport(viewport, lat, lng, types)
       : viewport;
     const flight = flyToViewportBounds(viewer, framedViewport, {
+      pitch: options.pitch,
       duration,
       navigationMode,
       beforeFly: mayFly,
@@ -453,7 +455,7 @@ export async function searchAndFlyTo(viewer, query, options = {}) {
   if (!mayFly()) return CANCELLED_SEARCH;
   const flight = flyToLandmark(viewer, flyLat, flyLon, {
     range,
-    pitch: buildingPitch(buildingBounds),
+    pitch: options.pitch ?? buildingPitch(buildingBounds),
     heading: 30,
     buildingHeight: 30,
     buildingBounds: isUnavailableCapability(buildingBounds)
@@ -853,6 +855,7 @@ export function pickedPlaceFraming({ lat, lon, types = [], extent = null }) {
 export function flyToPickedPlace(viewer, place, options = {}) {
   const plan = pickedPlaceFraming(place);
   const hooks = {
+    ...(Number.isFinite(options.pitch) ? { pitch: options.pitch } : {}),
     duration: finitePositive(options.duration) || 3.0,
     onStart: options.onStart ?? null,
     onComplete: options.onComplete ?? null,
@@ -948,6 +951,9 @@ function flyToViewportBounds(viewer, viewport, options = {}) {
   cameraOf(viewer).flyTo(
     { rect },
     {
+      ...(Number.isFinite(options.pitch)
+        ? { orientation: { pitch: toRadians(options.pitch) } }
+        : {}),
       durationS: duration,
       endFrame: 'world',
       onComplete: () => {
