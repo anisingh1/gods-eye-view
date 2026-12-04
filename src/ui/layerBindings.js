@@ -9,6 +9,8 @@ import { registerNavigationAuthorityListener } from '../navigationPolicy.js';
 import { WEATHER_PANEL_LAYER_IDS } from './weatherPanel.js';
 import { applicationPinia } from './vueRuntime.js';
 import { useWorldTimeStore } from './stores/worldTime.js';
+import { useLightningLegendStore } from './stores/lightningLegend.js';
+import { presentLayerToggle } from './layerPanel.js';
 
 /** Manager subscriptions and retained layer camera-entry services. */
 export class LayerBindings {
@@ -119,6 +121,8 @@ export class LayerBindings {
     this._updateTrafficSyncChip();
     this._dataManagerUnsubscribe?.();
     this._dataManagerUnsubscribe = null;
+    this._lightningLegendUnsubscribe?.();
+    this._lightningLegendUnsubscribe = null;
     controls._contextControls.connect(this._dataManager);
     const syncPlaybackSource = () =>
       useWorldTimeStore(applicationPinia()).setSatelliteProduct(
@@ -126,10 +130,30 @@ export class LayerBindings {
           ? this._dataManager.getLayerParams('weather-satellite')?.product
           : null,
       );
+    const syncLightningLegend = () => {
+      const lightning = this._dataManager
+        ?.getAll?.()
+        .find(({ id }) => id === 'weather-lightning');
+      useLightningLegendStore(applicationPinia()).publish(
+        lightning && presentLayerToggle(lightning).feedState === 'nominal'
+          ? this._dataManager.layers
+              .get('weather-lightning')
+              ?.module?.getRowControls?.()?.mapLegend ?? null
+          : null,
+      );
+    };
     syncPlaybackSource();
+    syncLightningLegend();
+    this._lightningLegendUnsubscribe = this._dataManager?.subscribeActivity?.(
+      (change) => {
+        if (!change.layerId || change.layerId === 'weather-lightning')
+          syncLightningLegend();
+      },
+    );
     if (typeof this._dataManager?.subscribe === 'function') {
       this._dataManagerUnsubscribe = this._dataManager.subscribe((change) => {
         syncPlaybackSource();
+        syncLightningLegend();
         this._feedback._loadingFeedbackEvent = change;
         this._updateGlobalLoadingFeedback(performance.now());
       });
@@ -151,10 +175,13 @@ export class LayerBindings {
   disconnect() {
     this._dataManagerUnsubscribe?.();
     this._dataManagerUnsubscribe = null;
+    this._lightningLegendUnsubscribe?.();
+    this._lightningLegendUnsubscribe = null;
     this._directionsShellModule?.attachShellServices(null);
     this._directionsShellModule = null;
     this._dataManager = null;
     useWorldTimeStore(applicationPinia()).setSatelliteProduct(null);
+    useLightningLegendStore(applicationPinia()).publish(null);
     this._connectWeatherCamera();
   }
 }

@@ -691,6 +691,23 @@ test('EUMETSAT satellite selection persists locally and in long-form share links
   assert.equal(decodeLayerStateParams(encoded).options['weather-satellite'].product, 'clouds-eumetsat');
 });
 
+test('retired lightning Soft settings restore as Vivid from storage and links', () => {
+  const state = normalizeLayerState({
+    enabledLayerIds: ['weather-lightning'],
+    options: { 'weather-lightning': { opacity: 'light' } },
+  });
+  assert.equal(state.options['weather-lightning'].opacity, 'strong');
+  assert.equal(
+    parseStoredLayerState(serializeStoredLayerState(state)).options['weather-lightning'].opacity,
+    'strong',
+  );
+  assert.equal(
+    decodeLayerStateParams(new URLSearchParams('v=2&l=l&lo=l.o.l'))
+      .options['weather-lightning'].opacity,
+    'strong',
+  );
+});
+
 test('satellite filter strengths and legacy mode codes restore as Clouds only', () => {
   const state = normalizeLayerState({
     enabledLayerIds: ['weather-satellite'],

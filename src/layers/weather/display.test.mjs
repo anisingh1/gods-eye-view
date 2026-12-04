@@ -186,7 +186,10 @@ function assertBuiltIn(layer, product) {
   assert.equal(controls.summary.units, expected.units);
   assert.equal(controls.summary.unitsVerbatim, undefined);
   assert.equal(controls.summary.coverage, expected.coverage);
-  assert.deepEqual(controls.legend, expected.legend);
+  assert.deepEqual(
+    product === 'lightning' ? controls.mapLegend.stops : controls.legend,
+    expected.legend,
+  );
   if (product.startsWith('clouds'))
     assert.equal(controls.info, expected.heading);
   else {
@@ -202,6 +205,10 @@ function assertBuiltIn(layer, product) {
   assert.equal(controls.infoTitle, expected.infoTitle);
   if (product.startsWith('clouds'))
     assert.deepEqual(controls.chips.map(({ label }) => label), ['NOAA', 'EUMETSAT']);
+  else if (product === 'lightning') {
+    assert.deepEqual(controls.chips, []);
+    assert.deepEqual(controls.legend, []);
+  }
   else
     assert.equal(
       controls.chips.find(({ id }) => id === 'coverage').label,
@@ -279,7 +286,7 @@ test('valid display metadata describes the product in the row, legend and stats'
   assert.equal(controls.summary.units, 'flashes/km²/min');
   assert.equal(controls.summary.unitsVerbatim, true);
   assert.equal(controls.summary.coverage, '52°S–52°N');
-  assert.deepEqual(controls.legend, [
+  assert.deepEqual(controls.mapLegend.stops, [
     { label: '0.5', color: '#112233', blurb: '0.5 flashes/km²/min' },
     { label: '2', color: '#445566', blurb: '2 flashes/km²/min' },
     { label: '8+', color: '#AABBCC', blurb: '8+ flashes/km²/min' },
@@ -287,10 +294,7 @@ test('valid display metadata describes the product in the row, legend and stats'
   assert.match(controls.info, /^LIGHTNING DENSITY · 15 min accumulation\n/);
   assert.match(controls.info, /\n52°S–52°N\nColor: flashes\/km²\/min$/);
   assert.equal(controls.infoTitle, EXAMPLE.info);
-  assert.equal(
-    controls.chips.find(({ id }) => id === 'coverage').label,
-    'View coverage',
-  );
+  assert.deepEqual(controls.chips, []);
   const stats = layer.getStats();
   assert.equal(stats.source, 'Example network');
   assert.equal(stats.sourceVerbatim, true);
@@ -367,7 +371,7 @@ test('other display fields fall back on their own', async (t) => {
   const controls = layer.getRowControls();
   assert.equal(controls.summary.coverage, 'Example coverage');
   assert.equal(controls.summary.units, BUILT_IN.lightning.units);
-  assert.deepEqual(controls.legend, BUILT_IN.lightning.legend);
+  assert.deepEqual(controls.mapLegend.stops, BUILT_IN.lightning.legend);
   assert.equal(controls.infoTitle, BUILT_IN.lightning.infoTitle);
   assert.equal(layer.getStats().source, 'Example');
   layer.destroy();

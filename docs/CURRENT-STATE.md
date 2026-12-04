@@ -321,7 +321,7 @@ Above 300 km, outward movement from the controller's configured zoom bindings
 down towards 8° below the Earth's limb. Large steps reach the limb immediately;
 near the active zoom-out ceiling, framing progressively steepens to nadir so
 the full globe is centered rather than sitting below the viewport center.
-the remaining margin eases into place, including after zooming stops or reaches
+The remaining margin eases into place, including after zooming stops or reaches
 the ceiling. Continuous outward inertia is guarded without a time cutoff.
 Two-finger tilts, modifier-specific tilts and other camera gestures cancel the
 correction. A two-finger gesture counts as a pinch zoom only while the finger
@@ -1385,7 +1385,13 @@ Lightning uses NOAA/NWS nowCOAST's public derived 15-minute density product from
 Vaisala NLDN/GLD360, with ten-minute metadata refresh and exact source times.
 Coverage is the Americas/Pacific (110°E across the dateline to 0°, 25°S–80°N),
 not worldwide detections; units are strikes/km²/min ×10³. It is neither raw GLM
-flashes nor a live strike counter. Weather imagery orders scalar context below
+flashes nor a live strike counter. Lightning uses fixed Vivid opacity, with no
+Soft/Vivid or coverage-navigation buttons. Its color scale appears above the
+bottom-right language controls only while the layer's displayed status is ON
+(not OFF, UNAVAILABLE, loading or transitioning), rather than
+inside the layer section; source-provided scale labels and units are retained.
+On phones, where corner controls move to the top, the scale sits below them.
+Weather imagery orders scalar context below
 satellite, radar and lightning consistently across enable and history order.
 
 A weather source can describe its own products (credit, units, coverage,

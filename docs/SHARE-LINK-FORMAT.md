@@ -31,6 +31,8 @@ codes and omitted-value meanings.
 The satellite product option additionally accepts `clouds-eumetsat` (wire code
 `e`) for the global EUMETSAT archive. NOAA remains the default; existing `g`/`r`
 codes and frozen absent meanings are unchanged.
+Lightning density restores retired Soft selections as fixed Vivid opacity;
+the original opacity wire codes remain readable.
 
 Restore ownership is generation-scoped: newer navigation, user camera input,
 or a superseding restore prevents stale camera work from taking over. Layer,

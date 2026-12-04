@@ -309,7 +309,7 @@ const OPTION_GROUPS = Object.freeze({
     booleanOption('dots', 'd', true),
   ]),
   'weather-lightning': Object.freeze([
-    enumOption('opacity', 'o', 'strong', ['light', 'strong'], {
+    enumOption('opacity', 'o', 'strong', ['strong'], {
       light: 'l',
       strong: 's',
     }),

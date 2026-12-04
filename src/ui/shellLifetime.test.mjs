@@ -4,6 +4,8 @@ import { LocationNavigation } from './locationNavigation.js';
 import { LayerBindings } from './layerBindings.js';
 import { bindRenderer } from '../render/rendererOf.js';
 import { worldClock } from '../time/worldClock.js';
+import { applicationPinia } from './vueRuntime.js';
+import { useLightningLegendStore } from './stores/lightningLegend.js';
 
 function replaceWindow(t, value) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -340,6 +342,89 @@ test('attaching the manager reconnects Street Level, so its switch-on requests r
   assert.equal(controls._streetLevelControls.connects, 1);
   owner.stop();
   owner.disconnect();
+});
+
+test('lightning map legend follows enable, metadata, manager replacement and disconnect', (t) => {
+  const { owner, manager } = bindings(t);
+  const store = useLightningLegendStore(applicationPinia());
+  let enabled = false;
+  let notify;
+  let activity;
+  let stats = {};
+  let lifecycleState = 'disabled';
+  let mapLegend = { stops: [{ label: '1', color: '#ffffff' }], units: 'u' };
+  const live = {
+    layers: new Map([
+      ['weather-lightning', { module: { getRowControls: () => ({ mapLegend }) } }],
+    ]),
+    isEnabled: (id) => id === 'weather-lightning' && enabled,
+    getAll: () => [
+      {
+        id: 'weather-lightning',
+        name: 'Lightning density',
+        enabled,
+        lifecycleState,
+        stats,
+      },
+    ],
+    subscribeActivity(callback) {
+      activity = callback;
+      return () => {
+        activity = null;
+      };
+    },
+    subscribe(callback) {
+      notify = callback;
+      return () => {
+        notify = null;
+      };
+    },
+  };
+  t.after(() => {
+    owner.stop();
+    owner.disconnect();
+  });
+  owner.attachDataManager(live);
+  assert.equal(store.legend, null);
+  enabled = true;
+  lifecycleState = 'enabled';
+  notify({});
+  assert.deepEqual(store.legend, mapLegend);
+  for (const unavailable of [
+    { sourceUnavailable: true },
+    { error: 'Feed unavailable', count: 0 },
+    { status: 'unavailable' },
+    { loading: true },
+  ]) {
+    stats = unavailable;
+    activity({ type: 'panel', layerId: 'weather-lightning' });
+    assert.equal(store.legend, null);
+    stats = {};
+    activity({ type: 'panel', layerId: 'weather-lightning' });
+    assert.deepEqual(store.legend, mapLegend);
+  }
+  lifecycleState = 'disabling';
+  notify({});
+  assert.equal(store.legend, null);
+  lifecycleState = 'enabled';
+  notify({});
+  mapLegend = { ...mapLegend, units: 'source units' };
+  notify({});
+  assert.equal(store.legend.units, 'source units');
+  enabled = false;
+  notify({});
+  assert.equal(store.legend, null);
+  enabled = true;
+  notify({});
+  owner.attachDataManager(manager('replacement', false));
+  assert.equal(store.legend, null);
+  assert.equal(notify, null);
+  assert.equal(activity, null);
+  owner.attachDataManager(live);
+  assert.deepEqual(store.legend, mapLegend);
+  owner.disconnect();
+  assert.equal(store.legend, null);
+  assert.equal(activity, null);
 });
 
 test('camera-entry listeners are removed before any asynchronous layer cleanup', (t) => {

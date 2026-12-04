@@ -1914,6 +1914,21 @@ test('satellite inline info shows just its source heading in Live and history, b
   }
 });
 
+test('lightning fixes Vivid opacity and moves its scale out of the row', () => {
+  const h = layerHarness({ id: 'weather-lightning' });
+  assert.equal(h.getAlpha(), 0.8);
+  h.layer.setParams({ opacity: 'light' });
+  assert.equal(h.layer.getParams().opacity, 'strong');
+  assert.equal(h.getAlpha(), 0.8);
+  const controls = h.layer.getRowControls();
+  assert.deepEqual(controls.chips, []);
+  assert.deepEqual(controls.summary.settings, []);
+  assert.deepEqual(controls.summary.actions, []);
+  assert.deepEqual(controls.legend, []);
+  assert.equal(controls.mapLegend.stops.length, 8);
+  h.layer.destroy();
+});
+
 test('satellite Clouds only is fixed without mode buttons or a filter slider', () => {
   const h = layerHarness({ id: 'weather-satellite' });
   assert.equal(h.layer.getParams().infrared, 100);
@@ -2423,7 +2438,11 @@ test('observed descriptors keep configuration only and label satellite clouds by
     assert.equal(controls.summary.sections, undefined);
     assert.deepEqual(
       controls.summary.settings.map(({ label }) => label),
-      id === 'weather-satellite' ? ['SOURCE'] : ['OPACITY'],
+      id === 'weather-satellite'
+        ? ['SOURCE']
+        : id === 'weather-radar'
+          ? ['OPACITY']
+          : [],
     );
     assert.deepEqual(
       controls.summary.settings.flatMap(({ chips }) => chips),
@@ -2431,11 +2450,11 @@ test('observed descriptors keep configuration only and label satellite clouds by
     );
     assert.deepEqual(
       controls.summary.actions,
-      id === 'weather-satellite'
-        ? []
-        : [controls.chips.find(({ id }) => id === 'coverage')],
+      id === 'weather-radar'
+        ? [controls.chips.find(({ id }) => id === 'coverage')]
+        : [],
     );
-    if (id !== 'weather-satellite')
+    if (id === 'weather-radar')
       assert.deepEqual(controls.summary.actions[0].params, { focus: true });
     assert.equal(
       controls.chips.some(({ id }) =>

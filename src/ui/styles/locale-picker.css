@@ -20,6 +20,55 @@
   pointer-events: auto;
 }
 
+#lightning-legend {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: calc(100% + 0.65rem);
+  width: min(19rem, calc(100vw - 2 * var(--corner-screen-gap)));
+  box-sizing: border-box;
+  padding: 0.65rem;
+  color: var(--text-primary);
+  background: var(--menu-bg);
+  border: 1px solid rgba(54, 220, 255, 0.25);
+  border-radius: 0.42rem;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  pointer-events: none;
+}
+
+#lightning-legend h3 {
+  margin: 0 0 0.5rem;
+  font-size: inherit;
+  font-weight: 500;
+}
+
+.lightning-legend-scale {
+  display: flex;
+  direction: ltr;
+}
+
+.lightning-legend-step {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+
+.lightning-legend-color {
+  display: block;
+  height: 0.5rem;
+  margin-bottom: 0.3rem;
+}
+
+.lightning-legend-units {
+  margin-top: 0.4rem;
+  color: var(--text-secondary);
+}
+
+body.mobile-shell #lightning-legend {
+  inset-block-start: calc(100% + 0.65rem);
+  inset-block-end: auto;
+}
+
 .locale-picker {
   position: relative;
   display: flex;

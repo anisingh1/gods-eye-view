@@ -731,7 +731,7 @@ test('full outward zoom centers Earth with a viewport-based ceiling', () => {
       new Cesium.Cartesian4(0, 0, 0, 1),
       new Cesium.Cartesian4(),
     );
-    const offsetY = -(center.y / center.w) * s.scene.canvas.clientHeight / 2;
+    const offsetY = (-(center.y / center.w) * s.scene.canvas.clientHeight) / 2;
     assert.ok(Math.abs(offsetY) < 5, `Earth center offset: ${offsetY}px`);
   } finally {
     s.dispose();

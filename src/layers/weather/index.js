@@ -566,7 +566,7 @@ export function createWeatherLayer({
         layer.source = sourceName ?? `${defaultSource()} · OBSERVED`;
         if (enabled) void layer.update();
       }
-      if (!satellite && ['light', 'strong'].includes(params.opacity)) {
+      if (radar && ['light', 'strong'].includes(params.opacity)) {
         opacity = params.opacity;
         rendering?.setAlpha(opacity === 'light' ? 0.4 : kind().alpha);
       }
@@ -723,6 +723,13 @@ export function createWeatherLayer({
           }`
         : coverageLine;
       const stops = display.legend ?? kind().stops;
+      const legend = stops.map(([label, color]) => ({
+        label: String(label),
+        color,
+        blurb: display.legend
+          ? `${formatScaleLabel(label)} ${display.units}`
+          : kind().blurb(formatScaleLabel(label)),
+      }));
       const infoMotion = motion?.matches
         ? t('Reduced motion · history playback unavailable')
         : '';
@@ -766,14 +773,14 @@ export function createWeatherLayer({
                       ),
               }))
             : []),
-          ...(satellite ? [] : ['light', 'strong']).map((value) => ({
+          ...(radar ? ['light', 'strong'] : []).map((value) => ({
             id: `opacity-${value}`,
             label: value === 'light' ? t('Soft') : t('Vivid'),
             active: opacity === value,
             params: { opacity: value },
             title: t('Image opacity; does not alter the observed values'),
           })),
-          ...(satellite
+          ...(!radar
             ? []
             : [
                 {
@@ -788,13 +795,16 @@ export function createWeatherLayer({
                 },
               ]),
         ],
-        legend: stops.map(([label, color]) => ({
-          label: String(label),
-          color,
-          blurb: display.legend
-            ? `${formatScaleLabel(label)} ${display.units}`
-            : kind().blurb(formatScaleLabel(label)),
-        })),
+        legend: lightning ? [] : legend,
+        ...(lightning
+          ? {
+              mapLegend: {
+                stops: legend,
+                units: display.units ?? 'strikes/km²/min ×10³',
+                unitsVerbatim: display.units !== undefined,
+              },
+            }
+          : {}),
         info: hostHidden
           ? shownHost
           : satellite
@@ -820,13 +830,15 @@ export function createWeatherLayer({
                 chips: controls.chips.filter(({ params }) => params.product),
               },
             ]
-          : [
-              {
-                id: 'opacity',
-                label: t('OPACITY'),
-                chips: controls.chips.filter(({ params }) => params.opacity),
-              },
-            ]),
+          : radar
+            ? [
+                {
+                  id: 'opacity',
+                  label: t('OPACITY'),
+                  chips: controls.chips.filter(({ params }) => params.opacity),
+                },
+              ]
+            : []),
       ];
       controls.summary.actions = controls.chips.filter(
         ({ id }) => id === 'coverage',

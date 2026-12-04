@@ -9,6 +9,8 @@ import { createApp, defineComponent, h, nextTick } from 'vue';
 import { initKeySetup } from '../keySetup.js';
 import { CLOUD_VOICE_AUTH_STORAGE_KEY } from '../voice/cloudVoiceAuth.js';
 import { useProviderSettingsStore } from './stores/providerSettings.js';
+import { useLightningLegendStore } from './stores/lightningLegend.js';
+import { useLocaleStore } from './stores/locale.js';
 import ProviderSettingsView from './views/ProviderSettingsView.vue';
 import { keySetupStatus } from '../keySetupCore.mjs';
 
@@ -90,8 +92,36 @@ async function fixture(t, { status = STATUS, respond = null } = {}) {
   });
   const $ = (selector) => document.querySelector(selector);
   const text = (selector) => $(selector)?.textContent.trim();
-  return { $, text, store, setup, requests, toolbar };
+  return { $, text, store, setup, requests, toolbar, pinia };
 }
+
+test('the lightning scale appears above corner controls independently of provider setup', async (t) => {
+  const { $, text, pinia } = await fixture(t, { status: null });
+  const legend = useLightningLegendStore(pinia);
+  useLocaleStore(pinia).publishPicker({ current: 'en', onSelect() {} });
+  assert.equal($('#lightning-legend'), null);
+  legend.publish({
+    units: 'source flashes/km²/min',
+    unitsVerbatim: true,
+    stops: [
+      { label: '0.1', color: '#FFFFCC' },
+      { label: '300+', color: '#00FF00' },
+    ],
+  });
+  await nextTick();
+  assert.equal($('#lightning-legend').parentElement, $('#corner-actions'));
+  assert.ok($('#locale-picker'));
+  assert.equal(text('.lightning-legend-units'), 'source flashes/km²/min');
+  assert.deepEqual(
+    [...document.querySelectorAll('.lightning-legend-step')].map((step) => step.textContent.trim()),
+    ['0.1', '300+'],
+  );
+  assert.equal($('.lightning-legend-color').style.background, '#FFFFCC');
+  legend.publish(null);
+  await nextTick();
+  assert.equal($('#lightning-legend'), null);
+  assert.ok($('#locale-picker'));
+});
 
 test('an unavailable setup endpoint removes the chip and the dialog', async (t) => {
   const { $ } = await fixture(t, { status: null });
