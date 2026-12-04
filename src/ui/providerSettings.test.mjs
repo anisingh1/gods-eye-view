@@ -113,7 +113,9 @@ test('the lightning scale appears above corner controls independently of provide
   assert.ok($('#locale-picker'));
   assert.equal(text('.lightning-legend-units'), 'source flashes/km²/min');
   assert.deepEqual(
-    [...document.querySelectorAll('.lightning-legend-step')].map((step) => step.textContent.trim()),
+    [...document.querySelectorAll('.lightning-legend-step')].map((step) =>
+      step.textContent.trim(),
+    ),
     ['0.1', '300+'],
   );
   assert.equal($('.lightning-legend-color').style.background, '#FFFFCC');
@@ -228,6 +230,47 @@ test('the chip counts what is missing and the rows render from the status', asyn
     'configured externally',
   );
   assert.equal(firms.querySelector('.key-setup-fields') === null, true);
+});
+
+test('Azure configuration saves its three fields and clears their values after saving', async (t) => {
+  const environment = {
+    AZURE_OPENAI_API_KEY: 'azure-fixture-key',
+    AZURE_OPENAI_ENDPOINT: 'https://fixture.openai.azure.com',
+    AZURE_OPENAI_DEPLOYMENT: 'agent-deployment',
+  };
+  const { $, requests } = await fixture(t, {
+    status: keySetupStatus({}),
+    respond: async () => ({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        saved: Object.keys(environment),
+        status: keySetupStatus(environment),
+      }),
+    }),
+  });
+  const row = $('[data-key-id="azure-openai"]');
+  assert.equal(row.dataset.set, 'false');
+  assert.equal(row.querySelectorAll('input').length, 3);
+  assert.equal(row.querySelector('.key-setup-exposed'), null);
+  for (const [name, value] of Object.entries(environment)) {
+    const field = row.querySelector(`[data-env-var="${name}"]`);
+    field.value = value;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  $('[data-key-setup-apply]').click();
+  await wait();
+  await nextTick();
+  assert.deepEqual(
+    requests.find(({ url }) => url === '/api/setup/keys').body,
+    environment,
+  );
+  assert.equal($('[data-key-id="azure-openai"]').dataset.set, 'true');
+  for (const name of Object.keys(environment))
+    assert.equal(
+      $(`[data-key-id="azure-openai"] [data-env-var="${name}"]`).value,
+      '',
+    );
 });
 
 test('the chip opens the dialog onto its first field; closing fades it and restores the status line', async (t) => {

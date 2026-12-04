@@ -153,6 +153,33 @@ test('subprocess success requires a clean zero exit', () => {
   assert.equal(commandCompletedSuccessfully(null), false);
 });
 
+test('Azure setup requires all three server-only values and never exposes them in status', () => {
+  const environment = {
+    AZURE_OPENAI_API_KEY: 'azure-fixture-key',
+    AZURE_OPENAI_ENDPOINT: 'https://fixture.openai.azure.com',
+    AZURE_OPENAI_DEPLOYMENT: 'agent-deployment',
+  };
+  assert.deepEqual(validateKeySetupUpdates(environment), {
+    ok: true,
+    updates: environment,
+  });
+  const row = keySetupStatus(environment).keys.find(
+    (key) => key.id === 'azure-openai',
+  );
+  assert.equal(row.set, true);
+  assert.equal(row.clientExposed, false);
+  for (const [name, value] of Object.entries(environment)) {
+    assert.ok(row.envVars.includes(name));
+    assert.ok(!JSON.stringify(row).includes(value));
+    assert.equal(
+      keySetupStatus({ ...environment, [name]: '' }).keys.find(
+        (key) => key.id === 'azure-openai',
+      ).set,
+      false,
+    );
+  }
+});
+
 test('Windows owner SID parsing reads only the structured user-SID CSV field', () => {
   const localUser = 'S-1-5-21-1111111111-2222222222-3333333333-1001';
   const entraUser = 'S-1-12-1-1111111111-2222222222-3333333333-4444444444';

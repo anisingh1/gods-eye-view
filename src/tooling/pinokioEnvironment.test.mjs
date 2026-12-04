@@ -22,6 +22,9 @@ const PROVIDER_FIELDS = [
   'GOOGLE_MAPS_SERVER_API_KEY',
   'CESIUM_ION_TOKEN',
   'OPENAI_API_KEY',
+  'AZURE_OPENAI_API_KEY',
+  'AZURE_OPENAI_ENDPOINT',
+  'AZURE_OPENAI_DEPLOYMENT',
   'FIRMS_MAP_KEY',
   'TOMTOM_API_KEY',
   ];
@@ -51,6 +54,9 @@ test('raw app-file values override Pinokio-global values, including blanks', () 
     writeFileSync(filepath, [
       'GOOGLE_MAPS_API_KEY=app-configured',
       'OPENAI_API_KEY=',
+      'AZURE_OPENAI_API_KEY=',
+      'AZURE_OPENAI_ENDPOINT=https://app.openai.azure.com',
+      'AZURE_OPENAI_DEPLOYMENT=app-deployment',
       'GEV_RATELIMIT_OPENAI_PER_MIN=45',
       'GEV_RATELIMIT_GOOGLE_PER_MIN=',
       'PINOKIO_SHARE_CLOUDFLARE=false',
@@ -63,6 +69,9 @@ test('raw app-file values override Pinokio-global values, including blanks', () 
       GOOGLE_MAPS_API_KEY: 'global-google',
       CESIUM_ION_TOKEN: 'global-ion',
       OPENAI_API_KEY: 'global-openai',
+      AZURE_OPENAI_API_KEY: 'global-azure',
+      AZURE_OPENAI_ENDPOINT: 'https://global.openai.azure.com',
+      AZURE_OPENAI_DEPLOYMENT: 'global-deployment',
       GEV_RATELIMIT_OPENAI_PER_MIN: '999',
       GEV_RATELIMIT_GOOGLE_PER_MIN: '999',
       PINOKIO_SHARE_CLOUDFLARE: 'true',
@@ -76,6 +85,9 @@ test('raw app-file values override Pinokio-global values, including blanks', () 
     assert.equal(environment.GOOGLE_MAPS_API_KEY, 'app-configured');
     assert.equal(environment.CESIUM_ION_TOKEN, '');
     assert.equal(environment.OPENAI_API_KEY, '');
+    assert.equal(environment.AZURE_OPENAI_API_KEY, '');
+    assert.equal(environment.AZURE_OPENAI_ENDPOINT, 'https://app.openai.azure.com');
+    assert.equal(environment.AZURE_OPENAI_DEPLOYMENT, 'app-deployment');
     assert.equal(environment.GEV_RATELIMIT_OPENAI_PER_MIN, '45');
     assert.equal(environment.GEV_RATELIMIT_GOOGLE_PER_MIN, '');
     assert.equal(environment.PINOKIO_SHARE_CLOUDFLARE, 'false');

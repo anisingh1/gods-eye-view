@@ -431,9 +431,13 @@ export function createTextChat({
     } catch (error) {
       recordUsage(null);
       fail(
-        error?.code === 'API_KEY_MISSING'
+        error?.code === 'API_KEY_MISSING' ||
+          error?.code === 'AZURE_OPENAI_CONFIG_INVALID'
           ? t('Needs {envVars} — add it in Provider Settings', {
-              envVars: protocol.keyEnv,
+              envVars:
+                error?.code === 'AZURE_OPENAI_CONFIG_INVALID'
+                  ? 'AZURE_OPENAI_ENDPOINT + AZURE_OPENAI_DEPLOYMENT'
+                  : protocol.keyEnv,
             })
           : error?.code === 'CODEX_OAUTH_REQUIRED'
             ? t(

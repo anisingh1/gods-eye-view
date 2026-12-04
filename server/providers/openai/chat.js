@@ -65,6 +65,26 @@ function validMessages(messages) {
   return !pending.length;
 }
 
+function azureChatEndpoint(value) {
+  const endpoint = String(value || '').trim();
+  if (!URL.canParse(endpoint)) return null;
+  const url = new URL(endpoint);
+  if (
+    url.protocol !== 'https:' ||
+    !/^[a-z0-9][a-z0-9-]*\.(?:openai\.azure\.com|services\.ai\.azure\.com)$/.test(
+      url.hostname,
+    ) ||
+    url.port ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    !['/', '/openai/v1', '/openai/v1/'].includes(url.pathname)
+  )
+    return null;
+  return `${url.origin}/openai/v1/chat/completions`;
+}
+
 export function createOpenAiChatHandler({
   annotationGuidance,
   tools = GEV_REALTIME_TOOLS,
@@ -81,12 +101,31 @@ export function createOpenAiChatHandler({
     ...options,
     provider: 'openai',
     resolveApiKey,
+    resolveCredentials() {
+      const azureKey = String(environment.AZURE_OPENAI_API_KEY || '').trim();
+      if (!azureKey)
+        return {
+          apiKey: resolveApiKey(),
+          model: resolveChatModel(),
+          endpoint: 'https://api.openai.com/v1/chat/completions',
+          azure: false,
+        };
+      const endpoint = azureChatEndpoint(environment.AZURE_OPENAI_ENDPOINT);
+      const model = String(environment.AZURE_OPENAI_DEPLOYMENT || '').trim();
+      if (!endpoint || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/.test(model))
+        return {
+          error:
+            'Configure AZURE_OPENAI_ENDPOINT as an HTTPS Azure resource URL and AZURE_OPENAI_DEPLOYMENT as a chat deployment name in Provider Settings.',
+          code: 'AZURE_OPENAI_CONFIG_INVALID',
+        };
+      return { apiKey: azureKey, endpoint, model, azure: true };
+    },
     resolveProviderRateLimit,
     providerPerMin: OPENAI_DEFAULT_PER_MIN,
     // Chat can only bill the API key, which this operator lock forbids.
     refuse() {
       let error =
-        'ChatGPT OAuth is required by GEV_PREFER_CODEX_OAUTH, and typed OpenAI chat needs an API key.';
+        'ChatGPT OAuth is required by GEV_PREFER_CODEX_OAUTH, and typed OpenAI/Azure OpenAI chat needs an API key.';
       try {
         if (!preferCodexOAuth(environment)) return null;
       } catch (invalid) {
@@ -94,11 +133,11 @@ export function createOpenAiChatHandler({
       }
       return { error, code: 'CODEX_OAUTH_REQUIRED' };
     },
-    prepare(input) {
-      const model = String(resolveChatModel()).trim();
+    prepare(input, credentials) {
+      const model = String(credentials.model).trim();
       if (
         !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/.test(model) ||
-        /realtime|audio|tts/i.test(model)
+        (!credentials.azure && /realtime|audio|tts/i.test(model))
       )
         return { errorStatus: 503 };
       if (
@@ -109,8 +148,11 @@ export function createOpenAiChatHandler({
         return null;
       const overpass = overpassConfigured();
       return {
-        endpoint: 'https://api.openai.com/v1/chat/completions',
-        headers: (key) => ({ Authorization: `Bearer ${key}` }),
+        endpoint: credentials.endpoint,
+        headers: (key) =>
+          credentials.azure
+            ? { 'api-key': key }
+            : { Authorization: `Bearer ${key}` },
         body: {
           model,
           n: 1,

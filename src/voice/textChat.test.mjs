@@ -300,6 +300,13 @@ for (const provider of ['openai', 'gemini']) {
         }),
     ],
     [
+      'AZURE_OPENAI_CONFIG_INVALID',
+      () =>
+        t('Needs {envVars} — add it in Provider Settings', {
+          envVars: 'AZURE_OPENAI_ENDPOINT + AZURE_OPENAI_DEPLOYMENT',
+        }),
+    ],
+    [
       'CODEX_OAUTH_REQUIRED',
       () =>
         t(

@@ -70,6 +70,18 @@ export const KEY_SETUP_KEYS = Object.freeze([
     tier: 'metered',
   }),
   Object.freeze({
+    id: 'azure-openai',
+    title: 'AZURE OPENAI', // i18n-ignore: provider product name
+    unlocks: msg('Chat'),
+    getUrl: 'https://ai.azure.com/',
+    envVars: Object.freeze([
+      'AZURE_OPENAI_API_KEY',
+      'AZURE_OPENAI_ENDPOINT',
+      'AZURE_OPENAI_DEPLOYMENT',
+    ]),
+    tier: 'metered',
+  }),
+  Object.freeze({
     id: 'gemini',
     title: 'GEMINI', // i18n-ignore: provider product name
     unlocks: msg('Gemini Live voice control'),

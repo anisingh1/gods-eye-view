@@ -4845,7 +4845,7 @@ Automatic Voice Preview uses output from the active mounted provider, including 
 Typed chat sits beside voice in the dock. Chat replies are silent and never
 request microphone access. The first message connects with the selected
 provider and runs the same map actions as voice through each provider's text
-API: OpenAI uses `OPENAI_CHAT_MODEL` (default `gpt-4.1-mini`) and needs an API
+API: OpenAI normally uses `OPENAI_CHAT_MODEL` (default `gpt-4.1-mini`) and needs an API
 key; Gemini sends a text-only `generateContent` request with
 `GEMINI_CHAT_MODEL` (default `gemini-3.5-flash-lite`) and never starts Live.
 Only one mode runs at a time: the microphone closes chat, and opening chat
@@ -4855,6 +4855,16 @@ to four map-layer references or UTF-8 TXT, Markdown, CSV, JSON and GeoJSON
 files, 10 KB in total, sent only with the message; a layer reference names
 the layer without exporting its records. The conversation and recent commands
 stay in memory for the page.
+
+With the OpenAI UI provider selected, a nonempty `AZURE_OPENAI_API_KEY`
+instead routes typed chat to Azure OpenAI's v1 Chat Completions API.
+`AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_DEPLOYMENT` are required; all three
+can be saved in the Azure OpenAI row in Provider Settings. The deployment
+name replaces `OPENAI_CHAT_MODEL`, and credentials remain server-side.
+Invalid Azure configuration fails explicitly without billing OpenAI as a
+fallback. Each request keeps one connection through all MCP/model rounds;
+existing quotas, deadlines, tool budgets and the OAuth-only lock still apply.
+Realtime voice and HUD summaries retain their existing OpenAI configuration.
 
 Typed data queries now execute in a backend agent through MCP discovery and
 `tools/call`, independently of enabled map layers. Both providers can use

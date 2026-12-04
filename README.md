@@ -372,6 +372,22 @@ Changing provider ends the current conversation. If voice is on, the new provide
 
 Next to the mic, **CHAT** opens a typed chat with silent replies. It uses the selected provider and the same map actions, and never asks for the microphone. OpenAI chat needs an API key (`OPENAI_CHAT_MODEL`), so it is off while `GEV_PREFER_CODEX_OAUTH` pins OpenAI to ChatGPT OAuth; Gemini chat uses a separate text model (`GEMINI_CHAT_MODEL`). Chat and voice panels share the left panels' glass surface and sit above the dock or dock to the right.
 
+**Azure OpenAI for agentic chat:** add `AZURE_OPENAI_API_KEY`,
+`AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_DEPLOYMENT` under **AZURE OPENAI**
+in Provider Settings or your server environment. Keep **AI Provider → OpenAI**
+selected. A nonempty Azure key automatically selects Azure for typed chat and
+the same backend MCP tool loop, taking precedence over `OPENAI_API_KEY`.
+For example, set the endpoint to `https://your-resource.openai.azure.com`
+and the deployment to your deployed chat model's name. Foundry resource hosts
+ending in `.services.ai.azure.com` and `/openai/v1/` base URLs also work.
+This uses [Azure's v1 API](https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle),
+so no dated API version is required. Invalid or incomplete Azure configuration
+fails explicitly, without falling back to OpenAI. Remove the Azure key to use
+OpenAI again. Credentials remain server-side; the existing rate limits,
+tool budgets, cancellation, and `GEV_PREFER_CODEX_OAUTH` lock still apply.
+Realtime voice and HUD summaries are unchanged and still need their existing
+OpenAI configuration.
+
 Typed chat's backend agent discovers and invokes data tools through MCP,
 without requiring their map layers to be enabled. It can combine multiple
 source queries before answering; camera and other UI actions remain browser-owned.

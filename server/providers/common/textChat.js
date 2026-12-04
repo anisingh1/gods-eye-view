@@ -56,6 +56,7 @@ export function createTextChatHandler({
   parse,
   fetchImpl = (...args) => fetch(...args),
   resolveApiKey,
+  resolveCredentials = () => ({ apiKey: resolveApiKey() }),
   resolveHost = () => process.env.HOST,
   resolveAllowedHosts = () => process.env.GEV_ALLOWED_HOSTS,
   resolveRateLimit = () =>
@@ -114,7 +115,11 @@ export function createTextChatHandler({
         return reply(403, FAILURE);
       const refusal = refuse();
       if (refusal) return reply(503, refusal.error, refusal.code);
-      const apiKey = String(resolveApiKey() || '').trim();
+      // Keep every MCP/model round on the same connection during key rotation.
+      const credentials = resolveCredentials();
+      if (credentials.error)
+        return reply(503, credentials.error, credentials.code);
+      const apiKey = String(credentials.apiKey || '').trim();
       if (!apiKey)
         return reply(
           503,
@@ -152,7 +157,7 @@ export function createTextChatHandler({
       } catch {
         return reply(400, FAILURE);
       }
-      const prepared = prepare(input);
+      const prepared = prepare(input, credentials);
       if (!prepared) return reply(400, FAILURE);
       if (prepared.errorStatus) return reply(prepared.errorStatus, FAILURE);
       const { endpoint, body, headers } = prepared;

@@ -995,6 +995,189 @@ test('chat throttles read their own variables and fall back per provider', async
   assert.equal(await allowed(providers.gemini, 6), 6);
 });
 
+const AZURE_CHAT_ENV = {
+  AZURE_OPENAI_API_KEY: 'azure-fixture-key',
+  AZURE_OPENAI_ENDPOINT: 'https://fixture.openai.azure.com',
+  AZURE_OPENAI_DEPLOYMENT: 'agent-deployment',
+};
+
+test('Azure chat completes backend MCP source calls without an OpenAI key on the same connection', async (t) => {
+  const environment = { ...AZURE_CHAT_ENV };
+  const upstreams = [];
+  const sourceRequests = [];
+  const planned = [
+    { name: 'list_data_sources', args: {} },
+    {
+      name: 'read_data_source',
+      args: {
+        source: 'gnss-integrity',
+        operation: 'snapshot',
+        parameters: { lat: 10, lon: 20 },
+      },
+    },
+  ];
+  const f = await fixture(
+    t,
+    providers.openai,
+    async (url, init) => {
+      upstreams.push({
+        url,
+        headers: init.headers,
+        body: JSON.parse(init.body),
+      });
+      Object.assign(environment, {
+        AZURE_OPENAI_API_KEY: 'rotated-fixture-key',
+        AZURE_OPENAI_ENDPOINT: 'https://next.services.ai.azure.com',
+        AZURE_OPENAI_DEPLOYMENT: 'next-deployment',
+      });
+      return Response.json(
+        agentReply(
+          'openai',
+          planned[upstreams.length - 1] ? [planned[upstreams.length - 1]] : [],
+        ),
+      );
+    },
+    {
+      environment,
+      resolveApiKey: () => '',
+      connectMcp: (options) =>
+        connectChatMcp({
+          ...options,
+          createServer: (settings) =>
+            createLocalMcpServer({
+              ...settings,
+              fetchImpl: async (url) => {
+                sourceRequests.push(String(url));
+                return Response.json({
+                  rows: [{ lat: 10, lon: 20, score: 0.3 }],
+                });
+              },
+            }),
+        }),
+    },
+  );
+  const response = await f.send();
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(upstreams.length, 3);
+  for (const { url, headers, body } of upstreams) {
+    assert.equal(
+      url,
+      'https://fixture.openai.azure.com/openai/v1/chat/completions',
+    );
+    assert.equal(headers['api-key'], AZURE_CHAT_ENV.AZURE_OPENAI_API_KEY);
+    assert.equal(headers.Authorization, undefined);
+    assert.equal(body.model, AZURE_CHAT_ENV.AZURE_OPENAI_DEPLOYMENT);
+    assert.ok(
+      body.tools.some(({ function: tool }) => tool.name === 'read_data_source'),
+    );
+  }
+  assert.deepEqual(
+    result.toolTrace,
+    planned.map(({ name }) => ({
+      tool: name,
+      transport: 'mcp',
+      ok: true,
+    })),
+  );
+  assert.deepEqual(sourceRequests, [
+    `${f.origin}/api/gnss-integrity?lat=10&lon=20`,
+  ]);
+  assert.equal(result.usage.totalTokens, 30);
+  assert.ok(
+    !JSON.stringify(result).includes(AZURE_CHAT_ENV.AZURE_OPENAI_API_KEY),
+  );
+});
+
+test('Azure accepts resource and v1 base endpoints and uses deployment names verbatim', async (t) => {
+  for (const endpoint of [
+    'https://fixture.openai.azure.com/',
+    'https://fixture.openai.azure.com/openai/v1/',
+    'https://fixture.services.ai.azure.com/openai/v1',
+  ]) {
+    const f = await fixture(t, providers.openai, undefined, {
+      environment: {
+        ...AZURE_CHAT_ENV,
+        AZURE_OPENAI_ENDPOINT: endpoint,
+        AZURE_OPENAI_DEPLOYMENT: 'realtime-team-text-chat',
+      },
+    });
+    assert.equal((await f.send()).status, 200);
+    assert.equal(f.calls[0].body.model, 'realtime-team-text-chat');
+    assert.equal(
+      new URL(f.calls[0].url).pathname,
+      '/openai/v1/chat/completions',
+    );
+  }
+});
+
+test('incomplete or unsafe Azure configuration never falls back to the OpenAI key', async (t) => {
+  for (const override of [
+    { AZURE_OPENAI_ENDPOINT: '' },
+    { AZURE_OPENAI_DEPLOYMENT: '' },
+    { AZURE_OPENAI_DEPLOYMENT: 'not a deployment' },
+    ...[
+      'not-a-url',
+      'http://fixture.openai.azure.com',
+      'https://api.openai.com',
+      'https://fixture.openai.azure.com.attacker.test',
+      'https://user:password@fixture.openai.azure.com',
+      'https://fixture.openai.azure.com:8443',
+      'https://fixture.openai.azure.com/other/path',
+      'https://fixture.openai.azure.com/?api-version=old',
+      'https://fixture.openai.azure.com/#fragment',
+    ].map((endpoint) => ({ AZURE_OPENAI_ENDPOINT: endpoint })),
+  ]) {
+    const f = await fixture(t, providers.openai, undefined, {
+      environment: { ...AZURE_CHAT_ENV, ...override },
+    });
+    const response = await f.send();
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'AZURE_OPENAI_CONFIG_INVALID');
+    assert.equal(f.calls.length, 0);
+  }
+});
+
+test('an absent Azure key preserves the existing OpenAI route and authorization', async (t) => {
+  const f = await fixture(t, providers.openai, undefined, {
+    environment: { ...AZURE_CHAT_ENV, AZURE_OPENAI_API_KEY: ' ' },
+  });
+  assert.equal((await f.send()).status, 200);
+  assert.equal(f.calls[0].url, 'https://api.openai.com/v1/chat/completions');
+  assert.equal(f.calls[0].options.headers.Authorization, 'Bearer fixture-only');
+  assert.equal(f.calls[0].options.headers['api-key'], undefined);
+});
+
+test('a rejected Azure key fails closed and uses the existing rejected-key cooldown', async (t) => {
+  const upstreams = [];
+  const f = await fixture(
+    t,
+    providers.openai,
+    async (url) => {
+      upstreams.push(url);
+      return Response.json({}, { status: 401 });
+    },
+    { environment: { ...AZURE_CHAT_ENV } },
+  );
+  assert.equal((await f.send()).status, 502);
+  const cooling = await f.send();
+  assert.equal(cooling.status, 502);
+  assert.equal((await cooling.json()).code, 'API_KEY_REJECTED');
+  assert.deepEqual(upstreams, [
+    'https://fixture.openai.azure.com/openai/v1/chat/completions',
+  ]);
+});
+
+test('the ChatGPT OAuth lock also refuses Azure chat', async (t) => {
+  const f = await fixture(t, providers.openai, undefined, {
+    environment: { ...AZURE_CHAT_ENV, GEV_PREFER_CODEX_OAUTH: 'true' },
+  });
+  const response = await f.send();
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'CODEX_OAUTH_REQUIRED');
+  assert.equal(f.calls.length, 0);
+});
+
 test('the ChatGPT OAuth lock refuses OpenAI chat but not Gemini chat', async (t) => {
   for (const [value, code] of [
     ['true', 'CODEX_OAUTH_REQUIRED'],
