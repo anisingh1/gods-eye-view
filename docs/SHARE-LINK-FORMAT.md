@@ -175,7 +175,7 @@ entry when the sender has no opinion about that panel.
 | 4   | `recent-imagery-panel`            | `i`        | Expanded            |
 | 5   | `street-level-panel`              | `t`        | Collapsed           |
 | 6   | `radio-panel`                     | `r`        | Collapsed           |
-| 7   | `scene-panel`                     | `s`        | Collapsed           |
+| 7   | `scene-panel` (retired Authoring) | `s`        | Collapsed           |
 | 8   | `global-context-panel`            | `g`        | Collapsed           |
 | 9   | `pp-toggles`                      | `p`        | Collapsed           |
 

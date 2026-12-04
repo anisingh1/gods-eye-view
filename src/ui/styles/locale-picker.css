@@ -291,8 +291,7 @@ body.mobile-shell #lightning-legend {
 .locale-picker-empty[hidden] {
   display: none;
 }
-body.recording-mode #corner-actions,
-body.scene-playback-mode #corner-actions {
+body.recording-mode #corner-actions {
   display: none;
 }
 

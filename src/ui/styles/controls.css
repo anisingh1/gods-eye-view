@@ -165,7 +165,6 @@ html:not([lang='en']):not(:lang(zh)):not(:lang(ja))
     :where(
       .data-panel-inner,
       .utilities-panel-inner,
-      .scene-panel-inner,
       .weather-panel-inner,
       .recent-imagery-panel-inner,
       .street-level-panel-inner,
@@ -181,7 +180,6 @@ html:not([lang='en']):not(:lang(zh)):not(:lang(ja))
     :where(
       .data-panel-inner,
       .utilities-panel-inner,
-      .scene-panel-inner,
       .weather-panel-inner,
       .recent-imagery-panel-inner,
       .street-level-panel-inner,

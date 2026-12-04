@@ -129,6 +129,7 @@ export const SHARE_VIEW_PANELS = freezeAll([
   },
   {
     number: 7,
+    // Retired Authoring panel: keep its slot frozen for existing share links.
     id: 'scene-panel',
     token: 's',
     pinnable: false,

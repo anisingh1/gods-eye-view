@@ -382,16 +382,15 @@ camera last moved. Limb glow, and a surface sliver up to about one grid cell
 thick (some 50 px on a 900 px tall frame), can count as out of view. The
 zoom-out guard above keeps wheel and pinch zoom-outs in view; this catches the
 other ways a move can end looking away, such as a saved or shared view that did.
-Views with more surface than that, such as oblique high-altitude Director shots,
+Views with more surface than that, such as oblique high-altitude camera poses,
 are left as they are, and so are tracked or locked cameras, a camera flight in
-progress, a Director scene while it plays (holds included), a pointer held
+progress, a pointer held
 down on the globe (a drag held still; with several fingers down, until the
-last is released); a check a flight, scene or
+last is released); a check a flight or
 held pointer defers runs once it ends. A release outside the window that the
 page never sees counts as given once the window loses focus, the page is
 hidden, the canvas loses the pointer's capture, or the pointer moves with no
-button down. A Director
-shot loaded or replayed outside a run is not a playing scene. A view that loses
+button down. A view that loses
 its surface without a camera move (a resize, or turning the scope on) is left as
 it is until the next move. A voice turn requested while the camera is tracked is
 judged by the pose voice's release of the follow camera will leave, before that
@@ -834,7 +833,7 @@ The map is normal and unfiltered, the Minimal HUD is visible and the scope is
 transparent with no mask. Atmosphere and stars are on; Sun, Moon and Milky Way
 are off. Bloom is off, sharpen is on at 0.8, and rendering has a hard 60 FPS
 ceiling. These are fixed policy, not user settings, and cannot be changed by
-saved links, scenes or reset. Day & Night lighting remains toggleable and
+saved links or reset. Day & Night lighting remains toggleable and
 remembered in Data Layers.
 
 Detection starts at DENSE 75, ELASTIC allocation, fade 7% and outside opacity
@@ -852,7 +851,7 @@ that omit that attribute retain the complete view.
 Visual and Street Level remain in the left tools.
 
 Visual (`#pp-toggles`, the display settings, rail item `palette`) is the last
-panel of the left column, after Data Layers, Utilities, Street Level and Authoring, and
+panel of the left column, after Data Layers, Utilities and Street Level, and
 opens from the left rail like them (`PanelLayoutController`, falling back to
 the right column in a host without a left stack). Context leads the right
 column; hosts with auxiliary readouts place those panels after it.
@@ -1508,98 +1507,29 @@ dev server, counts real throttles with their headers as evidence, synthesises
 throttles with `--inject N` when the upstream is not throttling, and fails if
 a throttled tile never loads.
 
-## Director documents and imports
+## Scene authoring removal
 
-Director imports open a non-mutating preview before Apply. EDIT DETAILS
-authors validated anchor, camera, pack and interaction drafts; SHARE SCENE exports
-a selected scene or a bounded bundle of explicitly chosen pack files. Bundled
-bytes remain in memory until replacement/teardown and require reimport after a
-page reload. Stop releases rendering while retaining replay bytes. Cancellation
-and stale drafts cannot replace newer project state. See [authoring and sharing](DIRECTOR-SHARING.md).
+The app no longer installs scene authoring, capture, editing, import/export,
+playback, keyboard shortcuts or scene-control agent actions. Ordinary map
+navigation, recording, data layers and MCP data queries remain available.
+Saved scene projects in browser storage are not read or modified.
 
-Director version-6 documents add bounded, scene-local feature actions. Settled
-LOAD/seek exposes keyboard-accessible text/source cards, anchor focus, explicit
-shot transitions and admitted layer state changes. Pointer claims take priority;
-Stop/replacement/teardown cancel pending actions and release handlers and UI.
-Same-shot seeks rebuild selected packs and restore declared layer baselines.
-See [scene actions](DIRECTOR-INTERACTIONS.md).
+## Nepal Flood Incident data
 
-Director version-5 documents add scene-local data-pack manifests and per-shot
-selection. Registered sources acquire bounded, cancellable assets separately from
-GeoJSON, PNG and manually played media presentation. Storage paths, attribution
-and geographic placement remain distinct; Stop/replacement releases resources.
-Import acquires nothing. See [data packs](DIRECTOR-DATA-PACKS.md).
+The Nepal Flood Incident evidence remains available through its MCP query tool
+and independent event layers. The authored tour, saved shots and scene playback
+have been removed.
 
-The asset directory source rejects with the caller's abort reason if
-cancellation arrives during any read, including the final one, or while the
-reader is being released.
+The bundled evidence includes historical 2021 and post-event 2026 imagery, not
+an isolated before/after measurement. The flood path is schematic, not a hazard
+model. Source attribution and original witness-media links remain available;
+the public pack bundles no witness clips. See
+`public/events/bhote-koshi-2026/README.md` for provenance and non-commercial terms.
 
-Director version-4 documents add named geographic anchors and optional explicit
-camera moves with easing, duration and holds. Playback and seek share one
-coordinate sampler; navigation/manual input revokes authored motion and pending
-holds. Anchor heights and explicit endpoints require the WGS84 ellipsoid
-reference. Legacy projects keep their ordinary flights, content and edits.
-Seeking between ordinary camera poses uses the shortest longitude arc across the
-dateline while preserving both authored endpoint longitudes, and turns heading
-and roll the short way for any authored angles.
-A seek to a shot's start, as a shot action makes, selects that shot rather than
-the end of the previous one.
-Same-shot seeking restores declared layer visibility after a manual toggle,
-including one still in flight, by reconciling only the changed layers through
-the cancellable layer admission path. Refused restoration reports a failed
-seek and keeps the last settled position. Undeclared operator layers remain
-untouched, and the shot is not rebuilt.
-See [camera directions](DIRECTOR-CAMERA.md).
-
-An opt-in offline [Blender camera bridge](BLENDER-CAMERAS.md) exports a saved
-Director scene as a camera-only USD stage (`.usda`) with Director seek
-interpolation and runtime shot timing; format, units and limits are in that guide.
-
-Director's ordered shot runner is exported independently of rendering, UI,
-storage and scene content. The scene controller supplies an adapter for
-visual/layer state, camera travel, media holds and release.
-Pure authored-time/seek calculations and a playback clock own timing,
-hold deadlines and subscriptions. Stop immediately clears timers and settles
-holds; stale tick callbacks cannot publish into a replacement. Registered pack
-rules own presentation overrides and Nepal map fallback without changing saved
-shots or content. Scene-document validation and legacy migration have separate
-owners. Invalid imports preserve the current project; unreadable saved projects
-are protected from fallback writes. Version 7 rejects removed Stories metadata and retired visual fields explicitly.
-Supported earlier project files, including version 6 drafts, retain zero pitch,
-low camera heights and detection edits. See [the document contract](SCENE-DOCUMENT.md);
-see [Director](DIRECTOR.md) for camera, pack, action and sharing support.
-
-Animated scene cards sample their optional scale, opacity and leader callbacks once per projected frame. A failed callback suppresses that frame and can recover on the next one; ordinary layers keep the shared projection path without animation evaluation.
-
-## Nepal Flood Incident scene
-
-Nepal Flood Incident is available in Authoring, with a 25-shot sequence, geographic labels, an event panel, scene scrubbing and shot playback. Comparison shots use Esri beneath Vantor imagery. Other Nepal shots use Google 3D when its tileset is available and fall back to Esri otherwise; without an ion token, the map stack uses Re:Earth terrain. Saved shots retain their authored camera and map preferences across keyed and keyless runtimes. The bundled pack contains historical 2021 and post-event 2026 imagery, not an isolated before/after measurement; the animated flood path is schematic, not a hazard model. Witness media opens or embeds original sources without bundled clips. See `public/events/bhote-koshi-2026/README.md` for provenance and non-commercial data terms.
-
-Nepal Flood Incident is accessed through Authoring. Its flood and locator components remain registered for scene playback but are hidden from the Data Layers menu. Closing the event stops the active scene, including pending loads and media. The default catalog does not install a separate reconstruction scene.
-
-Nepal media preloads survive repeated camera-flight updates, but Stop, event disable and replacement remove abandoned frames and revoke pending Facebook sessions. Fallback evidence-card clicks respect the shared drawing-tool pointer lease.
-
-In the Pinokio browser shell, Nepal provider embeds and hidden preloads are
-disabled before creating frames or loading provider SDKs, because the shell can
-redirect iframe navigation to an external browser. Source-linked cards
-stay available, and Open Original is an explicit action. Optional approved
-local clips use the fallback; the public pack bundles no witness
-clips. Chrome and Safari retain embeds even when visiting a Pinokio-launched
-server. This compatibility fallback does not repair Pinokio's navigation handler.
-
-Nepal flood lines classify the active terrain or photoreal surface, and the surge marker follows that surface. Route coordinates stay geographic; dynamic lines do not rely on unsupported depth-failure materials. Later media-only shots keep their completed source-path history throughout arrival and card reveal.
-
-Scene Stop, replacement, seek, and teardown revoke the Upper Valley locator's delayed camera approach and orbit while preserving its visible callout. A revoked timer or camera callback cannot start another flight or interfere with a newer shot.
-
-Nepal scene ownership follows the parameters prepared by the public layer manager before activation, without depending on enable-time origin metadata. Enabling a scene beat preserves its selected map and camera; passive restoration does not schedule standalone playback.
-
-The Nepal overview route and lake-shot trail share the river-centerline starting point nearest Debris-Dammed Lake. No earlier upstream section is included; evidence pins remain separate from the schematic river geometry.
-
-The event panel omits the WITNESS shortcut. Shot media, source attribution, Open Original links and corridor navigation remain available.
-
-The Mailung Bazzar, Dandaguan YouTube embed follows the provider's playback clock through 0:07, then the scene advances after its 0.65-second media exit. The controller reconciles provider state and source time when the API attaches and while waiting for playback, including missed PLAYING notifications and an already-ended clip. Startup is bounded to five seconds, and stalled playback has a bounded timeout; unavailable or blocked media cannot strand the scene. When the host deliberately suppresses provider playback and there is no approved local clip, the source card instead uses the authored 7.65-second dwell before the next shot. The authored estimate overrides saved holds at runtime without rewriting them. Autoplay requires transient Director ownership from Play Scene or Play Shot; LOAD, restoration and seek remain passive. Stop, replacement and teardown revoke that ownership and pending playback callbacks.
-
-Persistent media-led Nepal shots preserve their completed upstream flood path during camera travel. The next reach still reveals after arrival; direct loads reconstruct the prefix and backward replay trims downstream history.
+The independent event visualization classifies its lines and surge marker
+against the active terrain or photoreal surface. Its overview route and lake
+trail share the river-centerline starting point nearest Debris-Dammed Lake;
+evidence pins remain separate from schematic geometry.
 
 ## Source and layer exports
 
@@ -1759,58 +1689,11 @@ draw sets by id.
 
 ## State and action outcomes
 
-Share preferences, place lookups and Scene playback expose immutable snapshots
+Share preferences and place lookups expose immutable snapshots
 and disposable subscriptions. Share settings drive URL updates; lookup outcomes
 drive Location labels and busy/error feedback. Superseded or disposed lookups
 cannot publish accepted destinations. Each completion carries its own request
 identity so an older completion cannot clear the current search indicator.
-
-Scene controls consume playback state and editing outcomes from the director.
-Progress updates carry a small playback snapshot and preserve shot-row identity;
-editing outcomes include a copy of the affected scene or shot. Subscriptions
-start with current state, isolate listener failures and stop on disposal.
-`gods-eye-view/scenes` exports the same director used by the standalone app.
-
-## Authoring panel
-
-Shot selection updates the highlight without replacing the row, preserving
-native double-click rename. A click anywhere on a shot row (its number, title or
-summary line), or Enter or Space on its title, goes to the shot: it is selected
-and loaded (`SceneDirector.loadShot`: its look, layers and camera), so the row
-has no separate LOAD button. Each row's up and down arrows swap the shot with
-its neighbour (`SceneDirector.moveShot`, saved with the project and published as
-`shot-moved`); they are disabled at the ends and while the scene plays, and,
-like DEL, never load the shot. Shot rows keep their title and summary rather
-than capturing an image.
-Double-click a shot name to edit it inline: Enter or moving focus saves a
-nonempty name, Escape cancels, and saved names persist with the scene project.
-
-The panel is titled Authoring and is laid out in four labelled steps: SCENE
-(picker on its own row listing every scene in the project, NEW SCENE, DELETE),
-SHOTS (+ CAPTURE SHOT, UPDATE SHOT, the numbered shot list and a go-to/rename
-hint), PREVIEW (PLAY, STOP, NEXT) and SAVE & SHARE (EXPORT, IMPORT, RUN LOG,
-then the EDIT DETAILS / SHARE SCENE row). On load the
-project's first scene and its first shot are selected, and deleting the
-selected scene selects the first scene again.
-With no scene at all (an imported empty project), CAPTURE SHOT asks for a name
-as NEW SCENE does, creates the scene and captures into it; the director's
-`captureShot()` names it "Scene N" itself. An IMPORT keeps the scene being
-edited when the file still has it, else selects the file's first scene that is
-not a built-in one, else its first scene. Playback moves the selection to the
-shot it plays.
-Every button in the step rows has a tooltip, and the status line is a polite
-live region. Outside playback a button that would do nothing is disabled:
-DELETE without a scene, UPDATE SHOT without a selected shot, PLAY and NEXT without a scene or when no scene in the project has a shot
-(both continue into the following scenes), EDIT DETAILS without a selected shot
-and SHARE SCENE without a scene. EXPORT stays available, since it writes the
-whole project. During playback the authoring and file actions stay disabled
-and STOP is enabled; RUN LOG follows the last run, and EDIT DETAILS /
-SHARE SCENE keep their own checks. PLAY uses the `scene|PLAY` catalog entry,
-apart from the radio's PLAY.
-
-Director clock listeners, interaction observers and scene release failures
-leave the director consistent, and a phase error is kept when cleanup also
-fails.
 
 ## Radio controls
 
@@ -1834,7 +1717,7 @@ ellipsoidal datum) before framing and warms the cell; without it, a precise
 place with no detailed outline frames its 250 m landmark shot from a sea-level
 target and can land underground. After landing, `src/cameraGroundGuard.js`
 samples the rendered surface under the target and the camera once tiles stream
-in and lifts the eye to 120 m clearance, holding heading and pitch. Navigation ownership changes (Director, tracking, keyboard/UI controls), any other caller moving the camera or starting a flight before a retry, layer/app teardown, and pointer/wheel gestures cancel the check and remove its listeners; the guard compares the pose it started on rather than wrapping camera methods. `scripts/qa-context-arrivals.mjs` types Camp Mabry
+in and lifts the eye to 120 m clearance, holding heading and pitch. Navigation ownership changes (tracking, keyboard/UI controls), any other caller moving the camera or starting a flight before a retry, layer/app teardown, and pointer/wheel gestures cancel the check and remove its listeners; the guard compares the pose it started on rather than wrapping camera methods. `scripts/qa-context-arrivals.mjs` types Camp Mabry
 and a Denver coordinate and requires at least 60 m clearance.
 
 ## Layer panel
@@ -1987,19 +1870,14 @@ indicators and world overlays keep their specialized ownership. Browser acceptan
 
 ## Ordinary action buttons
 
-Scene panel actions, shot move-up/move-down/DEL actions, the EDIT DETAILS /
-SHARE SCENE bar use the shared `gev-action-button` surface in
-`ui/styles/action-button.css`, with default/danger variants and
-default/compact sizes, drawn by the scene panels view (`LayerPanelsView.vue`,
-`SceneShotList.vue`). Feature
-controllers retain callbacks, enable/disable rules, confirmation prompts,
-persistence and teardown. The smaller shot actions keep their own sizing
-and hover treatment. Feature CSS owns panel layout and translated wrapping.
+The shared `gev-action-button` surface in `ui/styles/action-button.css`
+provides default/danger variants and default/compact sizes. Feature controllers
+retain callbacks, enable/disable rules, persistence and teardown.
+The legacy `scene-btn` CSS hooks remain for Street Level and other shared
+controls; they do not install scene authoring.
 
-Scene authoring dialogs retain their specialized controls. The `scene-btn` hooks still work for Street Level and the toggles
-that use them.
-Browser acceptance: `QA_BASE_URL=http://127.0.0.1:4179 node scripts/qa-action-buttons.mjs`;
-`qa-scene-controls.mjs` also covers real Scene authoring/playback with native Space capture.
+Shared button styles are covered by
+[`kitStyles.test.mjs`](../src/ui/kit/kitStyles.test.mjs).
 
 ## Segmented selectors
 
@@ -2053,7 +1931,7 @@ live viewport changes keep the complete tray inside the screen.
 On desktop each mounted side stack has a floating icon rail (`src/ui/panelNavigation.js`,
 rendered by the Vue `PanelRailView` and the kit's `UiRail`) in the screen-edge
 gutter beside it. The rail lists every panel the side currently offers, in stack
-order: Data Layers, Utilities, Street Level, Authoring and Visual on the left;
+order: Data Layers, Utilities, Street Level and Visual on the left;
 Weather, News and Recent Imagery (while shown) on the right. Context retains
 its panel for contextual details without a right-rail item. Selecting an item
 opens its panel through `setPanelCollapsed(id, false, {explicit: true})`;
@@ -2081,7 +1959,7 @@ identifies expanded titles on both side rails.
 ## Phone layout
 
 At 720px and narrower, `src/ui/mobileShell.js` keeps the globe full screen and
-shows a bottom tab bar: Layers (Data Layers, with Authoring collapsed below),
+shows a bottom tab bar: Layers (Data Layers),
 Cameras (Street Level), Context (Global Context, plus Weather and
 Recent Imagery when shown) and More (Visual, with Detection and Map Source). A tab opens one bottom sheet; the same tab, the backdrop
 or Escape closes it, and focus moves into the sheet and back to its tab. A
@@ -2115,8 +1993,7 @@ claiming a user choice, and share links keep reporting each borrowed panel's
 state from before the sheet; closing puts back what opening changed, while a
 panel the user changed inside the sheet stays as they left it. Escape closes the
 sheet before a panel's own Escape handling.
-Recording closes the sheet and hides the tab bar; scene
-playback keeps both so its STOP control in the Authoring panel stays reachable. The
+Recording closes the sheet and hides the tab bar. The
 side rails neither hide collapsed siblings nor apply the desktop one-panel
 accordion at these widths, and the panel rails are hidden, since the sheet
 chooses what shows. The Cesium and Google attribution stays visible above the
@@ -2791,7 +2668,7 @@ phrase mapping; it is the launcher's whole voice support.
 
 **ESC arbitration — three rules, do not collapse them into one.** (1) The
 launcher **yields**: a MutationObserver watches `body` for the surfaces that
-take the screen (`scene-playback-mode` and `recording-mode`, kept in step
+take the screen (`recording-mode`, kept in step
 with the CSS hide rule), and session-dismisses rather than contesting the key; if
 one is already up at init it **waits** instead of appearing over it. (2) A
 surface can take the screen with **no class to watch** — the Cesium attribution
@@ -2870,42 +2747,6 @@ guard themselves: the moveEnd view-target prewarm runs inside
 a guard, because every caller invokes it as `void this._updateSummary(...)`
 and a rejection there is ownerless. Gate:
 `scripts/qa-view-target-prewarm.mjs`.
-
-## Scene playback
-
-Scene playback lives in `src/scenes/director.js`, with the pure decisions in
-`src/scenes/scenePolicy.js`.
-
-1. A shot reconciles ONLY the layers it declares. Undeclared layers are left
-   alone, so a recipe authored against fewer layers does not tear down unrelated transit
-   or fires (there is no restore pass). Operator captures snapshot the
-   whole registry, so those reconcile in full.
-2. Playback claims the camera through `runImmediateNavigation('scene', …)`,
-   not a bare `camera.flyTo`, so it releases the follow camera and respects the
-   navigation policy before anything mutates.
-3. A refused
-   `setEnabled` is surfaced in the status line and a `shot_layers_refused`
-   telemetry event, not reported as success. **Mixed accepted /
-   refused layers are reported honestly, not rolled back** — a shot whose
-   enables partly failed leaves the layers that did move in place.
-4. **Cancellation and currentness.** Checking a flag after an `await` cannot
-   cancel a mutation already started. Layers: the run/LOAD owns an
-   `AbortController` whose signal is passed to every `setEnabled`, and STOP,
-   supersession, and run teardown abort it — the data manager rolls an aborted
-   enable back through the module's own `disable()`, so no layer is left on
-   carrying stale params. Visuals: `styleManager.applyVisualState(state, {
-isCurrent })` checks currentness before application and after the awaited
-   map selection, before detection settings commit. The director
-   checks its cancellation token again before layer and camera work, and
-   post-await checks remain a backstop. Map selection has its own switch
-   generation; newer explicit map requests remain authoritative. The
-   currentness predicate does not abort an already-started map switch or roll
-   it back when a replacement shot omits `mapStack`; that remains a
-   cancellation limitation.
-
-   STOP, replacement and teardown clear authored motion and holds, revoke
-   pending actions and release preview recording chrome. Recording keeps the
-   fixed Minimal HUD unchanged; it does not restore a saved HUD layout.
 
 ## Required attribution keep-out rules
 
@@ -3339,7 +3180,7 @@ Historical planning documents may not match runtime behavior.
 ## Runtime Stack
 
 - Vite + CesiumJS app with Google Photorealistic 3D Tiles
-- Director/HUD systems in `src/ui/` and `src/hud.js`. While `#intel-hud` is
+- HUD systems in `src/ui/` and `src/hud.js`. While `#intel-hud` is
   not displayed (it or a parent has `display: none`, or its view is
   unmounted), the Intel HUD runs no timers, drops a summary it was working
   out and publishes no readouts, only its own `active`, variant and colors,
@@ -4951,7 +4792,7 @@ and unreachable upstream (502/504) separately from road geometry.
 
 - **Token flow**: browser fetches a short-lived client secret from `/api/realtime/token`; the Vite middleware uses `OPENAI_API_KEY` by default, or the signed-in local ChatGPT/Codex OAuth access token when OAuth was explicitly selected in Provider Settings, and posts the full session config (instructions, tool schemas, VAD, truncation) to `api.openai.com/v1/realtime/client_secrets`. Both long-lived credentials stay server-side; OAuth minting is loopback-only. SDP exchange goes directly to `api.openai.com/v1/realtime/calls` with the ephemeral token. With no OpenAI key the token route answers `503` with code `API_KEY_MISSING`, and the voice control shows `Needs OPENAI_API_KEY — add it in Provider Settings` in the interface language, reworded on a language change, without the microphone-permission hint.
 - **Session defaults** (env-tunable): model `gpt-realtime-2` (or `gpt-realtime-2.1-mini` when the MINI tier is selected — see the model-tier entry below), voice `marin`, reasoning effort `low`, semantic VAD with low eagerness, no response interruption, context window truncated to ~3,000 post-instruction tokens with 0.5 retention ratio — the conversational window stays short because map state is fetched live per turn.
-- **Shared tool schemas:** `src/voice/actionSchemas.js` owns retained action arguments; providers add description metadata and the client executes through `gevActions.js`. The catalog includes navigation, layers, panels, detection, map selection, scenes, radio, annotations, analyst queries, areas and imagery. Optional `osm_query` requires configured Overpass. Description overrides cannot replace argument types, enums or required fields.
+- **Shared tool schemas:** `src/voice/actionSchemas.js` owns retained action arguments; providers add description metadata and the client executes through `gevActions.js`. The catalog includes navigation, layers, panels, detection, map selection, radio, annotations, analyst queries, areas and imagery. Optional `osm_query` requires configured Overpass. Description overrides cannot replace argument types, enums or required fields.
 
 **Allocation microbenchmarks and the Node major:** the two GC-bracketed
 allocation microbenchmarks (`src/data/focusAllocations.test.mjs` and
@@ -4964,7 +4805,7 @@ calibrated and therefore executes them.
   - **The route dolly is shaped, not linear.** A trapezoid speed profile (smoothstep up, cruise, smoothstep down, distance taken as the closed-form integral) eases both ends without changing the pace — duration is `totalM / ROUTE_M_S[speed]`, with one exception: a 0.5 s minimum keeps a degenerate route from being an instant teleport, so routes under 10 m (slow) / 20 m (normal) / 45 m (fast) fly SLOWER than the speed word, never faster. Turns bank up to **10°** (a 90° street corner settles near 7.5°), measured as a triangular pulse over a 4 s window centred on the camera so the roll leads in and unwinds after. Altitude breathes ±20 m around the 260 m mean and lifts up to 26 m into turns. Pitch is LOCKED at −32°; heading comes from a gaze that leads the path by 6.5 s of travel. `prefers-reduced-motion` zeroes the roll and the altitude shaping and keeps the easing.
   - **Invariants — do not "fix" these.** (1) **Every** release levels the roll: completion unwinds it through the ease-out envelope, and `interruptCameraMotion` zeroes it synchronously (heading/pitch/position preserved). Cesium keeps the last up vector it was handed, so skipping this leaves the user holding a tilted horizon. (2) Heading is interpolated as an ANGLE about the local up, never as a Cartesian lerp — a lerp cannot cross an antipodal pair, so an out-and-back route would look backwards for the entire return leg; `signedTurnRad` branches the exact-180° case deterministically because the cross product's sign there is a floating-point coin toss. (3) A COLD floor cell is missing data, not flat ground: route vertices carry height 0, so trusting them flies a mountain corridor at 260 m above the ELLIPSOID. The corridor warm is fire-and-forget, so the dolly ARMS — camera untouched, no teleport onto the route — for up to 1.2 s waiting for real floor data, falls back to a rendered-mesh probe (`scene.sampleHeight`) when the DEM stays cold — latched to ONE firing per flight, for exactly the cells the cache could not answer, so a route costs at most 8 `sampleHeight` calls however long it arms — and otherwise holds the launch altitude for the whole route. A corridor is only RESOLVED when every cell is accounted for: one warm cell says nothing about the ground under the other seven, and treating it as an answer lets the dolly descend to 460 m over a 1,600 m rendered surface. The probe reads the rendered surface at the current LOD (rooftops and primitives included) — a better estimate than nothing, not a guaranteed upper bound. Never descend blind. The floor is SMOOTHED in both directions for the ride while the hard clearance clamp reads the RAW sample, so a cell boundary cannot pop the eye but a cliff is still cleared on the frame it is seen. A pre-departure floor is adopted whole; one arriving mid-flight is eased onto, and the eye's descent rate is capped.
   - Pins: `src/routeCinematics.test.mjs`, with `scripts/qa-flyroute-mutations.mjs` reverting each guard individually to show it is load-bearing; rendered check `scripts/qa-flyroute-cinema.mjs` (drives the real voice runner, measures the real Cesium camera every frame, writes a labelled contact sheet).
-- **Public control facade:** navigation, detection, map source, layers and Director actions share explicit ownership and currentness checks.
+- **Public control facade:** navigation, detection, map source, and layers share explicit ownership and currentness checks.
 - **Scene context** (`get_entity_context`): selected entity from the context store, or visible entities ranked by distance to the view target (≤100km altitude); plus basemap context — view-target picking, 7-point viewport sampling, view-scale classification (global/continental/regional/metro/city/local), reverse geocoding (center ≤750km, viewport samples ≤3,000km), Google Places Nearby via `/api/google/nearby-places` (≤25km), known-landmark matching against `CITY_POIS`. Context assembly is capped at 1.5s with cache fallbacks; caches are deduped in-flight.
   - **A typed command supersedes the turn it interrupts.** `sendTextCommand` defers its `response.create` behind an active response instead of colliding with it, marks that response superseded so a late function call from it is refused rather than dispatched, and drops the old turn's queued follow-up. A refused call is still ANSWERED — a terminal `{ok:false, superseded:true}` `function_call_output` — because an unanswered `function_call` strands a pending call and deadlocks the model; the refusal creates no response of its own. A burst of typed commands coalesces into one response while keeping both conversation items. If the local channel rejects the user item, that command requests no response and adds no deferred answer; earlier accepted deferred input remains queued. Interruption and pointer preparation still happen before the send attempt.
 - **Visual grounding**: at `local` view scale with no structured identity, the client captures the Cesium canvas (≤1200px JPEG, black-frame detection, double-render for freshness) and sends it as `input_image` with a strict "do not invent labels" instruction.
@@ -5018,7 +4859,7 @@ from revealing its UI. Ambiguous requests to open settings ask whether the user
 means Voice Settings or Provider Settings before opening either panel. Named
 Voice Settings applies directly; Provider Settings opens the local
 provider dialog when available. Visual Presets opens the Visual panel,
-while Scenes (the Authoring panel) targets saved scenes. Selecting Preview does not enable a disabled
+Saved-scene controls are not offered. Selecting Preview does not enable a disabled
 Preview preference. Unverified speech captions use the localized Recent
 speech label; ordinary user captions retain YOU. Caption attribution does not
 control tool dispatch.
@@ -5103,7 +4944,7 @@ FIRMS entity labels are English in shared context and tool data;
 voice-card titles and pointer presentation translate those known labels at display
 time, while arbitrary names and callsigns stay untranslated.
 The model-free `gods-eye-view/agent/world-packet` export exposes
-`getWorldPacket({ viewer, styleManager, dataManager, sceneDirector })` to
+`getWorldPacket({ viewer, styleManager, dataManager })` to
 non-voice consumers. It reads the same enabled-only state and feed
 provenance before voice adds speech/card fields, with no new network requests
 or mutations.
@@ -5158,7 +4999,7 @@ fails closed. screenX/screenY against the crop are mapped back to the canvas. Ha
 
 Voice areas live in a store owned by the action runner for the page (`src/data/areaStore.js`); the model gets an `areaId`, a rounded bounding box and a summary, never geometry. `resolve_area` (`src/voice/areaActions.js`, `src/data/areaResolver.js`) checks the store, bundled Natural Earth regions, then bundled countries and states by name — a name several prominent units share returns up to four candidates unless the view is inside exactly one — and then the annotation outline ladder (`resolveAnnotationTarget`: bundled counties, Census places and neighborhoods, the guarded `/api/geocode/outline`, and Overpass only when configured). Administrative geometry is stored only when its source identity agrees with the requested unit, by name or by a form the bundled matcher reads as that unit at its level ("State of Texas", "Province of Bagmati", "USA", "UK"; not "Great Britain" or "Korea"); stale, mismatched, synthesized or otherwise unverified administrative boundaries are refused rather than relabelled. Clarification IDs use the bounded `ne:<kind>:<slug>` grammar and are accepted only from the current resolver's candidate memory. A lookup past 8 s answers `AREA_TIMEOUT` and keeps filling the caches. `around=true` asks the same ladder for the grounds enclosing a landmark (Nominatim, then the OpenFreeMap area holding it) and otherwise stores a 250 m buffer marked approximate. `analyst_query` scopes add `area`, `drawn` (newest draw-tool outline) and `annotation` (newest or named outline); region scopes use the same resolver within 3 s. Drawn outlines are a simplified copy (≤1,200 vertices); counting reads the stored geometry (`src/data/areaGeometry.js`). `find_imagery` (`src/voice/imageryActions.js`) sets the Recent Imagery box from an area, the view or the turn's pointer snapshot and pins the best acquisition; any hand change to the panel or explicit layer OFF while it searches ends the request (`DISPLACED`) without pinning or success narration. `osm_query` asks `/api/osm/features` for one curated preset in a bounded box; the route answers `OVERPASS_NOT_CONFIGURED` without an operator Overpass. Results go to the session-only `osm-places` layer and become the analyst's last answer; a list capped at its limit stays incomplete in follow-ups, which keep its "listed the first N" caveat and report counts as floors. An explicit OSM Places OFF while the provider is pending aborts the work and prevents re-enable, result, credit and follow-up-memory commits. The voice answer deadline also aborts the client provider request, so the caller does not leave a timed-out request without a cancellation owner. The server's whole search (22 s across every configured endpoint, with Overpass told 20 s) ends before that 25 s deadline, because a browser that stops waiting cancels the upstream query and leaves nothing cached for a retry.
 
-`src/voice/layerManifest.js` declares each catalog layer's voice capabilities: spoken aliases, `toggle`, in-view `context`, and analyst `query` fields with type and unit, or `noQuery` with the reason. The `set_layer_visibility`, `show_data_layers_menu`, `get_entity_context` and `analyst_query` layer enums, the runner's alias table and the analyst field hints are generated from it. `src/voice/layerManifest.test.mjs` fails when a catalog layer is neither listed nor named in `VOICE_OFF_LAYERS` (only the two scene-driven Bhote Koshi layers). `set_panel_open` also opens `weather-panel` and `recent-imagery-panel`.
+`src/voice/layerManifest.js` declares each catalog layer's voice capabilities: spoken aliases, `toggle`, in-view `context`, and analyst `query` fields with type and unit, or `noQuery` with the reason. The `set_layer_visibility`, `show_data_layers_menu`, `get_entity_context` and `analyst_query` layer enums, the runner's alias table and the analyst field hints are generated from it. `src/voice/layerManifest.test.mjs` fails when a catalog layer is neither listed nor named in `VOICE_OFF_LAYERS` (including the two internal Bhote Koshi event visualizations). `set_panel_open` also opens `weather-panel` and `recent-imagery-panel`.
 
 ### AI HUD Summary
 
@@ -5875,7 +5716,7 @@ apply to `public/` assets or built-preview serving.
 - The desktop right rail (`#right-context-rail`) owns `DISPLAY` and `GLOBAL CONTEXT` as one fixed responsive stack in that order. Its compact buttons use the same 176 px width as the left accordion and one consistent 50 px height, share the left stack's 52 px edge inset and measured top baseline across HUD variants, then constrain themselves against visible HUD/chrome rectangles and the remaining vertical corridor. `DISPLAY` is not draggable, and saved coordinates from the draggable-panel keys are ignored.
 - DISPLAY presents map sources, detection controls and Reset to default.
 - Display and Context use matching 330 px expanded widths and matching compact tab dimensions. The parameter panel is part of Display's expanded content. One right-rail panel is open at a time in the fixed Minimal HUD layout (the collapses that rule forces are not persisted) and collapsed launchers are hidden; the panel rail beside the stack switches between them (see Panel rails). The most recently opened right-rail panel owns the lane even when it appears later in DOM order; passive restoration and automatic disclosure do not replace that explicit owner. When the open panel exceeds the measured corridor, it scrolls internally.
-- At 720px and below both panel stacks (`#left-panel-stack`, `#right-context-rail`) go edge-to-edge and scroll vertically. Every hosted panel's decorative `.panel-glow` is pinned to its panel box there (`inset: 0` in `src/ui/styles/responsive.css`): on desktop the glow overhangs the panel by 18–20 px as harmless paint, but inside a scroll container an overhang is scrollable overflow on both axes and draws a horizontal scrollbar band plus a vertical scrollbar that scrolls nothing but glow whenever Context, Data Layers or Authoring is expanded. The glow's blur is ink overflow and never scrolls, so the pin does not change the look. Do not fix this by clipping the stacks: `overflow-x: clip` would not remove the vertical scrollbar. Context draws no glow at all (`display: none`), so it is not part of that pin. Pinned by `src/ui/panelRails.test.mjs` against every `(max-width: 720px)` block in the flattened stylesheet.
+- At 720px and below both panel stacks (`#left-panel-stack`, `#right-context-rail`) go edge-to-edge and scroll vertically. Every hosted panel's decorative `.panel-glow` is pinned to its panel box there (`inset: 0` in `src/ui/styles/responsive.css`): on desktop the glow overhangs the panel by 18–20 px as harmless paint, but inside a scroll container an overhang is scrollable overflow on both axes and draws a horizontal scrollbar band plus a vertical scrollbar that scrolls nothing but glow whenever Context or Data Layers is expanded. The glow's blur is ink overflow and never scrolls, so the pin does not change the look. Do not fix this by clipping the stacks: `overflow-x: clip` would not remove the vertical scrollbar. Context draws no glow at all (`display: none`), so it is not part of that pin. Pinned by `src/ui/panelRails.test.mjs` against every `(max-width: 720px)` block in the flattened stylesheet.
 - Detection mode is configurable and starts at DENSE 75, with ELASTIC allocation, 7% fade and 1% outside opacity.
 - Detection runs in the bottom lane of the shared host's single world-overlay `postRender`
   listener (not `preRender`); in `preRender` bounding boxes drift at close zoom.
@@ -6767,7 +6608,7 @@ Radio filter, tuner gain and FM frequency controls use the shared
 `gev-field` base with feature-specific skins. Draw colours remain swatches.
 Options, values, native keyboard/typeahead, disabled attributes and browser
 validity stay native; frequency bounds and tuner commit timing stay with Radio.
-Provider settings and scene-authoring dialogs retain their own field surfaces.
+Provider settings dialogs retain their own field surfaces.
 
 Native selects declare a dark colour scheme and explicit option colours so
 their browser-painted menus match the panel. The scheme is local to controls,

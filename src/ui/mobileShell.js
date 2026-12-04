@@ -45,14 +45,7 @@ export const MOBILE_TABS = Object.freeze([
   Object.freeze({ sheet: 'more', label: msg('More'), icon: 'more_horiz' }),
 ]);
 
-/**
- * Surfaces that own the screen close the open sheet and keep sheets closed.
- * Scene playback is the exception: its STOP control lives in the Scenes panel
- * (Layers sheet), and a phone has no Escape key to stop it otherwise.
- */
-const SHEET_BLOCKING_CLASSES = Object.freeze(
-  EXCLUSIVE_SURFACE_CLASSES.filter((name) => name !== 'scene-playback-mode'),
-);
+const SHEET_BLOCKING_CLASSES = EXCLUSIVE_SURFACE_CLASSES;
 
 /** Every panel any sheet borrows. */
 const BORROWED_PANELS = Object.freeze([

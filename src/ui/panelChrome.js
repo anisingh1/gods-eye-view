@@ -16,7 +16,6 @@ const SHARE_PANEL_STATE_SPECS = Object.freeze([
   { id: 'recent-imagery-panel' },
   { id: 'street-level-panel' },
   { id: 'radio-panel' },
-  { id: 'scene-panel' },
   { id: 'global-context-panel' },
   { id: 'pp-toggles' },
 ]);

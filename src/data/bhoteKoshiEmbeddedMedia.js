@@ -541,9 +541,9 @@ export function placeCard(card, leader, anchor) {
     const commandDock = documentRef
       .querySelector('#command-dock')
       ?.getBoundingClientRect?.();
-    // The scene panel and the context rail swap sides in right-to-left
+    // The left panels and the context rail swap sides in right-to-left
     // languages: each narrows the lane from the side it sits on.
-    for (const selector of ['#scene-panel', '#right-context-rail']) {
+    for (const selector of ['#left-panel-stack', '#right-context-rail']) {
       const panel = documentRef
         .querySelector(selector)
         ?.getBoundingClientRect?.();

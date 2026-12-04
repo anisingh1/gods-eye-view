@@ -19,7 +19,6 @@ belongs with its owner. There is one application per page.
 | `displayBindings.js` | Keyboard/display subscriptions |
 | `shareRestoration.js` | Initial share/layer restoration and cancellation |
 | `shellFeedback.js` | Loading feedback, notices and toast lifetime |
-| `sceneControls.js` | Scene prompts, panel listeners, shot rows, playback and recording presentation, keyboard cancellation |
 | `contextControls.js` | Nearby installation search and Clear Selected Layers |
 | `radioControls.js` | Radio panel, compact controls and tuner; tuner calculations are pure (`radioTunerModel.js`) |
 | `locationControls.js` | City/POI rows, search and reset bindings, location readouts and the orbit indicator |

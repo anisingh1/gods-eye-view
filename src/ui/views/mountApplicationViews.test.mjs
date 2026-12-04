@@ -74,19 +74,23 @@ test('ordinary Context hosts retain the auxiliary panels', async (t) => {
     assert.ok(document.getElementById(id), id);
 });
 
-test('scene authoring remains without retired Stories publishing controls', () => {
+test('layer panels omit scene authoring and publishing controls', () => {
   page(['layer-panels']);
   mountApplicationViews(document);
   assert.deepEqual(hostNames(), ['layer-panels']);
-  for (const id of ['hStories', 'scene-stories-btn', 'scene-thumb-btn'])
-    assert.equal(document.getElementById(id), null, id);
   for (const id of [
+    'scene-panel',
+    'hStories',
+    'scene-stories-btn',
+    'scene-thumb-btn',
     'scene-new-btn',
     'scene-capture-btn',
     'scene-export-btn',
     'scene-import-btn',
   ])
-    assert.ok(document.getElementById(id), id);
+    assert.equal(document.getElementById(id), null, id);
+  assert.ok(document.getElementById('data-panel'));
+  assert.ok(document.getElementById('utilities-panel'));
 });
 
 test('omitted views lose their hosts and the rest render', () => {

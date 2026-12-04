@@ -16,7 +16,6 @@ export function getWorldPacket(options = {}) {
     viewer,
     styleManager,
     dataManager,
-    sceneDirector = null,
     now: requestedNow,
   } = options ?? {};
   // A default parameter only covers undefined; null or NaN would age every
@@ -51,7 +50,6 @@ export function getWorldPacket(options = {}) {
       typeof styleManager?.getControlState === 'function'
         ? styleManager.getControlState()
         : null,
-    scenePlayback: sceneDirector?.getPlaybackStatus?.() || null,
     disabledLayerCount: rows.length - enabledRows.length,
     // Preserve get_current_view_state's existing compact enabled-only shape.
     layers: enabledRows.map((layer) => {

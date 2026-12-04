@@ -17,9 +17,6 @@ import {
   setClickCardHitTest,
   unregisterPickOwner,
 } from './pickRegistry.js';
-import { SceneDirector } from '../scenes/director.js';
-import { createPlaybackClock } from '../director/clock.js';
-import { createDefaultScenePacks } from '../scenes/packs/defaults.js';
 import {
   anchoredCalloutPresentation,
   BHOTE_KOSHI_CITY_CONTEXT_PRESENTATION,
@@ -42,7 +39,9 @@ function checkLocatorCardHeight(module, record, position) {
   assert.equal(record.elevationM, undefined);
   assert.equal(card.altitudeM, null);
   assert.ok(
-    !card.facts.some(({ field }) => ['elevationM', 'pinHeightM'].includes(field)),
+    !card.facts.some(({ field }) =>
+      ['elevationM', 'pinHeightM'].includes(field),
+    ),
   );
   const drawn = Cesium.Cartographic.fromCartesian(position);
   assert.ok(Math.abs(card.pinHeightM - drawn.height) < 1e-3);
@@ -668,7 +667,10 @@ test('Bhote Koshi trigger-record presentation reveals sourced incident details',
   checkLocatorCardHeight(layer, initialReport, record.position);
   assert.deepEqual([initialReport.lat, initialReport.lon], [28.271, 85.515]);
   assert.equal(initialReport.source, 'USGS');
-  assert.match(initialReport.website, /^https:\/\/earthquake\.usgs\.gov\/.*\/us7000tbwb\//);
+  assert.match(
+    initialReport.website,
+    /^https:\/\/earthquake\.usgs\.gov\/.*\/us7000tbwb\//,
+  );
   assert.deepEqual(layer.getAnalystRecords(0), []);
   assert.deepEqual(layer.getParams(), {
     presentation: BHOTE_KOSHI_TRIGGER_RECORD_PRESENTATION,
@@ -730,110 +732,6 @@ test('Bhote Koshi trigger-record waits for the scene camera, zooms, then orbits'
   assert.ok(Math.abs(orbit.height - 10526) < 1e-4);
   await layer.destroy();
 });
-
-for (const phase of ['timer', 'move-end', 'approach', 'orbit']) {
-  test(`Scene Stop revokes locator ${phase} and stale callbacks cannot own a successor`, async () => {
-    const timers = new Map();
-    const callbacks = [];
-    const flights = [];
-    let nextTimer = 0;
-    const moveStart = new Cesium.Event();
-    const moveEnd = new Cesium.Event();
-    const viewer = viewerFixture({
-      camera: {
-        moveStart,
-        moveEnd,
-        flyTo(options) {
-          flights.push(options);
-        },
-        cancelFlight() {},
-      },
-    });
-    // The renderer's camera port relays these; the layer's own come on top.
-    const portListeners = [moveStart, moveEnd].map((e) => e.numberOfListeners);
-    const layer = createBhoteKoshiLocatorLayer({
-      boundaryResolver: async () => null,
-      overlayHost: overlayHostFixture(),
-      requestRender() {},
-      scheduleDelay(callback) {
-        callbacks.push(callback);
-        timers.set(++nextTimer, callback);
-        return nextTimer;
-      },
-      cancelDelay(id) {
-        timers.delete(id);
-      },
-      ...nonRunningAnimation(),
-    });
-    const director = {
-      _clock: createPlaybackClock({
-        isRunning: () => false,
-        timingForShot: () => null,
-        onProgress() {},
-      }),
-      _scenePacks: createDefaultScenePacks(),
-      dataManager: { layers: new Map([[layer.id, { module: layer }]]) },
-      viewer,
-      _sceneSeekGeneration: 0,
-      _loadGeneration: 0,
-      _bumpSceneSeekGeneration:
-        SceneDirector.prototype._bumpSceneSeekGeneration,
-      _cancelActiveSceneTravel:
-        SceneDirector.prototype._cancelActiveSceneTravel,
-      _setSceneMediaPlayback: SceneDirector.prototype._setSceneMediaPlayback,
-    };
-    try {
-      layer.setParams({
-        presentation: BHOTE_KOSHI_TRIGGER_RECORD_PRESENTATION,
-      });
-      await layer.enable(viewer);
-      if (phase === 'move-end') moveStart.raiseEvent();
-      if (phase === 'approach' || phase === 'orbit') callbacks[0]();
-      if (phase === 'orbit') flights[0].complete();
-      const oldFlights = [...flights];
-      SceneDirector.prototype.stopScene.call(director);
-      assert.equal(timers.size, 0, 'Stop cancels the actual delayed work');
-      assert.deepEqual(
-        [moveStart, moveEnd].map((e) => e.numberOfListeners),
-        portListeners,
-      );
-      callbacks[0]();
-      moveEnd.raiseEvent();
-      for (const flight of oldFlights) flight.complete();
-      assert.equal(
-        flights.length,
-        oldFlights.length,
-        'no post-Stop approach or orbit',
-      );
-      assert.equal(
-        layer.getStats().count,
-        1,
-        'Stop preserves the visible locator',
-      );
-
-      layer.setParams({
-        presentation: BHOTE_KOSHI_TRIGGER_RECORD_PRESENTATION,
-      });
-      callbacks.at(-1)();
-      const successor = flights.at(-1);
-      const count = flights.length;
-      callbacks[0]();
-      for (const flight of oldFlights) {
-        flight.cancel();
-        flight.complete();
-      }
-      assert.equal(flights.length, count, 'old callbacks cannot add a flight');
-      successor.complete();
-      assert.equal(
-        flights.length,
-        count + 1,
-        'successor retains its own orbit',
-      );
-    } finally {
-      await layer.destroy();
-    }
-  });
-}
 
 test('Bhote Koshi locator keeps the regional context settled while nearby cities stagger in', async () => {
   const viewer = viewerFixture();

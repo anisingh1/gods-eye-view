@@ -167,6 +167,8 @@ test('the phone tabs are labelled in the UI language', async (t) => {
 test('closing a sheet returns focus to its tab once the tab bar shows it closed', async (t) => {
   const { $, pinia } = fixture(t);
   const store = useDisplayStore(pinia);
+  for (const id of ['data-panel', 'pp-toggles'])
+    document.body.appendChild(document.createElement('section')).id = id;
   // The Cameras sheet's first panel, with its first control.
   const cctv = document.body.appendChild(document.createElement('section'));
   cctv.id = 'street-level-panel';
@@ -448,7 +450,7 @@ test('omnibar executes explicit commands and click selections, while guides and 
   assert.deepEqual(globeEvents, []);
   assert.equal(mutations.length, 3);
   await type('> north up');
-  for (const mode of ['scene-playback-mode', 'recording-mode']) {
+  for (const mode of ['recording-mode']) {
     document.body.classList.add(mode);
     try {
       const escape = new KeyboardEvent('keydown', {
@@ -481,19 +483,21 @@ test('omnibar executes explicit commands and click selections, while guides and 
   assert.equal(input.getAttribute('aria-expanded'), 'false');
 });
 
-test('omnibar offers no HUD controls or customization guide', async (t) => {
+test('omnibar offers no retired HUD or authoring controls', async (t) => {
   const { $, type } = omnibarFixture(t);
   for (const query of [
     'hud',
     'show hud',
     'hide hud',
     'how do i turn on the hud',
+    '>authoring',
+    '>scenes',
   ]) {
     await type(query);
     for (const option of $('#gev-omnibar').querySelectorAll('[role="option"]'))
       assert.doesNotMatch(
         option.textContent,
-        /HUD on|HUD off|Show me how.*HUD/i,
+        /HUD on|HUD off|Show me how.*HUD|Open (?:Authoring|Scenes)/i,
       );
   }
 });

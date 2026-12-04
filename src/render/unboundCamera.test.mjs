@@ -120,11 +120,9 @@ const DRAW_FROM_CALLER = new Set([
   // eye and shade the globe through the ports alone.
   './application/layers',
   './standalone/catalog',
-  // The application's tools (scene director, annotations, embed views,
+  // The application's tools (annotations, embed views,
   // Import): they draw, fly and take clicks through the ports.
   './application/tools',
-  // The scene director draws annotations and moves the caller's bound camera.
-  './scenes',
   // The application shell and its controls read the eye and shade the globe.
   './ui/shell',
   './ui/composition',

@@ -20,7 +20,7 @@ _The window through which we see our world._
 
 [![God's Eye View: a live 3D globe indexing the planet's public signals](docs/media/site/hero.webp)](https://godseyeview.ai)
 
-Explore weather, imagery, infrastructure and live transit. Ask questions, annotate the map and author cinematic scenes. Free and open source.
+Explore weather, imagery, infrastructure and live transit. Ask questions and annotate the map. Free and open source.
 
 **[One-click install with Pinokio](https://pinokio.co/apps/github-com-bilawalsidhu-gods-eye-view)** · **[Run it from the terminal](#-quick-start)** · **[Hosted version waitlist](https://godseyeview.ai/online/)**
 
@@ -79,7 +79,7 @@ Satellite imagery, weather, environmental observations and infrastructure mappin
 <tr>
 <td width="33%" valign="top"><img src="docs/media/site/radio.webp" alt="World radio in God's Eye View" width="100%"><br><b>World radio</b><br><sub>Ask for radio near anywhere and the globe starts broadcasting. Drag the tuner across up to 750 stations.</sub></td>
 <td width="33%" valign="top"><img src="docs/media/site/mcp.webp" alt="MCP server in God's Eye View" width="100%"><br><b>MCP server</b><br><sub>We've built MCP access so your agents can query the same picture and add their findings to a shared canvas.</sub></td>
-<td width="33%" valign="top"><img src="docs/media/site/director.webp" alt="Director Mode in God's Eye View" width="100%"><br><b>Director Mode</b><br><sub>Draw outlines, sketch paths, drop your annotations on the map.</sub></td>
+<td width="33%" valign="top"><img src="docs/media/site/director.webp" alt="Map annotations in God's Eye View" width="100%"><br><b>Map Annotations</b><br><sub>Draw outlines, sketch paths, drop your annotations on the map.</sub></td>
 </tr>
 </table>
 
@@ -96,7 +96,6 @@ Satellite imagery, weather, environmental observations and infrastructure mappin
 - **🔎 Analyst answers:** Count, filter and rank retained layers such as transit, datacenters, dams, fires and earthquakes; answers distinguish stale, partial and unavailable feeds.
 - **🧭 Tilt and North Up:** Switch between straight-down and a 35° oblique, or put north at the top, without changing the selected map source.
 - **🔍 Keyless search:** Type decimal coordinates, a two-dimensional WGS84 `geo:` URI (for example, `geo:39.7392,-104.9903`), or a bundled city or landmark to fly there with no geocoder request; other names use Google when configured, then Photon and Nominatim.
-- **📦 Shareable scenes:** Import, preview and share Director scenes as files or bundles, with camera anchors, authored moves and data packs.
 - **🌊 Nepal flood scene:** Replay the Bhote Koshi flood: flood path, witness sources and before-and-after imagery (bundled data is non-commercial; see [DATA_SOURCES.md](DATA_SOURCES.md)).
 
 </details>
@@ -356,8 +355,7 @@ Choose a first-run mission, or try these in order. Your starting basemap depends
 3. **Watch transit.** Enable Transit or Rail and select a vehicle to inspect its available data.
 4. **Compare imagery.** Draw a box in Recent Imagery and choose an acquisition.
 5. **Talk to it** _(needs a configured AI provider)_: _"Take me to Tokyo."_ or _"How many datacenters are in view?"_
-6. **Author a scene.** Capture shots in Authoring, then play, export or share the scene.
-7. **Come home.** Hit **Reset Globe** or say _"zoom out to a globe view."_
+6. **Come home.** Hit **Reset Globe** or say _"zoom out to a globe view."_
 
 **Keyboard:** `D` detection · `Esc` dismisses the active interaction. Trackpad pinch zooms the globe.
 
@@ -394,7 +392,7 @@ Click **GEV MIC**, grant the microphone, and just talk. This is more than a voic
 - **🧠 It knows what it's looking at.** The agent pulls live scene context before answering — including coordinates, street names, active layers, and view scale. Ask _"what city is this?"_ mid-flight and it knows.
 - **🎯 Entity Q&A.** Select a transit vehicle, fire or datacenter and ask _"what's this?"_ It answers using the object's live telemetry.
 - **👁️ Visual grounding.** At street level, it reads a viewport screenshot to identify legible signage and building names, and is instructed never to hallucinate labels.
-- **🎬 Cinematic framing.** Fly to a place, orbit an area or replay authored Director shots.
+- **🎬 Cinematic framing.** Fly to a place or orbit an area.
 - **🔒 Honest and secure.** The agent only confirms actions that succeeded. Your `OPENAI_API_KEY` never touches the browser; the client only gets a short-lived session token. If you choose **USE CHATGPT OAUTH** in Provider Settings, the local server uses that sign-in only to mint the same kind of short-lived Realtime credential, and refuses the OAuth path for non-loopback clients.
 
 Shared queries and map actions, four jobs — the commands below come straight from the product's voice test suite and tool playbook:
@@ -547,10 +545,9 @@ src/
 ├── mapStackController.js   # Basemap switching — Google 3D / Esri / MapTiler
 ├── voice/                  # Voice sessions and shared map actions
 ├── layers/                 # Layer components — weather, wind, cyclones, transit, …
-├── data/                   # One module per layer + orchestration + context store
-│   ├── iconOrientation.js  # Horizon backdrop for labels
-│   └── local_data/         # Bundled datasets (per-folder provenance)
-└── scenes/                 # Cinematic scene director
+└── data/                   # One module per layer + orchestration + context store
+    ├── iconOrientation.js  # Horizon backdrop for labels
+    └── local_data/         # Bundled datasets (per-folder provenance)
 ```
 
 See [`docs/CURRENT-STATE.md`](docs/CURRENT-STATE.md) for the authoritative runtime reference.

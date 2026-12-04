@@ -1,0 +1,121 @@
+#left-panel-stack > #data-panel,
+#left-panel-stack > #global-context-panel,
+#left-panel-stack > #utilities-panel {
+  position: relative;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  z-index: auto;
+  max-height: none;
+  flex: 0 0 auto;
+  min-height: 0;
+  pointer-events: auto;
+}
+
+#left-panel-stack > #data-panel {
+  order: 1;
+}
+
+#left-panel-stack > #utilities-panel {
+  order: 3;
+}
+#left-panel-stack.layout-focus > [data-panel-id].collapsed {
+  display: none;
+}
+
+#left-panel-stack > #data-panel:not(.collapsed),
+#left-panel-stack > #utilities-panel:not(.collapsed) {
+  box-sizing: border-box;
+  flex: 0 1 var(--left-panel-allocated-height, auto);
+  height: var(--left-panel-allocated-height, auto);
+  max-height: var(--left-panel-allocated-height, 100%);
+}
+
+#left-panel-stack > #data-panel:not(.collapsed) .data-panel-inner,
+#left-panel-stack > #utilities-panel:not(.collapsed) .utilities-panel-inner {
+  height: 100%;
+  max-height: 100%;
+}
+
+#left-panel-stack > #data-panel:not(.collapsed) .data-panel-inner {
+  overflow: hidden;
+}
+
+#left-panel-stack > #utilities-panel:not(.collapsed) .utilities-panel-inner {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+#left-panel-stack > [data-panel-id]:not(.collapsed) .panel-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: transparent;
+}
+
+#left-panel-stack > [data-panel-id]:not(.collapsed) .panel-divider {
+  background: linear-gradient(
+    90deg,
+    rgb(0 212 255 / 28%),
+    rgba(0, 212, 255, 0.18) 58%,
+    transparent
+  );
+  box-shadow: 0 0 7px rgba(0, 212, 255, 0.22);
+}
+
+#right-context-rail [data-panel-id]:not(.collapsed) .panel-divider {
+  background: linear-gradient(
+    90deg,
+    rgb(0 212 255 / 28%),
+    rgba(0, 212, 255, 0.18) 58%,
+    transparent
+  );
+  box-shadow: 0 0 7px rgba(0, 212, 255, 0.22);
+}
+
+.scene-btn {
+  flex: 1;
+  min-width: 72px;
+}
+
+#data-panel.collapsed .data-toggle-list,
+#data-panel.collapsed .data-library-footer,
+#global-context-panel.collapsed #radio-panel,
+#global-context-panel.collapsed #military-awareness-panel,
+#global-context-panel.collapsed .global-context-actions,
+#global-context-panel.collapsed .global-context-modes,
+#global-context-panel.collapsed .context-mode-view,
+#global-context-panel.collapsed
+  > .global-context-panel-inner
+  > .context-mode-standby,
+#radio-panel.collapsed .radio-panel-inner > :not(.panel-header),
+#utilities-panel.collapsed .utilities-list,
+#utilities-panel.collapsed .utilities-tools,
+#param-slider-panel.collapsed #param-sliders {
+  display: none !important;
+}
+
+#data-panel.collapsed,
+#utilities-panel.collapsed {
+  width: var(--left-collapsed-width);
+}
+
+#global-context-panel #radio-panel.collapsed {
+  width: 100%;
+}
+
+#data-panel.collapsed .data-panel-inner,
+#radio-panel.collapsed .radio-panel-inner,
+#utilities-panel.collapsed .utilities-panel-inner,
+#param-slider-panel.collapsed {
+  padding-bottom: 10px;
+}
+
+#data-panel.collapsed .panel-header,
+#radio-panel.collapsed .panel-header,
+#global-context-panel.collapsed .panel-header,
+#utilities-panel.collapsed .panel-header,
+#param-slider-panel.collapsed .param-panel-header {
+  margin-bottom: 2px;
+}

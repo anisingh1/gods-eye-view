@@ -1616,13 +1616,11 @@ a.first-run-link-card:focus-visible .first-run-link-badge {
    classes and makes the launcher step aside, so a hidden card is never left
    holding a keyboard handler. Keep the two lists in step —
    EXCLUSIVE_SURFACE_CLASSES pins them together. */
-body.recording-mode #first-run-launcher,
-body.scene-playback-mode #first-run-launcher {
+body.recording-mode #first-run-launcher {
   display: none;
 }
 
-body.recording-mode .first-run-backdrop,
-body.scene-playback-mode .first-run-backdrop {
+body.recording-mode .first-run-backdrop {
   display: none;
 }
 

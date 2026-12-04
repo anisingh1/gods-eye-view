@@ -403,13 +403,6 @@ card, and hear when the map selection changes
 nothing: the app's Context connects the card and the selection to it when it
 starts, and until then nothing opens and nothing is heard.
 
-## Scene controls
-
-`ui/scenes` owns Scene prompts, panel input, project/shot rows, playback button and runtime
-presentation. It receives project reads and explicit actions, with no imports of
-the director, source modules, camera engine or storage. Replacement and disposal
-release listeners; pending action feedback is limited to its current owner.
-
 ## UI assembly and styles
 
 `ui/shell` assembles controls from supplied existing layer, navigation, terrain,
@@ -420,11 +413,11 @@ The shell reaches the renderer through its ports alone, and loads no
 renderer: given a viewer with no renderer bound, load
 `./render/cesium/unbound` once first.
 Panel layout, position/drag, notices, recording and deferred UI work have separate
-owners with synchronous cleanup. Existing scene, share and HUD engines retain
+owners with synchronous cleanup. Existing share and HUD engines retain
 their entry points. `ui/styles` loads the ordered stylesheet entry; component
 files retain the original cascade, including responsive and dock refinements.
 
-## UI state and Scene actions
+## UI state and actions
 
 `StyleManager.subscribeShareState(listener)` supplies the current shareable
 detection/map preferences and subsequent settings changes. The built-in share manager
@@ -433,14 +426,6 @@ current lookup owner across control replacement. `LocationSearch.subscribe`
 provides the corresponding per-owner contract. Changes identify `started`,
 `found`, `missing`, `failed`, `settled`, and the shell's `reset`; request IDs
 belong to their lookup owner. Only current requests publish accepted results.
-
-`gods-eye-view/scenes` exports `SceneDirector`. Its `subscribe(listener)` supplies
-small playback snapshots plus editing outcomes. Scene controls consume these
-updates to render the affected presentation; progress does not copy the project
-or rebuild shot rows. Project import/export outcomes include the project;
-shot editing outcomes include the affected shot and its index before deletion.
-Camera, layer sequencing, storage and run-file download retain their existing
-owners. Cesium remains an external dependency supplied by the application.
 
 Each listener receives `{ state, change, revision, initial }` and subscriptions
 return an unsubscribe function. Initial state is emitted by default; pass

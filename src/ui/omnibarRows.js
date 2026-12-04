@@ -452,19 +452,6 @@ const COMMANDS = Object.freeze([
     },
   ),
   cmd(
-    'open-authoring',
-    msg('Open Authoring'),
-    'authoring scenes panel open',
-    'movie',
-    {
-      kind: 'panel',
-      action: 'open',
-      side: 'left',
-      item: 'scene-panel',
-      name: 'Authoring',
-    },
-  ),
-  cmd(
     'open-display',
     msg('Open Visual'),
     'visual display settings presets panel open',

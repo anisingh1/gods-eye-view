@@ -173,7 +173,6 @@ body.mobile-shell[data-mobile-sheet='layers'] #left-panel-stack > #data-panel,
 body.mobile-shell[data-mobile-sheet='layers']
   #left-panel-stack
   > #utilities-panel,
-body.mobile-shell[data-mobile-sheet='layers'] #left-panel-stack > #scene-panel,
 body.mobile-shell[data-mobile-sheet='cameras']
   #left-panel-stack
   > #street-level-panel,
@@ -210,9 +209,7 @@ body.mobile-shell #right-context-rail > #news-panel:not(.collapsed) {
    bar, with touch-sized targets. A keyboard on screen lifts it above the
    keyboard (--mobile-keyboard-inset, mobileShell.js). An open sheet puts it
    away. */
-body.mobile-shell:not(.scene-playback-mode):not(.recording-mode):where(
-    .has-omnibar.dock-has-voice *
-  ) {
+body.mobile-shell:not(.recording-mode):where(.has-omnibar.dock-has-voice *) {
   --omnibar-dock-width: calc(
     100vw - 24px - env(safe-area-inset-left, 0px) -
       env(safe-area-inset-right, 0px)
@@ -398,14 +395,12 @@ body.mobile-shell.mobile-keyboard-open #corner-actions {
   visibility: hidden;
 }
 
-/* Full-screen modes hide the phone chrome like the desktop chrome. Scene
-   playback keeps it: the Scenes panel (Layers tab) holds its STOP control. */
+/* Full-screen modes hide the phone chrome like the desktop chrome. */
 body.mobile-shell.recording-mode #mobile-tab-bar {
   display: none;
 }
 
-/* Outside the Omnibar layout (scene playback) the dock still clears the tab
-   bar and the attribution footer band. */
+/* The dock clears the tab bar and attribution footer band. */
 body.mobile-shell #command-dock {
   bottom: calc(
     var(--mobile-tab-space) + 32px + var(--world-timeline-lift, 0px)

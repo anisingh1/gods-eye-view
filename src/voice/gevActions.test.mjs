@@ -4789,34 +4789,21 @@ test('analyst_query keeps transit route IDs raw so a follow-up filter still matc
   }
 });
 
-test('set_panel_open accepts the Authoring name for the scene panel', async () => {
-  const calls = [];
-  const runner = createGevActionRunner({
-    viewer: {
-      clock: { onTick: { addEventListener: () => () => {} } },
-      scene: { canvas: { addEventListener() {}, removeEventListener() {} } },
-      camera: {
-        moveEnd: { addEventListener() {} },
-        positionWC: Cesium.Cartesian3.fromDegrees(-97.7, 30.2, 1000),
-      },
-    },
-    styleManager: {
-      setPanelCollapsed: (...args) => calls.push(args),
-    },
-    dataManager: {
-      layers: new Map(),
-      isEnabled: () => false,
-      getAll: () => [],
-    },
+test('retired authoring panels and actions cannot change the app', async () => {
+  const { runner, order, revealed } = createStreetLevelHarness({
+    enabled: true,
   });
-  for (const panel of ['authoring', 'Authoring', 'scenes']) {
-    const result = await runner('set_panel_open', {
-      panelId: panel,
-      open: true,
-    });
-    assert.equal(result.panelId, 'scene-panel');
-  }
-  assert.deepEqual(calls.at(-1), ['scene-panel', false, { explicit: true }]);
+  for (const panelId of ['authoring', 'Authoring', 'scenes', 'scene-panel'])
+    await assert.rejects(
+      runner('set_panel_open', { panelId, open: true }),
+      /Unknown panel/,
+    );
+  await assert.rejects(
+    runner('control_scene', { action: 'play' }),
+    /Unknown GEV tool/,
+  );
+  assert.deepEqual(order, []);
+  assert.deepEqual(revealed, []);
 });
 
 test('set_panel_open reaches the Utilities panel by its name, Draw or Import', async () => {
@@ -4936,7 +4923,7 @@ test('show_street_level goes ahead while a source’s key status is still unknow
 
 test('show_street_level in a view that hides its panel stops before anything loads unseen', async () => {
   const saved = globalThis.document;
-  for (const mode of ['recording-mode', 'scene-playback-mode']) {
+  for (const mode of ['recording-mode']) {
     globalThis.document = {
       body: { classList: { contains: (name) => name === mode } },
     };
@@ -4969,7 +4956,7 @@ test('show_street_level checks the panel again after every wait: a mode entered 
   };
   try {
     for (const [mode, when] of [
-      ['scene-playback-mode', 'duringEnable'],
+      ['recording-mode', 'duringEnable'],
       ['recording-mode', 'duringMapSwitch'],
     ]) {
       classes.clear();
@@ -5113,7 +5100,7 @@ test('show_street_level loads no photo it found once the camera or the panel mov
     const h = createStreetLevelHarness({
       enabled: true,
       activeStack: 'photoreal',
-      duringLookup: () => classes.add('scene-playback-mode'),
+      duringLookup: () => classes.add('recording-mode'),
     });
     const result = await h.runner('show_street_level', {
       latitude: 38.58,
@@ -5236,7 +5223,7 @@ test('show_street_level closes the previous photo, so one that finds nothing lea
 test('show_street_level opens over the embedded globe but respects its exclusive modes', async () => {
   const saved = globalThis.document;
   try {
-    for (const mode of [null, 'recording-mode', 'scene-playback-mode']) {
+    for (const mode of [null, 'recording-mode']) {
       const classes = new Set(['ui-embed', mode]);
       globalThis.document = {
         body: { classList: { contains: (name) => classes.has(name) } },

@@ -544,7 +544,7 @@ test('the backdrop closes the open sheet', () => {
   assert.equal(shell.getSheet(), null);
 });
 
-test('surfaces that own the screen close sheets; scene playback does not', () => {
+test('surfaces that own the screen close sheets', () => {
   for (const mode of ['recording-mode']) {
     const { shell, press, setBodyClass, collapsed } = fixture();
     press('layers');
@@ -554,11 +554,6 @@ test('surfaces that own the screen close sheets; scene playback does not', () =>
     press('layers');
     assert.equal(shell.getSheet(), null, `${mode} keeps sheets closed`);
   }
-  // Scene STOP lives in the Scenes panel of the Layers sheet.
-  const playback = fixture();
-  playback.setBodyClass('scene-playback-mode');
-  playback.press('layers');
-  assert.equal(playback.shell.getSheet(), 'layers');
 });
 
 test('desktop widths never see the shell; crossing to desktop restores it', () => {

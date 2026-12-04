@@ -9,7 +9,6 @@ import { useContextStore } from '../stores/context.js';
 import { useDisplayStore } from '../stores/display.js';
 import { usePanelChromeStore } from '../stores/panelChrome.js';
 import { useEntityCardStore } from '../stores/entityCard.js';
-import { useSceneStore } from '../stores/scenes.js';
 import BhoteKoshiPanel from './panels/BhoteKoshiPanel.vue';
 import EntityCard from './panels/EntityCard.vue';
 import ViewContext from './panels/ViewContext.vue';
@@ -31,9 +30,6 @@ const { view: ctx } = storeToRefs(useContextStore());
 const { phoneShell } = storeToRefs(useDisplayStore());
 // While the Bhote Koshi event is on, its panel is the rail's only content.
 const { panel: bhotePanel } = storeToRefs(useBhoteKoshiPanelStore());
-// The Scene runtime chip SceneControls presents while a scene plays.
-const { panel: scenePanel } = storeToRefs(useSceneStore());
-const sceneRuntime = computed(() => scenePanel.value?.runtime ?? '');
 // Context is one card for whatever was picked; until something is, it says how.
 const entityCards = useEntityCardStore();
 const { card: entityCard } = storeToRefs(entityCards);
@@ -265,5 +261,4 @@ watch(
     <BhoteKoshiPanel />
   </aside>
 
-  <div id="scene-runtime" :class="{ active: !!sceneRuntime }">{{ sceneRuntime }}</div>
 </template>

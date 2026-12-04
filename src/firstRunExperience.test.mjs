@@ -251,10 +251,7 @@ test('the JS and CSS lists of screen-claiming surfaces stay in step', () => {
   );
   const css = readStylesheet(new URL('../style.css', import.meta.url));
 
-  assert.deepEqual([...EXCLUSIVE_SURFACE_CLASSES].sort(), [
-    'recording-mode',
-    'scene-playback-mode',
-  ]);
+  assert.deepEqual([...EXCLUSIVE_SURFACE_CLASSES].sort(), ['recording-mode']);
   // A surface that hides the card in CSS but is missing from the JS list would
   // leave an invisible launcher holding the ESC handler — blocker 2 exactly.
   const hideRule = css.slice(

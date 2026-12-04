@@ -7,8 +7,6 @@ import { useStatusStore } from '../stores/status.js';
 import { useWorldOverlayActionsStore } from '../stores/worldOverlayActions.js';
 import { vClassToggle } from '../rail/classToggle.js';
 import ImagerySplitView from './panels/ImagerySplitView.vue';
-import DataPacks from './panels/DataPacks.vue';
-import SceneInteractions from './panels/SceneInteractions.vue';
 import SplitFlapText from './panels/SplitFlapText.vue';
 import WindInspectionMarker from './panels/WindInspectionMarker.vue';
 import ScreenAnnotations from './panels/ScreenAnnotations.vue';
@@ -96,8 +94,6 @@ const vToastText = {
   </Teleport>
 
   <ImagerySplitView />
-  <DataPacks />
-  <SceneInteractions />
   <WindInspectionMarker />
   <ScreenAnnotations />
   <WorldTimeline />

@@ -496,11 +496,7 @@ test('the panel lists Transit and Rail between Street Traffic and Bike Share, an
       'air-quality',
       'wind',
     ]);
-    assert.deepEqual(headings(container), [
-      'Movement',
-      'Events',
-      'Weather',
-    ]);
+    assert.deepEqual(headings(container), ['Movement', 'Events', 'Weather']);
   } finally {
     restore();
   }
@@ -630,8 +626,8 @@ test('a row read right after its panel is presented open sees current rows', asy
 });
 
 test('a mode that shows the panels again repaints owed rows before anything reads them', async () => {
+  const { flushAllPanelContent } = await import('./rail/panelContent.js');
   const sizes = installFakeResizeObserver();
-  const { SceneControls } = await import('./sceneControls.js');
   const panelEl = document.createElement('div');
   panelEl.id = 'data-panel';
   panelEl.dataset.panelId = 'data-panel';
@@ -647,22 +643,21 @@ test('a mode that shows the panels again repaints owed rows before anything read
       .querySelector(`[data-layer-id="${id}"] .data-toggle-btn`)
       .classList.contains('active');
   try {
-    // Scene playback hides the panels; a refresh meanwhile is owed.
-    SceneControls.prototype.setPlaybackActive.call({ destroyed: false }, true);
+    // A hidden panel owes a refresh.
+
     sizes.report(container, 0, 0);
     sizes.report(utilities, 0, 0);
     layers.find(({ id }) => id === 'transit').enabled = true;
     panel._refreshTogglePanel();
     assert.equal(active('transit'), false);
-    // Leaving playback shows them again: the rows are current at once.
-    SceneControls.prototype.setPlaybackActive.call({ destroyed: false }, false);
+    // Revealing the panels flushes their pending rows.
+    flushAllPanelContent();
     assert.equal(active('transit'), true);
     // A refresh before the observer's next report paints rather than owes.
     layers.find(({ id }) => id === 'radio').enabled = true;
     panel._refreshTogglePanel();
     assert.equal(active('radio'), true);
   } finally {
-    document.body.classList.remove('scene-playback-mode');
     restore();
     sizes.restore();
   }

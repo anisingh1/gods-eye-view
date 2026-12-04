@@ -18,17 +18,17 @@ afterEach(() => {
 
 test('a host shows its own text for a Core message, in English and each locale', () => {
   setMessageOverrides({
-    en: { 'Download scene JSON': 'Download scene file' },
-    de: { 'Download scene JSON': 'Szenendatei herunterladen' },
+    en: { EXPORT: 'Save map file' },
+    de: { EXPORT: 'Kartendatei herunterladen' },
   });
-  assert.equal(t('Download scene JSON'), 'Download scene file');
+  assert.equal(t('EXPORT'), 'Save map file');
   setLocale('de');
-  assert.equal(t('Download scene JSON'), 'Szenendatei herunterladen');
+  assert.equal(t('EXPORT'), 'Kartendatei herunterladen');
   // A locale the host did not word shows the host's English, not Core's text.
   setLocale('fr');
-  assert.equal(t('Download scene JSON'), 'Download scene file');
+  assert.equal(t('EXPORT'), 'Save map file');
   // Messages it does not name stay Core's.
-  assert.equal(t('Share selected scene'), 'Partager la scène sélectionnée');
+  assert.equal(t('Close'), 'Fermer');
 });
 
 test('overrides interpolate, take contexts and plurals, and reach translateKnown', () => {
@@ -57,13 +57,13 @@ test('overrides interpolate, take contexts and plurals, and reach translateKnown
 test('an entry of the wrong kind is ignored, and Core translates', () => {
   setLocale('ru');
   const core = {
-    t: t('Share selected scene'),
+    t: t('Close'),
     tn: tn(3, '{count} camera', '{count} cameras'),
   };
   setMessageOverrides({
-    en: { 'Share selected scene': {}, '{count} cameras': 'cams' },
+    en: { Close: {}, '{count} cameras': 'cams' },
   });
-  assert.equal(t('Share selected scene'), core.t);
+  assert.equal(t('Close'), core.t);
   assert.equal(tn(3, '{count} camera', '{count} cameras'), core.tn);
 });
 

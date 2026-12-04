@@ -141,8 +141,8 @@ const MUTATIONS = [
   {
     defect: 'a scene hides the launcher in CSS but the JS never learns of it',
     file: 'css',
-    from: 'body.scene-playback-mode #first-run-launcher {',
-    to: 'body.scene-playback-mode-typo #first-run-launcher {',
+    from: 'body.recording-mode #first-run-launcher {',
+    to: 'body.recording-mode-typo #first-run-launcher {',
   },
   {
     defect: 'yielding steals focus back from the surface that just took over',

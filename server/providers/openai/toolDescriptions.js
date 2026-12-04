@@ -111,7 +111,7 @@ export const ACTION_DESCRIPTIONS = {
   },
   set_panel_open: {
     description:
-      'Map sources=pp-toggles; Scenes/saved scenes=scene-panel; Voice Settings=voice-settings; voice control/Preview=voice-preview; Provider Settings/API keys=provider-settings.',
+      'Map sources=pp-toggles; Voice Settings=voice-settings; voice control/Preview=voice-preview; Provider Settings/API keys=provider-settings.',
     $position: 1,
   },
   set_voice_inactivity_timeout: {
@@ -143,7 +143,7 @@ export const ACTION_DESCRIPTIONS = {
   },
   get_current_view_state: {
     description:
-      'Read the current camera, detection, map stack, scene-playback and layer state before choosing another action.',
+      'Read the current camera, detection, map stack and layer state before choosing another action.',
     $position: 1,
   },
   set_detection: {
@@ -179,19 +179,6 @@ export const ACTION_DESCRIPTIONS = {
           description:
             'photoreal = Google 3D; esri-imagery = Satellite or Esri imagery; maptiler-streets = MapTiler Streets or road map.',
           $position: 2,
-        },
-      },
-    },
-  },
-  control_scene: {
-    description:
-      'Cinematic scene playback: list scenes, play one scene by name, stop, advance, or read status. Play starts a single named scene and returns immediately.',
-    $position: 1,
-    parameters: {
-      properties: {
-        sceneId: {
-          description: 'Scene id or (partial) title for play.',
-          $position: 1,
         },
       },
     },

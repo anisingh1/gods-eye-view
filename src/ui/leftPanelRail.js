@@ -13,7 +13,7 @@ import {
 } from './panelRailGeometry.js';
 import { settleSideAccordion } from './panelAccordion.js';
 
-const DOCK_OFF = ['mobile-shell', 'scene-playback-mode', 'recording-mode'];
+const DOCK_OFF = ['mobile-shell', 'recording-mode'];
 function desktopOmnibarDock(documentRef) {
   if (!documentRef?.getElementById?.('gev-omnibar')) return false;
   const body = documentRef.body;

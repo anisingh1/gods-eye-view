@@ -26,7 +26,7 @@ test('the complete Realtime tool payload pins the retained layer release', () =>
     .digest('hex');
   assert.equal(
     digest,
-    'c2f227e2f8dbef06334028dd7dd4ed3857eeb9b55462e108a930d82916326f7e',
+    '75dbad068aa3e2aeb1586d70ddf494e2997c59a856822242a32087b21619588a',
   );
 });
 
@@ -137,7 +137,6 @@ test('retained action arguments and panel targets stay explicit after retirement
   assert.deepEqual(property('set_panel_open').panelId.enum, [
     'data-panel',
     'radio-panel',
-    'scene-panel',
     'utilities-panel',
     'pp-toggles',
     'global-context-panel',

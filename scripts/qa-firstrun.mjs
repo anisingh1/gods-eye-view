@@ -309,9 +309,7 @@ async function runArbitrationSection(page, { shots, consoleErrors }) {
     const beforeScene = await launcherState();
     record('the launcher is up before the scene starts', beforeScene.onScreen);
 
-    await page.evaluate(() =>
-      document.body.classList.add('scene-playback-mode'),
-    );
+    await page.evaluate(() => document.body.classList.add('recording-mode'));
     await sleep(300);
     const duringScene = await launcherState();
     record(
@@ -330,7 +328,7 @@ async function runArbitrationSection(page, { shots, consoleErrors }) {
     await page.keyboard.press('Escape');
     await sleep(300);
     const afterEsc = await page.evaluate(() => ({
-      sceneStillOn: document.body.classList.contains('scene-playback-mode'),
+      sceneStillOn: document.body.classList.contains('recording-mode'),
     }));
     record(
       'ESC during a scene never lands on the launcher',
@@ -339,9 +337,7 @@ async function runArbitrationSection(page, { shots, consoleErrors }) {
         ? 'scene class untouched by the launcher'
         : 'something else consumed the key',
     );
-    await page.evaluate(() =>
-      document.body.classList.remove('scene-playback-mode'),
-    );
+    await page.evaluate(() => document.body.classList.remove('recording-mode'));
     await sleep(200);
     const afterScene = await launcherState();
     record(
@@ -462,7 +458,7 @@ async function runArbitrationSection(page, { shots, consoleErrors }) {
     const earlySceneBlocker = await page.evaluateOnNewDocument(() => {
       const blockAsSoonAsBodyExists = () => {
         if (!document.body) return false;
-        document.body.classList.add('scene-playback-mode');
+        document.body.classList.add('recording-mode');
         return true;
       };
       if (blockAsSoonAsBodyExists()) return;
@@ -489,7 +485,7 @@ async function runArbitrationSection(page, { shots, consoleErrors }) {
       const until = Date.now() + ms;
       while (Date.now() < until) {
         await page
-          .evaluate(() => document.body?.classList.add('scene-playback-mode'))
+          .evaluate(() => document.body?.classList.add('recording-mode'))
           .catch(() => {});
         await sleep(200);
       }
@@ -497,7 +493,7 @@ async function runArbitrationSection(page, { shots, consoleErrors }) {
     await holdScene(5000);
     const withSceneUp = await launcherState();
     const classHeld = await page.evaluate(() =>
-      document.body.classList.contains('scene-playback-mode'),
+      document.body.classList.contains('recording-mode'),
     );
     record(
       'the launcher WAITS rather than appearing over a surface already up',
@@ -511,9 +507,7 @@ async function runArbitrationSection(page, { shots, consoleErrors }) {
     );
 
     // ...and appears once that surface clears.
-    await page.evaluate(() =>
-      document.body.classList.remove('scene-playback-mode'),
-    );
+    await page.evaluate(() => document.body.classList.remove('recording-mode'));
     await sleep(800);
     const afterSceneCleared = await launcherState();
     record(
