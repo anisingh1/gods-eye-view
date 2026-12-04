@@ -208,20 +208,6 @@ const MUTATIONS = [
     to: "present({ scrollable: 'true' }); void overflows;",
   },
 
-  {
-    defect:
-      'the DISPLAY rail opens on first run again, stealing the impression',
-    file: 'ui',
-    from: "if (panelId === 'pp-toggles' && stored === null) collapsed = true;",
-    to: "if (panelId === 'pp-toggles' && stored === null) collapsed = false;",
-  },
-  {
-    defect: 'the first-run rail default overrides a stored user choice',
-    file: 'ui',
-    from: "if (panelId === 'pp-toggles' && stored === null) collapsed = true;",
-    to: "if (panelId === 'pp-toggles') collapsed = true;",
-  },
-
   // ── Mission definitions ────────────────────────────────────────────────────
   {
     defect:

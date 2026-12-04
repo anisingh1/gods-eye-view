@@ -57,8 +57,6 @@ function settledCssTop(element, getComputedStyle) {
  *   `(panel, {collapsed, auto})`.
  * @param {Function} [options.getComputedStyle] Optional DOM style reader override.
  * @param {HTMLElement} options.leftStack Rail supplying the shared top baseline.
- * @param {HTMLElement} options.displayPanel Panel whose allocation owns its scroll.
- * @param {Function} options.readDisplayScrollTop Read the caller's scroll restoration value.
  * @param {Document} [options.documentRef] Document supplying current keyboard focus.
  */
 export function layoutRightPanelRail({
@@ -68,8 +66,6 @@ export function layoutRightPanelRail({
   preferredPanelId,
   onCollapse,
   leftStack,
-  displayPanel,
-  readDisplayScrollTop,
   documentRef = stack?.ownerDocument,
   getComputedStyle = (element) => windowRef.getComputedStyle(element),
 }) {
@@ -159,7 +155,6 @@ export function layoutRightPanelRail({
   const visiblePanels = panels.filter(
     (panel) => !exclusive || !panel.classList.contains('collapsed'),
   );
-  const displayScrollTop = readDisplayScrollTop();
   // Measuring lifts each opted-in scroller's max-height, which clamps its
   // scroll offset; remember the offsets to put back afterwards.
   const scrollers = [
@@ -291,13 +286,4 @@ export function layoutRightPanelRail({
   stack.dataset.availableHeight = availableHeight.toFixed(1);
   stack.dataset.requiredHeight = naturalHeight.toFixed(1);
   stack.dataset.expandedCount = String(expandedPanels.length);
-
-  if (displayPanel && expandedPanels.includes(displayPanel)) {
-    const scroller = displayPanel;
-    const maxScrollTop = Math.max(
-      0,
-      scroller.scrollHeight - scroller.clientHeight,
-    );
-    scroller.scrollTop = Math.min(displayScrollTop, maxScrollTop);
-  }
 }

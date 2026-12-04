@@ -5,7 +5,7 @@ import { renderApplicationHtml } from './testSupport/applicationHtml.mjs';
 // The owner's complaint was two clicks (open panel → open dropdown) to change
 // basemap. These tests pin the chip models: the owner-approved allowlist
 // projected from the controller's stack data, one active chip, and the reason
-// an unavailable chip gives. Visual's rendering and clicks are pinned in
+// an unavailable chip gives. Rendering and clicks are pinned in
 // src/ui/displayPanelActions.test.mjs. Run with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -232,7 +232,7 @@ test("models carry the stack's own reason and never invent an active chip", () =
   assert.deepEqual(mapStackChipModels(undefined, 'osm'), []);
 });
 
-test('the Visual panel owns Map Source and the retired left panel is absent', async () => {
+test('the corner map picker owns Map Source and the retired left panel is absent', async () => {
   const html = await renderApplicationHtml(
     readFileSync(new URL('../index.html', import.meta.url), 'utf8'),
   );
@@ -250,8 +250,8 @@ test('the Visual panel owns Map Source and the retired left panel is absent', as
   );
   assert.match(
     html,
-    /id="pp-toggles"[\s\S]*?class="visual-presets"[\s\S]*?class="visual-presets__heading visual-presets__heading--row"/,
-    'Visual holds the Map source row',
+    /id="top-center-actions"[\s\S]*?id="map-view-toggle"[\s\S]*?id="north-up-view"/,
+    'the map picker is beside North Up',
   );
 
   const controls = readFileSync(
@@ -264,12 +264,12 @@ test('the Visual panel owns Map Source and the retired left panel is absent', as
     'the application action uses the component selection path',
   );
   const visual = readFileSync(
-    new URL('./ui/views/panels/VisualPresets.vue', import.meta.url),
+    new URL('./ui/views/panels/MapViewSwitcher.vue', import.meta.url),
     'utf8',
   );
   assert.match(
     visual,
-    /mapSourceControls\.value\?\.select\(chip\.id\)/,
+    /mapSourceControls\.value\.select\(chip\.id\)/,
     'chip clicks use the same component selection path',
   );
   assert.match(

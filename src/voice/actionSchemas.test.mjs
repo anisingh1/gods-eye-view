@@ -26,7 +26,7 @@ test('the complete Realtime tool payload pins the retained layer release', () =>
     .digest('hex');
   assert.equal(
     digest,
-    '75dbad068aa3e2aeb1586d70ddf494e2997c59a856822242a32087b21619588a',
+    '8d3194c8981866b0c278d32537e29b5c655037488684c7af13cdfe32afd18685',
   );
 });
 
@@ -138,7 +138,6 @@ test('retained action arguments and panel targets stay explicit after retirement
     'data-panel',
     'radio-panel',
     'utilities-panel',
-    'pp-toggles',
     'global-context-panel',
     'weather-panel',
     'recent-imagery-panel',
@@ -146,6 +145,13 @@ test('retained action arguments and panel targets stay explicit after retirement
     'voice-preview',
     'provider-settings',
   ]);
+  assert.ok(
+    validateArgs(
+      createActionTools().find((tool) => tool.name === 'set_panel_open')
+        .parameters,
+      { panelId: 'pp-toggles', open: true },
+    ).length > 0,
+  );
   for (const name of ['fly_to_location', 'get_entity_context'])
     assert.equal(property(name).referent.type, 'integer');
   for (const name of [
@@ -159,6 +165,7 @@ test('retained action arguments and panel targets stay explicit after retirement
     'set_visual_style',
     'set_hud',
     'set_cyber_sonar',
+    'set_detection',
   ]) {
     assert.equal(
       GEV_ACTION_SCHEMAS.some((tool) => tool.name === name),

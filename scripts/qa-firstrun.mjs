@@ -156,11 +156,9 @@ const appState = (page) =>
       counts,
       firmsError: firms?.stats?.error ?? null,
       firmsCount: firms?.stats?.count ?? null,
-      detectionOverridden: sm?._detectionUserOverridden ?? null,
       durable: localStorage.getItem('gev:first-run-mission:v1'),
       session: sessionStorage.getItem('gev:first-run-mission-session:v1'),
       layerStateBlob: localStorage.getItem('gev:layer-state:v2'),
-      allocation: localStorage.getItem('gev:detection-allocation:v1'),
     };
   });
 
@@ -743,19 +741,9 @@ async function main() {
       });
       state = await appState(page);
       record(
-        'ENVIRONMENTAL leaves the detection override untouched',
-        state.detectionOverridden === false,
-        `_detectionUserOverridden=${state.detectionOverridden}`,
-      );
-      record(
         'a mission never auto-suppresses itself',
         state.durable === null,
         `durable=${state.durable}`,
-      );
-      record(
-        'a mission never writes the detection-allocation pref',
-        state.allocation === before.allocation,
-        `${before.allocation} → ${state.allocation}`,
       );
       record(
         'ENVIRONMENTAL enables BOTH of its feeds',

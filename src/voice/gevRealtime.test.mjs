@@ -1127,11 +1127,11 @@ test('Radio handoff waits for response.done so later multi-intent tools execute 
       type: 'response.function_call_arguments.done',
       response_id: 'response-1',
       call_id: 'detection-call',
-      name: 'set_detection',
-      arguments: '{"mode":"DENSE"}',
+      name: 'set_map_stack',
+      arguments: '{"stack":"esri-imagery"}',
     }),
   );
-  assert.deepEqual(order, ['tool:control_radio', 'tool:set_detection']);
+  assert.deepEqual(order, ['tool:control_radio', 'tool:set_map_stack']);
 
   await controller.handleRealtimeEvent(
     event({
@@ -1141,7 +1141,7 @@ test('Radio handoff waits for response.done so later multi-intent tools execute 
   );
   assert.deepEqual(order, [
     'tool:control_radio',
-    'tool:set_detection',
+    'tool:set_map_stack',
     'assistant-confirmation-requested',
   ]);
   assert.match(confirmationInstructions[0], /Turning on the radio/);
@@ -1157,7 +1157,7 @@ test('Radio handoff waits for response.done so later multi-intent tools execute 
   );
   assert.deepEqual(order, [
     'tool:control_radio',
-    'tool:set_detection',
+    'tool:set_map_stack',
     'assistant-confirmation-requested',
     'radio-play',
     'voice-stop',
@@ -1458,8 +1458,8 @@ test('sibling tool calls in one response do not abort an in-flight Radio action'
       type: 'response.function_call_arguments.done',
       response_id: 'response-multi-tool',
       call_id: 'detection-sibling',
-      name: 'set_detection',
-      arguments: '{"mode":"DENSE"}',
+      name: 'set_map_stack',
+      arguments: '{"stack":"esri-imagery"}',
     }),
   );
   assert.equal(radioSignal?.aborted, false);
@@ -1478,7 +1478,7 @@ test('Radio stop does not abort an unrelated sibling tool from the same response
   const controller = new GevRealtimeController({
     ui,
     runner: async (name, _args, options) => {
-      if (name === 'set_detection') {
+      if (name === 'set_map_stack') {
         detectionSignal = options.signal;
         return detectionResult;
       }
@@ -1495,8 +1495,8 @@ test('Radio stop does not abort an unrelated sibling tool from the same response
       type: 'response.function_call_arguments.done',
       response_id: 'response-multi-tool-stop',
       call_id: 'detection-sibling-stop',
-      name: 'set_detection',
-      arguments: '{"mode":"DENSE"}',
+      name: 'set_map_stack',
+      arguments: '{"stack":"esri-imagery"}',
     }),
   );
   await Promise.resolve();
@@ -1510,7 +1510,7 @@ test('Radio stop does not abort an unrelated sibling tool from the same response
     }),
   );
   assert.equal(detectionSignal?.aborted, false);
-  releaseDetection({ ok: true, action: 'set_detection' });
+  releaseDetection({ ok: true, action: 'set_map_stack' });
   await pendingDetection;
   assert.equal(detectionSignal.aborted, false);
 });

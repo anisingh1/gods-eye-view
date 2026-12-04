@@ -329,9 +329,6 @@ try {
   await page.evaluate(
     () => window.__godsEyeView.styleManager.initialRestorePromise,
   );
-  await page.evaluate(() =>
-    window.__godsEyeView.styleManager.setDetection({ enabled: false }),
-  );
   result.renderer = await page.evaluate(() => {
     const gl = window.__godsEyeView.viewer.scene.context._gl;
     const debug = gl.getExtension('WEBGL_debug_renderer_info');
@@ -1173,9 +1170,6 @@ try {
       );
       await page.evaluate(
         () => window.__godsEyeView.styleManager.initialRestorePromise,
-      );
-      await page.evaluate(() =>
-        window.__godsEyeView.styleManager.setDetection({ enabled: false }),
       );
       beginView('austin-keyless', {
         lat: 30.2672,

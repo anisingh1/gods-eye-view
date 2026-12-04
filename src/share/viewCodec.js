@@ -142,6 +142,7 @@ export const SHARE_VIEW_PANELS = freezeAll([
     pinnable: false,
     collapsed: true,
   },
+  // Retired Visual panel: keep its slot frozen for existing share links.
   { number: 9, id: 'pp-toggles', token: 'p', pinnable: false, collapsed: true },
 ]);
 const PANEL_BY_NUMBER = new Map(SHARE_VIEW_PANELS.map((p) => [p.number, p]));

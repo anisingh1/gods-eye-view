@@ -100,10 +100,6 @@ test('the Draw control markup carries the ids the tool binds to', () => {
     read('src/ui/views/LayerPanelsView.vue').includes('<DrawControls />'),
     'the Utilities panel renders Draw',
   );
-  assert.ok(
-    !read('src/ui/views/panels/DisplayPanel.vue').includes('draw-toggle'),
-    'Draw is no longer in DISPLAY',
-  );
   // The rows and the hint render what the tool publishes; the controls
   // call the actions the tool connects to the display store.
   for (const action of [

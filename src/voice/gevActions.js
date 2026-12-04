@@ -113,12 +113,6 @@ const PANEL_ALIASES = new Map([
   ['drawing', 'utilities-panel'],
   ['import', 'utilities-panel'],
   ['import files', 'utilities-panel'],
-
-  ['map stack', 'pp-toggles'],
-  ['stack', 'pp-toggles'],
-  ['basemap', 'pp-toggles'],
-  ['map sources', 'pp-toggles'],
-  ['sources', 'pp-toggles'],
   ['weather', 'weather-panel'],
   ['weather panel', 'weather-panel'],
   ['recent imagery', 'recent-imagery-panel'],
@@ -127,14 +121,13 @@ const PANEL_ALIASES = new Map([
 
 const PANEL_IDS = new Set([
   'data-panel',
-
   'radio-panel',
-  'global-context-panel',
-
   'utilities-panel',
-  'pp-toggles',
+  'global-context-panel',
   'weather-panel',
   'recent-imagery-panel',
+  'voice-settings',
+  'voice-preview',
   'provider-settings',
 ]);
 
@@ -967,21 +960,6 @@ export function createGevActionRunner({
 
     if (name === 'get_current_view_state') {
       return getCurrentViewState(viewer, styleManager, dataManager);
-    }
-
-    if (name === 'set_detection') {
-      const result = styleManager.setDetection({
-        enabled: typeof args.enabled === 'boolean' ? args.enabled : undefined,
-        mode: typeof args.mode === 'string' ? args.mode : undefined,
-        densityPct: Number.isFinite(Number(args.densityPct))
-          ? Number(args.densityPct)
-          : undefined,
-        allocationStrategy:
-          typeof args.allocationStrategy === 'string'
-            ? args.allocationStrategy
-            : undefined,
-      });
-      return { action: 'set_detection', ...result };
     }
 
     if (name === 'set_map_stack') {

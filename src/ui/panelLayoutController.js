@@ -25,10 +25,7 @@ const SHARED_STACK_OBSTACLES = [
  * so right-side/center controls do not reduce the lane unless they actually
  * intersect it at the current viewport size.
  */
-const LEFT_STACK_OBSTACLE_SELECTOR = [
-  ...SHARED_STACK_OBSTACLES,
-  '#pp-toggles',
-].join(', ');
+const LEFT_STACK_OBSTACLE_SELECTOR = SHARED_STACK_OBSTACLES.join(', ');
 /**
  * Fixed UI regions that can occupy the right control lane. Runtime rectangle
  * filtering keeps the rail clear of whichever HUD variant is currently
@@ -40,9 +37,8 @@ const RIGHT_STACK_OBSTACLE_SELECTOR = [
 ].join(', ');
 
 export class PanelLayoutController {
-  constructor({ presentPanel, readDisplayScrollTop }) {
+  constructor({ presentPanel }) {
     this._presentPanel = presentPanel;
-    this.readDisplayScrollTop = readDisplayScrollTop;
     this.destroyed = false;
     this._adaptivePanelSettleTimer = null;
     this._leftStackCollapsedHeights = new Map();
@@ -59,7 +55,6 @@ export class PanelLayoutController {
     this._rightStackResizeObserver = null;
     this._leftPanelStack = document.getElementById('left-panel-stack');
     this._rightPanelStack = document.getElementById('right-context-rail');
-    this._ppToggles = document.getElementById('pp-toggles');
     this._weatherPanel = document.getElementById('weather-panel');
     this._newsPanel = document.getElementById('news-panel');
     this._recentImageryPanel = document.getElementById('recent-imagery-panel');
@@ -81,13 +76,6 @@ export class PanelLayoutController {
   _initRightPanelAdaptiveLayout() {
     if (this.destroyed) return;
     const stack = this._rightPanelStack;
-    if (!this._ppToggles) return;
-
-    // Visual (presets and display settings) is the last panel of the left
-    // column, after the other tools, and opens from the left rail like them.
-    if (typeof this._leftPanelStack?.append === 'function')
-      this._leftPanelStack.append(this._ppToggles);
-    else if (stack) stack.prepend(this._ppToggles);
     if (!stack) return;
     const globalContextPanel = document.getElementById('global-context-panel');
     for (const panel of [
@@ -107,7 +95,6 @@ export class PanelLayoutController {
       });
       this._rightStackResizeObserver.observe(stack);
       for (const panel of [
-        this._ppToggles,
         this._weatherPanel,
         this._newsPanel,
         this._recentImageryPanel,
@@ -187,8 +174,6 @@ export class PanelLayoutController {
       preferredPanelId: this._rightStackPreferredPanelId,
       onCollapse: (panel, patch) => this._presentPanel(panel, patch),
       leftStack: this._leftPanelStack,
-      displayPanel: this._ppToggles,
-      readDisplayScrollTop: this.readDisplayScrollTop,
     });
   }
 

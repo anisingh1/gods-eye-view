@@ -35,9 +35,6 @@
  *   - `Fog.update` still computes fog density when only `renderable` is off,
  *     preserving the distance-based screen-space-error scaling that governs
  *     3D Tiles refinement. Clearing `enabled` returns early and forfeits it.
- *   - `visualSettings.js` saves and restores `scene.fog.enabled` around IR
- *     boost. Parking our fix on `enabled` would let that restore resurrect
- *     the broken shader mid-session; `renderable` is orthogonal to it.
  *
  * @module app/atmosphereCompat
  */

@@ -7,7 +7,7 @@ import {
   sampleTransitPixels,
   readTransitFleetStyle,
 } from './qa-transit-browser.mjs';
-import { BOSTON, chooseLiveCities, detectOn } from './qa-transit-controls.mjs';
+import { BOSTON, chooseLiveCities } from './qa-transit-controls.mjs';
 import {
   runFleetBudgets,
   runBostonMatrix,
@@ -33,8 +33,6 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import puppeteer from 'puppeteer';
 import { chromeExecutablePath, captureQaScreenshot } from './qa-chrome.mjs';
 import { createTransitHistory } from '../server/providers/transitHistory.js';
-import { DETECTION_THEME_MAP } from '../src/overlays/worldOverlayTokens.js';
-import { transitModeTier } from '../src/data/transitPresetStyle.js';
 import { TRANSIT_POLL_MS } from '../src/layers/transit/policy.js';
 
 import {
@@ -105,15 +103,6 @@ const palette = {
   ferry: '#5FD6FF',
   unknown: '#D8DDE5',
 };
-check(
-  'normal detection brackets preserve the six mode colours',
-  Object.entries(palette).every(
-    ([mode, color]) =>
-      DETECTION_THEME_MAP._default.tiers[
-        transitModeTier(mode)
-      ].toUpperCase() === color,
-  ),
-);
 check(
   'all required sections enabled',
   SECTIONS.has('all'),
@@ -585,36 +574,6 @@ try {
         ? `${selected.key} — "${cardLines.slice(0, 4).join(' / ')}" over ${selected.painted} painted overlay samples`
         : 'no vehicle card became visible',
     );
-    // DETECT is on by default at DENSE. Prove the overlay actually boxes and
-    // labels transit contacts rather than ignoring them, which is what the
-    // owner found: the layer drew dots and the sensor overlay looked past them.
-    const detect = await page.evaluate(() => {
-      const gev = window.__godsEyeView;
-      const layer = gev.dataManager.layers.get('transit').module;
-      const objects = layer.getDetectableObjects({ maxCount: 200 });
-      const button = document.getElementById('detection-toggle');
-      return {
-        mode: (button?.textContent || '').replace(/\s+/g, ' ').trim(),
-        count: objects.length,
-        sample: objects.slice(0, 3).map((o) => `${o.id}/${o.metric || ''}`),
-        types: [...new Set(objects.map((o) => o.type))],
-        labelled: objects.filter((o) => o.id && o.metric).length,
-        skipped: objects.filter((o) => o.skipLabel).length,
-      };
-    });
-    // What the host DOES with these is pinned by the detection-host unit test,
-    // which drives the real painter and reads the route and mode back off the
-    // canvas. Here the claim is narrower and fully attributable: the layer
-    // offers DETECT properly formed contacts, which is precisely what it used
-    // to offer none of.
-    check(
-      `${city.label}: the layer offers DETECT real contacts, not bare dots`,
-      detect.count > 0 &&
-        detect.types.length === 1 &&
-        detect.types[0] === 'VEH' &&
-        detect.labelled === detect.count,
-      `${detect.count} contacts, all labelled, e.g. ${detect.sample.join(', ')} (DETECT ${detect.mode})`,
-    );
 
     // The glyphs themselves: modes must not all be one shape.
     const sprites = await page.evaluate(() => {
@@ -647,124 +606,6 @@ try {
       `${TAG}-${city.id}-01-vehicles.jpg`,
       `${city.label} at 600 m, 45° pitch — ${first.count} vehicles in the layer, selected card on the one in frame`,
     );
-
-    // ---- Rendered appearance under the sensor presets (first active live city) --------
-    // In-scene sprites pass through the post-FX chain; what matters is what
-    // reaches the screen. DETECT on, then each preset the owner tested:
-    // pixels of the sprite core and its ring from the WebGL canvas, the
-    // colour painted for its bracket on the detection surface, and one
-    // screenshot per preset for the diary.
-    if (city.id === CITIES[0].id) {
-      console.log('\n== rendered appearance ==');
-      const profile = await detectOn(page);
-      check(
-        'DETECT reaches the dense profile through its own button',
-        profile === 'DENSE',
-        profile,
-      );
-      const baseline = await page.evaluate(readTransitFleetStyle, {
-        resetSelection: true,
-      });
-      {
-        await wait(1_200);
-        const styling = await page.evaluate(() =>
-          window.__godsEyeView.dataManager.layers
-            .get('transit')
-            .module.testing._transitStylingForTest(),
-        );
-        const rendered = await sampleRendered(page);
-        await shot(
-          `${TAG}-boston-normal.jpg`,
-          `${city.label} at street level, DETECT on — ${rendered.length} isolated sprites sampled`,
-        );
-        const modes = new Set(rendered.map((r) => r.mode));
-        // Brackets: the detection surface paints each contact in its tier
-        // colour, which must be the mode's colour for this theme.
-        const theme = DETECTION_THEME_MAP._default;
-        const matched = rendered.filter(
-          (r) =>
-            r.bracket &&
-            rgbDistance(
-              r.bracket,
-              rgbOf(theme.tiers[transitModeTier(r.mode)]),
-            ) < 48,
-        );
-        const byMode = new Map();
-        for (const r of rendered) if (r.bracket) byMode.set(r.mode, r.bracket);
-        const modeColours = [...byMode.values()];
-        let distinct = true;
-        for (let i = 0; i < modeColours.length; i += 1)
-          for (let j = i + 1; j < modeColours.length; j += 1)
-            if (rgbDistance(modeColours[i], modeColours[j]) < 40)
-              distinct = false;
-        check(
-          `normal: brackets carry the mode colour (${[...modes].join(', ') || 'no modes'})`,
-          rendered.length >= 6 &&
-            matched.length >= Math.ceil(rendered.length * 0.75) &&
-            (byMode.size < 2 || distinct),
-          rendered.length === 0
-            ? 'no isolated sprite in frame to sample'
-            : `${matched.length} of ${rendered.length} within tolerance of their tier; ${byMode.size} mode(s) painted${byMode.size >= 2 ? (distinct ? ', distinguishable' : ', NOT distinguishable') : ''}; misses=${JSON.stringify(
-                rendered
-                  .filter((r) => !matched.includes(r))
-                  .map((r) => ({
-                    key: r.key,
-                    sampled: r.bracket,
-                    tier: transitModeTier(r.mode),
-                    expected: rgbOf(theme.tiers[transitModeTier(r.mode)]),
-                  })),
-              )}`,
-          { unexercised: rendered.length < 6 },
-        );
-        const clickTarget = rendered[0];
-        if (clickTarget) {
-          await page.mouse.click(clickTarget.x, clickTarget.y);
-          await wait(100);
-          const picked = await page.evaluate((key) => {
-            const state = window.__godsEyeView.dataManager.layers
-              .get('transit')
-              .module.testing._transitStateForTest();
-            return {
-              selected: state._selectedKey === key,
-              pickOwner: state._lastPickForTest,
-            };
-          }, clickTarget.key);
-          check(
-            `normal: mouse click selects the displayed sprite`,
-            picked.selected,
-            JSON.stringify(picked),
-          );
-          await page.keyboard.press('Escape');
-        } else
-          check(
-            `normal: mouse click selects the displayed sprite`,
-            false,
-            'No verified unobscured sprite',
-            { unexercised: true },
-          );
-        check(
-          `normal: the icon raster cache stays bounded`,
-          styling.iconCacheSize <= 6 * 2 * 3 * 2,
-          `${styling.iconCacheSize} rasters`,
-        );
-      }
-      const restored = await page.evaluate(readTransitFleetStyle, {
-        key: baseline?.key,
-      });
-      check(
-        'returning to normal restores the shipped sprite exactly',
-        Boolean(restored && baseline) &&
-          !restored.selected &&
-          !baseline.selected &&
-          restored.color === baseline.color &&
-          restored.width === baseline.width &&
-          restored.image === baseline.image,
-        restored && baseline
-          ? `${baseline.key}: selected ${baseline.selected}→${restored.selected}, ${baseline.color}/${baseline.width}px → ${restored.color}/${restored.width}px; raster equal ${baseline.image === restored.image}`
-          : 'the baseline vehicle left the fleet',
-        { unexercised: !(restored && baseline) },
-      );
-    }
     await page.evaluate((city) => {
       const app = window.__godsEyeView,
         camera = app.viewer.camera;
@@ -1725,7 +1566,6 @@ try {
     wait,
     shots: SHOTS,
     tag: TAG,
-    detectOn,
     sampleRendered,
   };
   if (runs('trail-visible'))

@@ -55,7 +55,6 @@ function fixture() {
     [
       'left-panel-stack',
       'right-context-rail',
-      'pp-toggles',
       'hud-toggle',
       'hud-layout-select',
     ].map((id) => [id, element()]),
@@ -247,20 +246,21 @@ test('recording leaves the fixed HUD layout alone and revokes retained controls'
   }
 });
 
-test('Visual stays in the left tools when the page omits the right rail', () => {
+test('omitting the right rail leaves the left tools in place', () => {
   const f = fixture();
   try {
     f.nodes.delete('right-context-rail');
     const left = f.nodes.get('left-panel-stack');
-    const visual = f.nodes.get('pp-toggles');
-    left.children = [];
+    const street = f.element();
+    street.id = 'street-level-panel';
+    left.children = [street];
     left.append = (panel) => left.children.push(panel);
     const owner = new PanelLayoutController({
       presentPanel() {},
       readDisplayScrollTop: () => 0,
     });
     owner._initRightPanelAdaptiveLayout();
-    assert.deepEqual(left.children, [visual]);
+    assert.deepEqual(left.children, [street]);
     assert.equal(f.frames.size, 0, 'there is no right-side layout work');
     owner.destroy();
   } finally {
@@ -268,7 +268,7 @@ test('Visual stays in the left tools when the page omits the right rail', () => 
   }
 });
 
-test('Context leads the right rail, weather follows Visual, observes and presents chrome', (t) => {
+test('Context leads and observes the right rail without a Visual panel', (t) => {
   const f = fixture();
   const observed = new Set();
   const previousResizeObserver = globalThis.ResizeObserver;
@@ -296,7 +296,6 @@ test('Context leads the right rail, weather follows Visual, observes and present
     };
     stack.prepend = (panel) => stack.insertBefore(panel, stack.children[0]);
     for (const id of [
-      'pp-toggles',
       'weather-panel',
       'global-context-panel',
       'street-level-panel',
@@ -331,7 +330,7 @@ test('Context leads the right rail, weather follows Visual, observes and present
     owner._initRightPanelAdaptiveLayout();
     assert.deepEqual(
       stack.children.map((panel) => panel.id),
-      ['global-context-panel', 'pp-toggles', 'weather-panel'],
+      ['global-context-panel', 'weather-panel'],
     );
     assert.ok(observed.has(weather));
     assert.deepEqual(left.children, [street], 'Street Level stays on the left');

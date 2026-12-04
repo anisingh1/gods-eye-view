@@ -35,9 +35,9 @@ try {
       document.getElementById('loading-screen')?.classList.contains('hidden'),
     { timeout: 60000 },
   );
-  // DISPLAY holds most segmented controls; Draw's shape group is in UTILITIES.
+  // Draw's shape group is in Utilities.
   await page.evaluate(() => {
-    for (const panel of ['pp-toggles', 'utilities-panel'])
+    for (const panel of ['utilities-panel'])
       window.__godsEyeView.styleManager.setPanelCollapsed(panel, false, {
         persist: false,
         syncShare: false,
@@ -70,8 +70,8 @@ try {
     };
   });
   check(
-    'all five retained one-of-many groups use the shared surface',
-    surface.groups === 5 && surface.buttons === 13 && surface.shared,
+    'all four retained one-of-many groups use the shared surface',
+    surface.groups === 4 && surface.buttons === 11 && surface.shared,
     JSON.stringify(surface),
   );
 
@@ -98,20 +98,6 @@ try {
       swatches.colours === 5 &&
       swatches.checked === 1,
     JSON.stringify(swatches),
-  );
-  await page.evaluate(() =>
-    document.getElementById('detection-allocation-weighted').click(),
-  );
-  check(
-    'allocation selection still updates application tuning',
-    await page.evaluate(
-      () =>
-        window.__godsEyeView.styleManager._detectionAllocationPreference ===
-          'WEIGHTED' &&
-        document
-          .getElementById('detection-allocation-weighted')
-          .getAttribute('aria-checked') === 'true',
-    ),
   );
 
   await page.evaluate(() =>
@@ -209,23 +195,7 @@ try {
           .getAttribute('aria-checked') === 'true',
     ),
   );
-
-  await page.evaluate(() => {
-    const manager = window.__godsEyeView.styleManager;
-    manager._setDetectionAllocation('ELASTIC', {
-      syncShare: false,
-      persist: false,
-    });
-    document
-      .getElementById('detection-allocation-elastic')
-      .scrollIntoView({ block: 'center' });
-  });
   await page.setViewport({ width: 620, height: 900 });
-  await page.evaluate(() =>
-    document
-      .getElementById('detection-allocation-elastic')
-      .scrollIntoView({ block: 'center' }),
-  );
   await page.screenshot({ path: `${shots}/narrow.png` });
   check(
     'narrow selectors stay within their panel',

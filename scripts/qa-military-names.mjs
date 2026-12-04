@@ -91,7 +91,6 @@ try {
     const g = window.__godsEyeView;
     for (const [id] of g.dataManager.layers)
       await g.dataManager.setEnabled(id, false);
-    g.styleManager.setDetection({ enabled: false });
     g.viewer.scene.screenSpaceCameraController.enableCollisionDetection = false;
   });
   assert.equal(result.packs.length, 0, 'names pack stays unloaded at startup');

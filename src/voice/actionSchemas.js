@@ -165,7 +165,6 @@ const schemas = [
 
             'radio-panel',
             'utilities-panel',
-            'pp-toggles',
             'global-context-panel',
 
             'weather-panel',
@@ -222,29 +221,6 @@ const schemas = [
       type: 'object',
       additionalProperties: false,
       properties: {},
-    },
-  },
-  {
-    name: 'set_detection',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        enabled: {
-          type: 'boolean',
-        },
-        mode: {
-          type: 'string',
-          enum: ['sparse', 'balanced', 'dense'],
-        },
-        densityPct: {
-          type: 'number',
-        },
-        allocationStrategy: {
-          type: 'string',
-          enum: ['elastic', 'weighted'],
-        },
-      },
     },
   },
   {

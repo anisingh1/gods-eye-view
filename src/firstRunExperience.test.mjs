@@ -894,35 +894,6 @@ test('the launcher keeps focus, restores it, and never disables the focused butt
   assert.match(keyboard, /addEventListener\('keydown', onKeyDown, true\)/);
 });
 
-test('the DISPLAY rail starts collapsed on a first run, and a stored choice wins', () => {
-  const ui = fs.readFileSync(
-    new URL('./ui/panelPositionControls.js', import.meta.url),
-    'utf8',
-  );
-  // The rail opened by default to advertise HUD / DETECT / 3D. Those default ON
-  // now, so it was opening to offer controls for things already happening —
-  // while competing with the mission card for the one first impression there is.
-  assert.match(
-    ui,
-    /if \(panelId === 'pp-toggles' && stored === null\) collapsed = true;/,
-    'first run must leave DISPLAY collapsed',
-  );
-  // The first-run default may only apply when NOTHING is stored: a visitor who
-  // opened the rail keeps it open, and one who closed it keeps it closed.
-  const block = ui.slice(
-    ui.indexOf(
-      'stored = localStorage.getItem(this._panelCollapseStorageKey(panelId))',
-    ),
-  );
-  const guard = block.slice(0, block.indexOf('panelEl.classList.toggle'));
-  assert.match(guard, /if \(stored === '1'\) collapsed = true;/);
-  assert.match(guard, /if \(stored === '0'\) collapsed = false;/);
-  assert.ok(
-    guard.indexOf("stored === '0'") < guard.indexOf('pp-toggles'),
-    'the stored-state reads must come before the first-run default',
-  );
-});
-
 // ── Voice: instruction-only, tool schema unchanged ─────────────────────
 
 test('named first-run views remain instructions over the existing tools', () => {

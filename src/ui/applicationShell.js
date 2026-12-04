@@ -10,12 +10,11 @@ import {
   MOBILE_SHELL_MEDIA_QUERY,
   sheetForPanelId,
 } from './mobileShell.js';
-import { VisualSettings } from './visualSettings.js';
+import { VisualEffects } from './effects.js';
 import { NavigationController } from './navigationController.js';
 import { ShareRestoration } from './shareRestoration.js';
 import { DisplayBindings } from './displayBindings.js';
 import { createStateChannel } from '../app/stateChannel.js';
-import { UiLifetime } from './uiLifetime.js';
 import { RecordingControls } from './recordingControls.js';
 import { readShellElements } from './shellElements.js';
 import { ContextControls } from './context.js';
@@ -29,11 +28,17 @@ import { createMapSourceControls } from './mapSource.js';
 import { toDegrees, toRadians } from '../geo/index.js';
 // A viewer with no renderer bound gets its ports (camera, effects, globe)
 // once its owner has loaded the package's `./render/cesium/unbound` export.
-import { cameraOf, canvasOf, findCamera } from '../render/rendererOf.js';
+import {
+  cameraOf,
+  canvasOf,
+  findCamera,
+  findEffects,
+  releaseUnboundEffects,
+} from '../render/rendererOf.js';
 
 import { ShellFeedback } from './shellFeedback.js';
 
-import { getLocale, onLocaleChange, t } from '../i18n/index.js';
+import { getLocale, t } from '../i18n/index.js';
 import { switchLocale } from '../i18n/page.js';
 import { PanelNavigation } from './panelNavigation.js';
 import { applicationPinia, createUiRuntime } from './vueRuntime.js';
@@ -93,12 +98,8 @@ export class StyleManager extends ShellFacade {
       initWorldOverlay,
       subscribeWorldOverlayActions,
       activateWorldOverlayAction,
-      initDetection,
-      trafficLayer,
-      transitLayer,
     } = services;
     this.services = services;
-    this._lifetime = new UiLifetime();
     this._recording = new RecordingControls({
       syncShareState: () => this._syncShareState(),
       publishSafeFrame: (frame) =>
@@ -108,7 +109,6 @@ export class StyleManager extends ShellFacade {
     this._panelChrome = new PanelChrome({
       elements: {
         _leftPanelStack: this._leftPanelStack,
-        _ppToggles: this._ppToggles,
         _rightPanelStack: this._rightPanelStack,
       },
       operations: {
@@ -187,39 +187,7 @@ export class StyleManager extends ShellFacade {
       startLayers,
     });
 
-    this._visualSettings = new VisualSettings({
-      viewer,
-      mapStackController,
-      services: {
-        getDetectionMode: services.getDetectionMode,
-        getDetectionTuning: services.getDetectionTuning,
-        getKeyholeFadeTuning: services.getKeyholeFadeTuning,
-        governorRequestRender: services.governorRequestRender,
-        holdContinuousRender: services.holdContinuousRender,
-        readDetectionDiagnostics: services.readDetectionDiagnostics,
-        releaseContinuousRender: services.releaseContinuousRender,
-        setDetectionModeByLabel: services.setDetectionModeByLabel,
-        setDetectionTuning: services.setDetectionTuning,
-        setKeyholeFadeTuning: services.setKeyholeFadeTuning,
-      },
-      elements: {
-        _ppToggles: this._ppToggles,
-        _sliderPanel: this._sliderPanel,
-      },
-      operations: {
-        _restorePanelState: (...args) => this._restorePanelState(...args),
-        _layoutRightPanels: (...args) => this._layoutRightPanels(...args),
-        _scheduleAdaptivePanelLayout: (...args) =>
-          this._scheduleAdaptivePanelLayout(...args),
-        _scheduleRightPanelLayout: (...args) =>
-          this._scheduleRightPanelLayout(...args),
-        _setMapStack: (...args) => this._setMapStack(...args),
-        _presentPanel: (...args) => this._presentPanel(...args),
-        _syncShareState: (...args) => this._syncShareState(...args),
-        setPanelCollapsed: (...args) => this.setPanelCollapsed(...args),
-      },
-      readShareLinks: () => this.shareLinkManager,
-    });
+    this._visualEffects = new VisualEffects({ effects: findEffects(viewer) });
 
     this._layerBindings = new LayerBindings({
       viewer,
@@ -268,8 +236,6 @@ export class StyleManager extends ShellFacade {
         searchAndFlyTo: services.searchAndFlyTo,
         LocationSearch: services.LocationSearch,
         OrbitController: services.OrbitController,
-        suspendDetection: services.suspendDetection,
-        resumeDetection: services.resumeDetection,
         trafficLayer: services.trafficLayer,
         flyToPresetLocation: services.flyToPresetLocation,
         flyToPOI: services.flyToPOI,
@@ -317,7 +283,11 @@ export class StyleManager extends ShellFacade {
     // Share Link Manager
     this.shareLinkManager = new ShareLinkManager(viewer, {
       onRestore: async (state) => {
-        return this._visualSettings.restoreShareState(state);
+        const selected = state.mapStack
+          ? await this._setMapStack(state.mapStack, { syncShare: false })
+          : null;
+        if (state.panelState) this._restorePanelState(state.panelState);
+        return selected !== false && selected?.ok !== false;
       },
       isNavigationCurrent: (generation) =>
         generation === this._navigationGeneration,
@@ -340,9 +310,7 @@ export class StyleManager extends ShellFacade {
     // preferences. Encoded panel fields are applied after all panels exist.
     this._shareRestoration.attachLinks(this.shareLinkManager);
 
-    // The shared world-overlay host must own its one postRender lane before
-    // detection and tracked-readout initialize. It stays transparent until a
-    // production source explicitly registers entries.
+    // The shared host stays transparent until a data layer registers entries.
     initWorldOverlay(viewer);
     // Its focusable mirror of the painted cards, which the scene chrome
     // renders.
@@ -352,37 +320,13 @@ export class StyleManager extends ShellFacade {
       overlayActionsStore.publish(view),
     );
 
-    // Initialize detection overlay BEFORE style stages so the composite
-    // stage is first in the post-process pipeline
-    initDetection(
-      viewer,
-      [trafficLayer, transitLayer, services.railLayer].filter(Boolean),
-      (modeLabel) => {
-        this._updateDetectionButton(modeLabel);
-      },
-    );
-    this._setDetectionDensity();
-
-    this._initBloomSharpen();
+    this._visualEffects.initPostProcess();
     this._displayBindings = new DisplayBindings({
       viewer,
-      services: {
-        cycleDetectionMode: services.cycleDetectionMode,
-      },
       operations: {
-        _syncShareState: (...args) => this._syncShareState(...args),
         _toggleOrbit: (...args) => this._toggleOrbit(...args),
         _togglePanel: (panelId) => this._panelChrome._togglePanel(panelId),
-        _setDetectionDensity: (...args) => this._setDetectionDensity(...args),
-        _setDetectionAllocation: (...args) =>
-          this._setDetectionAllocation(...args),
-        _setDetectionFade: (...args) => this._setDetectionFade(...args),
-        _applyGlobalPostDefaults: (...args) =>
-          this._applyGlobalPostDefaults(...args),
       },
-      readState: () => ({
-        shareLinkManager: this.shareLinkManager,
-      }),
     });
     this._initUI();
     this._initMapStackControl();
@@ -395,7 +339,6 @@ export class StyleManager extends ShellFacade {
     });
     this._panelNavigation.init();
     this._initLocaleSelector();
-    this._sizeDisplayLabelColumn();
     this._initLeftPanelAdaptiveLayout();
     this._initRightPanelAdaptiveLayout();
     this._initRadioPanel();
@@ -406,7 +349,6 @@ export class StyleManager extends ShellFacade {
     this._initShareButton();
     this._initCameraOrientationControls();
     this._initClearSelectedLayersButton();
-    this._applyGlobalPostDefaults();
     this._initOrbit();
     this._initRecordingOverlay();
     this._startTrafficChipTicker();
@@ -474,8 +416,7 @@ export class StyleManager extends ShellFacade {
   }
 
   /**
-   * Binds keyboard shortcuts (1–6 style keys and H/O/V/F/D/C hotkeys) and the Display
-   * panel's controls through DisplayBindings.
+   * Bind the retained orbit and data-layer keyboard shortcuts.
    * @returns {void}
    */
   _initUI() {
@@ -485,13 +426,10 @@ export class StyleManager extends ShellFacade {
   /**
    * Publishes the language picker, which ProviderSettingsView renders. A
    * choice switches the page's language in place and is kept for the next
-   * visit; the Display panel's label column is sized again for it.
+   * visit.
    * @returns {void}
    */
   _initLocaleSelector() {
-    this._lifetime.own(
-      onLocaleChange(() => nextTick(() => this._sizeDisplayLabelColumn())),
-    );
     // A host that offers its own language choice shows no picker.
     if (this._localePickerEnabled === false) return;
     this._publishLocalePicker();
@@ -532,28 +470,6 @@ export class StyleManager extends ShellFacade {
       void nextTick(() => this._publishLocalePicker());
     }
     return result;
-  }
-
-  /**
-   * Sizes one Display-panel label column to the longest label in the active
-   * language, so slider tracks line up. Counts characters (labels are
-   * monospace and often hidden); CSS turns the count into a width.
-   * @returns {void}
-   */
-  _sizeDisplayLabelColumn() {
-    const labels = document.querySelectorAll(
-      '#pp-toggles .pp-slider-row > .pp-slider-mini-label',
-    );
-    let longest = 0;
-    for (const label of labels) {
-      longest = Math.max(longest, label.textContent.trim().length);
-    }
-    if (longest > 0) {
-      document.documentElement.style.setProperty(
-        '--pp-label-chars',
-        String(longest),
-      );
-    }
   }
 
   /**
@@ -614,12 +530,8 @@ export class StyleManager extends ShellFacade {
     return this._mapSourceControls.select(stackId, { syncShare });
   }
 
-  _setDetectionAllocation(...args) {
-    return this._visualSettings._setDetectionAllocation(...args);
-  }
-
   /**
-   * Tells the share state that the visual settings changed, so the link follows them.
+   * Keeps the share link in sync with the current map selection.
    * @returns {void}
    */
   _syncShareState() {
@@ -638,8 +550,6 @@ export class StyleManager extends ShellFacade {
       publish: (view) => contextStore.publish(view),
       actions: {
         refreshRadio: () => this._renderRadioState(radioLayer.getUIState()),
-        claimVisualAuthority: () =>
-          this.shareLinkManager?.claimRestoreLane?.('visual'),
         scheduleLayout: () => this._scheduleRightPanelLayout(),
         setPanelCollapsed: (...args) => this.setPanelCollapsed(...args),
         showToast: (message) => {
@@ -761,28 +671,6 @@ export class StyleManager extends ShellFacade {
     document.getElementById(panelId)?.scrollIntoView?.({ block: 'nearest' });
   }
 
-  // ── Public control facade ──────────────────────────────────────────────
-  // Deliberate API for voice tools and scripting. Every setter keeps the DOM
-  // sliders, share-link state, and scene snapshots in sync, and returns
-  // { ok, ...resultingState } so callers confirm only what actually happened.
-
-  /**
-   * Controls the detection overlay: on/off, mode, and density percent.
-   * Density writes the slider AND the engine so share links and scene
-   * snapshots stay truthful.
-   * @param {object} [options]
-   * @param {boolean} [options.enabled] - false forces OFF; true restores the current density profile.
-   * @param {'sparse'|'balanced'|'dense'|'panoptic'} [options.mode] - Profile (legacy aliases accepted).
-   * @param {number} [options.densityPct] - 0-100 density percent.
-   * @param {'elastic'|'weighted'} [options.allocationStrategy] - Layer-capacity policy.
-   * @param {number} [options.fadePct] - Fade distance as 0-40% of the keyhole radius.
-   * @param {number} [options.outsideOpacityPct] - Opacity beyond the fade distance, 0-100%.
-   * @returns {{ok: boolean, detectionMode?: string, densityPct?: number|null, error?: string}}
-   */
-  setDetection(...args) {
-    return this._visualSettings.setDetection(...args);
-  }
-
   /**
    * Switches the basemap stack and reports whether the switch landed.
    * @param {string} stackId - One of mapStackController.getStacks() ids.
@@ -833,12 +721,11 @@ export class StyleManager extends ShellFacade {
   /**
    * Full control-state snapshot — single source for voice read-back so the
    * agent confirms from the same state it acted on.
-   * @returns {object} Current style/stack/HUD/detection/post-processing state.
+   * @returns {object} Current map, HUD and layer state.
    */
   getControlState() {
     return {
       mapStack: this.mapStackController?.getActiveId?.() || null,
-      detection: this.getDetectionState(),
       orbiting: !!this.orbitController?.active,
       recording: !!this._recording._recordingMode,
     };
@@ -882,26 +769,6 @@ export class StyleManager extends ShellFacade {
         easing: 'cubicInOut',
       },
     );
-  }
-
-  /**
-   * Restores a full visual state snapshot, applying style, bloom, sharpen,
-   * HUD, detection, and per-style shader uniforms. Used by scene recipes
-   * and share-link restore. Async so the map-stack switch resolves before
-   * the share state is synced; callers may fire-and-forget.
-   * @param {object} [state={}] - Visual state object (as returned by getVisualState).
-   * @param {object} [options]
-   * @param {(() => boolean)|null} [options.isCurrent] Caller liveness predicate.
-   *   The map-stack switch is this method's ONLY suspension point, and the
-   *   shader-uniform writes come after it — so a caller superseded while that
-   *   switch is in flight would otherwise resume and commit the look of a
-   *   state the operator has already moved past. Scene playback reproduced
-   *   exactly that: a stale shot's uniforms landing on top of the live run.
-   *   Omit it and the method behaves as it always has.
-   * @returns {Promise<boolean>} Whether the state was committed.
-   */
-  async applyVisualState(...args) {
-    return this._visualSettings.applyVisualState(...args);
   }
 
   /**
@@ -1086,7 +953,7 @@ export class StyleManager extends ShellFacade {
    * @returns {Promise<void>} Resolves after focused-session state restoration.
    */
   async dispose() {
-    const { destroyWorldOverlay, destroyDetection } = this.services;
+    const { destroyWorldOverlay } = this.services;
     if (this._disposed) return;
     useOmnibarStore(applicationPinia()).connect(null);
     this._removeRailEdgeScroll?.();
@@ -1097,7 +964,6 @@ export class StyleManager extends ShellFacade {
     this._navigation.stop();
     this._shareState.destroy();
     this._locationNavigation.destroy();
-    this._lifetime.destroy();
     useLocaleStore(applicationPinia()).publishPicker(null);
     this._recording.destroy();
     this._mobileShell?.destroy();
@@ -1120,7 +986,6 @@ export class StyleManager extends ShellFacade {
     this._streetLevelPhotoUnsubscribe?.();
     this._streetLevelPhotoUnsubscribe = null;
     useStreetLevelPhotoStore(applicationPinia()).publish(null);
-    this._visualSettings.stop();
     this.shareLinkManager?.destroy();
     this._layerBindings.stop();
 
@@ -1140,14 +1005,14 @@ export class StyleManager extends ShellFacade {
       window.removeEventListener('resize', this._windowResizeHandler);
       this._windowResizeHandler = null;
     }
-    destroyDetection();
     this._overlayActionsUnsubscribe?.();
     this._overlayActionsUnsubscribe = null;
     destroyWorldOverlay();
     const overlayActionsStore = useWorldOverlayActionsStore(applicationPinia());
     overlayActionsStore.connect(null);
     overlayActionsStore.publish(null);
-    this._visualSettings.destroy();
+    this._visualEffects.destroy();
+    releaseUnboundEffects(this.viewer);
     await receiverDisposal;
   }
 }

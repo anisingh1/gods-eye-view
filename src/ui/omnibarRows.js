@@ -40,7 +40,6 @@ const GUIDE_LABELS = {
   preferences: msg('Keys and language'),
   edge: msg('Panels at the screen edge'),
   context: msg('The Context panel'),
-  properties: msg('Layer properties'),
   draw: msg('Drawing and measuring'),
 };
 
@@ -70,10 +69,6 @@ const GUIDE_TOPICS = [
     id: 'edge',
     words:
       /\b(edge|dock|align|move|slide)\b.*\bpanels?\b|\bpanels?\b.*\b(edge|align|over the rail)\b/,
-  },
-  {
-    id: 'properties',
-    words: /\bproperties\b|\blabels?\b|\b3d (models?|aircraft)\b|\bdensity\b/,
   },
   {
     id: 'context',
@@ -449,19 +444,6 @@ const COMMANDS = Object.freeze([
       side: 'left',
       item: 'utilities-panel',
       name: 'Utilities',
-    },
-  ),
-  cmd(
-    'open-display',
-    msg('Open Visual'),
-    'visual display settings presets panel open',
-    'palette',
-    {
-      kind: 'panel',
-      action: 'open',
-      side: 'left',
-      item: 'pp-toggles',
-      name: 'Visual',
     },
   ),
   cmd('open-context', msg('Open Context'), 'context panel open', 'radar', {

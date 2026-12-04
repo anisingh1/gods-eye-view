@@ -68,7 +68,6 @@ const PANEL_NAMES = [
     'utilities-panel',
     msg('Utilities'),
   ],
-  [/display( panel)?|visual( panel)?/, 'left', 'pp-toggles', msg('Visual')],
   [/street ?level panel/, 'right', 'street-level-panel', msg('Street Level')],
   [/context( panel)?/, 'right', 'global-context-panel', msg('Context')],
 ];

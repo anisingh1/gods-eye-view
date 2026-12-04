@@ -6,7 +6,6 @@ import { LocationNavigation } from '../ui/locationNavigation.js';
 import { StyleManager } from '../ui/applicationShell.js';
 import { NavigationController } from '../ui/navigationController.js';
 import { ShareRestoration } from '../ui/shareRestoration.js';
-import { VisualSettings } from '../ui/visualSettings.js';
 import { PanelChrome } from '../ui/panelChrome.js';
 
 /** Read the state owners as well as the compatibility/composition facade. */
@@ -15,7 +14,6 @@ export function readShellSource() {
     'locationNavigation',
     'navigationController',
     'shareRestoration',
-    'visualSettings',
     'panelChrome',
     'layerBindings',
     'displayBindings',
@@ -33,7 +31,6 @@ export function shellMethod(name) {
   for (const owner of [
     NavigationController,
     ShareRestoration,
-    VisualSettings,
     PanelChrome,
     LocationNavigation,
     LayerBindings,

@@ -7,8 +7,6 @@
  *
  *  1. Idle + zero layers + parked camera → the scene stops rendering
  *     (near-zero postRender fires over a settle-then-observe window).
- *  2. A discrete mutation while idle (detection slider write routed through
- *     governorRequestRender) → at least one render, then settles again.
  *  3. Camera movement while idle → renders happen (Cesium-native path).
  *  4. Transit enabled → continuous mode (postRender cadence ≈ rAF cadence,
  *     and ≥5× the idle count over the same window).
@@ -22,12 +20,10 @@
  * counted window has to begin AFTER settling — and "after" is a stronger
  * condition than "nothing is happening right now".
  *
- * That distinction became load-bearing when detection stopped holding the render
- * loop open (2026-08-22) and became a default. With a paint lane active, the
- * world-overlay host honours its occluder observers with frames: chrome that
+ * With a paint lane active, the world-overlay host honours its occluder
+ * observers with frames: chrome that
  * changes SIZE resizes an occluder, `markLayoutDirty` fires, and that becomes a
- * `requestRender`. While detection forced continuous mode this was invisible.
- * Event-driven, it shows up as renders.
+ * `requestRender`. Event-driven, it shows up as renders.
  *
  * The specific contaminant, pinned with stack traces on this tree, is triggered
  * by THIS HARNESS'S OWN SETUP. Disabling every layer publishes a `visibility`
@@ -260,159 +256,6 @@ try {
     'idle parked scene stops rendering (≤4 fires / 5s)',
     idle.renders <= 4,
     idle,
-  );
-
-  // ── 1b. detection at its FIRST-RUN DEFAULT must not hold the parked scene ─
-  //
-  // Detection became ON by default on 2026-08-22. It used to take an
-  // unconditional continuous-render hold whenever it was on — nobody felt that
-  // while it defaulted OFF, but as a DEFAULT it would pin every idle first-run
-  // tab at 60 fps forever, defeating this governor outright. The hold is gone
-  // (`src/data/detectionRenderDemand.js`): detection repaints on change and asks
-  // for single frames only while a bounded animation is running.
-  //
-  // This is the gate for that. The scene above is parked with zero layers, so
-  // detection-on and detection-off must yield the SAME near-zero render count.
-  const detectionDefault = await page.evaluate(
-    () => window.__godsEyeView.styleManager.getDetectionState?.() || null,
-  );
-  check(
-    'precondition: detection is ON at its first-run default (Dense @ 75)',
-    detectionDefault?.detectionMode === 'DENSE' &&
-      detectionDefault?.densityPct === 75,
-    detectionDefault,
-  );
-  check(
-    'detection ON takes NO continuous-render hold',
-    d1?.mode === 'idle' && !d1.holds.includes('detection'),
-    d1,
-  );
-  // The control: the same window with detection explicitly OFF.
-  await page.evaluate(() => {
-    window.__godsEyeView.styleManager._setDetectionMode('OFF');
-  });
-  await new Promise((r) => setTimeout(r, 1_500)); // let any fade chain terminate
-  const idleDetectOff = await countFrames(5_000);
-  check(
-    'idle baseline with detection OFF (≤4 fires / 5s)',
-    idleDetectOff.renders <= 4,
-    idleDetectOff,
-  );
-  // Back to the default. A regression here is the entire point of this gate: the
-  // old hold produced a full 60 fps window instead of near-zero.
-  await page.evaluate(() => {
-    window.__godsEyeView.styleManager._setDetectionMode('DENSE');
-  });
-  await new Promise((r) => setTimeout(r, 1_500));
-  const idleDetectOn = await countFrames(5_000);
-  const dDetect = await diag();
-  check(
-    'idle parked scene with detection ON (≤4 fires / 5s)',
-    idleDetectOn.renders <= 4,
-    idleDetectOn,
-  );
-  check(
-    'detection ON costs no more idle frames than detection OFF',
-    idleDetectOn.renders <= idleDetectOff.renders + 2,
-    { on: idleDetectOn.renders, off: idleDetectOff.renders },
-  );
-  check(
-    'governor still idle with detection ON',
-    dDetect?.mode === 'idle' && !dDetect.holds.includes('detection'),
-    dDetect,
-  );
-  // …and the overlay must still be LIVE, not merely quiet: with detection on, a
-  // camera nudge has to repaint promptly, or "idle" would only mean "stale".
-  const detectMove = await Promise.all([
-    countFrames(2_500),
-    page.evaluate(
-      () =>
-        new Promise((resolve) => {
-          const v = window.__godsEyeView.viewer;
-          let steps = 0;
-          const id = setInterval(() => {
-            v.camera.moveForward(50);
-            steps += 1;
-            if (steps >= 20) {
-              clearInterval(id);
-              resolve(true);
-            }
-          }, 60);
-        }),
-    ),
-  ]).then(([frames]) => frames);
-  check(
-    'detection ON still repaints promptly on camera motion (≥10 / 2.5s)',
-    detectMove.renders >= 10,
-    detectMove,
-  );
-  // A render count alone proves the SCENE rendered, not that the detection
-  // painter ran — a painter disabled outright would score a perfect idle and
-  // sail through every check above. Count the painter's own frames across the
-  // same kind of motion, so the teeth reach the thing this change touched.
-  const detectPainted = await page.evaluate(
-    () =>
-      new Promise((resolve) => {
-        const gev = window.__godsEyeView;
-        const before =
-          gev.styleManager.getDetectionDiagnostics?.()?.frameCount ?? null;
-        let paints = 0;
-        // The diagnostics object is rebuilt on every detection paint, so a fresh
-        // identity is one painted frame. Sampling it per scene frame is enough to
-        // tell "painting" from "silent" without reaching into module internals.
-        let last = gev.styleManager.getDetectionDiagnostics?.();
-        const remove = gev.viewer.scene.postRender.addEventListener(() => {
-          const now = gev.styleManager.getDetectionDiagnostics?.();
-          if (now && now !== last) {
-            paints += 1;
-            last = now;
-          }
-        });
-        let steps = 0;
-        const id = setInterval(() => {
-          gev.viewer.camera.moveForward(50);
-          steps += 1;
-          if (steps >= 20) {
-            clearInterval(id);
-            setTimeout(() => {
-              remove();
-              resolve({
-                paints,
-                before,
-                after:
-                  gev.styleManager.getDetectionDiagnostics?.()?.frameCount ??
-                  null,
-              });
-            }, 400);
-          }
-        }, 60);
-      }),
-  );
-  check(
-    'detection is still PAINTING, not merely quiet (≥5 painted frames on motion)',
-    detectPainted.paints >= 5,
-    detectPainted,
-  );
-  await new Promise((r) => setTimeout(r, 3_000));
-
-  const controlMutation = await Promise.all([
-    countFrames(1_000),
-    page.$eval('#detection-density-slider', (input) => {
-      input.value = '50';
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    }),
-  ]).then(([frames]) => frames);
-  check(
-    'native display mutation requests a render while parked',
-    controlMutation.renders >= 1,
-    controlMutation,
-  );
-  check(
-    'native display mutation reaches detection state',
-    await page.evaluate(
-      () =>
-        window.__godsEyeView.styleManager.getDetectionState().densityPct === 50,
-    ),
   );
 
   // ── 3. camera movement renders (Cesium-native path) ───────────────────

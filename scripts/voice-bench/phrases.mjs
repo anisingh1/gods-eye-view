@@ -166,24 +166,12 @@ export const CORE_PHRASES = Object.freeze([
     ],
   },
   {
-    phrase: 'Turn on detection',
-    expect: 'set_detection',
-    typedArgs: [where('set_detection', (a) => a.enabled !== false)],
-  },
-  {
-    phrase: 'Set detection density to fifty percent',
-    expect: 'set_detection',
-    typedArgs: [
-      where(
-        'set_detection',
-        (a) => a.densityPct === 50 || a.mode === 'balanced',
-      ),
-    ],
-  },
-  {
-    phrase: 'Turn on detection and the transit layer',
-    expect: ['set_detection', 'set_layer_visibility'],
-    argsByTool: { set_layer_visibility: { layerId: 'transit', enabled: true } },
+    phrase: 'Switch to Satellite and turn on the transit layer',
+    expect: ['set_map_stack', 'set_layer_visibility'],
+    argsByTool: {
+      set_map_stack: { stack: 'esri-imagery' },
+      set_layer_visibility: { layerId: 'transit', enabled: true },
+    },
   },
 
   // — context questions —

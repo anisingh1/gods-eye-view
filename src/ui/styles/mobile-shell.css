@@ -133,8 +133,7 @@ body.mobile-shell #right-context-rail {
 
 body.mobile-shell[data-mobile-sheet='layers'] #left-panel-stack,
 body.mobile-shell[data-mobile-sheet='cameras'] #left-panel-stack,
-body.mobile-shell[data-mobile-sheet='context'] #right-context-rail,
-body.mobile-shell[data-mobile-sheet='more'] #left-panel-stack {
+body.mobile-shell[data-mobile-sheet='context'] #right-context-rail {
   position: fixed;
   top: auto;
   right: 0;
@@ -187,8 +186,7 @@ body.mobile-shell[data-mobile-sheet='context']
   > #news-panel:not([hidden]),
 body.mobile-shell[data-mobile-sheet='context']
   #right-context-rail
-  > #recent-imagery-panel:not([hidden]),
-body.mobile-shell[data-mobile-sheet='more'] #left-panel-stack > #pp-toggles {
+  > #recent-imagery-panel:not([hidden]) {
   position: relative;
   inset: auto;
   display: block;

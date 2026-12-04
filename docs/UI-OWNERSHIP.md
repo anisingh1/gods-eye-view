@@ -12,7 +12,6 @@ belongs with its owner. There is one application per page.
 | --- | --- |
 | `navigationController.js` | Navigation generation, tracking release and camera authority |
 | `locationNavigation.js` | Destination lookup/selection, orbit, world jumps and globe-reset completion |
-| `visualSettings.js` | Detection overrides, fixed visual policy, restoration and render-loop lifetime |
 | `panelChrome.js` | Disclosure, docking and layout |
 | `panelNavigation.js` | Desktop panel rails: each side's offered panels and the open one |
 | `layerBindings.js` | Data-manager attachment, selected-record adoption and camera-entry listeners |

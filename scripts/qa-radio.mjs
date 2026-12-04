@@ -393,15 +393,6 @@ async function main() {
         typeof window.__gevQaRegisterLayer === 'function' &&
         typeof window.__gevQaUnregisterLayer === 'function',
     );
-    await page.evaluate(() => {
-      window.__godsEyeView.viewer.camera.cancelFlight();
-      window.__godsEyeView.styleManager.setPanelCollapsed('pp-toggles', true);
-      window.__godsEyeView.styleManager.setPanelCollapsed('radio-panel', true);
-      window.__godsEyeView.styleManager.setPanelCollapsed(
-        'global-context-panel',
-        true,
-      );
-    });
 
     const enablePanels = await revealRadioControls(page, 'radio-enable-btn');
     const enableStartedAt = Date.now();

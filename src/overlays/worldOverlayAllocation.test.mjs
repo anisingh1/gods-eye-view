@@ -95,15 +95,6 @@ const WORKLOADS = [
     maxBytesPerFrame: 5_200,
     saturated: true,
   },
-  {
-    name: 'with the Dense detection lane active over 5,000 observations',
-    profile: 'phase6-detection',
-    entries: 5_000,
-    candidates: 5_000,
-    maxBytesPerFrame: 700_000,
-    detectionLabelBudget: 56,
-    saturated: false,
-  },
 ];
 
 /** Scale-invariant ceiling shared by every production-shape workload. */
@@ -174,16 +165,6 @@ for (const workload of WORKLOADS) {
     assert.equal(payload.profile, workload.profile || 'generic');
     if (workload.ambientCardCapacity != null) {
       assert.equal(payload.ambientCardCapacity, workload.ambientCardCapacity);
-    }
-    if (workload.detectionLabelBudget != null) {
-      assert.equal(
-        payload.detectionCollectiveLabelBudget,
-        workload.detectionLabelBudget,
-      );
-      assert.equal(
-        payload.detectionSelectedCount,
-        workload.detectionLabelBudget,
-      );
     }
     assert.ok(payload.paintedCount > 0, 'probe painted nothing');
     assert.ok(payload.solveCount > 0, 'probe never exercised an arbiter solve');

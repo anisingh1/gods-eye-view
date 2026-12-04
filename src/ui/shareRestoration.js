@@ -11,7 +11,7 @@ function applySharedWorldTime(state) {
   worldClock.seek(state.worldTime);
 }
 
-/** Shared camera, map, detection, panel and durable layer restoration. */
+/** Shared camera, map, panel and durable layer restoration. */
 export class ShareRestoration {
   constructor({
     viewer,

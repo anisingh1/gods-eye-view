@@ -16,7 +16,6 @@ test('the standalone document hosts every view once and keeps element ids unique
   // Order is stacking order for fixed elements that share a z-index.
   assert.deepEqual(hosts, [
     'scene-chrome',
-    'display-controls',
     'command-dock',
     'layer-panels',
     'context',

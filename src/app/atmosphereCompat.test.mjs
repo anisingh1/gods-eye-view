@@ -181,8 +181,7 @@ test('falls back to platform detection when no context can be made', () => {
 
 test('applies to the scene by clearing renderable, never enabled', () => {
   // `enabled` must survive: Fog.update short-circuits when it is false, which
-  // forfeits the density used for 3D Tiles screen-space-error scaling, and
-  // visualSettings' IR boost saves/restores that same flag.
+  // forfeits the density used for 3D Tiles screen-space-error scaling.
   const scene = { fog: { enabled: true, renderable: true } };
   const applied = applyModelAtmosphereWorkaround(scene, {
     navigatorLike: IPAD_DESKTOP_MODE,

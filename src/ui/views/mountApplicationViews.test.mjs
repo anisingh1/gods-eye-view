@@ -59,7 +59,14 @@ test('the standalone page restores Context without the other right-side panels',
     document.querySelector('#right-context-rail #global-context-panel'),
   );
   assert.ok(document.querySelector('#left-panel-stack #street-level-panel'));
-  assert.ok(document.getElementById('pp-toggles'));
+  for (const id of [
+    'pp-toggles',
+    'detection-toggle',
+    'detection-density-slider',
+    'context-tab-props',
+  ])
+    assert.equal(document.getElementById(id), null, id);
+  assert.ok(document.querySelector('#top-center-actions #map-view-toggle'));
 });
 
 test('ordinary Context hosts retain the auxiliary panels', async (t) => {
@@ -219,13 +226,8 @@ async function countInspector(t, requestServices, constructControls) {
     subscribeWorldOverlayActions: () => noop,
     initDetection: noop,
     initTrackedReadout: noop,
-    setDetectionStyle: noop,
-    setDetectionTuning: noop,
-    setDetectionModeByLabel: noop,
     setKeyholeFadeTuning: noop,
     getKeyholeFadeTuning: () => ({}),
-    getDetectionTuning: () => ({ allocationStrategy: 'ELASTIC' }),
-    getDetectionMode: () => 'OFF',
     isScopeMaskEnabled: () => false,
     isCelestialRingStyleSupported: () => false,
     getScopeMaskFeather: () => 0,

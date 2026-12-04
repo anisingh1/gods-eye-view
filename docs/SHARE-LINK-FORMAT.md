@@ -1,7 +1,9 @@
 # Share-link format
 
 A share link restores a place camera, retained layers and options, panels,
-detection settings, map source, world time and enabled Data Library entries.
+map source, world time and enabled Data Library entries. Historical detection
+fields and Visual panel slot 9 / `p` remain reserved in the wire format but
+are not applied by the app; the Visual panel and detection controls are removed.
 It carries no configurable visual effects or entity-follow state.
 
 - **Long form:** `#v=2&lat=30.2672&lon=-97.7431&alt=800&heading=0&pitch=-35&roll=0`.
@@ -40,7 +42,7 @@ different layer.
 
 Restore ownership is generation-scoped: newer navigation, user camera input,
 or a superseding restore prevents stale camera work from taking over. Layer,
-panel, map and detection updates retain their own currentness checks.
+panel and map updates retain their own currentness checks.
 
 ## Long form
 
@@ -56,14 +58,15 @@ The retained parameters are:
 | `lo`                       | Allowlisted per-layer options                     |
 | `ui`                       | Panel tokens and disclosure state                 |
 | `map`                      | Registered map-stack identifier                   |
-| `dm`, `dd`, `da`           | Detection mode, density and allocation            |
-| `kf`, `ko`                 | Detection fade and outside opacity percentages    |
+| `dm`, `dd`, `da`           | Retired detection fields; ignored by the app      |
+| `kf`, `ko`                 | Retired fade fields; ignored by the app           |
 | `lib`                      | Enabled Data Library ledger tokens, dot-separated |
 
 The parser ignores unsupported historical visual settings; they do not
 reintroduce filters, HUD controls, bloom, sharpen or scope state.
-`ShareLinkManager.onDisplayChange(extras = {})` updates retained detection and
-map settings. There is no `onToggleChange`, `onStyleChange`, follow-subject
+`ShareLinkManager.onDisplayChange(extras = {})` updates map settings. Its legacy
+detection arguments remain codec-compatible but have no application effect.
+There is no `onToggleChange`, `onStyleChange`, follow-subject
 provider or style-parameter provider API.
 World time is carried by compact field 28; the live long-form address does
 not serialize it.
@@ -177,7 +180,7 @@ entry when the sender has no opinion about that panel.
 | 6   | `radio-panel`                     | `r`        | Collapsed           |
 | 7   | `scene-panel` (retired Authoring) | `s`        | Collapsed           |
 | 8   | `global-context-panel`            | `g`        | Collapsed           |
-| 9   | `pp-toggles`                      | `p`        | Collapsed           |
+| 9   | `pp-toggles` (retired, ignored)   | `p`        | Collapsed           |
 
 Panel numbers **3, 10 and 11** and their former tokens are permanently reserved.
 Legacy trays 0/1 still parse as metadata; the app has no tray to apply them to.

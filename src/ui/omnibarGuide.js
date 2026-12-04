@@ -16,14 +16,12 @@
 import { h, render as renderVue } from 'vue';
 import { msg, t } from '../i18n/index.js';
 import { exclusiveSurfaceActive } from '../exclusiveSurfaces.js';
-import { LABEL_LAYERS } from './contextLayerTabs.js';
 import OmnibarGuide from './views/panels/OmnibarGuide.vue';
 
 const LEFT_RAIL = '.ui-rail--left .ui-rail__item';
 const RIGHT_RAIL = '.ui-rail--right .ui-rail__item';
 const MOBILE_PANELS = {
   'data-panel': 'layers',
-  'pp-toggles': 'more',
   'global-context-panel': 'context',
 };
 const SEARCH_BUTTON = '#layer-finder-search-btn';
@@ -75,40 +73,12 @@ function openPanelSteps(rail, item, label) {
   ];
 }
 
-/** Steps that open the Visual panel from the left rail. */
-function openVisualSteps() {
-  return openPanelSteps(LEFT_RAIL, 'pp-toggles', t('Visual'));
-}
-
-/** Steps that bring up a section of Context's Properties tab. */
-function propertiesSteps(section, text) {
-  const pane = `#context-tab-${section}`;
-  const tab = () => $('#context-tab-btn-props');
-  return [
-    ...openPanelSteps(RIGHT_RAIL, 'global-context-panel', t('Context')),
-    {
-      targets: () => [tab()],
-      text: () => t('Open Properties: settings for the layers that are on'),
-      skip: () => !tab(),
-      done: () => tab()?.getAttribute('aria-selected') === 'true',
-    },
-    {
-      prepare: () => $(pane)?.scrollIntoView?.({ block: 'center' }),
-      targets: () => [$(pane)?.closest('.context-props__section') || $(pane)],
-      text,
-      skip: () => !$(pane)?.offsetParent,
-    },
-  ];
-}
-
 const rowHidden = (selector) =>
   Boolean($(selector)?.classList.contains('is-filtered'));
 const hasSearchQuery = () => Boolean($(SEARCH_INPUT)?.value.trim());
 
 /**
- * The settings that change what a layer shows: its own option chips in the
- * Data layers row, then, where they apply, the Display panel's detection
- * labels and how dense they are.
+ * The settings that change what a layer shows: its own Data layers row.
  * @param {{id: string, shown: string}} layer
  */
 export function layerSettingsGuide(layer) {
@@ -141,17 +111,6 @@ export function layerSettingsGuide(layer) {
             }),
       skip: () => !$(controls),
     },
-    // Labels sit in Context's Properties while their layers are on.
-    ...(LABEL_LAYERS.has(layer.id)
-      ? propertiesSteps('labels', () =>
-          t(
-            'Labels tag {layer} on the map. Density sets how many are labelled; Fade and Outside set how they thin out beyond the scope.',
-            {
-              layer: layer.shown,
-            },
-          ),
-        )
-      : []),
   ];
 }
 
@@ -249,11 +208,9 @@ function commandGuide(command, label, description) {
 /** Walks for features, keyed like the omnibar's commands. */
 export const FEATURE_GUIDES = Object.freeze({
   'map-source': () => [
-    ...openVisualSteps(),
     {
-      prepare: () =>
-        $('#pp-toggles .visual-presets')?.scrollIntoView?.({ block: 'start' }),
-      targets: () => [$('#pp-toggles .visual-presets')],
+      prepare: () => $('#map-view-options')?.showPopover?.(),
+      targets: () => [$('#map-view-toggle'), $('#map-view-options')],
       text: () =>
         t('Under Map source, choose Google 3D, Esri or MapTiler Streets'),
     },
@@ -324,12 +281,6 @@ export const FEATURE_GUIDES = Object.freeze({
         ),
     },
   ],
-  properties: () =>
-    propertiesSteps('labels', () =>
-      t(
-        'Properties holds the settings for the layers that are on, each layer marked by a coloured dot',
-      ),
-    ),
   north: () => [
     {
       targets: () => [$('#north-up-view')],

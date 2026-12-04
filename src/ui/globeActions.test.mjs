@@ -28,13 +28,13 @@ function mount(t) {
 }
 const $ = (id) => document.getElementById(id);
 
-test('the top bar offers only North Up and My Location through their owners', (t) => {
+test('the top bar offers map views beside North Up and My Location', (t) => {
   const { calls } = mount(t);
   assert.deepEqual(
     [...document.querySelectorAll('#top-center-actions button')].map(
       (button) => button.id,
     ),
-    ['north-up-view', 'my-location-view'],
+    ['map-view-toggle', 'north-up-view', 'my-location-view'],
   );
   for (const id of [
     'clear-selected-layers',

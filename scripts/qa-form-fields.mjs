@@ -58,13 +58,6 @@ try {
     inventory,
   );
   check('native option menus keep the dark scheme', inventory.dark);
-  await page.evaluate(() => {
-    const manager = window.__godsEyeView.styleManager;
-    manager.setPanelCollapsed('pp-toggles', false, {
-      persist: false,
-      syncShare: false,
-    });
-  });
   const ownerSetup = await page.evaluate(() => {
     const input = document.getElementById('sdr-frequency-input');
     return {

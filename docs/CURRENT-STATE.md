@@ -61,7 +61,7 @@ block panning. Blur and hiding the page stop held keys.
 
 ## Street basemaps
 
-**Visual → Map source** offers Google 3D, Esri Satellite and MapTiler Streets.
+The map-view picker beside North Up offers Google 3D, Esri Satellite and MapTiler Streets.
 Google 3D and the keyless Esri default are unchanged.
 Add `MAPTILER_API_KEY` under **POWER UP → MapTiler**; a missing key disables
 MapTiler with Provider Settings guidance. TomTom is used only for traffic,
@@ -140,8 +140,7 @@ current map rather than requesting a retired OSM basemap.
 
 ## Satellite and Google 3D labels, and zoom-dependent traffic
 
-The standalone app offers **Visual → Roads and place names**: Off,
-OpenFreeMap Labels, or OpenFreeMap Roads and labels (the initial choice).
+Roads and place names are always enabled; there is no Visual dropdown.
 This uses keyless OpenFreeMap vector data over satellite imagery and Google
 Photorealistic 3D Tiles without switching basemaps. Roads follow the visible
 globe or base tileset through the same draped vector-line draw set on both maps,
@@ -170,9 +169,10 @@ expanded to fit their actual text, including both language lines.
 Labels keep these CSS-pixel sizes while zooming. Collision-free spacing and
 a viewport-area budget allow about 170 labels at 1510×764, capped at 300 on
 larger screens. Area names retain priority over roads and POIs.
-The choice is saved in `gev:map-labels:v1`, restoring the previous
-`gev:tomtom-labels:v1` choice when no new preference exists. MapTiler hides only
-the road lines.
+Old `gev:map-labels:v1` and `gev:tomtom-labels:v1` preferences are ignored,
+including Off and labels-only values. MapTiler supplies its own roads, so only
+the duplicate road-line overlay is hidden there; place names remain enabled.
+Loading and failure notes remain available in the corner map picker.
 Basemap switches retain the existing road tile draw sets, label data and cached ground
 anchors. An unchanged viewport neither reacquires tiles nor resubmits road
 geometry, and satellite/3D switches leave in-flight overlay requests running.
@@ -823,11 +823,15 @@ panel that holds its row, and `set_panel_open` reaches it as
 `utilities-panel` or by "utilities", "draw", "drawing" or "import". On a phone
 it sits collapsed in the Layers sheet under Data Layers.
 
-## The Visual panel
+## Fixed map presentation
 
-Visual (`#pp-toggles`, `DisplayPanel.vue`) contains retained map-source
-selection, detection tuning and Reset to default. Map sources remain selectable;
-an unavailable source exposes its reason without exposing credentials.
+The Visual panel and its Overlay controls have been removed, including the
+dedicated detection renderer, density/allocation/fade preferences, D shortcut,
+agent/voice `set_detection` action and panel-opening aliases. There is no
+replacement panel or empty mobile More sheet. Normal layer markers, selected
+cards, the shared world-overlay host, Draw and geographic import remain.
+Map sources are selected with the picker beside North Up; roads and place
+names remain always enabled.
 
 The map is normal and unfiltered, the Minimal HUD is visible and the scope is
 transparent with no mask. Atmosphere and stars are on; Sun, Moon and Milky Way
@@ -836,24 +840,22 @@ ceiling. These are fixed policy, not user settings, and cannot be changed by
 saved links or reset. Day & Night lighting remains toggleable and
 remembered in Data Layers.
 
-Detection starts at DENSE 75, ELASTIC allocation, fade 7% and outside opacity
-1%. Detection settings and map selection remain shareable.
+Legacy share-code detection fields and Visual panel slot 9 / `p` stay frozen
+for decoding compatibility, but cannot restore removed controls or rendering.
+Map selection remains shareable.
 
 ## Side rails and the screen edge
 
 The standalone page mounts Context alone on the right, restoring its
-Inspector, selected-item details and layer Properties. Its right-rail
+Inspector and selected-item details. Its right-rail
 shortcut opens the panel, and phones offer the Context sheet again.
 Weather, News and Recent Imagery readout panels remain absent; their map
 data layers remain available through Data Layers. The `context` view host
 uses `data-gev-context-only` to omit these auxiliary panels. Host applications
 that omit that attribute retain the complete view.
-Visual and Street Level remain in the left tools.
+Data Layers, Utilities and Street Level remain in the left tools.
 
-Visual (`#pp-toggles`, the display settings, rail item `palette`) is the last
-panel of the left column, after Data Layers, Utilities and Street Level, and
-opens from the left rail like them (`PanelLayoutController`, falling back to
-the right column in a host without a left stack). Context leads the right
+Context leads the right
 column; hosts with auxiliary readouts place those panels after it.
 Contextual selections and the phone Context tab still open its details.
 Street Level opens from the left
@@ -878,8 +880,7 @@ second between steps; a step that comes too soon is held until then and is
 dropped if the pointer leaves the strip. Panels, controls, dialogs and the
 world timeline in the strip keep their own wheel. The strip is off on phones
 and touch screens, while the rails are hidden (recording), and it
-follows the rails' sides in a right-to-left language. On a phone, Visual is in
-the More sheet.
+follows the rails' sides in a right-to-left language.
 
 ## Context panel
 
@@ -1549,8 +1550,8 @@ UTC acquisition-window helpers without Node middleware or rendering dependencies
 Layer lifecycle transactions are owned by `data/lifecycle`, which has no panel,
 render-governor or detection imports. Application composition mounts a separate
 layer presentation owner that reacts to status, accepted visibility/parameter
-changes and non-throwing updates. Rejected partial updates still invalidate the
-rendered detection set.
+changes and non-throwing updates. Rejected partial updates still request
+a render so visible markers reflect the latest source state.
 
 ## Polled refresh pausing
 
@@ -1851,7 +1852,14 @@ render error.
 
 ## Map Source control
 
-The active chip follows the source actually displayed, including fallback.
+The map-view button beside North Up opens a three-choice popover: Map
+(MapTiler Streets), Satellite (Esri) and Google 3D. Choices use the existing
+map controller and remain disabled when their provider is unavailable, with
+setup guidance in their titles. The selected choice follows the source actually
+displayed, including provider fallback and agent-driven changes. Escape or an
+outside click dismisses the popover. Selection failures remain visible there.
+The Visual panel, its detection-overlay controls and the road/name dropdown
+are removed. This picker and always-on basemap labels work independently.
 
 ## Ordinary status badges
 
@@ -1922,16 +1930,15 @@ remains the single scroll surface when retained controls expand: those
 rows do not form a nested scroll surface. Adaptive remeasurement preserves the
 user's scroll position across responsive layout changes.
 
-The bottom Visual MAP SOURCE row keeps the `3D` status and source
-tiles inside its padded tray; the row wraps from one row to two at 620 px, and
-live viewport changes keep the complete tray inside the screen.
+The map-view picker beside North Up keeps map-source choices and provider
+status together, with its popover constrained to the viewport.
 
 ## Panel rails
 
 On desktop each mounted side stack has a floating icon rail (`src/ui/panelNavigation.js`,
 rendered by the Vue `PanelRailView` and the kit's `UiRail`) in the screen-edge
 gutter beside it. The rail lists every panel the side currently offers, in stack
-order: Data Layers, Utilities, Street Level and Visual on the left;
+order: Data Layers, Utilities and Street Level on the left;
 Weather, News and Recent Imagery (while shown) on the right. Context retains
 its panel for contextual details without a right-rail item. Selecting an item
 opens its panel through `setPanelCollapsed(id, false, {explicit: true})`;
@@ -1961,7 +1968,8 @@ identifies expanded titles on both side rails.
 At 720px and narrower, `src/ui/mobileShell.js` keeps the globe full screen and
 shows a bottom tab bar: Layers (Data Layers),
 Cameras (Street Level), Context (Global Context, plus Weather and
-Recent Imagery when shown) and More (Visual, with Detection and Map Source). A tab opens one bottom sheet; the same tab, the backdrop
+Recent Imagery when shown). Utilities remain in Layers. There are three tabs
+and no More sheet. Map selection remains beside the compass. A tab opens one bottom sheet; the same tab, the backdrop
 or Escape closes it, and focus moves into the sheet and back to its tab. A
 downward swipe of at least 64px on non-control sheet content also closes it,
 when every scroll container under the finger starts at the top. Ordinary
@@ -1986,7 +1994,7 @@ and accepts the first registered layer hit, stopping at non-map objects. Retaine
 
 Opening the Context tab only presents the Context panel, as on desktop: it
 shows the selected retained record or the current view context. It changes no
-layer or detection setting.
+layer or map setting.
 
 Sheets borrow panels. Opening one expands its panels without persisting them or
 claiming a user choice, and share links keep reporting each borrowed panel's
@@ -2375,8 +2383,6 @@ count.
   controls remain protected.
 - Data Layers ON/OFF buttons show a visible keyboard focus ring without
   changing their enabled state or feed-status presentation.
-- Display controls and detection sliders show keyboard focus in the map
-  panel. Arrow keys retain native range adjustment.
 - Radio power controls, Search Nearby
   Sites, and Clear Selected Layers remain focusable while lifecycle work is in
   progress. They announce busy/disabled semantics and ignore repeat activation
@@ -2817,7 +2823,7 @@ remain hidden until playback stops or completes because the
 Scene transport owns layer and camera sequencing for that interval.
 
 Clear Layers remains available through search (`> clear`). It turns off the currently
-selected manager-owned data layers, while retaining detection, map and panel settings. A disabled layer may
+selected manager-owned data layers, while retaining map and panel settings. A disabled layer may
 still release camera work that it owns through its normal teardown.
 
 ## Title logo, start view and opening
@@ -2866,9 +2872,9 @@ On a touch-only device (`(pointer: coarse)` and no `(any-pointer: fine)`,
 `src/overlays/canvasPixelRatio.js`; a tablet with a trackpad, mouse or pencil
 is not one) both are held at CSS pixels, as the globe is drawn; a fine pointer
 keeps the display's ratio, and attaching or removing one resizes them
-(`watchTouchOnly`). Both surfaces start 0x0; the detection surface holds
-a backing store only while a detection lane is active, and an idle host
-releases it without sizing the shared canvas.
+(`watchTouchOnly`). Both surfaces start 0x0. The historical detection blend
+target remains a shared-host rendering port, but the app registers no
+detection painter and that target stays 0x0.
 
 The host includes bounded per-source/per-collision-domain arbitration,
 horizon/viewport culling, shared keyhole fading, cached UI exclusions, pooled hit rectangles, and development diagnostics. A custom
@@ -2880,11 +2886,9 @@ policy into the host.
 ### Lane order
 
 FIRMS, infrastructure and selected-target cards use the shared world-overlay
-canvas. Detection paints through the same host/frame contract onto one
-host-owned blend surface beneath that canvas. The exact detection,
-ambient-label, ambient-track, ambient-card, thumbnail, selected, and tracked
-lane sequence is binding; the detection callback runs first and z-index keeps
-it at z5, below the z6 cards.
+canvas. Ambient-label, ambient-track, ambient-card, thumbnail, selected, and
+tracked lanes keep their ordered rendering. The historical lower blend target
+is retained as a host port but is unused by the app.
 
 ### UI exclusion
 
@@ -2931,13 +2935,9 @@ protected-rectangle overlap rather than stacking on the first option.
 
 ### Keyhole fade
 
-Cards use the host's shared keyhole fade and global detection fade/opacity
-controls with no source-local edge constants; cached keyhole geometry is
-invalidated by live tuning as well as canvas size, so Fade changes reach the
-next frame. Outside opacity defaults to 1 % (`KEYHOLE_OUTSIDE_OPACITY_DEFAULT`).
-The same default applies to detection: callouts and brackets outside the
-keyhole paint at the Outside default and consume ambient budget viewport-wide under the same
-fade-don't-cull principle; this is pending visual review. Cards scale with
+Cards use the host's fixed shared keyhole fade with no source-local edge
+constants or user-facing fade controls. Cached keyhole geometry follows canvas
+size. Outside opacity remains 1 % (`KEYHOLE_OUTSIDE_OPACITY_DEFAULT`). Cards scale with
 distance on a `scaleByDistance` curve (1.0× at 250 km to 0.62× at 9,000 km).
 
 ### Ambient card budgets
@@ -2993,36 +2993,6 @@ clears a successor's lifecycle, so rapid toggle/destroy sequences cannot
 double-add data sources.
 
 The dedicated `submarine-cables` allocation row gates the source under a 19,000 B/frame budget. Aggregate allocation gates cover retained host-source cohorts without relaxing per-source ceilings.
-
-### Detection surface
-
-`src/data/detection.js` keeps its own `LabelArbiter` instance and 125 ms
-solve cadence, density/altitude budgets, layer quotas, Elastic/Weighted
-allocation, manual scalar matrix projection, tier palette, batched bracket
-paths, callout painter, acquire/keyhole fades, sparse focus ring, banner,
-scanlines, suspension, and diagnostic object. It creates or sizes no canvas,
-clears no pixels, builds no camera matrix or UI inventory, observes no layout,
-and attaches no render listener. The host creates and lifecycle-manages
-`#world-overlay-detection-surface`, DPR-sizes it through the same frame path
-as `#world-overlay-canvas` (0x0 while no detection lane is active), and
-invokes detection against its plain source-over context. Detection writes the
-exact theme `mixBlendMode` and `filter + drop-shadow(...)` strings to that
-provided element, preserving the fixed normal presentation and once-per-layer filtering. The surface is host-owned but **parented into `#cesiumContainer`
-at `z-index:5`**, not into `#world-overlay-root`: the root is a stacking
-context (`z-index:6`), i.e. an isolated blending group, and a surface inside
-it would have its `mix-blend-mode: screen` silently discarded by the browser
-instead of compositing against the WebGL scene. z-index (5 under the root's 6) keeps it beneath ambient-through-tracked host paint.
-
-The >22 ms odd-frame relief valve applies: the host does not clear the
-detection surface on a held frame, while unrelated shared lanes repaint, and
-`throttleSkipCount` is a live diagnostic. QA reads the detection diagnostics
-through `styleManager.getDetectionDiagnostics()` (`src/ui/shellFacade.js`); the
-canvas carries no `data-*` diagnostics. Disable and suspension deactivate only
-the detection lane, leaving unrelated host entries intact; teardown unregisters
-the lane before the host is destroyed. The production-shaped allocation gate
-covers 5,000 visible Dense observations at 2,500 km under the 154
-B/observation/frame ceiling. The host owns one world-overlay `postRender`
-listener; other overlays retain their own lifecycle contracts.
 
 ### World-label accounting
 
@@ -3192,7 +3162,6 @@ Historical planning documents may not match runtime behavior.
 - Map stack switching in `src/mapStackController.js`
 - Voice control in `src/voice/` (OpenAI Realtime over WebRTC)
 - Voice map whiteboard annotations in `src/annotations/`
-- Detection overlay and tracked-target readout in `src/data/detection.js`, `src/data/detectionDraw.js`, and `src/data/trackedReadout.js`
 - Proxy middleware and API wiring in `vite.config.js`
 
 ### Active Data Layers in Runtime
@@ -4719,7 +4688,7 @@ and unreachable upstream (502/504) separately from road geometry.
 
 ### Share-link v2 layer state
 
-- Share links carry retained camera, layer/options, panels, detection, map,
+- Share links carry retained camera, layer/options, panels, map,
   world time and Data Library state. The live address is long v2; Copy Link
   uses compact version 1. See [the permanent wire registry](SHARE-LINK-FORMAT.md).
   Removed visual state is ignored; compact entity-follow views are rejected
@@ -4763,7 +4732,7 @@ and unreachable upstream (502/504) separately from road geometry.
   visibility, option/selection, camera, visual, map, and individual panel lane:
   a newer explicit action supersedes only the field it owns. In particular,
   navigation cannot turn unrelated layers off, and an option change cannot
-  cancel the same layer's visibility transition. Explicit detection and map actions claim their corresponding restore lane before mutation. Invalid requests do
+  cancel the same layer's visibility transition. Explicit map actions claim their corresponding restore lane before mutation. Invalid requests do
   not claim that lane or partially change controls.
   Direct globe pointer and wheel gestures supersede the delayed shared camera
   without aborting unrelated layer visibility or
@@ -4792,7 +4761,7 @@ and unreachable upstream (502/504) separately from road geometry.
 
 - **Token flow**: browser fetches a short-lived client secret from `/api/realtime/token`; the Vite middleware uses `OPENAI_API_KEY` by default, or the signed-in local ChatGPT/Codex OAuth access token when OAuth was explicitly selected in Provider Settings, and posts the full session config (instructions, tool schemas, VAD, truncation) to `api.openai.com/v1/realtime/client_secrets`. Both long-lived credentials stay server-side; OAuth minting is loopback-only. SDP exchange goes directly to `api.openai.com/v1/realtime/calls` with the ephemeral token. With no OpenAI key the token route answers `503` with code `API_KEY_MISSING`, and the voice control shows `Needs OPENAI_API_KEY — add it in Provider Settings` in the interface language, reworded on a language change, without the microphone-permission hint.
 - **Session defaults** (env-tunable): model `gpt-realtime-2` (or `gpt-realtime-2.1-mini` when the MINI tier is selected — see the model-tier entry below), voice `marin`, reasoning effort `low`, semantic VAD with low eagerness, no response interruption, context window truncated to ~3,000 post-instruction tokens with 0.5 retention ratio — the conversational window stays short because map state is fetched live per turn.
-- **Shared tool schemas:** `src/voice/actionSchemas.js` owns retained action arguments; providers add description metadata and the client executes through `gevActions.js`. The catalog includes navigation, layers, panels, detection, map selection, radio, annotations, analyst queries, areas and imagery. Optional `osm_query` requires configured Overpass. Description overrides cannot replace argument types, enums or required fields.
+- **Shared tool schemas:** `src/voice/actionSchemas.js` owns retained action arguments; providers add description metadata and the client executes through `gevActions.js`. The catalog includes navigation, layers, panels, map selection, radio, annotations, analyst queries, areas and imagery. Detection controls are retired. Optional `osm_query` requires configured Overpass. Description overrides cannot replace argument types, enums or required fields.
 
 **Allocation microbenchmarks and the Node major:** the two GC-bracketed
 allocation microbenchmarks (`src/data/focusAllocations.test.mjs` and
@@ -4805,7 +4774,7 @@ calibrated and therefore executes them.
   - **The route dolly is shaped, not linear.** A trapezoid speed profile (smoothstep up, cruise, smoothstep down, distance taken as the closed-form integral) eases both ends without changing the pace — duration is `totalM / ROUTE_M_S[speed]`, with one exception: a 0.5 s minimum keeps a degenerate route from being an instant teleport, so routes under 10 m (slow) / 20 m (normal) / 45 m (fast) fly SLOWER than the speed word, never faster. Turns bank up to **10°** (a 90° street corner settles near 7.5°), measured as a triangular pulse over a 4 s window centred on the camera so the roll leads in and unwinds after. Altitude breathes ±20 m around the 260 m mean and lifts up to 26 m into turns. Pitch is LOCKED at −32°; heading comes from a gaze that leads the path by 6.5 s of travel. `prefers-reduced-motion` zeroes the roll and the altitude shaping and keeps the easing.
   - **Invariants — do not "fix" these.** (1) **Every** release levels the roll: completion unwinds it through the ease-out envelope, and `interruptCameraMotion` zeroes it synchronously (heading/pitch/position preserved). Cesium keeps the last up vector it was handed, so skipping this leaves the user holding a tilted horizon. (2) Heading is interpolated as an ANGLE about the local up, never as a Cartesian lerp — a lerp cannot cross an antipodal pair, so an out-and-back route would look backwards for the entire return leg; `signedTurnRad` branches the exact-180° case deterministically because the cross product's sign there is a floating-point coin toss. (3) A COLD floor cell is missing data, not flat ground: route vertices carry height 0, so trusting them flies a mountain corridor at 260 m above the ELLIPSOID. The corridor warm is fire-and-forget, so the dolly ARMS — camera untouched, no teleport onto the route — for up to 1.2 s waiting for real floor data, falls back to a rendered-mesh probe (`scene.sampleHeight`) when the DEM stays cold — latched to ONE firing per flight, for exactly the cells the cache could not answer, so a route costs at most 8 `sampleHeight` calls however long it arms — and otherwise holds the launch altitude for the whole route. A corridor is only RESOLVED when every cell is accounted for: one warm cell says nothing about the ground under the other seven, and treating it as an answer lets the dolly descend to 460 m over a 1,600 m rendered surface. The probe reads the rendered surface at the current LOD (rooftops and primitives included) — a better estimate than nothing, not a guaranteed upper bound. Never descend blind. The floor is SMOOTHED in both directions for the ride while the hard clearance clamp reads the RAW sample, so a cell boundary cannot pop the eye but a cliff is still cleared on the frame it is seen. A pre-departure floor is adopted whole; one arriving mid-flight is eased onto, and the eye's descent rate is capped.
   - Pins: `src/routeCinematics.test.mjs`, with `scripts/qa-flyroute-mutations.mjs` reverting each guard individually to show it is load-bearing; rendered check `scripts/qa-flyroute-cinema.mjs` (drives the real voice runner, measures the real Cesium camera every frame, writes a labelled contact sheet).
-- **Public control facade:** navigation, detection, map source, and layers share explicit ownership and currentness checks.
+- **Public control facade:** navigation, map source, and layers share explicit ownership and currentness checks.
 - **Scene context** (`get_entity_context`): selected entity from the context store, or visible entities ranked by distance to the view target (≤100km altitude); plus basemap context — view-target picking, 7-point viewport sampling, view-scale classification (global/continental/regional/metro/city/local), reverse geocoding (center ≤750km, viewport samples ≤3,000km), Google Places Nearby via `/api/google/nearby-places` (≤25km), known-landmark matching against `CITY_POIS`. Context assembly is capped at 1.5s with cache fallbacks; caches are deduped in-flight.
   - **A typed command supersedes the turn it interrupts.** `sendTextCommand` defers its `response.create` behind an active response instead of colliding with it, marks that response superseded so a late function call from it is refused rather than dispatched, and drops the old turn's queued follow-up. A refused call is still ANSWERED — a terminal `{ok:false, superseded:true}` `function_call_output` — because an unanswered `function_call` strands a pending call and deadlocks the model; the refusal creates no response of its own. A burst of typed commands coalesces into one response while keeping both conversation items. If the local channel rejects the user item, that command requests no response and adds no deferred answer; earlier accepted deferred input remains queued. Interruption and pointer preparation still happen before the send attempt.
 - **Visual grounding**: at `local` view scale with no structured identity, the client captures the Cesium canvas (≤1200px JPEG, black-frame detection, double-render for freshness) and sends it as `input_image` with a strict "do not invent labels" instruction.
@@ -4858,7 +4827,7 @@ or 0 for None. Named `voice-settings` and `voice-preview` targets open the reque
 from revealing its UI. Ambiguous requests to open settings ask whether the user
 means Voice Settings or Provider Settings before opening either panel. Named
 Voice Settings applies directly; Provider Settings opens the local
-provider dialog when available. Visual Presets opens the Visual panel,
+provider dialog when available. Visual panel actions are not offered.
 Saved-scene controls are not offered. Selecting Preview does not enable a disabled
 Preview preference. Unverified speech captions use the localized Recent
 speech label; ordinary user captions retain YOU. Caption attribution does not
@@ -5027,7 +4996,7 @@ elsewhere (Ctrl+K on macOS is left alone); none of them takes focus from an
 open modal dialog or from inside a dialog such as the guide; a modal dialog
 kept on the page inside a hidden container is closed and does not count. While voice is
 on, the suggestions give way to the waveform but an error stays shown. The map credits stay on the
-Power Up row in the ordinary desktop layout. Detection and map controls stay in Visual.
+Power Up row in the ordinary desktop layout. Map selection stays beside North Up.
 
 The field offers places, latitude/longitude and grid coordinates, named map
 entities, and layer controls. The strip can show cities and landmarks,
@@ -5389,7 +5358,7 @@ request viewbox and continues searching without that geographic preference.
 ### Map Stack Switcher
 
 - The map controller switches between Google Photorealistic 3D (`photoreal`, the default when a Google or ion key is present), keyless Esri World Imagery (the zero-key default landing, with keyless terrain) and MapTiler Streets. Bing, OSM and TomTom basemaps are retired; legacy selections cannot construct their providers.
-- The Visual panel presents a **three-source Map source row** (`VisualPresets.vue`, `src/mapStackChips.js`): Google 3D, Esri Satellite and MapTiler Streets. The chips wrap on narrow screens, carry `aria-pressed` on the active source, and remain keyboard-reachable with a visible focus outline.
+- The top-right **map-view picker** (`MapViewSwitcher.vue`, `src/mapStackChips.js`) offers Map, Satellite and Google 3D beside North Up. Options reflect the actual source with `aria-pressed`, retain provider availability guidance, and fit desktop and phone screens.
 - The lit tile follows controller state, not the click: a rejected switch (no ion token) or a superseded one (rapid A→B) leaves the genuinely active source lit.
 - Unavailable stacks remain visible and keyboard-focusable, but expose `aria-disabled="true"` and do not switch. Their accessible label and tooltip quote `getStacks().unavailableReason` — the same string `setStack()` puts in the toast. Esri works keyless. The `ION` badge is gated on the stack's own `requiresIon`, so a `photoreal` chip unavailable because the Google tileset failed says so instead of falsely demanding an ion token.
 - Stack choice participates in share links. Keyless boots land on Esri; repeated Esri tile failures surface an error without switching maps. Failed construction retains the preceding map or uses configured Google 3D recovery. Share-link restore, the `set_map_stack` voice tool, and the chip row all land on the same `_setMapStack()` path. OSM's compact share code remains reserved so retained map codes never shift.
@@ -5570,91 +5539,6 @@ at the view center as unknown.
 - A chip hidden by recording mode or an un-`.visible` (`opacity: 0`) traffic chip swaps instantly instead of animating where nobody can see it; `prefers-reduced-motion: reduce` does the same.
 - Regression surface: `src/splitFlap.test.mjs`.
 
-### Detection
-
-- `src/data/detection.js` samples enabled layers through each layer's `getDetectableObjects()` contract (at most 2,600 candidates per layer, `LAYER_CANDIDATE_CAP`) and renders bounding boxes/labels from the shared host's sole Cesium post-render callback so boxes align with the final camera frame.
-- Detection diagnostics count fading labels from the arbiter rows that are
-  actually rendered. The label QA harness uses time-weighted label exposure for
-  churn and requires conclusive solve/frame samples at both its 12,000-object
-  pathological field and 5,200-object normal field without relaxing budgets.
-- `src/data/detectionDraw.js` performs the batched, DPI-crisp canvas drawing for tier-colored labels, corner brackets, callouts, and distance-scaled tracked boxes. Unit tests cover label measurement and draw geometry.
-- **Ambient contact labels:** detection callsign callouts paint
-  on the shared normal-blend world-overlay canvas as their own host lane
-  (`detection-callouts`) — NOT on the screen-blended sensor surface. `screen`
-  can only lighten, so a dark backing plate drawn there is a no-op over sunlit
-  ground and the text dissolves into the imagery. Brackets, the scanline wash
-  and the mode banner stay on the sensor surface; the callout lane registers
-  in the same `detection` slot, so callouts keep their z-position beneath every
-  ordinary overlay card and beneath the tracked readout. Plate fills come from
-  per-theme `calloutPlate` / `calloutPlateSpace` tokens (~63% / ~73% of the
-  tracked card's `CARD_PLATE_ALPHA`), resolved once per style change; space-tier
-  contacts take the heavier one. Rows are pooled, and an empty field must clear
-  the replay buffer or the final callsigns strand on the canvas. **Do not move
-  callouts back onto the sensor surface, and do not merge the plate tokens into
-  `labelBg`** — that token is the scanline wash and shifting it retunes the
-  sensor texture. Plates are additionally **backdrop-selective**:
-  `skyBackdropFactor()` (`src/data/iconOrientation.js`, exact scaled-space
-  ellipsoid silhouette) feathers the plate FILL ALPHA to `SKY_PLATE_SCALE`
-  (0.18×) for labels above the horizon — sky backdrops read as near-bare text,
-  terrain backdrops keep the full plate — across a smoothstep band of
-  `HORIZON_FEATHER_RAD` (~1.09°/side). Only the plate alpha feathers; text,
-  tier accents, leaders, brackets, and the tracked readout card are untouched.
-  **The test is TWO-REGIME, and only the first regime is a ray test.** Above
-  the ellipsoid, `1` means the view ray genuinely misses
-  the planet and the function is the exact complement of the occluder. **At and
-  below the ellipsoid the horizon is EYE LEVEL** — the local geodetic
-  horizontal plane through the camera — and that is NOT a ray-miss test: from a
-  −18 m camera the ray to a contact 900 m up crosses the ellipsoid and still
-  reads sky, deliberately, because the ellipsoid it crosses is not a surface
-  anyone can see. It is reached by clamping the tangent cone's half-angle at
-  90°, the continuous limit of the same formula (the horizon dip goes to zero
-  at the surface), and is the convention Cesium's `EllipsoidalOccluder` already
-  uses there, so the two stay sign-consistent. This is not an edge case:
-  coastal airports sit at NEGATIVE ellipsoid height (JFK ramp ≈ −30 m, geoid
-  ≈ −34 m), so a ground-level camera is genuinely inside the ellipsoid and
-  **must not** be treated as degenerate — doing so puts a full plate behind
-  every label on an empty sky. Fail-closed covers only unanswerable input
-  (null, zero-length ray, non-finite camera, camera at the planet's centre).
-  Note the pairing: from such a camera the occluder culls every contact BELOW
-  eye level before detection sees it, so ground-backed labels only reappear
-  once the camera clears the ellipsoid.
-- **Street vehicles behind geometry lose their bracket and callout:** a
-  contact a layer marks `depthTested: true` (only Street
-  Traffic does) is tested against the depth the scene drew, and is left out
-  of the overlay while a building, 3D tile, terrain or any other drawn
-  surface stands in front of it by more than a margin: 3 m, or what a 2 m
-  rise above the vehicle on its line of sight takes when the camera looks
-  down on it, and above 3 m never more than 2% of its range (2% applies
-  outright at grazing angles or when the camera looks up). A flat
-  2% would let walls, awnings and trees 10 to 20 m in front of a street 1 km
-  away pass as the road. That includes vehicles the road data routes through
-  tunnels. Every other layer
-  is untouched: retained non-depth-tested layers draw their markers over the
-  scene on purpose and keep their labels over it. The test runs on the GPU
-  (`src/render/cesium/sceneOcclusionProbe.js`): one occlusion query per contact,
-  repeated every 100 to 200 ms, answered a frame or two later, with nothing
-  read back from the GPU and so no stall. A contact hides as soon as a
-  "hidden" answer arrives and returns 600 ms after its last one, which keeps
-  a contact on a silhouette edge from blinking; a callout whose contact goes
-  behind something is dropped at once rather than faded out on the facade.
-  A contact new to the view, or back in it after longer than a retest
-  interval, is held back until its first answer (at most 400 ms, longer
-  when a crowded view stretches the retest pace), so orbiting a city does
-  not flash a bracket for each vehicle that swings into frame behind a
-  building. A callout placed beside a visible vehicle can still overlap a
-  facade; that is where the callout was placed, not the vehicle being
-  behind it. These times run on painted frames,
-  so a hidden tab or an idle scene does not expire them.
-  Do not swap this for `scene.pickPosition` per contact or for a depth
-  read-back: both wait on the GPU process (measured 0.2 to 1.4 ms per pick,
-  and 1.5 to 25 ms per `getBufferSubData` even behind a signalled sync
-  object). With no pick depth (2D or Columbus view, depth picking off) or
-  after a failed self-check, nothing is hidden and
-  `getDetectionDiagnostics().surfaceDepthMode` reads `off`; a WebGL 1
-  context reads depth back synchronously about 8 times a second and reads
-  `sync`. The renderer internals this relies on are listed, with the engine
-  version they were checked against, in `readSceneDepthSource`.
-
 ### Not Currently in Runtime
 
 - Weather radar (no reliable visible payoff)
@@ -5711,52 +5595,14 @@ apply to `public/` assets or built-preview serving.
   Other platforms do not remap Command.
 - Z ladder: panels around 100, voice pill 150, toast 200.
 - Panel POSITION keys are versioned `v8` (`godsEyeView.v8.panelPos.<id>`); collapsed-state keys are `v6`. Position keys of earlier versions are ignored, so stale DISPLAY placements that could overlap the Context rail are not restored.
-- Map Source lives in the Visual panel. The left accordion contains no MAP STACK panel, and the share registry has no `k` panel token, so a `ui=k...` state takes the ordinary unknown-token skip.
+- Map Source lives beside North Up, not in Visual. The left accordion contains no MAP STACK panel, and the share registry has no `k` panel token, so a `ui=k...` state takes the ordinary unknown-token skip.
 - The voice and chat panels share the left panels' glass surface (`--glass-bg`, `--glass-border`, blur(24px) saturate(1.4); `src/ui/styles/ai-chat.css`). The docked voice control draws its own blur on a layer behind it, so the panels inside it still blur the map.
-- The desktop right rail (`#right-context-rail`) owns `DISPLAY` and `GLOBAL CONTEXT` as one fixed responsive stack in that order. Its compact buttons use the same 176 px width as the left accordion and one consistent 50 px height, share the left stack's 52 px edge inset and measured top baseline across HUD variants, then constrain themselves against visible HUD/chrome rectangles and the remaining vertical corridor. `DISPLAY` is not draggable, and saved coordinates from the draggable-panel keys are ignored.
-- DISPLAY presents map sources, detection controls and Reset to default.
-- Display and Context use matching 330 px expanded widths and matching compact tab dimensions. The parameter panel is part of Display's expanded content. One right-rail panel is open at a time in the fixed Minimal HUD layout (the collapses that rule forces are not persisted) and collapsed launchers are hidden; the panel rail beside the stack switches between them (see Panel rails). The most recently opened right-rail panel owns the lane even when it appears later in DOM order; passive restoration and automatic disclosure do not replace that explicit owner. When the open panel exceeds the measured corridor, it scrolls internally.
+- The desktop right rail (`#right-context-rail`) starts with Global Context, followed by Weather and Recent Imagery when available. It shares the left stack's measured top baseline. The most recently opened panel owns the lane; passive restoration and automatic disclosure do not replace that explicit owner. When the open panel exceeds the measured corridor, it scrolls internally.
 - At 720px and below both panel stacks (`#left-panel-stack`, `#right-context-rail`) go edge-to-edge and scroll vertically. Every hosted panel's decorative `.panel-glow` is pinned to its panel box there (`inset: 0` in `src/ui/styles/responsive.css`): on desktop the glow overhangs the panel by 18–20 px as harmless paint, but inside a scroll container an overhang is scrollable overflow on both axes and draws a horizontal scrollbar band plus a vertical scrollbar that scrolls nothing but glow whenever Context or Data Layers is expanded. The glow's blur is ink overflow and never scrolls, so the pin does not change the look. Do not fix this by clipping the stacks: `overflow-x: clip` would not remove the vertical scrollbar. Context draws no glow at all (`display: none`), so it is not part of that pin. Pinned by `src/ui/panelRails.test.mjs` against every `(max-width: 720px)` block in the flattened stylesheet.
-- Detection mode is configurable and starts at DENSE 75, with ELASTIC allocation, 7% fade and 1% outside opacity.
-- Detection runs in the bottom lane of the shared host's single world-overlay `postRender`
-  listener (not `preRender`); in `preRender` bounding boxes drift at close zoom.
-- **Detection takes NO continuous-render hold (`src/data/detectionRenderDemand.js`).**
-  It repaints on CHANGE and asks the governor for exactly one more frame while work that spans
-  frames is still outstanding. With detection on by default, an unconditional
-  `holdContinuousRender('detection')` would pin every idle first-run tab at 60 fps, defeating the
-  render governor. A parked scene with zero layers renders **0 frames per 5 s with detection ON,
-  identical to OFF**. Gated by `scripts/qa-perf.mjs` §1b, which also counts the PAINTER's own
-  frames so a painter disabled outright cannot score a perfect idle. The invariants:
-  - **Every kind of outstanding work must terminate.** A predicate that can stay true forever is
-    the hold under another name. Three qualify: the enable fade-in, label fades, and a solve the
-    frame could not run.
-  - **Label fades count in BOTH directions.** A newly selected label is `selected`; counting only
-    the fade-out tail leaves it invisible on a parked scene until an unrelated frame arrives.
-  - **Paint and demand share ONE monotonic timestamp** — the host frame's `frame.timestamp`
-    (`performance.now()`, sampled once per frame). Re-sampling drops the terminal frame of a fade
-    (a paint at 219 ms draws alpha 0.99545; a policy re-reading at 220 ms says "done"), and a wall
-    clock that jumps backwards keeps demand alive until it catches up. Nothing in the draw pass may
-    use `Date.now()`.
-  - **A skipped paint DEFERS, never cancels.** The relief valve's skip and its follow-up request
-    come from one predicate (`shouldSkipDetectionPaint`), so it cannot drop the only frame that
-    was requested.
-  - **A changed detectable set dirties the solve.** Detection PULLS candidates per paint but
-    re-solves on a private 125 ms throttle, so a layer tick that swaps contact A for B can be
-    spent on a paint that declines to re-solve. `markDetectionSourcesChanged()` is called from the
-    manager's layer tick and visibility change, next to the render request each already makes —
-    discrete events seconds apart, never per frame — and it deliberately does not request a frame
-    itself, because the caller already did.
-- The detection MODE BANNER (`DENSE VIS:… SRC:… DENS:…% ELASTIC …ms`) is
-  developer telemetry and is HIDDEN by default. It paints only under
-  `?detectDebug=1` (the `trafficDebug` convention), resolved once per
-  `initDetection`. The same numbers are always available from
-  `getDetectionDiagnostics()`. On a zero-object frame the "armed, nothing in
-  view" signal is carried by the scanlines and sparse focus ring, not the banner.
 - The HUD summary's `NEAR <landmark>` callout is capped at 150 km (metro scale).
   Beyond that it falls through to the `SECTOR <lat> <lon>` readout. The POI
   catalogue covers eight cities, so a looser bound would make the HUD announce
   landmarks on other continents.
-- Panoptic mode shows labels on ALL items (no stride skipping). Tracked/selected items keep bounding box but suppress label (skipLabel flag). Tracked items get enlarged bounding boxes (56×44 vs default 22×14).
 - **Photoreal horizon blend:** Cesium's sky atmosphere remains enabled behind the hidden base globe, but its light intensity, saturation, and brightness are reduced from the library defaults so the distant Google Photorealistic 3D Tiles boundary blends into the sky instead of producing a bright cyan horizon seam.
 - Voice control UI (`#gev-voice-control`) shows status states OFF / CONNECTING / LISTENING / EXECUTING / ERROR.
 
@@ -5766,10 +5612,8 @@ Presentation is fixed: normal/unfiltered map, visible Minimal HUD, transparent
 scope/no mask, atmosphere and stars on, Sun/Moon/Milky Way off, bloom off,
 sharpen on at 0.8, hard 60 FPS ceiling. Day & Night remains toggleable.
 
-Detection is configurable and starts at DENSE 75, ELASTIC allocation, fade
-7%, outside opacity 1%. ELASTIC shares capacity across available candidates;
-WEIGHTED applies family allocation. Selection protection, keyhole fading and
-coverage accounting remain detection policy, independent of scope rendering.
+The dedicated detection overlay and its settings are removed. Ordinary layer
+markers and cards retain their shared rendering, selection and occlusion policy.
 
 Defaults, markup, reset and newly emitted share state must agree. Legacy
 long-link parse fallbacks are separate frozen meanings (for example `ko`
@@ -5821,7 +5665,7 @@ renderer's own objects: the allow-list of files that may,
   is destroyed. Everything else goes through the renderer's ports.
 - What a renderer's own plugin adds beside the contract (stale draw-command
   trims, inline panel drawing, the zoom-out guard, its own map engine, the
-  detection overlay's occlusion probe, what QA scripts read) it hands through `src/render/applicationHooks.js`; the
+  shared overlay occlusion probe, what QA scripts read) it hands through `src/render/applicationHooks.js`; the
   application uses each where given and does without where not.
   Renderer-only startup (Cesium's free-look limit, credit keyboard access)
   runs in that plugin's `create`.

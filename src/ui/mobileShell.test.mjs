@@ -155,7 +155,7 @@ function fixture({
     const collapse = element('button', document);
     collapse.className = 'panel-collapse-btn';
     panel.append(toggle, collapse, element('button', document));
-    const root = ['data-panel', 'pp-toggles', 'street-level-panel'].includes(id)
+    const root = ['data-panel', 'street-level-panel'].includes(id)
       ? 'left-panel-stack'
       : 'right-context-rail';
     rails[root].append(panel);
@@ -281,7 +281,7 @@ test('a page without right-side panels offers no empty Context sheet', () => {
   });
   assert.deepEqual(
     views.at(-1).tabs.map((tab) => tab.sheet),
-    ['layers', 'cameras', 'more'],
+    ['layers', 'cameras'],
   );
   shell.setSheet('context');
   assert.equal(shell.getSheet(), null);
@@ -294,7 +294,7 @@ test('a page without right-side panels offers no empty Context sheet', () => {
 test('pressing a tab opens its sheet, pressing it again closes it', () => {
   assert.equal(nextSheet(null, 'layers'), 'layers');
   assert.equal(nextSheet('layers', 'layers'), null);
-  assert.equal(nextSheet('layers', 'more'), 'more');
+  assert.equal(nextSheet('layers', 'context'), 'context');
   assert.equal(nextSheet('layers', 'nonsense'), null);
   assert.equal(nextSheet(null, 'constructor'), null);
 });
@@ -307,11 +307,11 @@ test('one sheet at a time, presented with aria-expanded and a backdrop', () => {
   assert.equal(document.body.getAttribute('data-mobile-sheet'), 'layers');
   assert.equal(tab('layers').getAttribute('aria-expanded'), 'true');
   assert.equal(document.getElementById('mobile-sheet-backdrop').hidden, false);
-  press('more');
-  assert.equal(shell.getSheet(), 'more');
+  press('context');
+  assert.equal(shell.getSheet(), 'context');
   assert.equal(tab('layers').getAttribute('aria-expanded'), 'false');
-  assert.equal(tab('more').getAttribute('aria-expanded'), 'true');
-  press('more');
+  assert.equal(tab('context').getAttribute('aria-expanded'), 'true');
+  press('context');
   assert.equal(shell.getSheet(), null);
   assert.equal(document.body.getAttribute('data-mobile-sheet'), null);
   assert.equal(document.getElementById('mobile-sheet-backdrop').hidden, true);
@@ -319,7 +319,7 @@ test('one sheet at a time, presented with aria-expanded and a backdrop', () => {
 
 test('sheets borrow panels and put them back exactly as they were', () => {
   // The user left Data Layers and Visual open on desktop.
-  const kept = ['data-panel', 'pp-toggles'];
+  const kept = ['data-panel', 'global-context-panel'];
   const { calls, press, collapsed } = fixture({ expanded: kept });
   press('cameras');
   assert.equal(collapsed('street-level-panel'), false);
@@ -346,7 +346,7 @@ test('sheets borrow panels and put them back exactly as they were', () => {
 
 test('a sheet repaints owed content of an already expanded panel before it is measured or focused', () => {
   const { document, press, calls } = fixture({ expanded: ['data-panel'] });
-  press('more');
+  press('context');
   const dataPanel = document.getElementById('data-panel');
   const rail = document.getElementById('left-panel-stack');
   // Rows a refresh skipped while Data Layers sat behind the More sheet.
@@ -397,18 +397,18 @@ test('a panel the user changes inside a sheet stays as they left it', () => {
   // Expanding one in a sheet is kept too, and later sheets respect it.
   press('layers');
   document.getElementById('street-level-panel').classList.remove('collapsed');
-  press('more');
-  press('more');
+  press('context');
+  press('context');
   assert.equal(collapsed('street-level-panel'), false);
 });
 
 test('focus moves into the sheet and returns to the tab on close', () => {
   const { document, press, tab } = fixture();
-  press('more');
-  const visual = document.getElementById('pp-toggles');
+  press('context');
+  const visual = document.getElementById('global-context-panel');
   assert.equal(document.activeElement, visual.children[2]);
-  press('more');
-  assert.equal(document.activeElement, tab('more'));
+  press('context');
+  assert.equal(document.activeElement, tab('context'));
 
   press('layers');
   const dataPanel = document.getElementById('data-panel');
@@ -434,9 +434,9 @@ test('the share link keeps the state from before the sheets', () => {
   // A user change inside the sheet is theirs to share.
   document.getElementById('global-context-panel').classList.remove('collapsed');
   assert.equal(shell.sharedCollapsed('global-context-panel'), false);
-  press('more');
+  press('context');
   assert.equal(closedCount(), 0, 'switching sheets is not closing');
-  press('more');
+  press('context');
   assert.equal(closedCount(), 1, 'closing refreshes the share link once');
   assert.equal(shell.sharedCollapsed('data-panel'), undefined);
 });
@@ -509,9 +509,9 @@ test('only taps on a tab toggle sheets', () => {
   assert.equal(shell.getSheet(), 'layers');
   // A tap usually lands on the tab's icon or label.
   const label = document.createElement('span');
-  tab('more').append(label);
+  tab('context').append(label);
   click(label);
-  assert.equal(shell.getSheet(), 'more');
+  assert.equal(shell.getSheet(), 'context');
 });
 
 test('focus that moved before the tab bar renders stays where it went', () => {
@@ -718,7 +718,7 @@ test('the phone shell keeps the required attribution visible', () => {
     /&\[data-mobile-sheet\] :is\(#command-dock, #gev-omnibar\) \{ display: none; \}/,
   );
   const railSheet = rule(
-    "body.mobile-shell[data-mobile-sheet='more'] #left-panel-stack",
+    "body.mobile-shell[data-mobile-sheet='context'] #right-context-rail",
   );
   assert.ok(z(sheetCredit) > z(railSheet));
   assert.ok(z(sheetUnifiedCredit) > z(railSheet));
@@ -822,7 +822,7 @@ test('native controls and custom sliders keep touch gestures', () => {
     'editable',
   ]) {
     const { document, shell, press } = fixture();
-    press('more');
+    press('context');
     const control = document.createElement(
       ['slider', 'editable'].includes(tag) ? 'div' : tag,
     );
@@ -830,14 +830,14 @@ test('native controls and custom sliders keep touch gestures', () => {
     if (tag === 'editable') control.setAttribute('contenteditable', 'true');
     const child = document.createElement('span');
     control.append(child);
-    document.getElementById('pp-toggles').append(control);
+    document.getElementById('global-context-panel').append(control);
     touchEvent(document, 'touchstart', child);
     assert.equal(
       touchEvent(document, 'touchmove', child, { y: 120 }).defaultPrevented,
       false,
     );
     touchEvent(document, 'touchend', child, { y: 120 });
-    assert.equal(shell.getSheet(), 'more');
+    assert.equal(shell.getSheet(), 'context');
     shell.destroy();
   }
 });

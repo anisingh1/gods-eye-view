@@ -703,7 +703,6 @@ const STEP_TITLES = Object.freeze({
   show_data_layers_menu: msg('Open data layers'),
   set_panel_open: msg('Open or close a panel'),
   set_voice_inactivity_timeout: msg('Voice inactivity timeout'),
-  set_detection: msg('Adjust detection overlay'),
   set_map_stack: msg('Change map stack'),
   control_radio: msg('Control radio'),
   clear_annotations: msg('Clear marks'),

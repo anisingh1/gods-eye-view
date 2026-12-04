@@ -150,7 +150,6 @@ function createVoiceNavigationHarness() {
         navigate,
       });
     },
-    getDetectionState: () => ({ detectionMode: 'DENSE' }),
     subscribeCameraHandoff(listener) {
       handoffListeners.add(listener);
       return () => handoffListeners.delete(listener);
@@ -4789,17 +4788,28 @@ test('analyst_query keeps transit route IDs raw so a follow-up filter still matc
   }
 });
 
-test('retired authoring panels and actions cannot change the app', async () => {
+test('retired authoring and Visual controls cannot change the app', async () => {
   const { runner, order, revealed } = createStreetLevelHarness({
     enabled: true,
   });
-  for (const panelId of ['authoring', 'Authoring', 'scenes', 'scene-panel'])
+  for (const panelId of [
+    'authoring',
+    'Authoring',
+    'scenes',
+    'scene-panel',
+    'pp-toggles',
+    'Visual',
+  ])
     await assert.rejects(
       runner('set_panel_open', { panelId, open: true }),
       /Unknown panel/,
     );
   await assert.rejects(
     runner('control_scene', { action: 'play' }),
+    /Unknown GEV tool/,
+  );
+  await assert.rejects(
+    runner('set_detection', { enabled: true }),
     /Unknown GEV tool/,
   );
   assert.deepEqual(order, []);

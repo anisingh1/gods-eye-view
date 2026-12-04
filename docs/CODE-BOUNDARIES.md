@@ -242,8 +242,7 @@ server, storage or network modules; package checks build this entry independentl
 
 Callers supply rail/obstacle DOM nodes, the viewport, HUD state, the preferred
 panel, disclosure/retry callbacks and the left measurement cache. Right layout
-reads the caller's Display scroll value at measurement time and restores it
-within the resulting scroll range. The left pass notifies its caller after
+preserves rail-scroller offsets across measurement. The left pass notifies its caller after
 alignment so the right pass can follow. Neither pass installs listeners, timers
 or observers; construction/import does no work. Scheduling, preference writes,
 share restoration and movement of controls between containers remain caller-owned.
@@ -342,12 +341,12 @@ The scene panels view draws its action buttons with the shared
 controllers own action dispatch, state, persistence and cleanup, and the views
 preserve IDs and layout hooks.
 
-## Display controls
+## Application shortcuts
 
-`ui/display` owns Display button, selector and slider subscriptions. It receives
-DOM elements and explicit actions, imports no application or effect singleton,
-and releases every listener on destruction. Settings and rendering remain with
-the caller.
+`ui/input` owns the retained Orbit and Data Layers shortcuts. Visual and
+detection controls, the D shortcut, and the `ui/display` and
+`ui/visual-settings` entry points have been removed. The shared display store
+still owns map-picker status, phone-sheet presentation, Draw and file import.
 
 ## Visual effects
 
@@ -420,7 +419,7 @@ files retain the original cascade, including responsive and dock refinements.
 ## UI state and actions
 
 `StyleManager.subscribeShareState(listener)` supplies the current shareable
-detection/map preferences and subsequent settings changes. The built-in share manager
+map preferences and subsequent settings changes. The built-in share manager
 consumes the same updates. `subscribeLocationSearch(listener)` follows the
 current lookup owner across control replacement. `LocationSearch.subscribe`
 provides the corresponding per-owner contract. Changes identify `started`,
@@ -529,7 +528,7 @@ imports. Adding a panel, renderer or application dependency fails the boundary
 build, including unused imports.
 
 `app/layerPresentation` mounts the toggle panel and turns lifecycle activity into
-render requests and detection invalidation. It owns hidden-panel refresh and
+render requests. It owns hidden-panel refresh and
 listener cleanup. Application data assembly constructs both owners explicitly
 (`src/app/data.js`): a `LayerLifecycle` from `data/lifecycle`, and a
 `LayerPresentation` attached to it for the panel. Tests build the same pair
@@ -546,8 +545,8 @@ subscriptions retain their existing event contract.
   `encodeShareView`). It is pure (no DOM, no Cesium), so a host's server can
   read a `/share/<code>` link, for example to describe it in link previews.
   `share/link-path` reads and builds the `/share/<code>` address itself.
-- `ui/visual-settings` owns detection overrides, fixed display policy, display inputs
-  and IR cleanup. Its engine services and panel operations are explicit.
+- `ui/effects` keeps the fixed bloom/sharpen policy; map-source controls own
+  selection and sharing independently of any settings panel.
 - `ui/panel-chrome` owns disclosure, docking, collapse preferences and temporary
   panel snapshots, composing the existing positioning/layout controllers.
 

@@ -1241,7 +1241,7 @@ test('genuine chrome changes still invalidate: add, remove, and own-attribute fl
   const env = installMockEnvironment({
     occluders: [
       {
-        id: 'pp-toggles',
+        id: 'command-dock',
         rect: { left: 300, top: 40, width: 60, height: 200 },
       },
     ],
@@ -1256,7 +1256,7 @@ test('genuine chrome changes still invalidate: add, remove, and own-attribute fl
   observer.callback([
     {
       type: 'attributes',
-      target: env.document.getElementById('pp-toggles'),
+      target: env.document.getElementById('command-dock'),
       attributeName: 'class',
     },
   ]);
@@ -2102,7 +2102,10 @@ test('UI exclusions ignore chrome the user cannot see', () => {
         rect: { left: 0, top: 0, width: 400, height: 300 },
         style: { visibility: 'hidden' },
       },
-      { id: 'pp-toggles', rect: { left: 0, top: 0, width: 0, height: 0 } },
+      {
+        id: 'gev-voice-control',
+        rect: { left: 0, top: 0, width: 0, height: 0 },
+      },
     ],
   });
   initWorldOverlay(env.viewer);

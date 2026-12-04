@@ -410,17 +410,13 @@ for (const collapsed of [true, false]) {
   });
 }
 
-test('right layout retains Display allocation during measurement and caps restored scroll', () => {
+test('right layout retains allocation during measurement without style churn', () => {
   const f = fixture('right');
-  f.first.id = 'pp-toggles';
   f.expand(f.first, 900);
   f.first.clientHeight = 400;
-  f.options.displayPanel = f.first;
-  f.options.readDisplayScrollTop = () => 800;
   f.first.style.setProperty('--right-panel-allocated-height', '600px');
   f.first.writes.length = 0;
   f.run();
-  assert.equal(f.first.scrollTop, 500);
   assert.equal(
     f.first.writes.some(
       ([op, name]) =>

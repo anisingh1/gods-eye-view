@@ -1,12 +1,5 @@
 /* ── Responsive ───────────────────────────────── */
 @media (max-width: 720px) {
-  #pp-toggles {
-    --pp-expanded-width: 176px;
-    position: relative;
-    inset: auto;
-    gap: 6px;
-  }
-
   .pp-toggle-group {
     width: 176px;
   }
@@ -146,11 +139,6 @@
     inset: 0;
   }
 
-  #right-context-rail > #pp-toggles {
-    width: 100%;
-  }
-
-  #right-context-rail #pp-toggles.collapsed .pp-header-row,
   #right-context-rail #street-level-panel,
   #right-context-rail #street-level-panel.collapsed,
   #right-context-rail #recent-imagery-panel,

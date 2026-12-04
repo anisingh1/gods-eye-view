@@ -10,7 +10,7 @@
  * Usage:
  *   node scripts/qa-overlay-baseline.mjs
  *   node scripts/qa-overlay-baseline.mjs --scene datacenters
- *   node scripts/qa-overlay-baseline.mjs --scene datacenters,detection-50
+ *   node scripts/qa-overlay-baseline.mjs --scene datacenters,dams
  *   node scripts/qa-overlay-baseline.mjs --json /tmp/overlay-baseline.json
  *   node scripts/qa-overlay-baseline.mjs --screenshots-dir /tmp/overlay-shots
  *   node scripts/qa-overlay-baseline.mjs --hardware-gpu --headful
@@ -60,24 +60,6 @@ const SCENES = Object.freeze([
     id: 'firms',
     layers: ['local-firms'],
     camera: [-110, 45, 5_000_000, 0, -Math.PI / 2],
-  },
-  {
-    id: 'detection-25',
-    layers: ['transit'],
-    detectionDensity: 25,
-    camera: [-71.06, 42.36, 18_000, 0, -Math.PI / 2],
-  },
-  {
-    id: 'detection-50',
-    layers: ['transit'],
-    detectionDensity: 50,
-    camera: [-71.06, 42.36, 18_000, 0, -Math.PI / 2],
-  },
-  {
-    id: 'detection-100',
-    layers: ['transit'],
-    detectionDensity: 100,
-    camera: [-71.06, 42.36, 18_000, 0, -Math.PI / 2],
   },
 ]);
 
@@ -346,12 +328,6 @@ function printScene(result) {
         `    ${canvas.id.padEnd(18)} frames≈${String(canvas.clearRectCalls).padStart(4)} fillText=${String(canvas.fillTextCalls).padStart(5)} drawImage=${String(canvas.drawImageCalls).padStart(5)} 2D-sync=${String(canvas.totalSyncMs).padStart(8)} ms`,
       );
     }
-  }
-  const detection = result.samples?.rest?.detectionDiagnostics;
-  if (detection) {
-    console.log(
-      `  detection   : observations=${detection.observationCount ?? 'n/a'} candidates=${detection.candidateCount ?? 'n/a'} visible=${detection.visibleCount ?? 'n/a'} selected=${detection.selectedCount ?? 'n/a'} solve=${round(detection.solveMs)} ms paint=${round(detection.paintMs)} ms`,
-    );
   }
   const exposed = result.samples?.rest?.exposedCounts;
   if (exposed && Object.values(exposed).some((value) => value != null)) {
@@ -717,14 +693,6 @@ async function readCanvasSummary(page) {
 async function prepareScene(page, scene) {
   await setCamera(page, scene.camera);
   const layerActivations = await activateLayers(page, scene.layers);
-  if (scene.detectionDensity != null) {
-    await page.evaluate((densityPct) => {
-      window.__godsEyeView.styleManager.setDetection({
-        enabled: true,
-        densityPct,
-      });
-    }, scene.detectionDensity);
-  }
   await sleep(BETWEEN_PHASE_SETTLE_MS);
   return { layerActivations };
 }
@@ -754,14 +722,11 @@ async function samplePhase(page, moving) {
         requestAnimationFrame(step);
       });
       const canvasMetrics = instrumentation?.snapshot?.() || [];
-      const detectionDiagnostics =
-        window.__godsEyeView.styleManager?.getDetectionDiagnostics?.() || null;
       const manager = window.__godsEyeView.dataManager;
       const firmsEntry = manager.layers.get('local-firms');
       return {
         intervals,
         canvasMetrics,
-        detectionDiagnostics,
         exposedCounts: {
           firmsSourceObjects: firmsEntry?.initialized
             ? (firmsEntry.module.getStats?.()?.count ?? null)
@@ -802,7 +767,6 @@ async function samplePhase(page, moving) {
     actualDurationMs: round(raw.elapsedMs),
     frameTime: summarizeFrameIntervals(raw.intervals),
     canvases,
-    detectionDiagnostics: raw.detectionDiagnostics,
     exposedCounts: raw.exposedCounts,
   };
 }

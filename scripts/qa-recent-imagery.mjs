@@ -1337,7 +1337,6 @@ try {
         imageryDisplay: imagery ? getComputedStyle(imagery).display : null,
         focus: rail?.classList.contains('layout-focus'),
         exclusive: rail?.classList.contains('layout-exclusive'),
-        display: reach('pp-toggles'),
         context: reach('global-context-panel'),
       };
     });
@@ -1404,12 +1403,9 @@ try {
     await wait(400);
     const onScreen = await page.evaluate(() =>
       Object.fromEntries(
-        [
-          'pp-toggles',
-          'global-context-panel',
-          'recent-imagery-panel',
-          'weather-panel',
-        ].map((id) => [id, window.__riQa.headerOnScreen(id)]),
+        ['global-context-panel', 'recent-imagery-panel', 'weather-panel'].map(
+          (id) => [id, window.__riQa.headerOnScreen(id)],
+        ),
       ),
     );
     check(

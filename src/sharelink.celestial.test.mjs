@@ -1,6 +1,5 @@
 import { DisplayBindings } from './ui/displayBindings.js';
 import { LocationNavigation } from './ui/locationNavigation.js';
-import { VisualSettings } from './ui/visualSettings.js';
 import { readFileSync } from 'node:fs';
 
 import { test } from 'node:test';
@@ -495,63 +494,6 @@ test('newer visual, map, and individual panel actions suppress only their owned 
   assert.equal(manager._initialRestorePending, false);
 });
 
-test('every retained detection UI gesture claims restore authority before mutation', () => {
-  const initUi = DisplayBindings.prototype._initUI.toString();
-  assert.match(
-    initUi,
-    /const visual =\s*\(action\) =>\s*\(\.\.\.args\) =>\s*\{\s*this\.readState\(\)\.shareLinkManager\?\.claimRestoreLane\('visual'\);\s*action\(\.\.\.args\);/,
-  );
-  const cycle = initUi.indexOf('const cycleDetection = visual(');
-  assert.ok(cycle >= 0);
-  assert.ok(
-    initUi
-      .slice(cycle, initUi.indexOf('});', cycle))
-      .includes('this.services.cycleDetectionMode()'),
-  );
-  const shortcuts = initUi.slice(
-    initUi.indexOf('bindApplicationShortcuts('),
-    initUi.indexOf('const token = store.connect('),
-  );
-  const actions = initUi.slice(initUi.indexOf('const token = store.connect('));
-  for (const block of [shortcuts, actions])
-    assert.match(block, /\bcycleDetection,/);
-  for (const name of [
-    'setDensity',
-    'setAllocation',
-    'setFade',
-    'setOutsideOpacity',
-    'resetVisual',
-  ])
-    assert.match(initUi, new RegExp('\\b' + name + ': visual\\('), name);
-});
-
-test('the detection facade claims restore authority before mutation', () => {
-  assertClaimsBefore(
-    VisualSettings.prototype.setDetection.toString(),
-    'this._setDetectionAllocation(',
-    'setDetection',
-  );
-});
-
-test('the detection facade rejects complete invalid requests before authority or mutation', () => {
-  const block = VisualSettings.prototype.setDetection.toString();
-  const claim = block.search(/claimRestoreLane(?:\?\.)?\('visual'\)/);
-  assert.ok(claim >= 0);
-  for (const validation of [
-    'enabled !== undefined',
-    'Unknown detection mode',
-    'Invalid density',
-    'conflicts with density',
-    'Unknown allocation strategy',
-    'Invalid fade distance',
-    'Invalid outside opacity',
-  ]) {
-    const index = block.indexOf(validation);
-    assert.ok(index >= 0, validation);
-    assert.ok(index < claim, validation + ' must precede the claim');
-  }
-});
-
 test('share apply completion waits for both callback work and camera settlement', async () => {
   let flight = null;
   let releaseRestore;
@@ -704,7 +646,6 @@ test('visual input listeners are revoked before asynchronous UI teardown', () =>
   const synchronous = firstAwait < 0 ? disposal : disposal.slice(0, firstAwait);
   for (const marker of [
     'this._displayBindings.destroy()',
-    'this._visualSettings.stop()',
     'this._mapSourceControls?.destroy()',
     'this._releaseGlobeActions()',
     'this._locationNavigation.destroy()',
@@ -720,15 +661,7 @@ test('visual input listeners are revoked before asynchronous UI teardown', () =>
   );
   assert.match(
     DisplayBindings.prototype.destroy.toString(),
-    /this\._detachDisplayControls\?\.\(\)/,
-  );
-  assert.match(
-    DisplayBindings.prototype.destroy.toString(),
     /this\._applicationShortcuts\?\.destroy\(\)/,
-  );
-  assert.match(
-    VisualSettings.prototype.stop.toString(),
-    /this\._lifetime\.destroy\(\)/,
   );
 });
 

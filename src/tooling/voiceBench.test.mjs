@@ -181,14 +181,16 @@ test('gradeCore mirrors the qa-voice-routing verdicts', () => {
   assert.equal(fp.falsePositive, true);
   assert.equal(gradeCore(chat, []).ok, true);
 
-  const multi = byPhrase('Turn on detection and the transit layer');
+  const multi = byPhrase('Switch to Satellite and turn on the transit layer');
   assert.equal(
-    gradeCore(multi, [{ name: 'set_detection', args: {} }]).ok,
+    gradeCore(multi, [
+      { name: 'set_map_stack', args: { stack: 'esri-imagery' } },
+    ]).ok,
     false,
   );
   assert.equal(
     gradeCore(multi, [
-      { name: 'set_detection', args: {} },
+      { name: 'set_map_stack', args: { stack: 'esri-imagery' } },
       {
         name: 'set_layer_visibility',
         args: { layerId: 'transit', enabled: true },
@@ -543,9 +545,9 @@ test('typed argument checks feed full-call accuracy without changing the legacy 
   assert.equal(correctValue.fullCallOk, true);
   assert.equal(
     where(
-      'set_detection',
-      (a) => a.enabled === false,
-    )({ name: 'set_detection', args: { enabled: false } }),
+      'set_map_stack',
+      (a) => a.stack === 'esri-imagery',
+    )({ name: 'set_map_stack', args: { stack: 'esri-imagery' } }),
     true,
   );
   const globe = byPhrase('Keep spinning the Earth slowly to the left');

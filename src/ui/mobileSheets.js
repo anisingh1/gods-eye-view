@@ -9,7 +9,6 @@ export const MOBILE_SHEET_PANELS = Object.freeze({
   layers: Object.freeze(['data-panel']),
   cameras: Object.freeze(['street-level-panel']),
   context: Object.freeze(['global-context-panel']),
-  more: Object.freeze(['pp-toggles']),
 });
 
 /**

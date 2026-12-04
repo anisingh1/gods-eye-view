@@ -1688,7 +1688,7 @@ async function runBrowserGroup(record) {
         hasTileset: !!g.tileset,
         tilesets,
         imagery: g.viewer.imageryLayers?.length ?? 0,
-        mapStack: g.styleManager?.getVisualState?.()?.mapStack ?? null,
+        mapStack: g.styleManager.mapStackController.getActiveId(),
       };
     });
     if (!infoR.ok)

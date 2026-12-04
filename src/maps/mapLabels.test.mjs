@@ -148,25 +148,11 @@ test('basemap switches preserve road geometry and labels and hide duplicate stre
   assert.equal(esri.show, true);
   assert.equal(submissions, submitted);
   assert.equal(requests.length, fetched);
-  row.onChange('labels');
-  assert.equal(
-    renderer.globe.imagery.list().length,
-    0,
-    'labels are screen text, not raster imagery',
-  );
-  assert.equal(roadRecord(), undefined);
-  row.onChange('off');
+  assert.equal(row.onChange, undefined);
+  assert.equal(row.options, undefined);
   assert.equal(renderer.globe.imagery.list().length, 0);
   assert.equal(requests.filter((url) => url === metadataUrl).length, 1);
   assert(requests.every((url) => !url.includes('tomtom')));
-  t.mock.method(renderer.draw, 'lines', () => {
-    throw new Error('Road lines unavailable');
-  });
-  t.mock.method(console, 'warn', () => {});
-  row.onChange('hybrid');
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.equal(renderer.globe.imagery.list().length, 0);
-  assert.match(row.note, /Road lines unavailable/);
   labels.destroy();
   assert.equal(row, null);
   assert.equal(changed, null);
@@ -539,7 +525,7 @@ test('Google 3D activates the label painter and fetches names without enabling S
     assert.ok(owner.getStats().candidates > 0);
     assert.equal(renderer.globe.imagery.list().length, 0);
     assert.equal(row.note, '');
-    row.onChange('off');
+    owner.destroy();
     assert.equal(active, false);
     assert.equal(owner.getStats().candidates, 0);
   } finally {
@@ -713,7 +699,7 @@ test('TomTom tile fetches retain stale evidence and report failures rather than 
   assert.deepEqual(failures, [429]);
 });
 
-test('labels restore the saved choice and ignore failures from removed tiles', async () => {
+test('labels ignore saved choices and ignore failures after teardown', async () => {
   const renderer = createStubRenderer();
   const viewer = {};
   bindRenderer(viewer, renderer);
@@ -740,15 +726,14 @@ test('labels restore the saved choice and ignore failures from removed tiles', a
           ),
   });
   await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.equal(row.value, 'labels');
+  assert.equal(row.value, 'hybrid');
   assert.equal(renderer.globe.imagery.list().length, 0);
   assert(pending.length > 0);
-  row.onChange('off');
-  assert.equal(storage.getItem('gev:map-labels:v1'), 'off');
+  owner.destroy();
   for (const request of pending)
     request.resolve(new Response('', { status: 503 }));
   await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.equal(row.note, '');
+  assert.equal(row, null);
   assert.equal(owner.getStats().candidates, 0);
   owner.destroy();
   renderer.destroy();
@@ -761,6 +746,7 @@ test('vector road rendering failures are visible and recover from cached tiles',
   let row;
   let requests = 0;
   let fail = true;
+  let changed;
   const lines = renderer.draw.lines.bind(renderer.draw);
   t.mock.method(renderer.draw, 'lines', (spec) => {
     const set = lines(spec);
@@ -776,7 +762,10 @@ test('vector road rendering failures are visible and recover from cached tiles',
     viewer,
     maps: {
       getState: () => ({ activeId: 'esri-imagery' }),
-      subscribe: () => () => {},
+      subscribe: (listener) => {
+        changed = listener;
+        return () => {};
+      },
     },
     storage: memoryStorage(),
     store: {
@@ -798,7 +787,7 @@ test('vector road rendering failures are visible and recover from cached tiles',
   assert.equal(row.note, 'Road geometry unavailable');
   const fetched = requests;
   fail = false;
-  row.onChange('hybrid');
+  changed();
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(
     requests,
@@ -1458,7 +1447,7 @@ test('OpenMapTiles names include bilingual places, POIs and street line anchors'
   );
 });
 
-test('labels-only attribution is inline and removed with the overlay', async () => {
+test('always-on attribution is inline and removed on teardown', async () => {
   const renderer = createStubRenderer();
   const viewer = {};
   bindRenderer(viewer, renderer);
@@ -1496,12 +1485,8 @@ test('labels-only attribution is inline and removed with the overlay', async () 
         (credit) => credit.href === 'https://www.openstreetmap.org/copyright',
       ),
     );
-    assert(
-      row.options
-        .filter((option) => option.value !== 'off')
-        .every((option) => option.label.startsWith('OpenFreeMap')),
-    );
-    row.onChange('off');
+    assert.equal(row.options, undefined);
+    owner.destroy();
     assert.equal(renderer.credits.list().length, 0);
   } finally {
     owner.destroy();
@@ -1545,16 +1530,16 @@ test('OpenFreeMap failures are explicit and never fall back to TomTom', async (t
   }
 });
 
-test('saved Off choices do not acquire tiles and the new preference wins over the legacy key', async () => {
+test('old Off and labels-only preferences cannot disable road geometry or names', async () => {
   for (const saved of [
     { 'gev:tomtom-labels:v1': 'off' },
+    { 'gev:map-labels:v1': 'labels' },
     { 'gev:map-labels:v1': 'off', 'gev:tomtom-labels:v1': 'hybrid' },
   ]) {
     const renderer = createStubRenderer();
     const viewer = {};
     bindRenderer(viewer, renderer);
     let row;
-    let requests = 0;
     const owner = createMapLabels({
       viewer,
       maps: {
@@ -1567,17 +1552,24 @@ test('saved Off choices do not acquire tiles and the new preference wins over th
         },
       },
       storage: memoryStorage(saved),
-      fetchImpl: async () => {
-        requests++;
-        return Response.json(metadata);
+      fetchImpl: async (url) => {
+        return url === metadataUrl
+          ? Response.json(metadata)
+          : new Response(mapTile);
       },
     });
     try {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      assert.equal(row.value, 'off');
-      assert.equal(requests, 0);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(row.value, 'hybrid');
+      assert.ok(owner.getStats().candidates > 0);
+      assert.ok(
+        renderer.testing.sets().some((key) => {
+          const record = renderer.testing.setRecord(key);
+          return record.kind === 'lines' && record.items.size > 0;
+        }),
+      );
       assert.equal(renderer.globe.imagery.list().length, 0);
-      assert.equal(renderer.credits.list().length, 0);
+      assert.ok(renderer.credits.list().length > 0);
     } finally {
       owner.destroy();
       renderer.destroy();

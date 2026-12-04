@@ -14,12 +14,9 @@ import {
 import { createMapLabelPainter, mapLabelViewport } from './mapLabelPaint.js';
 import { createMapCredits } from './credits.js';
 import { t } from '../i18n/index.js';
-import { browserStorage } from '../browserStorage.js';
 import { createMapRoadTiles } from './mapRoadTiles.js';
 import { phaseTiming } from '../sources/phaseTiming.js';
 
-const STORAGE_KEY = 'gev:map-labels:v1';
-const CHOICES = ['off', 'labels', 'hybrid'];
 let instances = 0;
 
 /** Standalone map text, independent of Street Traffic and imagery LOD. */
@@ -29,7 +26,6 @@ export function createMapLabels({
   store,
   ground = null,
   fetchImpl = globalThis.fetch,
-  storage = browserStorage(),
   registerPaintLane = registerWorldOverlayPaintLane,
 }) {
   const globe = findGlobe(viewer);
@@ -41,11 +37,9 @@ export function createMapLabels({
   const statusAbort = new AbortController();
   const tileErrors = new Map();
   const credits = createMapCredits(viewer);
-  let choice = 'hybrid';
   let available = false;
   let destroyed = false;
   let error = null;
-  let preferenceError = null;
   const roadTiles = createMapRoadTiles(draw, { id: roadSetId });
   const requests = new Map();
   let wantedTiles = new Map();
@@ -55,18 +49,6 @@ export function createMapLabels({
   let signature = null;
   let metadataJob = null;
   let lastMapId = null;
-  try {
-    const saved =
-      storage?.getItem(STORAGE_KEY) ?? storage?.getItem('gev:tomtom-labels:v1');
-    if (saved != null) {
-      if (!CHOICES.includes(saved))
-        throw new Error('Invalid saved map label mode');
-      choice = saved;
-    }
-  } catch (failure) {
-    console.warn('[Map labels] Could not restore preference:', failure);
-    preferenceError = t('The saved label preference could not be restored.');
-  }
   const painter = createMapLabelPainter(query, {
     surface: () => maps.getState().activeId === 'photoreal',
     ground,
@@ -77,38 +59,16 @@ export function createMapLabels({
     { id: 'map-labels' },
   );
   const source = createOpenFreeMapLabelSource(fetchImpl);
-  const active = () => !destroyed && available && choice !== 'off';
+  const active = () => !destroyed && available;
   function publish() {
     if (destroyed) return;
     store.publishMapLayer('map-labels', {
       label: t('Roads and place names'),
-      value: choice,
-      options: [
-        { value: 'off', label: t('Off') },
-        // i18n-ignore: OpenFreeMap is a provider name.
-        { value: 'labels', label: 'OpenFreeMap · ' + t('Labels') },
-        // i18n-ignore: OpenFreeMap is a provider name.
-        { value: 'hybrid', label: 'OpenFreeMap · ' + t('Roads and labels') },
-      ],
+      value: 'hybrid',
       note:
         error ||
-        preferenceError ||
         [...tileErrors.values()][0] ||
-        (!available && choice !== 'off' ? t('Loading OpenFreeMap labels') : ''),
-      onChange(value) {
-        if (!CHOICES.includes(value))
-          throw new TypeError(`Unknown label mode: ${value}`);
-        choice = value;
-        try {
-          storage?.setItem(STORAGE_KEY, value);
-          preferenceError = null;
-        } catch (failure) {
-          console.warn('[Map labels] Could not save preference:', failure);
-          preferenceError = t('The label preference could not be saved.');
-        }
-        clear();
-        sync();
-      },
+        (!available ? t('Loading OpenFreeMap labels') : ''),
     });
   }
   function clear() {
@@ -253,7 +213,7 @@ export function createMapLabels({
     const mapId = maps.getState().activeId;
     const mapChanged = mapId !== lastMapId;
     lastMapId = mapId;
-    if (!available && choice !== 'off' && !metadataJob) {
+    if (!available && !metadataJob) {
       error = null;
       metadataJob = source
         .getMetadata(statusAbort.signal)
@@ -278,7 +238,7 @@ export function createMapLabels({
     }
     if (active()) {
       error = null;
-      const showRoads = choice === 'hybrid' && mapId !== 'maptiler-streets';
+      const showRoads = mapId !== 'maptiler-streets';
       try {
         roadTiles.showRoads(showRoads);
       } catch (failure) {
