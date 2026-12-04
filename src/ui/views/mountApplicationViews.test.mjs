@@ -36,7 +36,7 @@ const hostNames = () =>
     host.getAttribute('data-gev-view'),
   );
 
-test('the standalone page mounts left tools without the right-side panel area', async (t) => {
+test('the standalone page restores Context without the other right-side panels', async (t) => {
   const html = readFileSync(
     new URL('../../../index.html', import.meta.url),
     'utf8',
@@ -44,23 +44,34 @@ test('the standalone page mounts left tools without the right-side panel area', 
   const names = [...html.matchAll(/data-gev-view="([^"]+)"/g)].map(
     (match) => match[1],
   );
-  page(names);
+  const markup = document.createElement('div');
+  markup.innerHTML = html;
+  document.body.replaceChildren(...markup.querySelectorAll('[data-gev-view]'));
   t.after(async () => {
     mountApplicationViews(document, { omit: names });
     await nextTick();
   });
   mountApplicationViews(document);
   await nextTick();
-  for (const id of [
-    'right-context-rail',
-    'global-context-panel',
-    'weather-panel',
-    'news-panel',
-    'recent-imagery-panel',
-  ])
+  for (const id of ['weather-panel', 'news-panel', 'recent-imagery-panel'])
     assert.equal(document.getElementById(id), null, id);
+  assert.ok(
+    document.querySelector('#right-context-rail #global-context-panel'),
+  );
   assert.ok(document.querySelector('#left-panel-stack #street-level-panel'));
   assert.ok(document.getElementById('pp-toggles'));
+});
+
+test('ordinary Context hosts retain the auxiliary panels', async (t) => {
+  page(['context']);
+  t.after(async () => {
+    mountApplicationViews(document, { omit: ['context'] });
+    await nextTick();
+  });
+  mountApplicationViews(document);
+  await nextTick();
+  for (const id of ['weather-panel', 'news-panel', 'recent-imagery-panel'])
+    assert.ok(document.getElementById(id), id);
 });
 
 test('scene authoring remains without retired Stories publishing controls', () => {

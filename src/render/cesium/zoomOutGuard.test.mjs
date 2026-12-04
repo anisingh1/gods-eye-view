@@ -33,6 +33,19 @@ test('maxPitchForHeight steepens monotonically with height', () => {
   }
 });
 
+test('viewport zoom ceilings reach nadir without changing closer oblique framing', () => {
+  const ceiling = 14_500_000;
+  assert.equal(
+    maxPitchForHeight(1_000_000, ceiling),
+    maxPitchForHeight(1_000_000),
+  );
+  assert.ok(
+    maxPitchForHeight(ceiling * 0.99, ceiling) <
+      maxPitchForHeight(ceiling * 0.99),
+  );
+  assert.equal(deg(maxPitchForHeight(ceiling, ceiling)), -90);
+});
+
 function guardFixture({ maximumZoomDistance = Infinity } = {}) {
   const preRender = new Set();
   const postUpdate = new Set();
@@ -694,6 +707,37 @@ function realControllerScene(startHeight) {
     dispose,
   };
 }
+
+test('full outward zoom centers Earth with a viewport-based ceiling', () => {
+  const s = realControllerScene(1_000_000);
+  try {
+    s.camera.setView({
+      orientation: { heading: 0, pitch: Cesium.Math.toRadians(-75), roll: 0 },
+    });
+    s.controller.maximumZoomDistance = 14_500_000;
+    for (let i = 0; i < 20; i++) {
+      s.wheel(2400);
+      s.frame();
+    }
+    for (let i = 0; i < 45; i++) s.frame();
+    assert.ok(s.height() > 14_400_000, 'reached the zoom ceiling');
+    const projection = Cesium.Matrix4.multiply(
+      s.camera.frustum.projectionMatrix,
+      s.camera.viewMatrix,
+      new Cesium.Matrix4(),
+    );
+    const center = Cesium.Matrix4.multiplyByVector(
+      projection,
+      new Cesium.Cartesian4(0, 0, 0, 1),
+      new Cesium.Cartesian4(),
+    );
+    const offsetY = -(center.y / center.w) * s.scene.canvas.clientHeight / 2;
+    assert.ok(Math.abs(offsetY) < 5, `Earth center offset: ${offsetY}px`);
+  } finally {
+    s.dispose();
+    s.controller.destroy();
+  }
+});
 
 test('a camera placed above the ceiling cannot zoom out and zooms in without a jump', () => {
   const s = realControllerScene(60_000_000);

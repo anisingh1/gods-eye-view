@@ -9,6 +9,7 @@
 export const WEATHER_IMAGERY_SHOWS = Object.freeze({
   wind: 'wind',
   clouds: 'clouds',
+  'clouds-eumetsat': 'clouds',
   'clouds-regional': 'clouds',
   radar: 'radar',
   lightning: 'lightning',
@@ -19,6 +20,7 @@ export const WEATHER_IMAGERY_Z = Object.freeze({
   'air-quality-inset': 0.8,
   wind: 1,
   clouds: 2,
+  'clouds-eumetsat': 2,
   'clouds-regional': 2,
   radar: 3,
   lightning: 4,

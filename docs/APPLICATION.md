@@ -309,6 +309,37 @@ observed-history clock those layers share for the catalog's lifetime. That
 clock, the catalog's `weatherClock`, follows the world clock (`gods-eye-view/time`)
 and has no time controls of its own: move time with the world clock's `seek`,
 `play`, `pause` and `goLive` (`weatherClock.world` is the one it follows).
+The bottom timeline has no Live button or speed selector: each press of Play that starts or
+resumes historical playback sets two world hours per real second (rate 7200),
+or six hours per real second (rate 21600) while EUMETSAT Satellite clouds is
+enabled. Switching cloud sources during playback updates the rate immediately.
+At the end (including Live on a track ending at now), Play restarts from the
+beginning; elsewhere it plays from the current cursor.
+Seeking on the timeline preserves playback: a running track continues from the
+selected time, while a paused track stays paused.
+While Satellite clouds is enabled, the track ends at the latest available
+covered observation rather than extending through source latency to wall time.
+Live pins the seeker to that endpoint; scrubbing or playing to the historical
+endpoint returns to Live automatically.
+Weather history is limited to exact observation times advertised by the source,
+not a guaranteed number of days. The current NOAA proxy additionally bounds
+observations to 24 hours and advertises at most 13 frames; extending those limits
+alone cannot provide a three-day archive when NOAA advertises fewer observations.
+The alternative EUMETSAT global infrared product (`clouds-eumetsat`) exposes
+25 observations every three hours spanning the 72 hours ending at its latest
+advertised observation. Only this fixed product's regular `PT3H` interval is
+expanded, bounded to that window; unavailable frames surface as errors, not
+synthetic observations.
+Satellite clouds preloads historical PNGs in the background after its first
+image displays, using two concurrent requests. Compressed images are retained
+in a per-layer, 25-frame/100 MiB cache, separate from the smaller decoded-canvas
+caches. Completed preloads and subsequent replays reuse those bytes without
+additional image API calls; frames not yet loaded (or evicted) still require
+acquisition. Disable or source changes clear the cache and cancel preloads.
+Preload failures are reported and missing frames can load on demand.
+The satellite row shows loading only until its first successful frame; historical
+frame loads retain frame-loading holds and diagnostics without toggling the row's
+loading status. Hosts can still set rates through the world-clock API.
 
 A layer gives the world clock's timeline the time it can show with
 `worldClock.register({ id, coverage })` (`gods-eye-view/time`), which returns
@@ -340,6 +371,17 @@ a manifest names its own, and NOAA nowCOAST when the source names none. The
 name is read once, when the layer is built, and held to the same rule as a
 manifest's `display.source`. The map credit still comes from each manifest's
 `display.credit`, so a source that is not nowCOAST sets that too.
+Satellite clouds offers NOAA (`clouds`, the default) and EUMETSAT
+(`clouds-eumetsat`) source buttons. Both are global infrared composites with
+incomplete polar coverage, at Vivid opacity (70%). The source selection persists
+locally and in shared views; switching cancels the previous source's requests
+and clears its imagery while preserving world time.
+Retired North America and Soft selections restore as Global NOAA and Vivid.
+It always applies the Clouds only brightness filter, including for older saved
+Full or partial-filter settings. Its inline source information shows only the
+source heading/cadence, without timestamp, observation age or coverage lines;
+errors and availability warnings remain visible. There are no region, opacity,
+image-mode, filter-slider or View coverage controls.
 
 `createApplicationScene({ requestServices })` supplies local conditions to the
 Context Inspector when no card is selected. Its
@@ -383,7 +425,10 @@ Provider Settings. A page places each Vue view in `src/ui/views` with a host,
 `<div class="gev-view" data-gev-view="NAME"></div>`, and writes its own loading
 screen (`#loading-screen` with a `.loader-status` line) as static markup so it
 paints before any script runs. `createApplication()` renders the views before
-anything reads the page; `omitViews` names views the application leaves out,
+anything reads the page. A `context` host with `data-gev-context-only` mounts the Inspector and
+Properties without the Weather, News or Recent Imagery readout panels.
+An ordinary `context` host retains those auxiliary panels. `omitViews` names
+views to leave out,
 such as `provider-settings`, and their hosts are removed. Leaving out
 `layer-panels` also leaves out the scene sharing dialogs it draws. If the host
 supplies its own Data Layers markup, Context opens it without applying the

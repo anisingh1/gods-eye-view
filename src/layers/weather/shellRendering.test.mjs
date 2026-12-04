@@ -45,7 +45,7 @@ function canvas() {
     drawImage(source) {
       output.source = source;
     },
-    getImageData: () => ({ data: new Uint8ClampedArray([194, 0, 0, 200]) }),
+    getImageData: () => ({ data: new Uint8ClampedArray([122, 0, 0, 200]) }),
     putImageData(pixels) {
       output.pixels = pixels.data;
     },
@@ -83,7 +83,7 @@ function harness({ product = 'radar', camera, ...options } = {}) {
     },
     decodeImage: async () => {
       const size =
-        product === 'clouds'
+        product === 'clouds' || product === 'clouds-eumetsat'
           ? { width: 2048, height: 1024 }
           : { width: 4096, height: 2048 };
       const image = {
@@ -462,6 +462,7 @@ test('infrared frames get the display transfer; radar and lightning keep their p
   for (const [product, transfer] of [
     ['clouds-regional', true],
     ['clouds', true],
+    ['clouds-eumetsat', true],
     ['radar', false],
     ['lightning', false],
   ]) {
@@ -473,7 +474,7 @@ test('infrared frames get the display transfer; radar and lightning keep their p
     assert.equal(h.decoded[0].closed, true);
     assert.equal(image.pixels !== undefined, transfer, product);
     if (transfer)
-      assert.deepEqual([...image.pixels], [194, 0, 0, 98], 'clouds only');
+      assert.deepEqual([...image.pixels], [122, 0, 0, 98], 'clouds only');
     h.render();
     assert.equal(await pending, true);
     assert.equal(
@@ -493,7 +494,7 @@ test('an infrared mode change restages the same time with its own cached canvas'
   assert.equal(await show(h, times[0], { infrared: 0 }), true);
   const full = h.material().uniforms.image;
   assert.notEqual(full, filtered);
-  assert.deepEqual([...full.pixels], [194, 0, 0, 200]);
+  assert.deepEqual([...full.pixels], [122, 0, 0, 200]);
   assert.equal(h.shell.getDiagnostics().infrared, 0);
   assert.equal(await show(h, times[0], { infrared: 100 }), true);
   assert.equal(h.material().uniforms.image, filtered, 'cache hit');

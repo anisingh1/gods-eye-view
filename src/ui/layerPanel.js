@@ -560,7 +560,8 @@ export class LayerPanel {
       if (!container && group && group !== previousGroup)
         this._rows.push({ key: `group:${group}`, heading: group });
       previousGroup = container ? '' : group;
-      const readout = Boolean(this._rowControlsFor(layer.id)?.readout);
+      const descriptor = this._rowControlsFor(layer.id);
+      const readout = Boolean(descriptor?.readout);
       const controls = this.hasRowControls(layer.id);
       if (layer.followsTime) this._timeFollowers.push(layer.id);
       this._rows.push({
@@ -568,7 +569,7 @@ export class LayerPanel {
         id: layer.id,
         container,
         count: !readout,
-        controls: controls && !readout,
+        controls: controls && !this._hasHostedReadout(layer.id, descriptor),
         info: false,
       });
     }
@@ -731,13 +732,20 @@ export class LayerPanel {
     };
   }
 
+  _hasHostedReadout(id, controls) {
+    return Boolean(
+      controls?.readout &&
+      (!WEATHER_PANEL_LAYER_IDS.includes(id) || this._weatherPanel),
+    );
+  }
+
   /**
    * A layer's row chips, one-of-many switch, slider, start/end pickers, color legend, info line
    * and ordered list. The block
    * is hidden while the layer is off (or while a dependency owner has
    * surrendered it), so a quiet row stays quiet. Chips and list items are
    * keyed, so the refresh a chip's own click triggers keeps keyboard focus.
-   * It records on `row` what persists across paints: a readout drops the
+   * It records on `row` what persists across paints: a hosted readout drops the
    * controls for good, and a shown info line stays.
    */
   _presentControls(row, layer) {
@@ -747,7 +755,7 @@ export class LayerPanel {
       layer.enabled || layer.libraryEntryId
         ? this._rowControlsFor(layer.id)
         : null;
-    if (controls?.readout) {
+    if (this._hasHostedReadout(layer.id, controls)) {
       // The row became a rail readout: its controls go for good.
       row.controls = false;
       return null;

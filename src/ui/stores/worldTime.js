@@ -13,14 +13,9 @@ const LIVE_EDGE_MS = 5000;
  * runs over years, a share of it would take whole days back to live.
  */
 const LIVE_EDGE_MAX_MS = 2 * 60_000;
-/** The speeds play offers, in world ms per real ms. */
-const WORLD_TIME_SPEEDS = Object.freeze({
-  real: 1,
-  minute: 60,
-  hour: 3_600,
-  day: 86_400,
-  week: 604_800,
-});
+/** World ms per real ms. */
+const PLAYBACK_RATE = 7_200;
+const EUMETSAT_PLAYBACK_RATE = 21_600;
 
 /**
  * The world clock as the timeline shows it: `{live, playing, stepping,
@@ -34,14 +29,20 @@ const WORLD_TIME_SPEEDS = Object.freeze({
  * track's end keep up with now.
  */
 export const useWorldTimeStore = defineStore('gev-world-time', () => {
-  // The time the layers cover, reaching to now.
+  let satelliteProduct = null;
+  const playbackRate = () =>
+    satelliteProduct === 'clouds-eumetsat'
+      ? EUMETSAT_PLAYBACK_RATE
+      : PLAYBACK_RATE;
+  // Cloud history ends at the newest available observation, not the wall clock.
+  const cloudTimeline = () => worldClock.follows('weather-satellite');
   const reach = () => {
     const coverage = worldClock.coverage();
     if (!coverage) return null;
     const now = worldClock.wallNow();
     return {
       start: Math.min(coverage.start, now),
-      end: Math.max(coverage.end, now),
+      end: cloudTimeline() ? coverage.end : Math.max(coverage.end, now),
       marks: coverage.marks,
       markDetails: coverage.markDetails,
     };
@@ -52,14 +53,23 @@ export const useWorldTimeStore = defineStore('gev-world-time', () => {
     if (!covered) return null;
     return Object.freeze({
       start: Math.min(covered.start, state.timeMs),
-      end: Math.max(covered.end, state.timeMs),
+      end:
+        cloudTimeline() && state.live
+          ? covered.end
+          : Math.max(covered.end, state.timeMs),
       marks: covered.marks,
       markDetails: covered.markDetails,
     });
   };
-  const nearNow = (ms, length) =>
-    Math.abs(ms - worldClock.wallNow()) <=
-    Math.max(LIVE_EDGE_MS, Math.min(LIVE_EDGE_MAX_MS, length * LIVE_EDGE));
+  const nearNow = (ms, length) => {
+    const covered = reach();
+    if (cloudTimeline() && covered && endsAtNow(covered))
+      return ms >= covered.end;
+    return (
+      Math.abs(ms - worldClock.wallNow()) <=
+      Math.max(LIVE_EDGE_MS, Math.min(LIVE_EDGE_MAX_MS, length * LIVE_EDGE))
+    );
+  };
   // Whether the track ends at now (and moves on with it), not past it.
   const endsAtNow = (covered) =>
     covered.end - worldClock.wallNow() <= LIVE_EDGE_MS;
@@ -85,31 +95,22 @@ export const useWorldTimeStore = defineStore('gev-world-time', () => {
     }
     return true;
   };
-  const read = (state = worldClock.getState()) =>
-    Object.freeze({
+  const read = (state = worldClock.getState()) => {
+    const span = spanOf(state);
+    return Object.freeze({
       live: state.live,
       playing: state.playing,
       stepping: state.stepping,
       buffering: state.buffering,
-      timeMs: state.timeMs,
+      timeMs:
+        cloudTimeline() && state.live && span && endsAtNow(span)
+          ? span.end
+          : state.timeMs,
       supported: state.supported,
-      span: spanOf(state),
+      span,
     });
-  const time = shallowRef(read());
-  // The speed shown follows the world clock's rate, whoever set it: a rate
-  // not among those offered shows as the nearest that is (by ratio), while
-  // play still runs at the clock's own rate.
-  const speedFor = (clockRate) => {
-    let best = 'real';
-    for (const key of Object.keys(WORLD_TIME_SPEEDS))
-      if (
-        Math.abs(Math.log(WORLD_TIME_SPEEDS[key] / clockRate)) <
-        Math.abs(Math.log(WORLD_TIME_SPEEDS[best] / clockRate))
-      )
-        best = key;
-    return best;
   };
-  const speed = shallowRef(speedFor(worldClock.getRate()));
+  const time = shallowRef(read());
   let ticker = null;
   const syncTicker = () => {
     // Playing, the clock tells of the time itself.
@@ -124,8 +125,6 @@ export const useWorldTimeStore = defineStore('gev-world-time', () => {
     }
   };
   const unsubscribe = worldClock.subscribe((state) => {
-    if (speed.value !== speedFor(state.rate))
-      speed.value = speedFor(state.rate);
     if (stopAtEnd(state)) return;
     time.value = read(state);
     syncTicker();
@@ -139,43 +138,32 @@ export const useWorldTimeStore = defineStore('gev-world-time', () => {
 
   return {
     time,
+    setSatelliteProduct(product) {
+      if (satelliteProduct === product) return;
+      satelliteProduct = product;
+      const state = worldClock.getState();
+      if (state.playing && !state.stepping) worldClock.setRate(playbackRate());
+    },
     /**
-     * Play runs the track at the world clock's rate (the speed chosen, which
-     * sets it), from where the clock is, or from the start when it is paused
-     * at the track's end, as a video plays again from the top. At live it
-     * does nothing: the clock is already at now, running with the world. It
+     * Play runs at six world hours per second for EUMETSAT, otherwise two,
+     * from where the
+     * clock is, or from the start when it is paused
+     * at the track's end, including Live when the track ends at now. It
      * runs the clock itself: weather follows the time frame by frame like
      * every other layer the track covers.
      */
     togglePlay() {
-      const { playing, live, timeMs, span } = time.value;
+      const { playing, live, timeMs } = worldClock.getState();
       if (playing) return worldClock.pause();
-      if (live) return;
       const covered = reach();
-      if (span && covered && timeMs >= covered.end) worldClock.seek(span.start);
-      // At the clock's rate: the speed chosen, or a host's own.
-      worldClock.play({ continuous: true });
-    },
-    speed,
-    /**
-     * Choose how fast play runs: the world clock keeps it, so any play runs
-     * at it (a layer's own Play too), and playing, it changes at once. A
-     * driver steps at its own pace, so a speed chosen while one plays takes
-     * playback over from where it is.
-     */
-    setSpeed(next) {
-      if (!Object.hasOwn(WORLD_TIME_SPEEDS, next)) return;
-      speed.value = next;
-      // The clock's rate first: the speed shown follows it from here on.
-      worldClock.setRate(WORLD_TIME_SPEEDS[next]);
-      const { playing, stepping } = worldClock.getState();
-      if (!playing || !stepping) return;
-      worldClock.pause();
-      worldClock.play({ continuous: true });
+      if (!covered) return;
+      if (timeMs >= covered.end || (live && endsAtNow(covered)))
+        worldClock.seek(covered.start);
+      worldClock.play({ rate: playbackRate(), continuous: true });
     },
     goLive: () => worldClock.goLive(),
     /**
-     * Scrub to `ms`: playback stops where the hand puts it; at now, live.
+     * Scrub to `ms`, preserving play or pause; at now, return to live.
      * How near now counts as now goes by `length`, the stretch the track
      * shows, all of the span unless it is zoomed.
      */
@@ -186,7 +174,6 @@ export const useWorldTimeStore = defineStore('gev-world-time', () => {
         worldClock.goLive();
         return;
       }
-      worldClock.pause();
       worldClock.seek(ms);
     },
   };

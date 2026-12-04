@@ -151,6 +151,58 @@ test('metadata caps advertised frames without fabricating interval timestamps', 
     assert.throws(() => parseWeatherCapabilities(text, 'radar', NOW));
 });
 
+const EUMET_LAYER = 'mumi:worldcloudmap_ir108';
+function eumetXml(start = '2021-06-06T15:00:00.000Z', end = '2026-09-16T00:00:00.000Z') {
+  return leaf(EUMET_LAYER, [end], { west: -180, south: -89.9999, east: 180, north: 89.9999 })
+    .replace(`>${end}</Dimension>`, `>${start}/${end}/PT3H</Dimension>`);
+}
+
+test('EUMETSAT expands only 25 aligned archive observations spanning 72 hours', () => {
+  const parsed = parseWeatherCapabilities(eumetXml(), 'clouds-eumetsat', NOW);
+  assert.equal(parsed.times.length, 25);
+  assert.equal(parsed.times[0], '2026-09-13T00:00:00.000Z');
+  assert.equal(parsed.times.at(-1), '2026-09-16T00:00:00.000Z');
+  assert.deepEqual(parsed.allowedTimes, parsed.times);
+  for (let i = 1; i < parsed.times.length; i++)
+    assert.equal(Date.parse(parsed.times[i]) - Date.parse(parsed.times[i - 1]), 3 * 3600_000);
+  for (const bad of [
+    eumetXml().replace('PT3H', 'PT1M'),
+    eumetXml().replace('/PT3H', '/PT3H/extra'),
+    eumetXml('2026-09-16T03:00:00.000Z'),
+    eumetXml('2021-06-06T15:01:00.000Z'),
+    eumetXml(undefined, '2026-09-17T00:00:00.000Z'),
+    eumetXml(undefined, '2026-09-14T00:00:00.000Z'),
+  ]) assert.throws(() => parseWeatherCapabilities(bad, 'clouds-eumetsat', NOW));
+});
+
+test('EUMETSAT proxy serves the 72-hour endpoint with separate URLs and attribution, rejecting unadvertised times', async () => {
+  const calls = [];
+  const { request } = install({
+    fetchImpl: async (url) => {
+      calls.push(new URL(url));
+      return url.includes('GetCapabilities')
+        ? new Response(eumetXml())
+        : image(png(2048, 1024));
+    },
+  });
+  const manifest = body(await request('/manifest?product=clouds-eumetsat'));
+  assert.equal(manifest.unavailable, false);
+  assert.equal(manifest.times.length, 25);
+  assert.equal(manifest.display.source, 'EUMETSAT EUMETView');
+  assert.match(manifest.display.credit, /EUMETSAT/);
+  const oldest = manifest.times[0];
+  assert.equal((await request(wholeImage(oldest, 'clouds-eumetsat'))).statusCode, 200);
+  assert.equal(calls[1].origin, 'https://view.eumetsat.int');
+  assert.equal(calls[1].pathname, '/geoserver/wms');
+  assert.equal(calls[1].searchParams.get('layers'), EUMET_LAYER);
+  assert.equal(calls[1].searchParams.get('styles'), 'raster');
+  assert.equal(calls[1].searchParams.get('time'), oldest);
+  for (const bad of ['2026-09-12T21:00:00.000Z', '2026-09-13T01:00:00.000Z']) {
+    assert.equal((await request(wholeImage(bad, 'clouds-eumetsat'))).statusCode, 400);
+  }
+  assert.equal(calls.length, 2, 'invalid times never reach WMS');
+});
+
 test('geographic tile coordinates use a 2x1 root and reject wrapping/out-of-range input', () => {
   assert.deepEqual(weatherTileBounds(0, 0, 0), [-180, -90, 0, 90]);
   assert.deepEqual(weatherTileBounds(0, 1, 0), [0, -90, 180, 90]);

@@ -230,11 +230,11 @@ function satelliteFilterOption() {
   return Object.freeze({
     ...percentage,
     normalize: (value) =>
-      value === 'filtered'
+      value === 'filtered' ||
+      value === 'full' ||
+      percentage.normalize(value) !== null
         ? 100
-        : value === 'full'
-          ? 0
-          : percentage.normalize(value),
+        : null,
     decode: (value) =>
       value === 'f' ? 100 : value === 'a' ? 0 : percentage.decode(value),
   });
@@ -322,16 +322,18 @@ const OPTION_GROUPS = Object.freeze({
   ]),
   'weather-satellite': Object.freeze([
     satelliteFilterOption(),
-    enumOption('opacity', 'o', 'strong', ['light', 'strong'], {
+    // Keep retired wire codes readable; normalization upgrades them to defaults.
+    enumOption('opacity', 'o', 'strong', ['strong'], {
       light: 'l',
       strong: 's',
     }),
     enumOption(
       'product',
       'p',
-      'clouds-regional',
-      ['clouds', 'clouds-regional'],
-      { clouds: 'g', 'clouds-regional': 'r' },
+      'clouds',
+      ['clouds', 'clouds-eumetsat'],
+      { clouds: 'g', 'clouds-regional': 'r', 'clouds-eumetsat': 'e' },
+      { absentValue: 'clouds-regional' },
     ),
   ]),
   wind: Object.freeze([

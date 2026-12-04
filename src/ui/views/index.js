@@ -56,7 +56,11 @@ export function mountApplicationViews(
     if (mounted.has(host)) continue;
     if (!Object.hasOwn(APPLICATION_VIEWS, name))
       throw new Error(`Unknown application view: ${name}`);
-    const app = createApp(APPLICATION_VIEWS[name])
+    const props =
+      name === 'context'
+        ? { auxiliaryPanels: !host.hasAttribute('data-gev-context-only') }
+        : undefined;
+    const app = createApp(APPLICATION_VIEWS[name], props)
       .use(applicationPinia())
       .use(applicationI18n());
     app.mount(host);

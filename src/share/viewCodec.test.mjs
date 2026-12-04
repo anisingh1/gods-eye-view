@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   LAYER_STATE_REGISTRY,
+  LAYER_STATE_TOKEN_ALPHABET,
   LAYER_STATE_TOKEN_RESERVATIONS,
   REGISTERED_LAYER_IDS,
   createDefaultLayerState,
@@ -384,11 +385,57 @@ test('every layer option has a frozen absent meaning', () => {
       );
     }
   }
-  // A default-only layer state writes no option bytes at all.
+  // Global must be explicit because an omitted satellite product meant regional.
   const layerState = createDefaultLayerState();
   layerState.enabledLayerIds = [...REGISTERED_LAYER_IDS];
-  const bytes = payloadBytes(encodeShareView({ layerState }));
-  assert.equal(bytes.includes(0x5a), false, 'no layer-options field');
+  const bytes = payloadBytes(assertRoundTrip({ layerState }));
+  assert.equal(
+    bytes.includes(0x5a),
+    true,
+    'current Global default is explicit',
+  );
+});
+
+test('compact links preserve the EUMETSAT satellite source', () => {
+  const layerState = createDefaultLayerState();
+  layerState.enabledLayerIds = ['weather-satellite'];
+  layerState.options['weather-satellite'].product = 'clouds-eumetsat';
+  assertRoundTrip({ layerState });
+});
+
+test('compact links migrate omitted and explicit retired satellite settings', () => {
+  const layerNumber = layerTokenNumber('o');
+  const bitset = new Uint8Array(Math.floor(layerNumber / 8) + 1);
+  bitset[Math.floor(layerNumber / 8)] = 1 << (layerNumber % 8);
+  for (const explicit of [false, true]) {
+    const writer = new WireWriter();
+    writer.bytes.push(1);
+    writer.bytesField(10, bitset);
+    if (explicit) {
+      const options = new WireWriter();
+      for (const [token, value] of [
+        ['o', 'l'],
+        ['p', 'r'],
+        ['i', 'a'],
+      ]) {
+        options.varint(layerNumber);
+        options.varint(LAYER_STATE_TOKEN_ALPHABET.indexOf(token) * 2 + 1);
+        options.varint(1);
+        options.bytes.push(value.charCodeAt(0));
+      }
+      writer.bytesField(11, options.finish());
+    }
+    const restored = decodeOk(hashOf(writer.finish())).state;
+    assert.deepEqual(restored.layerState.enabledLayerIds, [
+      'weather-satellite',
+    ]);
+    assert.deepEqual(restored.layerState.options['weather-satellite'], {
+      product: 'clouds',
+      opacity: 'strong',
+      infrared: 100,
+    });
+    assertRoundTrip(restored);
+  }
 });
 
 test('layer tokens map to permanent numbers covering the whole ledger', () => {

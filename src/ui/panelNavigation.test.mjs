@@ -71,6 +71,7 @@ test('each stack gets a rail of its offered panels, marking the open one', async
   // Hidden panels are not offered; a host's panel gets a generic item.
   assert.deepEqual(railItems(right), [
     ['pp-toggles', 'false'],
+    ['global-context-panel', 'false'],
     ['host-panel', 'false'],
   ]);
   assert.equal(
@@ -126,6 +127,7 @@ test('the rails follow disclosure and availability changes', async () => {
   assert.deepEqual(railItems(right), [
     ['pp-toggles', 'false'],
     ['weather-panel', 'false'],
+    ['global-context-panel', 'false'],
     ['host-panel', 'false'],
   ]);
   // A hidden panel leaves its rail.
@@ -137,26 +139,23 @@ test('the rails follow disclosure and availability changes', async () => {
   ui.destroy();
 });
 
-test('Context has no right-rail shortcut but remains available to contextual actions', async () => {
+test('the Context right-rail shortcut opens its panel and follows disclosure', async () => {
   const { right, calls, ui, navigation } = setup();
   await nextTick();
   const context = document.getElementById('global-context-panel');
   assert(context);
-  assert.equal(
-    right.querySelector('[data-rail-item="global-context-panel"]'),
-    null,
+  const shortcut = right.querySelector(
+    '[data-rail-item="global-context-panel"]',
   );
-  navigation.select('global-context-panel');
+  assert(shortcut);
+  shortcut.click();
   assert.deepEqual(calls, [
     ['global-context-panel', false, { explicit: true }],
   ]);
   context.classList.remove('collapsed');
   await new Promise((resolve) => setTimeout(resolve, 0));
   await nextTick();
-  assert.equal(
-    right.querySelector('[data-rail-item="global-context-panel"]'),
-    null,
-  );
+  assert.equal(shortcut.getAttribute('aria-pressed'), 'true');
   assert.equal(context.classList.contains('collapsed'), false);
   assert(right.querySelector('[data-rail-item="host-panel"]'));
   navigation.destroy();

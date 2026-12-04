@@ -25,6 +25,12 @@ field 13, or a non-place view-kind code, is explicitly rejected with
 `unsupported-view-kind`; it is not converted into a misleading camera bookmark.
 Historical links are therefore not universally supported. Retired visual
 fields cannot restore removed presentation settings.
+Satellite clouds restores retired North America, Soft, Full and partial-filter
+selections as Global, Vivid and Clouds only, while retaining the original wire
+codes and omitted-value meanings.
+The satellite product option additionally accepts `clouds-eumetsat` (wire code
+`e`) for the global EUMETSAT archive. NOAA remains the default; existing `g`/`r`
+codes and frozen absent meanings are unchanged.
 
 Restore ownership is generation-scoped: newer navigation, user camera input,
 or a superseding restore prevents stale camera work from taking over. Layer,

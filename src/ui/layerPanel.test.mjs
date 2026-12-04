@@ -124,6 +124,8 @@ test('readout rows contain only toggles and metadata; ordinary rows retain contr
   const { LayerPanel } = await import('./layerPanel.js');
   document.body.replaceChildren();
   const container = document.body.appendChild(document.createElement('div'));
+  const weather = document.body.appendChild(document.createElement('div'));
+  weather.id = 'weather-panel-body';
   const find = (id) => container.querySelector(`[data-layer-id="${id}"]`);
   const ids = [
     'wind',
@@ -192,6 +194,46 @@ test('readout rows contain only toggles and metadata; ordinary rows retain contr
       'other',
       { opacity: 'light' },
       { origin: 'user' },
+    ]);
+  } finally {
+    panel.destroy();
+    document.body.replaceChildren();
+  }
+});
+
+test('weather controls remain usable inline when the Weather readout is omitted', async () => {
+  const { LayerPanel } = await import('./layerPanel.js');
+  document.body.replaceChildren();
+  const container = document.body.appendChild(document.createElement('div'));
+  const layer = {
+    id: 'weather-radar',
+    name: 'Rain radar',
+    enabled: true,
+    showInTogglePanel: true,
+    stats: {},
+  };
+  const calls = [];
+  const panel = new LayerPanel({
+    getLayers: () => [layer],
+    hasRowControls: () => true,
+    isEnabled: () => layer.enabled,
+    getRowControls: () => ({
+      readout: true,
+      info: 'Map center is outside source coverage',
+      chips: [
+        { id: 'opacity-light', label: 'Soft', params: { opacity: 'light' } },
+      ],
+    }),
+    setLayerParams: (...args) => calls.push(args),
+  });
+  try {
+    panel.mount(container);
+    const row = container.querySelector('[data-layer-id="weather-radar"]');
+    assert.equal(row.querySelector('.data-count'), null);
+    assert.match(row.textContent, /Map center is outside source coverage/);
+    row.querySelector('.data-toggle-chip').click();
+    assert.deepEqual(calls, [
+      ['weather-radar', { opacity: 'light' }, { origin: 'user' }],
     ]);
   } finally {
     panel.destroy();

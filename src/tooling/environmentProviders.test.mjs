@@ -309,6 +309,10 @@ test('TomTom raster traffic covers all zooms and shares the budget with separate
       '/traffic/map/4/tile/flow/relative/8/1/1.pbf',
     ],
   );
+  assert.deepEqual(
+    upstream.map((url) => url.searchParams.get('thickness')),
+    ['2', '2', null],
+  );
   assert.equal(json(await request('/status')).dailyCount, 3);
   assert.equal((await request('/traffic/23/1/1.png')).status, 400);
   assert.equal((await request('/traffic/8/1/1.pbf')).status, 400);
@@ -328,6 +332,39 @@ test('TomTom raster traffic covers all zooms and shares the budget with separate
     'STALE-BUDGET',
   );
   assert.equal((await request('/traffic/8/1/1.png')).status, 429);
+});
+
+test('thin traffic tiles do not reuse the old thick raster disk cache', async (t) => {
+  isolate(t, { TOMTOM_API_KEY: 'fixture-key' });
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const diskReads = [];
+  t.mock.method(fsp, 'stat', async (file) => {
+    diskReads.push(file);
+    if (String(file).endsWith('flow-traffic-8-1-1.png'))
+      return { mtimeMs: Date.now() };
+    throw Error('no thin tile cached');
+  });
+  t.mock.method(fsp, 'readFile', async () => png);
+  const upstream = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    upstream.push(new URL(url));
+    return new Response(png);
+  });
+  const request = install(tomtomProxy());
+  const tile = await request('/traffic/8/1/1.png');
+  assert.equal(tile.headers['x-tomtom-cache'], 'MISS');
+  assert.equal(upstream.length, 1);
+  assert.equal(upstream[0].searchParams.get('thickness'), '2');
+  assert.ok(
+    diskReads.every((file) => !String(file).endsWith('flow-traffic-8-1-1.png')),
+  );
+  assert.equal(
+    (await request('/traffic/8/1/1.png')).headers['x-tomtom-cache'],
+    'HIT',
+  );
 });
 
 test('retired TomTom map routes return 404 without upstream work or budget consumption in dev and preview', async (t) => {

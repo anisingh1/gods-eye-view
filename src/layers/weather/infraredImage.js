@@ -4,6 +4,7 @@ import {
   weatherPixelSize,
   drawWeatherPixels,
   closeWeatherPixels,
+  isInfrared,
 } from './source.js';
 import { applyInfraredAlpha } from './infraredAlpha.js';
 
@@ -40,8 +41,7 @@ function drawSuppliedImage(pixels, product, mode, size, signal, createCanvas) {
     texture.height = height;
     const context = texture.getContext('2d');
     drawWeatherPixels(context, pixels);
-    if (product === 'clouds' || product === 'clouds-regional')
-      applyInfraredTransfer(context, texture, mode);
+    if (isInfrared(product)) applyInfraredTransfer(context, texture, mode);
     return texture;
   } finally {
     closeWeatherPixels(pixels);
@@ -111,7 +111,7 @@ export async function acquireWeatherImage(
     if (image.width !== size.width || image.height !== size.height)
       throw new Error('Invalid weather image dimensions');
     let texture;
-    if (product === 'clouds' || product === 'clouds-regional')
+    if (isInfrared(product))
       texture = processInfraredImage(image, mode, createCanvas);
     else {
       texture = createCanvas();
@@ -127,7 +127,7 @@ export async function acquireWeatherImage(
 
 /** Acquire one capped global mosaic before adding any imagery layer. */
 export function acquireInfraredMosaic(time, options) {
-  return acquireWeatherImage('clouds', time, {
+  return acquireWeatherImage(options.product ?? 'clouds', time, {
     ...options,
     size: { width: 2048, height: 1024 },
     maxBytes: MAX_MOSAIC_BYTES,

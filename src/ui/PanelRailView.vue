@@ -18,11 +18,7 @@ const props = defineProps({
 const panels = usePanelStore();
 const items = computed(() =>
   panels.sides[props.side]
-    .filter(
-      (panel) =>
-        panel.available &&
-        (props.side !== 'right' || panel.id !== 'global-context-panel'),
-    )
+    .filter((panel) => panel.available)
     .map((panel) => {
       const item = PANEL_RAIL_ITEMS[panel.id];
       return {

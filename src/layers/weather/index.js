@@ -5,7 +5,6 @@ import { imageryHostStatus } from '../../maps/imageryHost.js';
 import { weatherDisplay, weatherSourceName, insideExtent } from './display.js';
 import {
   RADAR_MAX_GAP_MS,
-  REGIONAL_INFRARED_MAX_GAP_MS,
   GLOBAL_INFRARED_MAX_GAP_MS,
   LIGHTNING_MAX_GAP_MS,
   atLeastFrameSpacing,
@@ -52,7 +51,7 @@ const SATELLITE = {
   viewCoverage: () => t('View coverage'),
   infoTitle: () =>
     t(
-      'GOES-19/18 longwave infrared Band 14 regional; NESDIS global longwave mosaic. Clouds only dims everything but bright, cold cloud tops; a brightness filter, not a cloud mask. Coverage and freshness differ by region.',
+      'NESDIS global longwave infrared mosaic. Clouds only dims everything but bright, cold cloud tops; a brightness filter, not a cloud mask. Coverage 60°S–60°N; typically 2–3 hours delayed.',
     ),
 };
 const KINDS = Object.freeze({
@@ -99,16 +98,6 @@ const KINDS = Object.freeze({
         'NOAA/NWS 15-minute lightning density derived from Vaisala NLDN/GLD360. Coverage 110°E across the Pacific/Americas to 0°, 25°S–80°N. Not a live strike count, global coverage or a safety warning.',
       ),
   }),
-  'clouds-regional': Object.freeze({
-    ...SATELLITE,
-    gapMs: REGIONAL_INFRARED_MAX_GAP_MS,
-    delayMs: 20 * 60_000,
-    heading: () => t('GOES INFRARED · ~5 min'),
-    coverage: () => t('North America · infrared imagery'),
-    region: () => t('North America'),
-    chip: () => t('N. America'),
-    chipTitle: () => t('GOES regional clouds; approximately 5-minute updates'),
-  }),
   clouds: Object.freeze({
     ...SATELLITE,
     gapMs: GLOBAL_INFRARED_MAX_GAP_MS,
@@ -116,8 +105,18 @@ const KINDS = Object.freeze({
     heading: () => t('GLOBAL INFRARED · hourly'),
     coverage: () => t('60°S–60°N · typically 2–3 h delayed'),
     region: () => t('Global · 60°S–60°N'),
-    chip: () => t('Global'),
-    chipTitle: () => t('Hourly global mosaic; usually 2–3 hours delayed'),
+  }),
+  'clouds-eumetsat': Object.freeze({
+    ...SATELLITE,
+    gapMs: 3 * 3600_000,
+    delayMs: 6 * 3600_000,
+    heading: () => t('GLOBAL INFRARED · every 3 hours'),
+    coverage: () => t('Global · polar gaps · 72 h history'),
+    region: () => t('Global · polar gaps'),
+    infoTitle: () =>
+      t(
+        'EUMETSAT multimission global infrared composite, including India. Observations every 3 hours with 72 hours of history; polar gaps. Clouds only is a brightness filter, not a cloud mask.',
+      ),
   }),
 });
 const utc = (value) =>
@@ -203,8 +202,10 @@ export function createWeatherLayer({
   const radar = id === 'weather-radar';
   const lightning = id === 'weather-lightning';
   const satellite = !radar && !lightning;
-  let product = radar ? 'radar' : lightning ? 'lightning' : 'clouds-regional';
+  let product = radar ? 'radar' : lightning ? 'lightning' : 'clouds';
   const kind = () => KINDS[product];
+  const defaultSource = () =>
+    product === 'clouds-eumetsat' ? 'EUMETSAT EUMETView' : 'NOAA nowCOAST';
   // A feed may name the source behind each product ('radar', 'lightning' or
   // 'satellite'); its row then says so before a manifest names it. A name
   // that fails, like a manifest's, leaves the built-in one.
@@ -215,7 +216,7 @@ export function createWeatherLayer({
     console.warn('[weather] source name unavailable:', cause);
   }
   let opacity = 'strong';
-  let infrared = 100;
+  const infrared = 100;
   let viewer = null,
     rendering = null,
     manifest = null,
@@ -236,6 +237,11 @@ export function createWeatherLayer({
   let unregisterClock = null;
   let frameRequest = null;
   let noFrame = false;
+  let hasRendered = false;
+  let historyRequest = null;
+  let historyKey = null;
+  let historyError = null;
+  const initialLoading = () => loading && (!satellite || !hasRendered);
   // A product's own gap, and the delay after which its latest frame reads
   // late. A feed whose frames come further apart holds each frame, and waits
   // for the next, as long as its frames are apart (see atLeastFrameSpacing).
@@ -273,6 +279,11 @@ export function createWeatherLayer({
   /** Forget the frames: abort their requests and drop the shown imagery and the manifest. */
   const dropFrames = () => {
     ++generation;
+    historyRequest?.abort();
+    historyRequest = null;
+    historyKey = null;
+    historyError = null;
+    hasRendered = false;
     frameRequest?.abort();
     frameRequest = null;
     noFrame = false;
@@ -285,7 +296,10 @@ export function createWeatherLayer({
     error = null;
   };
   const onVisibility = () => {
-    if (suspended()) rendering?.cancelPrefetch();
+    if (suspended()) {
+      rendering?.cancelPrefetch();
+      historyRequest?.abort();
+    } else void warmHistory();
     void clock?.refresh();
     notify();
   };
@@ -297,6 +311,7 @@ export function createWeatherLayer({
     hostCollection = host.collection;
     hostStatus = status;
     hostHidden = status !== null;
+    if (hostHidden) historyRequest?.abort();
     // Keep playback intent and the displayed time while the host is unavailable.
     if (!changed || !rendering) return;
     ++generation;
@@ -305,6 +320,7 @@ export function createWeatherLayer({
     if (enabled && resume) {
       void clock.refresh();
       if (!hostHidden && manifest && isLatest()) void show(manifest.latest);
+      if (!hostHidden) void warmHistory();
     }
     notify();
   }
@@ -347,6 +363,37 @@ export function createWeatherLayer({
       // Speculative work must not change the displayed frame or playback state.
     }
   }
+  async function warmHistory() {
+    if (
+      !satellite ||
+      !enabled ||
+      suspended() ||
+      !manifest ||
+      !rendering?.prefetchHistory
+    )
+      return;
+    const snapshot = manifest;
+    const key = `${snapshot.product}:${snapshot.times.join(',')}`;
+    if (key === historyKey && !historyRequest?.signal.aborted) return;
+    historyRequest?.abort();
+    const controller = new AbortController();
+    historyRequest = controller;
+    historyKey = key;
+    historyError = null;
+    try {
+      await rendering.prefetchHistory(snapshot, { signal: controller.signal });
+    } catch (cause) {
+      if (!controller.signal.aborted && historyRequest === controller) {
+        historyKey = null;
+        historyError = msg(
+          'Some historical cloud images could not be preloaded; missing frames will load during playback',
+        );
+        console.warn('[weather] history preload unavailable:', cause);
+      }
+    } finally {
+      if (historyRequest === controller) notify();
+    }
+  }
   async function show(time, signal) {
     checkHost(false);
     if (!enabled || hostHidden || !manifest?.times?.includes(time))
@@ -368,6 +415,7 @@ export function createWeatherLayer({
       if (owner !== generation || !enabled || controller.signal.aborted)
         return false;
       if (ok) {
+        hasRendered = true;
         noFrame = false;
         rendering.setHidden(false);
         void warmNext(time);
@@ -486,6 +534,8 @@ export function createWeatherLayer({
         await clock.refresh();
         if (isLatest() && request === controller && !controller.signal.aborted)
           await show(snapshot.latest, controller.signal);
+        if (request === controller && !controller.signal.aborted)
+          void warmHistory();
         return (
           enabled &&
           !signal?.aborted &&
@@ -506,37 +556,19 @@ export function createWeatherLayer({
       }
     },
     setParams(params = {}) {
-      const nextInfrared = satellite
-        ? params.infrared === 'full'
-          ? 0
-          : params.infrared === 'filtered'
-            ? 100
-            : params.infrared
-        : null;
-      const infraredChanged =
-        satellite &&
-        Number.isInteger(nextInfrared) &&
-        nextInfrared >= 0 &&
-        nextInfrared <= 100 &&
-        nextInfrared !== infrared;
-      if (infraredChanged) infrared = nextInfrared;
-      if (['light', 'strong'].includes(params.opacity)) {
-        opacity = params.opacity;
-        rendering?.setAlpha(opacity === 'light' ? 0.4 : kind().alpha);
-      }
       if (
         satellite &&
-        ['clouds', 'clouds-regional'].includes(params.product) &&
+        ['clouds', 'clouds-eumetsat'].includes(params.product) &&
         params.product !== product
       ) {
-        product = params.product;
         dropFrames();
-        void clock?.refresh();
-        if (enabled) void layer.update(viewer);
+        product = params.product;
+        layer.source = sourceName ?? `${defaultSource()} · OBSERVED`;
+        if (enabled) void layer.update();
       }
-      if (infraredChanged && enabled && manifest) {
-        if (!isLatest()) void clock.refresh();
-        else void show(shownTime() || manifest.latest);
+      if (!satellite && ['light', 'strong'].includes(params.opacity)) {
+        opacity = params.opacity;
+        rendering?.setAlpha(opacity === 'light' ? 0.4 : kind().alpha);
       }
       if (
         params.focus === true &&
@@ -630,7 +662,7 @@ export function createWeatherLayer({
             : t('{minutes}m ago', { minutes: age });
       const diagnostic = rendering?.getDiagnostics();
       // Errors are stored in English (stats, diagnostics); shown translated.
-      const problem = error || diagnostic?.error;
+      const problem = error || historyError || diagnostic?.error;
       const shownProblem = problem ? translateFeedError(problem) : null;
       const shownHost = hostStatus ? t(hostStatus) : null;
       const b = manifest?.bounds;
@@ -675,11 +707,11 @@ export function createWeatherLayer({
                   total: times.length,
                 })
               : '',
-            loading ? t('loading') : '',
+            initialLoading() ? t('loading') : '',
           ]
             .filter(Boolean)
             .join(' · ')}`
-        : [t('Observation: unavailable'), loading ? t('loading') : '']
+        : [t('Observation: unavailable'), initialLoading() ? t('loading') : '']
             .filter(Boolean)
             .join(' · ');
       const coverageLine = display.coverage ?? kind().coverage();
@@ -710,7 +742,7 @@ export function createWeatherLayer({
               ? t('Source observations delayed')
               : manifest?.stale
                 ? t('Stale source')
-                : loading
+                : initialLoading()
                   ? t('Loading next frame…')
                   : outside
                     ? t('Map center outside coverage')
@@ -721,52 +753,40 @@ export function createWeatherLayer({
         },
         chips: [
           ...(satellite
-            ? ['clouds-regional', 'clouds'].map((value) => ({
-                id: value,
-                label: KINDS[value].chip(),
+            ? ['clouds', 'clouds-eumetsat'].map((value) => ({
+                id: `source-${value}`,
+                label: value === 'clouds' ? 'NOAA' : 'EUMETSAT',
                 active: product === value,
                 params: { product: value },
-                title: KINDS[value].chipTitle(),
+                title:
+                  value === 'clouds'
+                    ? t('Global NOAA infrared · hourly · recent history')
+                    : t(
+                        'Global EUMETSAT infrared · every 3 hours · 72 h history',
+                      ),
               }))
             : []),
-          ...(satellite
-            ? [
-                {
-                  id: 'filtered',
-                  label: t('Clouds only'),
-                  active: infrared === 100,
-                  params: { infrared: 100 },
-                  title: t(
-                    'Apply the full cloud brightness key; 100% filter strength',
-                  ),
-                },
-                {
-                  id: 'full',
-                  label: t('Full'),
-                  active: infrared === 0,
-                  params: { infrared: 0 },
-                  title: t(
-                    'Show the complete infrared image; 0% filter strength',
-                  ),
-                },
-              ]
-            : []),
-          ...['light', 'strong'].map((value) => ({
+          ...(satellite ? [] : ['light', 'strong']).map((value) => ({
             id: `opacity-${value}`,
             label: value === 'light' ? t('Soft') : t('Vivid'),
             active: opacity === value,
             params: { opacity: value },
             title: t('Image opacity; does not alter the observed values'),
           })),
-          {
-            id: 'coverage',
-            label:
-              display.coverage !== undefined || display.extent !== undefined
-                ? t('View coverage')
-                : kind().viewCoverage(),
-            disabled: !manifest || !runNavigation,
-            params: { focus: true },
-          },
+          ...(satellite
+            ? []
+            : [
+                {
+                  id: 'coverage',
+                  label:
+                    display.coverage !== undefined ||
+                    display.extent !== undefined
+                      ? t('View coverage')
+                      : kind().viewCoverage(),
+                  disabled: !manifest || !runNavigation,
+                  params: { focus: true },
+                },
+              ]),
         ],
         legend: stops.map(([label, color]) => ({
           label: String(label),
@@ -777,43 +797,36 @@ export function createWeatherLayer({
         })),
         info: hostHidden
           ? shownHost
-          : `${infoHeading}\n${infoTime}${missing ? `\n${missing}` : ''}${manifest?.stale ? `\n${t('STALE · cached source metadata')}` : ''}${shownProblem ? `\n${shownProblem}` : ''}\n${infoCoverage}${outside ? `\n${t('Map center is outside source coverage')}` : ''}${infoMotion ? `\n${infoMotion}` : ''}`,
+          : satellite
+            ? [
+                infoHeading,
+                missing ? t('Observation unavailable') : null,
+                manifest?.stale ? t('STALE · cached source metadata') : null,
+                shownProblem,
+                outside ? t('Map center is outside source coverage') : null,
+                infoMotion,
+              ]
+                .filter(Boolean)
+                .join('\n')
+            : `${infoHeading}\n${infoTime}${missing ? `\n${missing}` : ''}${manifest?.stale ? `\n${t('STALE · cached source metadata')}` : ''}${shownProblem ? `\n${shownProblem}` : ''}\n${infoCoverage}${outside ? `\n${t('Map center is outside source coverage')}` : ''}${infoMotion ? `\n${infoMotion}` : ''}`,
         infoTitle: display.info ?? kind().infoTitle(),
       };
       controls.summary.settings = [
         ...(satellite
           ? [
               {
-                id: 'region',
-                label: t('REGION'),
+                id: 'source',
+                label: t('SOURCE'),
                 chips: controls.chips.filter(({ params }) => params.product),
               },
-              {
-                id: 'image',
-                label: t('IMAGE'),
-                chips: controls.chips.filter(
-                  ({ params }) => params.infrared !== undefined,
-                ),
-                range: {
-                  id: 'cloud-filter',
-                  param: 'infrared',
-                  min: 0,
-                  max: 100,
-                  step: 1,
-                  value: infrared,
-                  label: t('FILTER'),
-                  unit: '%',
-                  ariaLabel: t('Cloud filter strength'),
-                  commitOnChange: true,
-                },
-              },
             ]
-          : []),
-        {
-          id: 'opacity',
-          label: t('OPACITY'),
-          chips: controls.chips.filter(({ params }) => params.opacity),
-        },
+          : [
+              {
+                id: 'opacity',
+                label: t('OPACITY'),
+                chips: controls.chips.filter(({ params }) => params.opacity),
+              },
+            ]),
       ];
       controls.summary.actions = controls.chips.filter(
         ({ id }) => id === 'coverage',
@@ -826,11 +839,12 @@ export function createWeatherLayer({
         count: shownTime() ? 1 : 0,
         countLabel: isLatest() ? t('Observed') : t('History'),
         lastUpdate: shownTime() ? Date.parse(shownTime()) : null,
-        loading,
-        error: error || rendering?.getDiagnostics().error || null,
+        loading: initialLoading(),
+        error:
+          error || historyError || rendering?.getDiagnostics().error || null,
         stale: Boolean(manifest?.stale || observationDelayed()),
         ...(source === undefined && sourceName === null
-          ? { source: 'NOAA nowCOAST' }
+          ? { source: defaultSource() }
           : // Source text is data: the panel shows it untranslated.
             { source: source ?? sourceName, sourceVerbatim: true }),
         observedAt: shownTime(),

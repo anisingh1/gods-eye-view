@@ -25,6 +25,7 @@ export const WEATHER_SHELL_HEIGHTS = Object.freeze({
   'air-quality-inset': 4_850,
   wind: 5_000,
   clouds: 5_500,
+  'clouds-eumetsat': 5_500,
   'clouds-regional': 5_800,
   radar: 6_200,
   lightning: 6_600,

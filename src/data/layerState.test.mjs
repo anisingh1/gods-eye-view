@@ -675,12 +675,23 @@ test('observed weather round trips product and presets without persisting histor
   const decoded = decodeLayerStateParams(params);
   assert.deepEqual(decoded, state);
   assert.equal(state.options['weather-satellite'].product, 'clouds');
-  assert.equal(state.options['weather-satellite'].opacity, 'light');
+  assert.equal(state.options['weather-satellite'].opacity, 'strong');
   assert.equal(state.options['weather-satellite'].infrared, 100);
   assert.equal(Object.hasOwn(state.options['weather-radar'], 'play'), false);
 });
 
-test('satellite filter strength percentages round-trip and legacy mode codes remain readable', () => {
+test('EUMETSAT satellite selection persists locally and in long-form share links', () => {
+  const state = normalizeLayerState({
+    enabledLayerIds: ['weather-satellite'],
+    options: { 'weather-satellite': { product: 'clouds-eumetsat' } },
+  });
+  assert.equal(state.options['weather-satellite'].product, 'clouds-eumetsat');
+  assert.equal(parseStoredLayerState(serializeStoredLayerState(state)).options['weather-satellite'].product, 'clouds-eumetsat');
+  const encoded = new URLSearchParams(encode(state));
+  assert.equal(decodeLayerStateParams(encoded).options['weather-satellite'].product, 'clouds-eumetsat');
+});
+
+test('satellite filter strengths and legacy mode codes restore as Clouds only', () => {
   const state = normalizeLayerState({
     enabledLayerIds: ['weather-satellite'],
     options: { 'weather-satellite': { infrared: 53, opacity: 'light' } },
@@ -690,11 +701,13 @@ test('satellite filter strength percentages round-trip and legacy mode codes rem
     state,
   );
   assert.deepEqual(decodeLayerStateParams(params), state);
-  assert.equal(state.options['weather-satellite'].infrared, 53);
-  assert.equal(state.options['weather-satellite'].opacity, 'light');
+  assert.equal(state.options['weather-satellite'].infrared, 100);
+  assert.equal(state.options['weather-satellite'].opacity, 'strong');
   for (const [legacy, expected] of [
     ['f', 100],
-    ['a', 0],
+    ['a', 100],
+    ['0', 100],
+    ['53', 100],
   ]) {
     const decoded = decodeLayerStateParams(
       new URLSearchParams(`v=2&l=o&lo=o.i.${legacy}`),
@@ -703,7 +716,7 @@ test('satellite filter strength percentages round-trip and legacy mode codes rem
   }
   for (const [legacy, expected] of [
     ['filtered', 100],
-    ['full', 0],
+    ['full', 100],
   ]) {
     const normalized = normalizeLayerState({
       enabledLayerIds: ['weather-satellite'],
@@ -718,11 +731,35 @@ test('satellite filter strength percentages round-trip and legacy mode codes rem
   assert.equal(invalid.options['weather-satellite'].infrared, 100);
 });
 
-test('satellite cloud filter round trips and invalid or absent values default to Clouds only', () => {
+test('retired satellite region and opacity selections restore as Global and Vivid', () => {
+  const expected = { product: 'clouds', opacity: 'strong', infrared: 100 };
+  assert.deepEqual(
+    createDefaultLayerState().options['weather-satellite'],
+    expected,
+  );
+  assert.deepEqual(
+    normalizeLayerState({
+      options: {
+        'weather-satellite': { product: 'clouds-regional', opacity: 'light' },
+      },
+    }).options['weather-satellite'],
+    expected,
+  );
+  for (const query of ['v=2&l=o', 'v=2&l=o&lo=o.p.r_o.o.l']) {
+    const restored = decodeLayerStateParams(new URLSearchParams(query));
+    assert.deepEqual(restored.options['weather-satellite'], expected);
+    assert.deepEqual(
+      decodeLayerStateParams(new URLSearchParams(encode(restored))),
+      restored,
+    );
+  }
+});
+
+test('satellite saved filter settings migrate to Clouds only and round trip', () => {
   for (const [infrared, expected] of [
-    ['full', 0],
+    ['full', 100],
     ['filtered', 100],
-    [53, 53],
+    [53, 100],
     [undefined, 100],
     ['invalid', 100],
   ]) {

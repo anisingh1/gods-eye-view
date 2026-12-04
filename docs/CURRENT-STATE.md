@@ -250,7 +250,14 @@ it supplies static map features, not live traffic.
 
 **Data Layers → Street Traffic → Lines** draws TomTom raster flow tiles at
 map zoom levels 0–22, with highway/local-road detail chosen by the provider
-and renderer as the view zooms. There is no camera-height cutoff for these
+and renderer as the view zooms. Raster requests explicitly use `thickness=2`
+(20% of TomTom's default 10), retaining thin strokes rather than wide bands.
+Each map zoom requests its own tile geometry; no fixed-zoom image is reused
+across levels. The raster disk-cache key includes the thickness, so previous
+thick tiles cannot return through fresh-cache or stale-cache responses.
+Satellite photographs do not expose measured road widths; this is a thin
+traffic overlay, not an exact road-width measurement.
+There is no camera-height cutoff for these
 satellite traffic lines. Only animated dots and the legacy 3D vector-road
 path retain the 8 km close-up limit. Lines is always visible on raster-capable
 scenes, disabled until live-flow access is confirmed; the status check now
@@ -312,6 +319,8 @@ bounding-sphere framing distance.
 Above 300 km, outward movement from the controller's configured zoom bindings
 (wheel, pinch distance and unmodified right-drag by default) pitches the camera
 down towards 8° below the Earth's limb. Large steps reach the limb immediately;
+near the active zoom-out ceiling, framing progressively steepens to nadir so
+the full globe is centered rather than sitting below the viewport center.
 the remaining margin eases into place, including after zooming stops or reaches
 the ceiling. Continuous outward inertia is guarded without a time cutoff.
 Two-finger tilts, modifier-specific tilts and other camera gestures cancel the
@@ -931,18 +940,20 @@ Detection starts at DENSE 75, ELASTIC allocation, fade 7% and outside opacity
 
 ## Side rails and the screen edge
 
-The standalone page does not mount the right-side panel area: Context,
-Weather, News and Recent Imagery panels are absent, including their rail.
-The phone tab bar omits Context rather than opening an empty sheet.
-Map data layers remain available through Data Layers; this removes their
-right-side readout panels, not the layers. Host applications can still mount
-the optional `context` view. Visual and Street Level remain in the left tools.
+The standalone page mounts Context alone on the right, restoring its
+Inspector, selected-item details and layer Properties. Its right-rail
+shortcut opens the panel, and phones offer the Context sheet again.
+Weather, News and Recent Imagery readout panels remain absent; their map
+data layers remain available through Data Layers. The `context` view host
+uses `data-gev-context-only` to omit these auxiliary panels. Host applications
+that omit that attribute retain the complete view.
+Visual and Street Level remain in the left tools.
 
 Visual (`#pp-toggles`, the display settings, rail item `palette`) is the last
 panel of the left column, after Data Layers, Utilities, Street Level and Authoring, and
 opens from the left rail like them (`PanelLayoutController`, falling back to
 the right column in a host without a left stack). Context leads the right
-column, followed by the other right panels, but has no top-right rail shortcut.
+column; hosts with auxiliary readouts place those panels after it.
 Contextual selections and the phone Context tab still open its details.
 Street Level opens from the left
 rail alongside the other tools. An open
@@ -1269,19 +1280,37 @@ image proxy accepts `bbox=west,south,east,north` for every product: inside the
 product bounds, 2:1 within 1 %, rounded to 0.25°, up to 4096×2048 (the
 default), cached by product, time, size and bbox. Diagnostics report
 `shell.detail` (`bbox`, `size`, `ready`, `enabled`).
+Satellite clouds offers NOAA (default, hourly global mosaic, 60°S–60°N) and
+EUMETSAT (global geostationary composite including India, polar gaps,
+three-hour observations spanning 72 hours) source buttons at Vivid opacity (70%).
+The selected source persists locally and in share links. Switching cancels old
+requests and clears old imagery without moving world time.
+EUMETSAT uses the fixed `mumi:worldcloudmap_ir108` WMS layer and `raster` style
+at `https://view.eumetsat.int/geoserver/wms`, with EUMETSAT/partner credit.
+Its advertised `PT3H` archive interval is expanded only for the trailing
+72 hours relative to the latest observation (at most 25 frames), not for the
+entire archive. Arbitrary timestamps and other interval formats are rejected.
+North America and Soft are retired;
+older saved selections and share links restore as Global and Vivid.
+It always applies Clouds only, including for older saved Full or partial-filter
+settings. Its inline source information shows only the source heading/cadence,
+without timestamp, observation age or coverage lines; errors and availability
+warnings remain visible. There are no region, opacity, image-mode, filter-slider
+or View coverage controls.
+When the Weather readout panel is
+omitted, each weather layer's available controls,
+observation times and errors appear inline in Data Layers instead of being
+hidden with the missing panel.
+
 Clouds only applies a soft brightness ramp to decoded pixels once, using
-Cesium's sRGB-to-linear conversion (`channel ** 2.2`) and smoothstep from 0.40
-to 0.70, with its midpoint at 0.55. RGB and source alpha are
-preserved in Full image mode; both modes use the chosen layer opacity. This
-is a display filter, not a cloud mask. The cloud-filter slider in the satellite
-card's right-rail settings is a continuous
-0–100% strength: 0% is Full, 100% is the Clouds only key, and
-intermediate values blend their alpha. The value commits on slider release to
-avoid restaging for every pointer event. Status refreshes retain the uncommitted
-drag preview; changed model values or disabled controls supersede it.
-Satellite share links carry the filter
-strength; legacy `f`/`a` values keep their Clouds only / Full meanings. Soft and
-Vivid remain layer-opacity presets (40%/70%).
+Cesium's sRGB-to-linear conversion (`channel ** 2.2`) and smoothstep from 0.00
+to 0.40, with its midpoint at 0.20. RGB is unchanged; source alpha is scaled
+by the brightness ramp before Vivid layer opacity is applied. This is a display
+filter, not a cloud mask. The renderer retains Full and intermediate transfers
+for lower-level callers, but the Satellite clouds layer always uses 100% filter
+strength. Legacy `f`/`a` and numeric share-link values remain readable and restore
+as Clouds only.
+Other observed weather layers retain Soft and Vivid opacity presets.
 Global infrared fetches one capped 4 MiB, 2048×1024 mosaic per frame and decodes
 and processes it before staging. Globe hosts crop that canvas into 256 px tiles
 to maximum level 3 on a geographic 2×1 root grid bounded to the manifest extent,
@@ -1294,15 +1323,26 @@ On globe hosts, regional infrared retains network tiles and processes each
 decoded tile once; shells process each whole frame once.
 Exact-time tile and image responses are immutable for 24 hours; manifests and
 errors remain uncached. Each globe renderer retains up to 6 processed global
-mosaics in a least-recently-used cache keyed by observation time and infrared
+mosaics in a least-recently-used cache keyed by product, observation time and infrared
 mode (up to 48 MiB of canvas pixels). Each shell keeps decoded full-extent and
 detail images in one least-recently-used cache bounded at 128 MiB, keyed by
 time, mode and window: the shown frame and the warmed next frame, each
 full-extent and detail; nothing older survives them. Disable clears the caches.
 Cache hits skip
 fetch/decode and report `mosaic.cached: true` with zero decode time.
+After Satellite clouds first displays an image, two background workers preload
+the other advertised observations without waiting for Play. Each layer retains
+up to 25 compressed global PNGs (100 MiB maximum), keyed by their complete
+same-origin image URL (product, exact time and size). This survives decoded-canvas
+eviction: replays may decode again but need no image API calls for retained PNGs.
+Foreground loads share any pending preload. The cache and preload requests are
+cleared on disable or source change; suspension cancels background loading and
+resume fills remaining frames. Failed preloads are reported, with missing frames
+still acquired on demand. Diagnostics expose `historyCache` frame, byte and pending
+counts. Satellite loading status is shown only before its first successful image;
+frame diagnostics and the timeline's buffering spinner still describe later loads.
 During playback, a successful frame warms the next advertised observation,
-wrapping at the end. Global imagery warms a decoded frame and shells warm the
+without wrapping at the end. Global imagery warms a decoded frame and shells warm the
 next frame and its detail window; globe tiled
 products fetch at most eight level-0/1 tiles intersecting the view and product
 bounds. Prefetch is best effort, has a deadline, and cancels on frame
@@ -1457,10 +1497,22 @@ and reports the gap; rows show actual displayed UTC time with synced/nearest lab
 Manifest rollover preserves the requested history time, even when frames expire.
 
 Live follows each product's own newest frame, so its timestamps can differ.
-The timeline's Play runs the world clock at the chosen speed and stops at each
+With Satellite clouds enabled, the track ends at the newest covered observation
+instead of extending through source latency to wall time. Live pins the seeker
+to that endpoint; playing or scrubbing to it returns to Live automatically.
+There is no separate Live button. The NOAA proxy exposes at most 13 advertised
+frames within 24 hours; actual source retention may be shorter. The alternative
+EUMETSAT source provides 25 advertised observations over 72 hours at three-hour
+spacing, holding each image between observations without interpolation.
+The timeline's Play starts or resumes the world clock at two hours per
+real second (rate 7200), or six hours per second (rate 21600) while EUMETSAT
+Satellite clouds is enabled. Switching sources during continuous playback updates
+the rate immediately; disabling Satellite clouds restores the normal rate.
+There is no speed dropdown. Playback stops at each
 product's next frame until that frame loads (for at most eight seconds), so
 every frame shows. Hidden documents, reduced motion and unavailable imagery
-hosts suspend products. Re-enabling or
+hosts suspend products. Seeking to a historical time preserves whether playback
+is running or paused; seeking to the endpoint still returns to Live. Re-enabling or
 restoring a host joins the retained history target. The wind row explicitly says
 “Forecast · does not follow history” while the observed clock is in history mode,
 unless a host follows the world clock for `wind` (`weatherClock.follows('wind')`):
@@ -1473,14 +1525,16 @@ The Weather panel's frame time shows the newest frame and its age while live
 alone at a past time.
 The catalog exposes `weatherClock` and destroys it with its lifetime signal. It
 has no time controls of its own: `weatherClock.world` is the world clock it
-follows, where time moves. The World Timeline's Play button leaves the clock
-live when it is already live. A weather layer also exposes `play`, `latest`
+follows, where time moves. The World Timeline's Play button restarts from the
+beginning at the track's end, including Live when the track ends at now;
+otherwise it plays from the current cursor. A weather layer also exposes `play`, `latest`
 and `step` parameters; `step` goes to the previous or next weather frame. The layer's `play` starts from the beginning of the
 covered time when invoked at Live or at the end. It runs at the world clock's
 rate and does nothing when every product the layer shows is suspended or when
 there is no covered time. The clock retains its rate while paused and live.
-The timeline's speed selector shows the clock's rate or the nearest offered
-speed for a rate a host set. A weather layer built without a
+A host may still set the world-clock rate through its API; the next timeline
+Play resets it to two hours per second, or six for enabled EUMETSAT clouds.
+A weather layer built without a
 shared clock builds one of its own on the page's world clock when first
 enabled (`createWeatherClock({ shared: false })`) and keeps it for its
 lifetime; destroying it leaves the world's time where it is, and enabling it

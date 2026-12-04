@@ -7,6 +7,8 @@ import {
 } from '../worldFocus.js';
 import { registerNavigationAuthorityListener } from '../navigationPolicy.js';
 import { WEATHER_PANEL_LAYER_IDS } from './weatherPanel.js';
+import { applicationPinia } from './vueRuntime.js';
+import { useWorldTimeStore } from './stores/worldTime.js';
 
 /** Manager subscriptions and retained layer camera-entry services. */
 export class LayerBindings {
@@ -118,8 +120,16 @@ export class LayerBindings {
     this._dataManagerUnsubscribe?.();
     this._dataManagerUnsubscribe = null;
     controls._contextControls.connect(this._dataManager);
+    const syncPlaybackSource = () =>
+      useWorldTimeStore(applicationPinia()).setSatelliteProduct(
+        this._dataManager?.isEnabled?.('weather-satellite')
+          ? this._dataManager.getLayerParams('weather-satellite')?.product
+          : null,
+      );
+    syncPlaybackSource();
     if (typeof this._dataManager?.subscribe === 'function') {
       this._dataManagerUnsubscribe = this._dataManager.subscribe((change) => {
+        syncPlaybackSource();
         this._feedback._loadingFeedbackEvent = change;
         this._updateGlobalLoadingFeedback(performance.now());
       });
@@ -144,6 +154,7 @@ export class LayerBindings {
     this._directionsShellModule?.attachShellServices(null);
     this._directionsShellModule = null;
     this._dataManager = null;
+    useWorldTimeStore(applicationPinia()).setSatelliteProduct(null);
     this._connectWeatherCamera();
   }
 }

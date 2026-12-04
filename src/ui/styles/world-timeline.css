@@ -43,8 +43,7 @@ body.recording-mode #world-timeline {
   transform: translateX(-50%);
 }
 
-#world-timeline .world-timeline-play,
-#world-timeline .world-timeline-live {
+#world-timeline .world-timeline-play {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -59,26 +58,8 @@ body.recording-mode #world-timeline {
   cursor: pointer;
 }
 
-#world-timeline .world-timeline-play:hover,
-#world-timeline .world-timeline-live:hover {
+#world-timeline .world-timeline-play:hover {
   background: rgba(0, 212, 255, 0.18);
-}
-
-#world-timeline .world-timeline-live.is-live {
-  border-color: rgba(0, 212, 255, 0.6);
-  background: rgba(0, 212, 255, 0.2);
-  color: var(--accent);
-  cursor: default;
-}
-
-#world-timeline .world-timeline-live {
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-#world-timeline .world-timeline-speed {
-  flex: none;
 }
 
 /* The time rides over the handle. It slides across itself as the handle
@@ -318,7 +299,7 @@ body.recording-mode #world-timeline {
 }
 
 /* On phones the bar sits just above the tab bar, under the voice dock, with
-   the track and the speed on a row of their own beneath play and live. */
+   the track on a row of its own beneath play. */
 body.mobile-shell:is(.has-world-timeline *, #world-timeline) {
   --world-timeline-lift: 80px;
 }
@@ -335,17 +316,9 @@ body.mobile-shell #world-timeline .world-timeline-time {
   --inset: 48px;
 }
 
-/* The speed sits on the track's row, a full-size target beside it. */
 body.mobile-shell #world-timeline .world-timeline-track {
   order: 1;
-  flex: 1 1 calc(100% - 96px);
+  flex: 1 1 100%;
 }
 
-body.mobile-shell #world-timeline .world-timeline-live {
-  margin-inline-start: auto;
-}
 
-body.mobile-shell #world-timeline .world-timeline-speed {
-  order: 2;
-  height: 32px;
-}

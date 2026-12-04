@@ -62,6 +62,8 @@ export function tomtomProxy() {
   const UPSTREAM_TIMEOUT_MS = 15000;
   /** Flow tiles are well under 1 MB; this bounds a runaway body, not a budget. */
   const TOMTOM_TILE_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+  // TomTom defaults to 10; 2 keeps satellite traffic strokes unobtrusive.
+  const RASTER_THICKNESS = 2;
 
   /** @type {Map<string, {at:number, buf:Buffer}>} tile key `z/x/y` -> cached tile (kept past TTL for serve-stale). */
   const mem = new Map();
@@ -160,7 +162,10 @@ export function tomtomProxy() {
     const url = new URL(path, 'https://api.tomtom.com/');
     url.searchParams.set('key', process.env.TOMTOM_API_KEY);
     const raster = kind === 'traffic';
-    if (raster) url.searchParams.set('tileSize', '256');
+    if (raster) {
+      url.searchParams.set('tileSize', '256');
+      url.searchParams.set('thickness', String(RASTER_THICKNESS));
+    }
     recordUpstreamFetch(); // attempts count — upstream bills the request either way
     const signal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
     const res = await fetch(url, { signal });
@@ -256,7 +261,7 @@ export function tomtomProxy() {
         const key =
           kind === 'flow'
             ? `${z}/${x}/${y}.pbf`
-            : `${kind}-${z}/${x}/${y}.${raster ? 'png' : 'pbf'}`;
+            : `${kind}-t${RASTER_THICKNESS}-${z}/${x}/${y}.png`;
         const now = Date.now();
 
         let entry = mem.get(key);
