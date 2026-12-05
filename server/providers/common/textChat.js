@@ -12,6 +12,7 @@ import {
   connectChatMcp,
   MCP_CHAT_GUIDANCE,
   previousChatPlaces,
+  drawingChatPlaces,
 } from './mcpChat.js';
 import { CHAT_LOCATION_TOOL } from '../../../src/voice/chatLocations.js';
 import { textProtocols } from '../../../src/voice/textProtocol.js';
@@ -177,6 +178,7 @@ export function createTextChatHandler({
         apiBase: `${encrypted ? 'https' : 'http'}://${address}:${localPort}`,
         signal: lifetime.signal,
         placeResults: previousChatPlaces(conversation, provider),
+        drawingPlaces: drawingChatPlaces(conversation, provider),
       });
       const nativeTools =
         provider === 'openai'
@@ -190,7 +192,9 @@ export function createTextChatHandler({
       const activeTools = [
         ...new Map(
           [
-            ...nativeTools.filter(({ name }) => name !== 'analyst_query'),
+            ...nativeTools.filter(
+              ({ name }) => !['analyst_query', 'osm_query'].includes(name),
+            ),
             CHAT_LOCATION_TOOL,
             ...mcp.definitions,
           ].map((tool) => [tool.name, tool]),
@@ -343,7 +347,12 @@ export function createTextChatHandler({
           toolResults.push({ index, result });
           if (
             result.ok &&
-            ['search_places', 'places_nearby', 'plan_route'].includes(call.name)
+            [
+              'search_places',
+              'places_nearby',
+              'plan_route',
+              'draw_map',
+            ].includes(call.name)
           )
             mapResults.push({ tool: call.name, data: result.data });
           toolTrace.push({ tool: call.name, transport: 'mcp', ok: result.ok });

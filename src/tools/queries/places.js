@@ -43,7 +43,7 @@ export const searchPlaces = defineTool({
   title: 'Search places',
   description:
     'Find businesses, landmarks and other points of interest matching a ' +
-    'query within an area, using Google Places.',
+    'query within an area, using Google Places. Use for airport, hotel, hospital, school and other place/category searches. Include the named region in query. Results are limited to five matches within at most 50 km of the area center; not an exhaustive inventory.',
   inputSchema: {
     type: 'object',
     properties: {

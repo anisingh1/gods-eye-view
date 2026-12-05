@@ -15,6 +15,7 @@ const voiceOff = Object.freeze({ voice: false });
 export const TOOL_SURFACES = Object.freeze({
   list_data_sources: voiceOff,
   read_data_source: voiceOff,
+  draw_map: voiceOff,
   // Voice runs inside the app, so a link to it adds nothing.
   show_in_gods_eye_view: voiceOff,
   // Only the Locus panel calls this, to load the app.

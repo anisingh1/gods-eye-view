@@ -89,6 +89,62 @@ function harness(provider, replies, options = {}) {
 for (const provider of ['openai', 'gemini']) {
   const w = wire[provider];
 
+  test(`${provider}: drawing commands survive browser handoffs and rendering failures are explicit`, async () => {
+    const circle = {
+      tool: 'draw_map',
+      data: {
+        action: 'upsert',
+        shapes: [
+          {
+            id: 'airport',
+            type: 'circle',
+            center: { lat: 31, lon: 77 },
+            radius_m: 200000,
+          },
+        ],
+      },
+    };
+    const rendered = [];
+    const h = harness(
+      provider,
+      (n) =>
+        n === 1
+          ? { ...w.calls(1), mapResults: [circle] }
+          : w.final('Command prepared'),
+      {
+        chat: { presentPlaces: (result) => rendered.push(result) },
+      },
+    );
+    h.chat.start();
+    h.chat.sendText('Draw a circle then perform a browser action');
+    await settle(20);
+    assert.deepEqual(rendered, [circle]);
+    assert.equal(h.completions().length, 1);
+    h.chat.stop();
+    const failed = harness(
+      provider,
+      () => ({ ...w.final('Command prepared'), mapResults: [circle] }),
+      {
+        chat: {
+          presentPlaces: () => {
+            throw new Error('Map drawing limit reached');
+          },
+        },
+      },
+    );
+    failed.chat.start();
+    failed.chat.sendText('Draw circles');
+    await settle(20);
+    assert.equal(failed.completions().length, 0);
+    assert.equal(
+      failed.errors()[0].detail,
+      t('Could not apply map results: {error}', {
+        error: 'Map drawing limit reached',
+      }),
+    );
+    failed.chat.stop();
+  });
+
   test(`${provider}: source place framing follows native navigation in a mixed tool round`, async () => {
     const order = [];
     const result = {

@@ -15,9 +15,9 @@ export const TEXT_WORDING = Object.freeze([
 
 // Shared-manual adaptation follows Darren Dignam's GEV COMMAND approach (#976).
 // Keep our Radio handoff and annotation outcome policies from the shared manual.
-// `options.overpass` matches the tools offered, as for voice.
+// Typed place searches use Google Places even when Overpass is configured.
 export function textInstructions(annotationGuidance, options) {
-  return realtimeDirectives(annotationGuidance, options)
+  return realtimeDirectives(annotationGuidance, { ...options, overpass: false })
     .map((line, index) => {
       if (index === 0)
         return 'You are Locus Chat, a concise text assistant for a Cesium geospatial app called Locus.';

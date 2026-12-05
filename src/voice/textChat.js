@@ -248,8 +248,8 @@ export function createTextChat({
           });
         if (!current()) return;
         if (Array.isArray(data.mapResults) && data.mapResults.length) {
-          mapResults = data.mapResults;
-          for (const result of mapResults) locations.remember(result);
+          mapResults.push(...data.mapResults);
+          for (const result of data.mapResults) locations.remember(result);
         }
         if (!current()) return;
         const {
@@ -283,17 +283,26 @@ export function createTextChat({
               if (!current()) return;
               emit({
                 type: 'map-results',
-                count:
-                  result.tool === 'plan_route'
-                    ? 1
-                    : (result.data?.rows?.length ?? 0),
+                count: ['plan_route', 'draw_map'].includes(result.tool)
+                  ? 1
+                  : (result.data?.rows?.length ?? 0),
               });
-              await waitForSignal(
-                Promise.resolve(
-                  presentPlaces(result, { signal: owner.signal }),
-                ),
-                owner.signal,
-              );
+              try {
+                await waitForSignal(
+                  Promise.resolve(
+                    presentPlaces(result, { signal: owner.signal }),
+                  ),
+                  owner.signal,
+                );
+              } catch (error) {
+                owner.signal.throwIfAborted();
+                throw Object.assign(
+                  new Error(error?.message || 'Map rendering failed'),
+                  {
+                    code: 'MAP_RENDER_FAILED',
+                  },
+                );
+              }
             }
           }
           if (!current()) return;
@@ -440,51 +449,56 @@ export function createTextChat({
     } catch (error) {
       recordUsage(null);
       fail(
-        error?.code === 'CHAT_HISTORY_LIMIT'
-          ? t(
-              'This conversation is too long to send in full. Start a new chat to continue. Earlier messages have not been removed.',
-            )
-          : error?.code === 'API_KEY_MISSING' ||
-              error?.code === 'AZURE_OPENAI_CONFIG_INVALID'
-            ? t('Needs {envVars} — add it in Provider Settings', {
-                envVars:
-                  error?.code === 'AZURE_OPENAI_CONFIG_INVALID'
-                    ? 'AZURE_OPENAI_ENDPOINT + AZURE_OPENAI_DEPLOYMENT'
-                    : protocol.keyEnv,
-              })
-            : error?.code === 'CODEX_OAUTH_REQUIRED'
-              ? t(
-                  'Typed chat is unavailable while GEV_PREFER_CODEX_OAUTH requires ChatGPT OAuth.',
-                )
-              : error?.code === 'API_KEY_REJECTED'
+        error?.code === 'MAP_RENDER_FAILED'
+          ? t('Could not apply map results: {error}', { error: error.message })
+          : error?.code === 'CHAT_HISTORY_LIMIT'
+            ? t(
+                'This conversation is too long to send in full. Start a new chat to continue. Earlier messages have not been removed.',
+              )
+            : error?.code === 'API_KEY_MISSING' ||
+                error?.code === 'AZURE_OPENAI_CONFIG_INVALID'
+              ? t('Needs {envVars} — add it in Provider Settings', {
+                  envVars:
+                    error?.code === 'AZURE_OPENAI_CONFIG_INVALID'
+                      ? 'AZURE_OPENAI_ENDPOINT + AZURE_OPENAI_DEPLOYMENT'
+                      : protocol.keyEnv,
+                })
+              : error?.code === 'CODEX_OAUTH_REQUIRED'
                 ? t(
-                    'The provider rejected the API key. Check it in Provider Settings.',
+                    'Typed chat is unavailable while GEV_PREFER_CODEX_OAUTH requires ChatGPT OAuth.',
                   )
-                : error?.code === 'ACCESS_DENIED'
+                : error?.code === 'API_KEY_REJECTED'
                   ? t(
-                      "The provider refused access for this key. Check the key's project, region or permissions.",
+                      'The provider rejected the API key. Check it in Provider Settings.',
                     )
-                  : error?.code === 'QUOTA_EXCEEDED'
+                  : error?.code === 'ACCESS_DENIED'
                     ? t(
-                        'The provider account is out of credit. Check its billing, or choose another AI Provider in Settings.',
+                        "The provider refused access for this key. Check the key's project, region or permissions.",
                       )
-                    : error?.code === 'RATE_LIMITED' || error?.status === 429
-                      ? t('Too many chat requests. Try again in {seconds} s.', {
-                          seconds: Math.min(error.retryAfter || 60, 3600),
-                        })
-                      : error?.status === 504 || owner.signal.aborted
-                        ? t('Connection timed out. Try again.')
-                        : error?.incomplete
-                          ? t('Reply interrupted. You can try again.')
-                          : error?.tooManySteps
-                            ? applied
-                              ? t(
-                                  'That request needed too many steps. Changes already made to the map stay in place.',
-                                )
-                              : t(
-                                  'That request needed too many steps. Try a simpler request.',
-                                )
-                            : t('Could not connect. Try again.'),
+                    : error?.code === 'QUOTA_EXCEEDED'
+                      ? t(
+                          'The provider account is out of credit. Check its billing, or choose another AI Provider in Settings.',
+                        )
+                      : error?.code === 'RATE_LIMITED' || error?.status === 429
+                        ? t(
+                            'Too many chat requests. Try again in {seconds} s.',
+                            {
+                              seconds: Math.min(error.retryAfter || 60, 3600),
+                            },
+                          )
+                        : error?.status === 504 || owner.signal.aborted
+                          ? t('Connection timed out. Try again.')
+                          : error?.incomplete
+                            ? t('Reply interrupted. You can try again.')
+                            : error?.tooManySteps
+                              ? applied
+                                ? t(
+                                    'That request needed too many steps. Changes already made to the map stay in place.',
+                                  )
+                                : t(
+                                    'That request needed too many steps. Try a simpler request.',
+                                  )
+                              : t('Could not connect. Try again.'),
       );
     } finally {
       recordUsage(null);

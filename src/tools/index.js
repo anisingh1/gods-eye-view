@@ -20,6 +20,7 @@ import { panelRequest } from './queries/panelRequest.js';
 import { showInGodsEyeView } from './queries/share.js';
 import { findRadioStations } from './queries/media.js';
 import { listDataSources, readDataSource } from './queries/sources.js';
+import { drawMap } from './queries/drawing.js';
 
 export {
   defineTool,
@@ -53,6 +54,7 @@ export {
 export const coreTools = Object.freeze([
   listDataSources,
   readDataSource,
+  drawMap,
   getEarthquakes,
   getActiveFires,
   findRadioStations,

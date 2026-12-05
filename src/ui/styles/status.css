@@ -139,6 +139,20 @@
   color: #ff9f43;
 }
 
+#map-drawing-error {
+  position: fixed;
+  top: calc(var(--corner-screen-gap) + 44px);
+  inset-inline-end: var(--corner-screen-gap);
+  z-index: 110;
+  max-width: min(320px, calc(100vw - 24px));
+  margin: 0;
+  padding: 10px;
+  color: #ff9b8e;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+}
+
 body.mobile-shell #map-view-options {
   top: calc(var(--mobile-top-inset) + 54px);
   inset-inline-end: 12px;

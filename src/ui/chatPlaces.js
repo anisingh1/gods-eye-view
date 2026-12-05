@@ -13,6 +13,7 @@ import {
 } from '../data/pickRegistry.js';
 import { isTrackingSelectionGesture } from '../data/trackingClickGesture.js';
 import { hexColor } from '../render/color.js';
+import { createMapDrawings } from './mapDrawings.js';
 
 const LAYER_ID = 'chat-places';
 
@@ -30,10 +31,19 @@ export function createChatPlaces({
   contextCard,
   navigate = (fly) => fly(),
   input = inputFor,
+  onDrawingChange,
+  onDrawingError,
 }) {
   let markers = null;
   let route = null;
   const records = new Map();
+  const drawings = createMapDrawings({
+    viewer,
+    framePoints,
+    input,
+    onChange: onDrawingChange,
+    onError: onDrawingError,
+  });
   registerPickOwner(LAYER_ID, (id) => records.has(id));
   const offClick = input(viewer).onClick((event) => {
     if (!isTrackingSelectionGesture(event.gesture) || clickCard(event)) return;
@@ -57,6 +67,11 @@ export function createChatPlaces({
   }
   function show(result, { signal } = {}) {
     signal?.throwIfAborted();
+    if (result?.tool === 'draw_map') {
+      const { requires_browser_render, ...command } = result.data;
+      drawings.show(command);
+      return;
+    }
     if (result?.tool === 'plan_route') {
       const path = result.data?.path_lon_lat;
       if (
@@ -213,11 +228,13 @@ export function createChatPlaces({
   }
   return {
     show,
+    clearDrawings: () => drawings.clear(),
     destroy() {
       offClick();
       clear();
       markers?.dispose();
       route?.dispose();
+      drawings.destroy();
       unregisterPickOwner(LAYER_ID);
     },
   };

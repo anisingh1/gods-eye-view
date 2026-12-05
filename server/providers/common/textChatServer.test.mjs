@@ -85,6 +85,44 @@ const providers = {
 };
 
 for (const [name, provider] of Object.entries(providers)) {
+  test(`${name}: a genuine MCP drawing call returns a browser command and tool receipt`, async (t) => {
+    let rounds = 0;
+    const f = await fixture(t, provider, async () =>
+      Response.json(
+        agentReply(
+          name,
+          ++rounds === 1
+            ? [
+                {
+                  name: 'draw_map',
+                  args: {
+                    action: 'upsert',
+                    shapes: [
+                      {
+                        id: 'airport-buffer',
+                        type: 'circle',
+                        center: { lat: 31, lon: 77 },
+                        radius_m: 200000,
+                      },
+                    ],
+                  },
+                },
+              ]
+            : [],
+        ),
+      ),
+    );
+    const response = await f.send();
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.deepEqual(result.toolTrace, [
+      { tool: 'draw_map', transport: 'mcp', ok: true },
+    ]);
+    assert.equal(result.mapResults[0].data.shapes[0].radius_m, 200000);
+    assert.equal(result.mapResults[0].data.requires_browser_render, true);
+    assert.equal(rounds, 2);
+  });
+
   test(`${name}: all earlier chat messages reach every backend LLM round beyond 96 messages`, async (t) => {
     const protocol = (await import('../../../src/voice/textProtocol.js'))
       .textProtocols[name];
@@ -1010,7 +1048,7 @@ for (const [name, provider] of Object.entries(providers)) {
     assert.equal((await (await unread.send()).json()).code, 'API_KEY_REJECTED');
     assert.equal(cancelled, true);
   });
-  test(`${name} offers osm_query, and names it, only with Overpass, as voice does`, async (t) => {
+  test(`${name} uses Google Places for place searches even when Overpass is configured`, async (t) => {
     for (const overpass of [false, true]) {
       const f = await fixture(t, provider, undefined, {
         tools: GEV_REALTIME_TOOLS,
@@ -1026,8 +1064,16 @@ for (const [name, provider] of Object.entries(providers)) {
         name === 'openai'
           ? body.messages[0].content
           : body.systemInstruction.parts[0].text;
-      assert.equal(offered.includes('osm_query'), overpass);
-      assert.equal(prompt.includes('osm_query'), overpass);
+      assert.equal(offered.includes('osm_query'), false);
+      assert.equal(prompt.includes('osm_query'), false);
+      assert.ok(offered.includes('search_places'));
+      assert.ok(offered.includes('places_nearby'));
+      assert.match(prompt, /ALL place\/POI searches/);
+      assert.match(prompt, /airports in Himachal Pradesh/);
+      assert.match(
+        prompt,
+        /never describe a limited search as a complete regional inventory/,
+      );
       assert.ok(offered.includes('resolve_area'));
       // Chat Completions answers 400 invalid_function_parameters for a
       // pattern with Unicode property classes, as resolve_area's area ids

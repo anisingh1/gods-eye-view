@@ -48,6 +48,7 @@ export const useDisplayStore = defineStore('gev-display', () => {
 
   /** The map source controls whose `select(id)` a chip calls; null to disconnect. */
   const [mapSourceControls, connectMapSource] = presented();
+  const [mapDrawings, publishMapDrawings] = presented();
 
   // The draw tool and file import own their controls independently.
   const { connect, detach, act } = createOwners();
@@ -68,6 +69,8 @@ export const useDisplayStore = defineStore('gev-display', () => {
     publishMapSource,
     mapSourceControls,
     connectMapSource,
+    mapDrawings,
+    publishMapDrawings,
     mapLayers,
     publishMapLayer,
     connect,

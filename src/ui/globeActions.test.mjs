@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { createApp, nextTick } from 'vue';
 import { createPinia } from 'pinia';
 import { useGlobeActionsStore } from './stores/globeActions.js';
+import { useDisplayStore } from './stores/display.js';
 import GlobeActions from './views/panels/GlobeActions.vue';
 
 function mount(t) {
@@ -24,7 +25,7 @@ function mount(t) {
   const app = createApp(GlobeActions).use(pinia);
   app.mount(document.body.appendChild(document.createElement('div')));
   t.after(() => app.unmount());
-  return { calls, store, token };
+  return { calls, store, token, display: useDisplayStore(pinia) };
 }
 const $ = (id) => document.getElementById(id);
 
@@ -34,7 +35,12 @@ test('the top bar offers map views beside North Up and My Location', (t) => {
     [...document.querySelectorAll('#top-center-actions button')].map(
       (button) => button.id,
     ),
-    ['map-view-toggle', 'north-up-view', 'my-location-view'],
+    [
+      'map-view-toggle',
+      'clear-map-drawings',
+      'north-up-view',
+      'my-location-view',
+    ],
   );
   for (const id of [
     'clear-selected-layers',
@@ -46,6 +52,36 @@ test('the top bar offers map views beside North Up and My Location', (t) => {
   $('north-up-view').click();
   $('my-location-view').click();
   assert.deepEqual(calls, ['northUp', 'locate']);
+});
+
+test('clear drawings targets only its connected layer and surfaces failures', async (t) => {
+  const { calls, display } = mount(t);
+  const button = $('clear-map-drawings');
+  assert.equal(button.disabled, true);
+  display.publishMapDrawings({ count: 2 });
+  const token = display.connect({
+    clearMapDrawings: () => {
+      calls.push('drawings-only');
+      display.publishMapDrawings({ count: 0 });
+    },
+  });
+  await nextTick();
+  button.click();
+  await nextTick();
+  assert.deepEqual(calls, ['drawings-only']);
+  assert.equal(button.disabled, true);
+  display.detach(token);
+  display.publishMapDrawings({ count: 1 });
+  display.connect({
+    clearMapDrawings: () => {
+      throw new Error('Renderer unavailable');
+    },
+  });
+  await nextTick();
+  button.click();
+  await nextTick();
+  assert.match($('map-drawing-error').textContent, /Renderer unavailable/);
+  assert.equal(display.mapDrawings.count, 1);
 });
 
 test('a location request stays focusable, announces progress and ignores repeat clicks', async (t) => {

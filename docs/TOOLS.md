@@ -8,15 +8,15 @@ To use them from Claude or Codex, see [MCP setup](MCP_SETUP.md).
 
 ## Layers
 
-| Owner                | Responsibility                                                                                    |
-| -------------------- | ------------------------------------------------------------------------------------------------- |
-| `src/tools/`         | Tool definitions, catalog composition, argument validation, shared `area` and result helpers      |
-| `src/tools/queries/` | Queries, one file per domain, reading only portable source contracts                              |
-| `src/tools/mcp/`     | MCP protocol (JSON-RPC) and a stateless HTTP transport; knows the catalog interface, not queries |
-| `src/tools/functions.js` | Function-calling adapter: tool records and results for function-calling clients |
-| `src/tools/services.js` | The default services: the layers' source factories and request services, given a resolving fetch |
-| `server/mcp/`        | Node composition: points the sources at a running app's `/api` routes; serves stdio and `/mcp`  |
-| `server/standalone/voiceTools.js`, `src/standalone/toolCatalog.js` | Standalone voice composition: the session's tool list and the browser catalog |
+| Owner                                                              | Responsibility                                                                                   |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `src/tools/`                                                       | Tool definitions, catalog composition, argument validation, shared `area` and result helpers     |
+| `src/tools/queries/`                                               | Queries, one file per domain, reading only portable source contracts                             |
+| `src/tools/mcp/`                                                   | MCP protocol (JSON-RPC) and a stateless HTTP transport; knows the catalog interface, not queries |
+| `src/tools/functions.js`                                           | Function-calling adapter: tool records and results for function-calling clients                  |
+| `src/tools/services.js`                                            | The default services: the layers' source factories and request services, given a resolving fetch |
+| `server/mcp/`                                                      | Node composition: points the sources at a running app's `/api` routes; serves stdio and `/mcp`   |
+| `server/standalone/voiceTools.js`, `src/standalone/toolCatalog.js` | Standalone voice composition: the session's tool list and the browser catalog                    |
 
 Dependencies point downward only. `gods-eye-view/tools` and
 `gods-eye-view/tools/mcp` are portable exports: they reach no application,
@@ -80,6 +80,80 @@ existing UI runner. Mixed batches include receipts for already completed
 MCP calls so the browser never executes them twice. Completed MCP exchanges
 remain in page-owned conversation history for follow-up questions.
 Voice orchestration is unchanged.
+
+### MCP map drawings
+
+The model-visible `draw_map` MCP action prepares commands that typed chat
+automatically applies to the current map. It supports pins, lines, polygons
+and WGS84 geodesic-radius circles. A circle of 200 km uses
+`radius_m: 200000`, not a screen-sized highlight or landmark footprint.
+Circle boundaries are rendered as a 256-segment approximation whose vertices
+are at the requested ellipsoidal surface distance.
+
+Drawings occupy their own `mcp-drawings:*` renderer sets, separate from search
+pins, routes, annotations and data overlays. The **Clear all drawings** button
+beside the top-right map-view button clears only this layer.
+
+Click a drawing to select it. The selection has a white outline and resize
+handles. Drag inside a circle or polygon (or the middle of a line) to move it;
+drag near its boundary/handles to resize it. Circle resizing changes its WGS84
+radius; polygon/line resizing scales the entire shape about its center,
+preserving proportions. Pins can be selected, moved and deleted.
+Arrow keys move the selection by approximately 10 screen pixels; Shift increases
+the step fivefold. Delete/Backspace deletes the selected drawing. Escape or
+clicking empty map space deselects. Keyboard editing does not intercept typing
+in inputs or controls. Camera gestures are suspended only during a drawing
+drag and restored on release, focus loss, cancellation and disposal.
+
+Use `action: "upsert"` with stable shape IDs to add/update drawings,
+`action: "remove"` with `ids` to remove named drawings, and
+`action: "clear"` to remove only this tool's drawings. Removal and clearing
+must follow an explicit user request. Drawings survive new searches until
+removed or the page is disposed; they are not persisted across reloads.
+Each call accepts at most 20 shapes and the page holds at most 100.
+Circles accept radii from 1 m to 2,000 km; lines/polygons accept up to 64 points.
+Polygons use a single ring (no holes).
+
+Centers and vertices use `{lat, lon}`. In typed chat they may instead use
+`{place_id: "<exact Google result ID>"}`: the MCP bridge resolves IDs from
+search receipts across multiple groups in conversation history, bounded to
+the 200 most recent distinct IDs. Numbered `referent:n` strings are not IDs.
+Ambiguous group references require clarification rather than invented coordinates.
+Successful commands retain camera tilt and frame their shapes unless `frame`
+is false. Rendering/shape-limit failures produce explicit UI errors.
+
+```json
+{
+  "action": "upsert",
+  "shapes": [
+    {
+      "id": "airport-coverage",
+      "type": "circle",
+      "center": { "lat": 31.8767, "lon": 77.1544 },
+      "radius_m": 200000,
+      "label": "200 km coverage",
+      "color": "#4285f4"
+    }
+  ]
+}
+```
+
+The MCP result is explicitly a **prepared rendering command**, not proof of
+display. External stdio/HTTP MCP clients must apply the returned command in a
+compatible map client; they do not mutate an unrelated open browser. Drawing
+definitions live in [drawing.js](../src/tools/queries/drawing.js), and the
+typed-chat renderer is [mapDrawings.js](../src/ui/mapDrawings.js).
+
+Typed chat uses Google Places (`search_places` and `places_nearby`) for all
+place/POI searches, including airports. It does not offer the browser
+`osm_query` action, even when Overpass is configured, and does not fall back
+to another POI search provider. Missing Google credentials or service failures
+are reported explicitly. Domain observations (weather, earthquakes, wildlife,
+etc.) still use their dedicated data sources; navigation geocoding and outline
+services retain their existing provider chains.
+Include a named region in the search query as well as the area. Google search
+currently returns at most five matches within 50 km of the area centre, so
+"all airports in a state" must not be presented as a complete inventory.
 
 Every typed-chat LLM call includes the complete retained conversation for the
 current chat session: user messages, assistant replies, tool calls and their
@@ -189,7 +263,13 @@ Salish Sea only). iNaturalist accepts `taxon_name`/`taxon_id`, `research_only`,
 For example:
 
 ```json
-{"source":"wildlife-sightings","operation":"observations","area":{"bbox":[-123.5,47,-122,49]},"parameters":{"taxon_name":"Orcinus orca","days":7},"limit":25}
+{
+  "source": "wildlife-sightings",
+  "operation": "observations",
+  "area": { "bbox": [-123.5, 47, -122, 49] },
+  "parameters": { "taxon_name": "Orcinus orca", "days": 7 },
+  "limit": 25
+}
 ```
 
 `offset` pages within an iNaturalist provider page of 200; inspect
@@ -413,29 +493,34 @@ and the development server's internal routes. See SECURITY.md.
 
 ## Tools
 
-| Tool                  | Reads         | Returns                                                       |
-| --------------------- | ------------- | ------------------------------------------------------------- |
-| `get_earthquakes`     | `earthquakes` | USGS M2.5+ events in the last 24 hours, strongest first        |
-| `get_active_fires`    | `fires`       | NASA FIRMS detections in an area, highest radiative power first |
-| `find_radio_stations` | `radio` | Radio Browser stations by area and/or search terms, with stream URLs |
-| `search_places` | `placeSearch` | Points of interest matching a query within an area (Google Places) |
-| `places_nearby` | `placeSearch` | Notable places around a place or point (Google Places) |
-| `plan_route` | `routing` | Walking, driving or cycling route over OpenStreetMap, with a simplified path |
-| `get_transit_vehicles` | `transit` | Live GTFS-Realtime vehicle positions in an area, optionally one route |
-| `get_traffic_flow` | `traffic` | TomTom flow in a city-sized area: speed vs free flow, congested and closed road |
-| `get_weather` | `weather` | Current conditions at a place or point |
-| `get_weather_map` | `weatherMaps` | The latest NOAA radar, satellite or lightning map image over an area |
-| `get_wind` | `wind` | GFS or IFS model wind 10 m above ground at a location |
-| `get_recent_imagery` | `imagery` | The most recent clear Landsat/Sentinel-2 image of an area (VIIRS fallback) |
-| `find_submarine_cables` | `cables` | TeleGeography cables and landing points by area or name (CC BY-NC-SA 3.0) |
-| `find_infrastructure` | `infrastructure` | OpenStreetMap datacenters or dams in an area, nearest first (ODbL) |
-| `get_bhote_koshi_flood` | `events` | The 2026 Bhote Koshi flood: evidence trail in story order, flood path and imagery dates (CC BY-NC 4.0) |
-| `get_regional_brief` | `regional` | What and where a location is, its weather and recent headlines |
-| `get_cyclones` | `cyclones` | Active NHC/CPHC tropical cyclones, optionally in an area |
-| `get_fire_perimeters` | `perimeters` | Mapped WFIGS wildfire perimeters in an area, largest first, with when each was last mapped (WFIGS mapping time, else the record's last edit) |
-| `get_terrain_height` | `terrain` | Ground, geoid and ellipsoid heights at up to 20 points |
-| `find_military_installations` | `installations` | OpenStreetMap military sites in an area of at most 10° per side |
-| `get_map_features` | `features` | Administrative areas, named places or monuments at a location (needs Overpass) |
-| `situation_brief` | `weather` | Weather, earthquakes, fires and cyclones for an area, by section |
-| `show_in_gods_eye_view` | `app` | A view in God's Eye View: the live panel in clients with MCP Apps, and a link everywhere; takes another answer's view or an area or camera, layers, map, marks or street-level photos (Street View or Mapillary) at a place |
-| `panel_request` | `app` | Panel only: loads a path from the app's server for the God's Eye View panel |
+See the [MCP tool inventory](./MCP_TOOLS.md) for all 27 registered tools,
+their exact agent-visible descriptions, model visibility, definition-file links,
+and a read-only command to inspect the current catalog.
+
+| Tool                          | Reads            | Returns                                                                                                                                                                                                                     |
+| ----------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `draw_map`                    | Browser renderer | Prepared pin, line, polygon or geodesic-circle command; typed chat renders it                                                                                                                                               |
+| `get_earthquakes`             | `earthquakes`    | USGS M2.5+ events in the last 24 hours, strongest first                                                                                                                                                                     |
+| `get_active_fires`            | `fires`          | NASA FIRMS detections in an area, highest radiative power first                                                                                                                                                             |
+| `find_radio_stations`         | `radio`          | Radio Browser stations by area and/or search terms, with stream URLs                                                                                                                                                        |
+| `search_places`               | `placeSearch`    | Points of interest matching a query within an area (Google Places)                                                                                                                                                          |
+| `places_nearby`               | `placeSearch`    | Notable places around a place or point (Google Places)                                                                                                                                                                      |
+| `plan_route`                  | `routing`        | Walking, driving or cycling route over OpenStreetMap, with a simplified path                                                                                                                                                |
+| `get_transit_vehicles`        | `transit`        | Live GTFS-Realtime vehicle positions in an area, optionally one route                                                                                                                                                       |
+| `get_traffic_flow`            | `traffic`        | TomTom flow in a city-sized area: speed vs free flow, congested and closed road                                                                                                                                             |
+| `get_weather`                 | `weather`        | Current conditions at a place or point                                                                                                                                                                                      |
+| `get_weather_map`             | `weatherMaps`    | The latest NOAA radar, satellite or lightning map image over an area                                                                                                                                                        |
+| `get_wind`                    | `wind`           | GFS or IFS model wind 10 m above ground at a location                                                                                                                                                                       |
+| `get_recent_imagery`          | `imagery`        | The most recent clear Landsat/Sentinel-2 image of an area (VIIRS fallback)                                                                                                                                                  |
+| `find_submarine_cables`       | `cables`         | TeleGeography cables and landing points by area or name (CC BY-NC-SA 3.0)                                                                                                                                                   |
+| `find_infrastructure`         | `infrastructure` | OpenStreetMap datacenters or dams in an area, nearest first (ODbL)                                                                                                                                                          |
+| `get_bhote_koshi_flood`       | `events`         | The 2026 Bhote Koshi flood: evidence trail in story order, flood path and imagery dates (CC BY-NC 4.0)                                                                                                                      |
+| `get_regional_brief`          | `regional`       | What and where a location is, its weather and recent headlines                                                                                                                                                              |
+| `get_cyclones`                | `cyclones`       | Active NHC/CPHC tropical cyclones, optionally in an area                                                                                                                                                                    |
+| `get_fire_perimeters`         | `perimeters`     | Mapped WFIGS wildfire perimeters in an area, largest first, with when each was last mapped (WFIGS mapping time, else the record's last edit)                                                                                |
+| `get_terrain_height`          | `terrain`        | Ground, geoid and ellipsoid heights at up to 20 points                                                                                                                                                                      |
+| `find_military_installations` | `installations`  | OpenStreetMap military sites in an area of at most 10° per side                                                                                                                                                             |
+| `get_map_features`            | `features`       | Administrative areas, named places or monuments at a location (needs Overpass)                                                                                                                                              |
+| `situation_brief`             | `weather`        | Weather, earthquakes, fires and cyclones for an area, by section                                                                                                                                                            |
+| `show_in_gods_eye_view`       | `app`            | A view in God's Eye View: the live panel in clients with MCP Apps, and a link everywhere; takes another answer's view or an area or camera, layers, map, marks or street-level photos (Street View or Mapillary) at a place |
+| `panel_request`               | `app`            | Panel only: loads a path from the app's server for the God's Eye View panel                                                                                                                                                 |

@@ -14,6 +14,7 @@ import {
 import { eyeRotatedAbout } from '../geo/eyeMoves.js';
 import { exclusiveSurfaceActive } from '../exclusiveSurfaces.js';
 import { isMacPlatform } from './platform.js';
+import { isPointerFree } from '../data/inputOwnership.js';
 
 const DIRECTIONS = {
   ArrowUp: [0, 1],
@@ -51,6 +52,7 @@ export function installKeyboardNavigation({
 
   const available = () =>
     camera.controls.enabled &&
+    isPointerFree() &&
     !documentRef.hidden &&
     !exclusiveSurfaceActive(documentRef);
   const canMove = (key) =>

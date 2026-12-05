@@ -15,6 +15,7 @@ test('chat pins frame results without changing tilt and open Context with source
   let disposed = false;
   let items = [];
   let routeItems = [];
+  let drawingFills = [];
   const viewer = {};
   let chatTop = 850;
   const pose = { pitch: -1.2, heading: 0.4, fovy: 1, aspectRatio: 1.5 };
@@ -25,6 +26,7 @@ test('chat pins frame results without changing tilt and open Context with source
     upsert: (next) => {
       items = next;
     },
+    set() {},
     dispose: () => {
       disposed = true;
     },
@@ -42,11 +44,18 @@ test('chat pins frame results without changing tilt and open Context with source
     draw: {
       icons: () => markers,
       lines: () => ({
+        set() {},
         clear: () => {
           routeItems = [];
         },
         upsert: (next) => {
           routeItems = next;
+        },
+        dispose() {},
+      }),
+      shapes: () => ({
+        set: (items) => {
+          drawingFills = items;
         },
         dispose() {},
       }),
@@ -178,9 +187,50 @@ test('chat pins frame results without changing tilt and open Context with source
         }),
       /Invalid map route/,
     );
+    places.show({
+      tool: 'draw_map',
+      data: {
+        action: 'upsert',
+        shapes: [
+          {
+            id: 'isolated',
+            type: 'circle',
+            center: { lat: 31, lon: 77 },
+            radius_m: 200000,
+          },
+        ],
+      },
+    });
+    places.clearDrawings();
+    assert.equal(drawingFills.length, 0);
+    assert.equal(items.length, 2, 'clearing drawings keeps search pins');
+    assert.equal(routeItems.length, 1, 'clearing drawings keeps directions');
     places.show({ tool: 'search_places', data: { rows: [] } });
     assert.equal(routeItems.length, 0, 'a fresh search clears an older route');
     assert.equal(items.length, 0);
+    places.show({
+      tool: 'draw_map',
+      data: {
+        action: 'upsert',
+        requires_browser_render: true,
+        shapes: [
+          {
+            id: 'buffer',
+            type: 'circle',
+            center: { lat: 31, lon: 77 },
+            radius_m: 200000,
+          },
+        ],
+      },
+    });
+    assert.equal(drawingFills.length, 1);
+    assert.equal(flight.options.offset.pitch, -1.2);
+    places.show({ tool: 'search_places', data: { rows: [] } });
+    assert.equal(
+      drawingFills.length,
+      1,
+      'a fresh search does not clear MCP drawings',
+    );
     assert.equal(getContextStore().entities.size, 0);
     assert.throws(
       () =>

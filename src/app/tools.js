@@ -282,7 +282,10 @@ export function createApplicationTools({
     viewer,
     contextCard,
     navigate: (fly) => styleManager.runImmediateNavigation('voice', fly),
+    onDrawingChange: (state) => displayStore.publishMapDrawings(state),
   });
+  defer(connectDisplay({ clearMapDrawings: () => chatPlaces.clearDrawings() }));
+  defer(() => displayStore.publishMapDrawings(null));
   defer(() => chatPlaces.destroy());
   const voiceCommands = initGevVoiceCommands({
     ...voice,

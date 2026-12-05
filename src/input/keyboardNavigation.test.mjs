@@ -2,6 +2,7 @@ import '../testSupport/registerDom.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installKeyboardNavigation } from './keyboardNavigation.js';
+import { claimPointer, releasePointer } from '../data/inputOwnership.js';
 import { greatCircleMeters } from '../geoDistance.js';
 import { createStubCamera } from '../render/stub/camera.js';
 import {
@@ -86,6 +87,16 @@ function fixture(t, { mac = false } = {}) {
         exactPose = null;
         pose = { ...view.destination, ...view.orientation };
       }
+
+      test('drawing selection owns arrows without letting map navigation consume them', (t) => {
+        const f = fixture(t);
+        const lease = claimPointer('mcp-drawings');
+        t.after(() => releasePointer(lease));
+        assert.equal(f.key('keydown', 'ArrowRight').defaultPrevented, false);
+        assert.deepEqual(f.handoffs, []);
+        releasePointer(lease);
+        assert.equal(f.key('keydown', 'ArrowRight').defaultPrevented, true);
+      });
     },
     cancelFlight: () => handoffs.push('cancel'),
     follow: (target) => handoffs.push(target),
