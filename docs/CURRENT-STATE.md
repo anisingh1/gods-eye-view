@@ -6271,7 +6271,12 @@ Only fields declared by the model are offered; missing gas fields have no statio
 fallback. The readout samples the forecast at the view centre, and its colour
 legend remains in the scrollable bottom-right stack. The AQI ramp has numeric
 ticks every 50 points (0, 50, 100, 150, 200, 250, 300+), positioned on a linear
-AQI scale below the colour bar; pollutant views retain their concentration ranges.
+AQI scale below the colour bar. All other continuous corner legends, including
+wind speed, temperature, pressure, rain radar and pollutant concentrations, show
+numeric labels below their bars and units on a separate line. Labels follow the
+existing colour positions, preserving nonlinear concentration scales; dense
+ramps use seven evenly spaced, interpolated labels to avoid crowding.
+Categorical legends and lightning's already-labelled scale remain unchanged.
 
 The old OpenAQ acquisition route, provider registration and station display
 have been removed. The source contract is `sources['air-quality-field']`

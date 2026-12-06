@@ -153,6 +153,7 @@
 }
 
 .map-legend-range,
+.map-legend-units,
 .map-legend-status {
   margin-top: 0.4rem;
   color: var(--text-secondary);

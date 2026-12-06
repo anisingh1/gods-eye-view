@@ -187,14 +187,20 @@ test('corner legends retain quantitative units, categorical counts, tooltips and
   try {
     store.publish([quantitative, categorical]);
     await nextTick();
-    assert.equal(text('.map-legend-range'), '1 — 2\u00a0км/ч');
+    assert.equal(text('.map-legend-units'), 'км/ч');
+    assert.deepEqual(
+      [...$('[data-layer="wind"]').querySelectorAll('.map-legend-tick')].map(
+        (tick) => tick.textContent,
+      ),
+      ['1', '2'],
+    );
     assert.match($('[data-layer="rail"]').textContent, /Regional 1,2K/);
     assert.equal($('.map-legend-step').title, 'Regional services');
     assert.ok($('.map-legend-status'));
     assert.match($('.map-legend-ramp').style.background, /linear-gradient/);
     store.publish([{ ...quantitative, unitsVerbatim: true }, categorical]);
     await nextTick();
-    assert.equal(text('.map-legend-range'), '1 — 2\u00a0km/h');
+    assert.equal(text('.map-legend-units'), 'km/h');
     setLocale('en');
     store.publish([
       {
@@ -210,7 +216,13 @@ test('corner legends retain quantitative units, categorical counts, tooltips and
     ]);
     await nextTick();
     assert.equal($('.map-legend-zero').style.left, '50%');
-    assert.match(text('.map-legend-range'), /-10.*10.*°C/);
+    assert.equal(text('.map-legend-units'), '°C');
+    assert.deepEqual(
+      [...$('[data-layer="wind"]').querySelectorAll('.map-legend-tick')].map(
+        (tick) => tick.textContent,
+      ),
+      ['-10', '0', '10'],
+    );
     store.publish([
       {
         ...quantitative,
@@ -222,7 +234,13 @@ test('corner legends retain quantitative units, categorical counts, tooltips and
       },
     ]);
     await nextTick();
-    assert.equal(text('.map-legend-range'), '0 — 300+');
+    assert.deepEqual(
+      [...$('[data-layer="wind"]').querySelectorAll('.map-legend-tick')].map(
+        (tick) => tick.textContent,
+      ),
+      ['0', '300+'],
+    );
+    assert.equal($('.map-legend-units'), null);
     store.publish([]);
     await nextTick();
     assert.equal($('#map-legends'), null);
@@ -231,7 +249,7 @@ test('corner legends retain quantitative units, categorical counts, tooltips and
   }
 });
 
-test('the Air Quality corner ramp shows evenly spaced AQI ticks without changing pollutant legends', async (t) => {
+test('the Air Quality corner ramp retains its explicit AQI ticks and labels pollutant color positions', async (t) => {
   const { $, pinia } = await fixture(t, { status: null });
   const layer = createAirQualityLayer();
   const store = useMapLegendsStore(pinia);
@@ -267,8 +285,13 @@ test('the Air Quality corner ramp shows evenly spaced AQI ticks without changing
     },
   ]);
   await nextTick();
-  assert.equal($('.map-legend-ticks'), null);
-  assert.ok($('.map-legend-range'));
+  assert.deepEqual(
+    [
+      ...$('[data-layer="air-quality"]').querySelectorAll('.map-legend-tick'),
+    ].map((tick) => tick.textContent),
+    ['0', '5', '15', '50', '90', '140+'],
+  );
+  assert.ok($('.map-legend-units'));
 });
 
 test('an unavailable setup endpoint removes the chip and the dialog', async (t) => {

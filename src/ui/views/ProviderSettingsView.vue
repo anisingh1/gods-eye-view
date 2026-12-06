@@ -10,7 +10,7 @@ import { useProviderSettingsStore } from '../stores/providerSettings.js';
 import { useLightningLegendStore } from '../stores/lightningLegend.js';
 import { useMapLegendsStore } from '../stores/mapLegends.js';
 import { FEED_STATE_LABEL_KEYS } from '../layerRowState.js';
-import { formatCount, formatScaleLabel, formatScaleRange } from '../unitLabels.js';
+import { formatCount, formatScaleLabel, scaleTicks, unitLabel } from '../unitLabels.js';
 import LocalePicker from './panels/LocalePicker.vue';
 import UiButton from '../kit/UiButton.vue';
 import UiCloseButton from '../kit/UiCloseButton.vue';
@@ -19,6 +19,10 @@ import UiIcon from '../kit/UiIcon.vue';
 const { picker } = storeToRefs(useLocaleStore());
 const { legend: lightningLegend } = storeToRefs(useLightningLegendStore());
 const { legends: mapLegends } = storeToRefs(useMapLegendsStore());
+const displayedLegends = computed(() => (mapLegends.value ?? []).map(legend => ({
+  ...legend,
+  ticks: legend.categorical === false ? legend.ticks ?? scaleTicks(legend.stops) : [],
+})));
 const legendTitles = computed(() => [
   ...(lightningLegend.value ? [t('Lightning density · 15 min')] : []),
   ...(mapLegends.value ?? []).map(legend => legend.title),
@@ -74,7 +78,7 @@ const removeTitle = (title) =>
       </div>
       <div class="lightning-legend-units">{{ lightningLegend.unitsVerbatim ? lightningLegend.units : t(lightningLegend.units) }}</div>
     </aside>
-    <aside v-for="legend in mapLegends ?? []" :key="legend.id" class="map-legend" :class="{ 'elevation-legend': legend.kind === 'elevation' }" :data-layer="legend.id" :aria-labelledby="`map-legend-title-${legend.id}`">
+    <aside v-for="legend in displayedLegends" :key="legend.id" class="map-legend" :class="{ 'elevation-legend': legend.kind === 'elevation' }" :data-layer="legend.id" :aria-labelledby="`map-legend-title-${legend.id}`">
       <h3 :id="`map-legend-title-${legend.id}`">{{ legend.title }}</h3>
       <div v-if="legend.feedState && legend.feedState !== 'nominal'" class="map-legend-status">{{ t(FEED_STATE_LABEL_KEYS[legend.feedState]) }}</div>
       <div v-if="legend.categorical !== false" class="map-legend-scale">
@@ -90,7 +94,7 @@ const removeTitle = (title) =>
         <div v-if="legend.ticks?.length" class="map-legend-ticks">
           <span v-for="(tick, index) in legend.ticks" :key="index" class="map-legend-tick" :style="{ left: `${tick.at * 100}%` }">{{ formatScaleLabel(tick.label) }}</span>
         </div>
-        <div v-else class="map-legend-range">{{ formatScaleRange(legend.stops[0].label, legend.stops.at(-1).label, legend.units, legend.unitsVerbatim) }}</div>
+        <div v-if="legend.units" class="map-legend-units"><bdi>{{ legend.unitsVerbatim ? legend.units : unitLabel(legend.units) }}</bdi></div>
       </template>
     </aside>
     </div>
