@@ -190,8 +190,12 @@ stopping the chat session clears it.
 Chat location navigation retains the current camera tilt. Successful
 `search_places` and `places_nearby` queries also return source-owned map results
 to the browser, independent of the model's written answer. The latest search
-replaces the previous search's numbered pins and frames them without changing
-tilt. Source-result framing follows any browser map actions in the turn so those
+replaces the previous search's category-icon pins and frames them without changing
+tilt. Pins use airplane, rail, bus, ferry, bed, food, cafe, medical, park, shopping,
+landmark and parking glyphs where the source category is known; unclassified
+places use a neutral dot, never a guessed category or a result number. SVGs are
+rasterized at 96x126 pixels but displayed at 32x42 for sharper HiDPI rendering.
+Source-result framing follows any browser map actions in the turn so those
 actions cannot leave the map somewhere unrelated to the results. Chat collapses
 to its input bar, keeping the complete answer available through Restore; framing
 leaves room above that bar so it does not hide pins. Clicking a pin opens Context
@@ -257,7 +261,7 @@ the initial browser request.
 `list_data_sources` lists current application sources, their layers and
 query tools. Pass `source` for the exact operation parameter schemas.
 `read_data_source` exposes the previously map-only acquisition feeds:
-OpenAQ stations, configured air-quality model samples, GNSS integrity,
+CAMS air-quality forecast grids and samples, GNSS integrity,
 GhostMaps product catalog, shipwrecks, drone airspace, news, rail,
 NOAA/EUMETSAT weather history and images, street-photo discovery, Data Library
 datasets, basemap metadata and raster overlays. The other domain tools
@@ -268,7 +272,7 @@ arbitrary URLs. `limit` defaults to 25 and is capped at 200; `offset` pages
 top-level record collections. `truncated_paths` reports omitted records and
 next offsets. An optional `area` filters point collections before pagination;
 `spatially_filtered: false` explicitly means the area could not be applied.
-Use provider parameters such as OpenAQ `view` or library `bbox` to bound the
+Use provider parameters such as library `bbox` to bound the
 upstream request too. Source staleness and observation metadata are retained.
 Listing a source is not proof that its key is configured or its feed is online.
 

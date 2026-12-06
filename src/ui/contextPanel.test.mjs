@@ -693,7 +693,7 @@ test('Air quality missing-key guidance persists in the right-side inspector at l
       id: 'air-quality',
       name: 'Air quality',
       enabled: true,
-      requiresKeyId: ['openaq'],
+      requiresKeyId: ['cams'],
       records: [],
       stats: { count: 0, keyRequired: true, loadingLabel: 'KEY REQUIRED' },
     },
@@ -704,7 +704,7 @@ test('Air quality missing-key guidance persists in the right-side inspector at l
     const message = document.querySelector('.view-context__problem');
     assert.ok(message);
     assert.match(message.textContent, /Air quality/);
-    assert.match(message.textContent, /OPENAQ_API_KEY/);
+    assert.match(message.textContent, /CAMS_ADS_API_KEY/);
     assert.match(message.textContent, /Provider Settings/);
   }
   cards.publishInspectorRows([

@@ -140,22 +140,21 @@ test('unavailable sources are errors, never successful empty datasets', async ()
 test('an area flag never misrepresents a partially filterable source as fully scoped', async () => {
   const rpc = await client(async () =>
     Response.json({
-      stations: [{ id: 'local', lat: 10, lon: 10 }],
-      readings: [{ stationId: 'other', value: 20 }],
+      points: [{ id: 'local', lat: 10, lon: 10 }],
+      records: [{ id: 'other', value: 20 }],
     }),
   );
   const result = await rpc('tools/call', {
     name: 'read_data_source',
     arguments: {
-      source: 'air-quality',
-      operation: 'snapshot',
-      parameters: { view: '0,0,20,20' },
+      source: 'news',
+      operation: 'hotspots',
       area: { bbox: [0, 0, 20, 20] },
     },
   });
   assert.equal(result.structuredContent.spatially_filtered, false);
   assert.deepEqual(result.structuredContent.spatial_filter_unavailable_paths, [
-    '.readings',
+    '.records',
   ]);
 });
 

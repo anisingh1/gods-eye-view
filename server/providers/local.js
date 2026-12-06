@@ -1,5 +1,5 @@
-import { openAqProxy } from './openAq.js';
 import { airQualityFieldProxy } from './airQualityField.js';
+import { createCamsField } from './airQualityCams.js';
 import { tomtomProxy } from './traffic.js';
 import { firmsProxy } from './firms.js';
 import { terrainHeightsProxy } from './terrain.js';
@@ -62,8 +62,7 @@ function localProviderPlugins({
     windProxy(),
     weatherProxy(),
     cycloneProxy(),
-    openAqProxy(),
-    airQualityFieldProxy(),
+    airQualityFieldProxy({ cams: createCamsField() }),
     mapillaryProxy(),
     firePerimetersProxy(),
     gnssIntegrityProxy(),

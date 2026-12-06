@@ -843,17 +843,17 @@ test('key guidance can offer another source that works with a key already set', 
   assert.equal(keySetupWithAlternatives('Needs X', []), 'Needs X');
 });
 
-test('OpenAQ uses the existing free server-side credential registry', () => {
-  const entry = KEY_SETUP_KEYS.find((key) => key.id === 'openaq');
-  assert.deepEqual(entry.envVars, ['OPENAQ_API_KEY']);
+test('CAMS uses the free server-side credential registry', () => {
+  const entry = KEY_SETUP_KEYS.find((key) => key.id === 'cams');
+  assert.deepEqual(entry.envVars, ['CAMS_ADS_API_KEY']);
   assert.equal(entry.tier, 'free');
   assert.notEqual(entry.clientExposed, true);
-  assert.equal(entry.getUrl, 'https://explore.openaq.org/register');
+  assert.equal(entry.getUrl, 'https://ads.atmosphere.copernicus.eu/how-to-api');
 });
 
 test('the air-quality key sits among the free optional keys, after NASA FIRMS', () => {
   const ids = KEY_SETUP_KEYS.map((key) => key.id);
   // Most magic per minute first: the 3D planet leads.
   assert.equal(ids[0], 'google-maps');
-  assert.ok(ids.indexOf('openaq') > ids.indexOf('firms'));
+  assert.ok(ids.indexOf('cams') > ids.indexOf('firms'));
 });

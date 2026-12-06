@@ -83,10 +83,6 @@ export const DATA_CREDITS = [
   OSM_CREDIT,
   OPENMAPTILES_CREDIT,
   {
-    key: 'openaq',
-    html: 'Air-quality observations: <a href="https://openaq.org/" target="_blank" rel="noopener">OpenAQ</a> and originating networks. The originating network and its licence are named in each station’s details.',
-  },
-  {
     key: 'eea-aqi-bands',
     html:
       'Air quality. Pollutant bands: ' +

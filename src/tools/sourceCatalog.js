@@ -152,21 +152,6 @@ export const SOURCE_READS = Object.freeze({
       ],
     ),
   },
-  'air-quality': {
-    snapshot: operation(
-      '/api/air-quality/openaq',
-      {
-        view: bbox,
-        parameter: {
-          type: 'string',
-          enum: ['PM2.5', 'PM10', 'O3', 'NO2', 'SO2', 'CO'],
-        },
-        mode: { type: 'string', enum: ['aqi'] },
-        at: integer(0, 8640000000000000),
-      },
-      ['view'],
-    ),
-  },
   'air-quality-field': {
     manifest: operation('/api/air-quality/field/manifest'),
     sample: operation(null, { lat, lon, step: integer(0, 1000) }, [
@@ -354,8 +339,7 @@ export const DATA_SOURCE_CATALOG = Object.freeze(
     ['cyclones', ['weather-cyclones'], ['get_cyclones']],
     ['earthquakes', ['earthquakes'], ['get_earthquakes']],
     ['fire-perimeters', ['fire-perimeters'], ['get_fire_perimeters']],
-    ['air-quality', ['air-quality'], ['read_data_source']],
-    ['air-quality-field', [], ['read_data_source']],
+    ['air-quality-field', ['air-quality'], ['read_data_source']],
     ['wildlife-sightings', [], ['read_data_source']],
     ['gnss-integrity', ['gnss-integrity'], ['read_data_source']],
     ['s2-ghostmaps', ['s2-ghostmaps'], ['read_data_source']],

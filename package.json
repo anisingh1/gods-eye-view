@@ -230,7 +230,7 @@
     "./voice/session": "./src/voice/session.js",
     "./voice/session-controls": "./src/voice/sessionCommands.js",
     "./voice/realtime-session": "./src/voice/realtimeSession.js",
-    "./layers/air-quality/source": "./src/layers/airQuality/source.js",
+    "./layers/air-quality/source": "./src/layers/airQuality/fieldSource.js",
     "./layers/earthquakes/source": "./src/layers/earthquakes/source.js",
     "./layers/perimeters/source": "./src/layers/perimeters/source.js",
     "./layers/perimeters/records": "./src/layers/perimeters/records.js",

@@ -9,6 +9,26 @@ import { createLocalAirQualityFieldSource } from './fieldSource.js';
 const FIXTURE = new URL('./fixtures/field/', import.meta.url);
 const read = (name) => readFileSync(new URL(name, FIXTURE));
 
+test('native setup, queue and failure codes reach the layer without being mistaken for an absent route', async () => {
+  for (const code of [
+    'key_required',
+    'pending',
+    'authentication_failed',
+    'access_denied',
+    'terms_required',
+    'rate_limited',
+    'unavailable',
+  ]) {
+    const source = createLocalAirQualityFieldSource({
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({ unavailable: true, source: 'CAMS', code }),
+        ),
+    });
+    await assert.rejects(source.getManifest(), { provider: 'cams', code });
+  }
+});
+
 /** The local server's field routes, answered from the fixture folder. */
 function fixtureFetch({ configured = true, sizes = {} } = {}) {
   const urls = [];

@@ -2,16 +2,15 @@
  * A model field a host supplies: a forecast of the six pollutants and the US
  * AQI on regular grids (such as CAMS: one global grid and a finer one over
  * Europe), read at a place, painted as images and placed in time. Pure and
- * portable: no network, scene or UI imports. The stand-alone app has no field
- * unless one is configured (`fieldSource.js`).
+ * portable: no network, scene or UI imports. The standalone Air Quality data
+ * layer uses native CAMS or explicitly configured local grids (`fieldSource.js`).
  *
  * The host's `fieldSource`, passed to `createAirQualityLayer`:
  *
  * - `getManifest({ signal?, atMs? })` → `Promise<Manifest>`: the run to show;
  *   the newest one, or with `atMs` (a timeline time outside the run the layer
  *   holds) the run that covers that time. A source with no field rejects with
- *   `code: 'not_configured'`, and the layer then shows stations only, as it
- *   does without a source.
+ *   `code: 'not_configured'`, and the layer shows setup guidance without drawing.
  * - `getStep(step, { signal?, run? })` → `Promise<{ global: Grids, europe?:
  *   Grids }>`: one forecast step (hours after `run`) of the run `run`, with
  *   `europe` when `europe.steps` lists the step. A run the host no longer has
@@ -35,11 +34,11 @@
  * `Grids = Record<FieldId, Uint16Array>`: each value × `scale[id]`, rounded;
  * `FIELD_MISSING` where there is none. Concentrations in µg/m³, CO in mg/m³,
  * the US AQI as its index.
- * Values represent forecast hours and use the station scales for hourly values.
+ * Values represent forecast hours and use the pollutant bands for hourly values.
  * Each step hands over new arrays. Sources must leave their contents intact.
  */
 import { AQI_POLLUTANTS } from './usAqi.js';
-import { HOUR_MS } from './nowcast.js';
+const HOUR_MS = 3600_000;
 
 /** The grids a step carries: the six pollutants, then the US AQI. */
 export const FIELD_IDS = Object.freeze([
@@ -58,7 +57,7 @@ const EUROPE_BLEND_DEG = 3;
 /**
  * The field's strength by camera height: full (this share of each pixel's
  * own opacity) from `FIELD_FULL_M` up, fading on a log scale to nothing at
- * `FIELD_NONE_M`; below that the map shows stations only.
+ * `FIELD_NONE_M`.
  */
 export const FIELD_FADE = Object.freeze({
   maxAlpha: 0.85,
@@ -186,6 +185,15 @@ export function readFieldManifest(raw) {
   if (credit.length > MAX_CREDIT_CHARS) throw malformed();
   const global = readRegion(raw.global);
   const europe = raw.europe ? readRegion(raw.europe, { inset: true }) : null;
+  const availableFields =
+    raw.availableFields === undefined ? FIELD_IDS : raw.availableFields;
+  if (
+    !Array.isArray(availableFields) ||
+    !availableFields.length ||
+    !availableFields.every((id) => FIELD_IDS.includes(id)) ||
+    new Set(availableFields).size !== availableFields.length
+  )
+    throw malformed();
   if (
     global.width * global.height + (europe ? europe.width * europe.height : 0) >
     MAX_REGION_POINTS
@@ -198,6 +206,9 @@ export function readFieldManifest(raw) {
     run: raw.run,
     runMs,
     scale: Object.freeze(scale),
+    ...(raw.availableFields === undefined
+      ? {}
+      : { availableFields: Object.freeze([...availableFields]) }),
     global,
     ...(europe ? { europe } : {}),
   });
@@ -246,8 +257,8 @@ const regionLayout = (region) =>
   ];
 /**
  * What a step's grids are read with besides their values: the scales and
- * each region's geometry. Grids loaded under one layout are not read under
- * another.
+ * each region's geometry and supported fields. Grids loaded under one layout
+ * are not read under another.
  */
 export function fieldLayout(manifest) {
   let layout = layouts.get(manifest);
@@ -256,6 +267,7 @@ export function fieldLayout(manifest) {
       manifest.scale,
       regionLayout(manifest.global),
       regionLayout(manifest.europe),
+      FIELD_IDS.filter((id) => manifest.availableFields?.includes(id) ?? true),
     ]);
     layouts.set(manifest, layout);
   }

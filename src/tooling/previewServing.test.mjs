@@ -47,7 +47,7 @@ test('real dev and built-preview servers serve provider JSON and terminate unkno
   );
   for (const [name, value] of Object.entries({
     FIRMS_MAP_KEY: '',
-    OPENAQ_API_KEY: '',
+    CAMS_ADS_API_KEY: '',
     FIRMS_API_KEY: '',
     TOMTOM_API_KEY: '',
     GOOGLE_MAPS_API_KEY: '',
@@ -97,7 +97,6 @@ test('real dev and built-preview servers serve provider JSON and terminate unkno
         ['/api/military', 404],
         ['/api/adsbdb/type/invalid', 404],
         ['/api/firms/status', 200],
-        ['/api/air-quality/openaq', 428],
         ['/api/fire-perimeters/inciweb/publication/invalid', 400],
         ['/api/gnss-integrity?lat=invalid', 400],
         ['/api/ghostmaps/unknown', 404],

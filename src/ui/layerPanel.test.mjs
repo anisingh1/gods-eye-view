@@ -13,7 +13,7 @@ test('enabled layers show missing-key setup guidance inline, not only in a toolt
     name: 'Air quality',
     enabled: true,
     showInTogglePanel: true,
-    requiresKeyId: ['openaq'],
+    requiresKeyId: ['cams'],
     stats: { keyRequired: true },
   };
   const panel = new LayerPanel({
@@ -25,7 +25,7 @@ test('enabled layers show missing-key setup guidance inline, not only in a toolt
     panel.mount(container);
     const message = container.querySelector('[role="status"]');
     assert.ok(message);
-    assert.match(message.textContent, /OPENAQ_API_KEY/);
+    assert.match(message.textContent, /CAMS_ADS_API_KEY/);
     assert.match(message.textContent, /Provider Settings/);
     assert.equal(
       LayerPanel.prototype._presentRow.call(

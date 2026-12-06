@@ -255,17 +255,31 @@ export function createWorldClock({
     isPlaying: () => playing,
     getRate: () => rate,
     preparePlayback({ signal }) {
-      const tasks = [...sources]
-        .filter(
+      const preparers = () =>
+        [...sources].filter(
           ({ source }) =>
             isFollowed(source.id) &&
             spanOf(source) &&
             typeof source.preparePlayback === 'function',
-        )
-        .map(({ source }) => source.preparePlayback({ signal }));
-      return tasks.length
-        ? Promise.all(tasks).then(() => signal.throwIfAborted())
-        : null;
+        );
+      let selected = preparers();
+      if (!selected.length) return null;
+      return (async () => {
+        while (selected.length) {
+          signal.throwIfAborted();
+          await Promise.all(
+            selected.map(({ source }) => source.preparePlayback({ signal })),
+          );
+          signal.throwIfAborted();
+          const next = preparers();
+          if (
+            next.length === selected.length &&
+            next.every((entry, index) => entry === selected[index])
+          )
+            return;
+          selected = next;
+        }
+      })();
     },
     playbackRate(limit) {
       for (const { source } of sources) {

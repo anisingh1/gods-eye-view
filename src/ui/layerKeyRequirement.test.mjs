@@ -161,26 +161,26 @@ test('a key-gated layer with another source ready says how to use it', () => {
 
 test('a layer reading several keyed networks names each key it lacks, in one list', () => {
   const several = {
-    requiresKeyId: ['openaq', 'firms', 'openaq', 'not-a-provider'],
+    requiresKeyId: ['cams', 'firms', 'cams', 'not-a-provider'],
     stats: { keyRequired: true },
   };
   assert.equal(
     layerKeyRequirementTooltip(several),
-    'Needs OPENAQ_API_KEY or FIRMS_MAP_KEY — add one in Provider Settings',
+    'Needs CAMS_ADS_API_KEY or FIRMS_MAP_KEY — add one in Provider Settings',
   );
   // The list follows the UI language.
   setLocale('ru');
   try {
     assert.match(
       layerKeyRequirementTooltip(several),
-      /OPENAQ_API_KEY или FIRMS_MAP_KEY/,
+      /CAMS_ADS_API_KEY или FIRMS_MAP_KEY/,
     );
   } finally {
     setLocale('en');
   }
   assert.equal(
     layerKeyRequirementTooltip({
-      requiresKeyId: ['openaq'],
+      requiresKeyId: ['cams'],
       stats: { keyRequired: false },
     }),
     '',

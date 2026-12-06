@@ -18,13 +18,6 @@ import {
 import { applyFirmsOverlayPolicy } from '../testSupport/firmsLayer.mjs';
 
 import {
-  AIR_QUALITY_OVERLAY_COHORT_LIMIT,
-  AIR_QUALITY_OVERLAY_COLLISION_CAPACITY,
-  AIR_QUALITY_OVERLAY_SOURCE_ID,
-  createAirQualityOverlayEntry,
-} from '../layers/airQuality/model.js';
-
-import {
   createRadioClusterOverlayEntry,
   createRadioSelectedOverlayEntry,
   RADIO_OVERLAY_COHORT_LIMIT,
@@ -590,69 +583,6 @@ function buildSubmarineCablesWorkload(count) {
   );
 }
 
-/**
- * The air-quality station cohort at full size.
- *
- * Measured standalone (the submarine-cable precedent) rather than stacked on
- * the Phase-5 host: air-quality stations are sparse and, with the single
- * currently-registered provider, continental — so the question a budget has to
- * answer is what its own cohort costs, not what it adds to a worldwide worst
- * case it never shares a viewport with. The entry shape is the same static
- * `ambient-label` the earthquake layer publishes, so the per-candidate ceiling
- * is the meaningful gate.
- */
-function buildAirQualityWorkload(count) {
-  if (count !== AIR_QUALITY_OVERLAY_COHORT_LIMIT) {
-    throw new Error(
-      `air-quality requires ${AIR_QUALITY_OVERLAY_COHORT_LIMIT} entries`,
-    );
-  }
-  const workload = {
-    entries: [],
-    positions: [],
-    drifts: [],
-    registrations: [],
-  };
-  const columns = Math.max(1, Math.ceil(Math.sqrt((count * 16) / 9)));
-  const rows = Math.max(1, Math.ceil(count / columns));
-  const spanX = columns > 1 ? 1.68 / (columns - 1) : 0;
-  const spanY = rows > 1 ? 1.56 / (rows - 1) : 0;
-  const stations = [];
-  for (let index = 0; index < count; index++) {
-    const column = index % columns;
-    const row = Math.floor(index / columns);
-    const baseX = -0.84 + column * spanX;
-    const baseY = -0.78 + row * spanY;
-    const position = new Cesium.Cartesian3(baseX, baseY, 0);
-    workload.positions.push(position);
-    workload.drifts.push({
-      baseX,
-      baseY,
-      phase: index * 0.27,
-      rate: 0.32 + (index % 6) * 0.04,
-    });
-    const entry = createAirQualityOverlayEntry({
-      id: `air-${index}`,
-      position,
-      // i18n-ignore: benchmark fixture
-      title: `Station ${index} ${1 + (index % 10)}`,
-      accent: '#4cc9f0',
-      value: 1 + (index % 10),
-    });
-    entry.horizonCull = false;
-    stations.push(entry);
-  }
-  workload.registrations.push({
-    sourceId: AIR_QUALITY_OVERLAY_SOURCE_ID,
-    entries: stations,
-    options: {
-      cohortLimit: AIR_QUALITY_OVERLAY_COHORT_LIMIT,
-      collisionCapacity: AIR_QUALITY_OVERLAY_COLLISION_CAPACITY,
-    },
-  });
-  return workload;
-}
-
 function advanceWorkload(positions, drifts, frame) {
   for (let index = 0; index < positions.length; index++) {
     const drift = drifts[index];
@@ -669,7 +599,7 @@ const WORKLOADS = {
   'phase3-firms': buildPhase3FirmsWorkload,
 
   'all-live-radio': buildAllLiveRadioWorkload,
-  'air-quality': buildAirQualityWorkload,
+
   'submarine-cables': buildSubmarineCablesWorkload,
 };
 

@@ -430,7 +430,7 @@ export function createWeatherLayer({
         if (!controller.signal.aborted && historyRequest === controller) {
           historyRetryAt = Date.now() + kind().updateInterval;
           historyError = msg(
-            'Some historical weather frames could not be preloaded; missing frames will load during playback',
+            'Some historical weather frames could not be preloaded; playback requires a complete history',
           );
           console.warn('[weather] history preload unavailable:', cause);
         }

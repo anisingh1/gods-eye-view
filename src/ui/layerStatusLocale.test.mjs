@@ -55,11 +55,12 @@ const cases = [
     'air-quality',
     {
       count: 0,
-      error: 'Air quality provider unavailable',
-      source: 'National network',
+      error:
+        'CAMS: forecast retrieval failed; check the server connection and dataset access',
+      source: 'CAMS',
       lastUpdate: now,
     },
-    'provider unavailable',
+    'forecast retrieval failed',
   ],
 ];
 

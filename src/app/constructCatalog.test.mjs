@@ -247,7 +247,6 @@ test("a host's air-quality field source reaches the layer; standalone asks its o
   t.after(() => lifetime.abort());
   const airQuality = (field) => {
     const sources = fixtureSources([], []);
-    sources['air-quality'] = { getSnapshot: async () => [] };
     if (field !== undefined) sources['air-quality-field'] = field;
     const layer = createApplicationCatalog({
       sources,
@@ -289,7 +288,7 @@ test("a host's air-quality field source reaches the layer; standalone asks its o
   assert.equal(typeof standalone.getStep, 'function');
   assert.throws(
     () => airQuality({ getManifest: async () => ({}) }),
-    /getManifest and getStep/,
+    /Invalid catalog source: air-quality-field/,
   );
 });
 

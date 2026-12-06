@@ -13,11 +13,11 @@ const MAX_MANIFEST_BYTES = 256 * 1024;
 const MIN_STEP_BYTES_PER_MS = 125;
 
 /**
- * The model field Core's own server serves from a local folder of baked
- * grids (`AIR_QUALITY_FIELD_DIR`, `server/providers/airQualityField.js`), as
- * a `fieldSource` (`field.js`). Unset, the server says the field is not
- * configured, this source rejects with `code: 'not_configured'`, and the
- * layer shows stations only. Same-origin, bounded and cancellable.
+ * The model field Core's server serves from native CAMS acquisition or an
+ * explicit local folder (`AIR_QUALITY_FIELD_DIR`), as a `fieldSource`.
+ * CAMS setup/progress/failure states remain distinct from an absent route.
+ * Other hosts can report `not_configured`; no fallback data is drawn.
+ * Same-origin, bounded and cancellable.
  * Steps get the base timeout plus time for their bytes at 1 Mbit/s.
  * @param {{fetchImpl?: typeof fetch, base?: string, timeoutMs?: number}} [options]
  */
@@ -75,6 +75,22 @@ export function createLocalAirQualityFieldSource({
           }
           if (body?.unavailable === true) {
             if (body.code === 'not_configured') throw notConfigured();
+            if (
+              body.source === 'CAMS' &&
+              [
+                'key_required',
+                'pending',
+                'authentication_failed',
+                'access_denied',
+                'terms_required',
+                'rate_limited',
+                'unavailable',
+              ].includes(body.code)
+            )
+              throw Object.assign(new Error(`CAMS forecast: ${body.code}`), {
+                code: body.code,
+                provider: 'cams',
+              });
             throw Object.assign(new Error('Model field unavailable'), {
               code: 'unavailable',
             });

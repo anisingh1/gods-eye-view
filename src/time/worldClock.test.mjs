@@ -30,6 +30,68 @@ function fakeTime() {
   return t;
 }
 
+test('playback preparation includes layers enabled while history is loading', async () => {
+  const clock = createWorldClock({
+    ...fakeTime().options,
+    follow: ['radar', 'lightning'],
+  });
+  let finishRadar, finishLightning;
+  const radar = new Promise((resolve) => {
+    finishRadar = resolve;
+  });
+  const lightning = new Promise((resolve) => {
+    finishLightning = resolve;
+  });
+  const coverage = () => ({ start: 0, end: 1000 });
+  clock.register({ id: 'radar', coverage, preparePlayback: () => radar });
+  let ready = false;
+  const preparing = clock
+    .preparePlayback({
+      signal: new AbortController().signal,
+    })
+    .then(() => {
+      ready = true;
+    });
+  clock.register({
+    id: 'lightning',
+    coverage,
+    preparePlayback: () => lightning,
+  });
+  finishRadar();
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  assert.equal(ready, false, 'the newly enabled layer must finish before Play');
+  finishLightning();
+  await preparing;
+  assert.equal(clock.isPlaying(), false, 'preparation alone never starts Play');
+});
+
+test('cancelled preparation does not start warming newly enabled layers', async () => {
+  const clock = createWorldClock({
+    ...fakeTime().options,
+    follow: ['radar', 'lightning'],
+  });
+  let finishRadar;
+  const radar = new Promise((resolve) => {
+    finishRadar = resolve;
+  });
+  const coverage = () => ({ start: 0, end: 1000 });
+  clock.register({ id: 'radar', coverage, preparePlayback: () => radar });
+  const controller = new AbortController();
+  const preparing = clock.preparePlayback({ signal: controller.signal });
+  let warmed = false;
+  clock.register({
+    id: 'lightning',
+    coverage,
+    preparePlayback: () => {
+      warmed = true;
+    },
+  });
+  controller.abort();
+  finishRadar();
+  await assert.rejects(preparing, { name: 'AbortError' });
+  assert.equal(warmed, false);
+});
+
 test('live is the wall clock for every layer', () => {
   const t = fakeTime();
   const clock = createWorldClock(t.options);
@@ -251,7 +313,10 @@ test('coverage is the union of the registered sources', () => {
     id: 'radar',
     coverage: () => ({ start: 100, end: 200, marks: [100, 150, 200] }),
   });
-  clock.register({ id: 'satellites', coverage: () => ({ start: 50, end: 180 }) });
+  clock.register({
+    id: 'satellites',
+    coverage: () => ({ start: 50, end: 180 }),
+  });
   clock.register({ id: 'empty', coverage: () => null });
   assert.deepEqual(clock.coverage(), {
     start: 50,
@@ -373,7 +438,11 @@ test('continuous play runs past every driver, and live keeps the rate chosen', (
   assert.equal(clock.now(), t.wall - 61_000 + 30_000);
   clock.goLive();
   assert.equal(clock.getRate(), 30);
-  assert.equal(clock.now(), t.wall, 'live is the wall clock, whatever the rate');
+  assert.equal(
+    clock.now(),
+    t.wall,
+    'live is the wall clock, whatever the rate',
+  );
   // Play with no rate given runs at the one chosen.
   clock.seek(t.wall - 60_000);
   clock.play({ continuous: true });
@@ -523,7 +592,9 @@ test('marks merge on their whole label, so labels alike up to the cut stay two',
       coverage: () => ({
         start: 5,
         end: 5,
-        marks: [{ time: 5, label: `${stem}${id === 'one' ? ' FIRST' : ' SECOND'}` }],
+        marks: [
+          { time: 5, label: `${stem}${id === 'one' ? ' FIRST' : ' SECOND'}` },
+        ],
       }),
     });
   const covered = clock.coverage();

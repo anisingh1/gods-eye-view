@@ -2,9 +2,7 @@
  * EEA revised hourly bands: https://airindex.eea.europa.eu/AQI/
  * Upper bounds are inclusive; decimal values are not rounded into a lower band.
  */
-import { AIR_QUALITY_UNRATED_COLOR } from './model.js';
-import { concentrationFactor, layerUnits } from './units.js';
-import { AQI_CEILINGS, AQI_POLLUTANTS, HOURLY_MIN_COVERAGE } from './usAqi.js';
+import { layerUnits } from './units.js';
 import { msg } from '../../i18n/marker.js';
 export const EEA_HOURLY_LIMITS = Object.freeze({
   'PM2.5': [5, 15, 50, 90, 140],
@@ -73,74 +71,4 @@ export function hourlyBandIndex(parameter, value) {
   if (!limits || !Number.isFinite(value)) return -1;
   const severity = limits.findIndex((limit) => value <= limit);
   return severity < 0 ? 5 : severity;
-}
-
-/** One fault ceiling per pollutant in every view. */
-function hourlyCeiling(parameter) {
-  const ceiling = AQI_CEILINGS[AQI_POLLUTANTS[parameter]];
-  return Number.isFinite(ceiling) ? ceiling : Infinity;
-}
-
-/** Unknown, flagged, incomplete and incompatible readings never turn green. */
-export function interpretHourly(reading) {
-  const limits = EEA_HOURLY_LIMITS[reading.parameter];
-  let reason = null;
-  if (!limits)
-    reason = msg('This pollutant has no category on the EEA hourly scale.');
-  else if (reading.averagingMinutes !== 60)
-    reason = msg('A verified one-hour average is needed to rate this reading.');
-  else if (reading.qualityFlagged)
-    reason = msg(
-      'The source flagged this measurement; no health category is assigned.',
-    );
-  else if (
-    reading.coveragePercent !== undefined &&
-    (!Number.isFinite(reading.coveragePercent) ||
-      reading.coveragePercent < HOURLY_MIN_COVERAGE)
-  )
-    reason = msg(
-      'The hourly average is incomplete; no health category is assigned.',
-    );
-  // Mixing ratios of gases convert at 25 °C (units.js), as for the US AQI.
-  const factor = concentrationFactor(reading.parameter, reading.units);
-  if (!reason && factor === null)
-    reason = msg(
-      'These units cannot be compared without additional conversion data.',
-    );
-  if (!reason && (!Number.isFinite(reading.value) || reading.value < 0))
-    reason = msg('No usable measurement.');
-  const value = reason ? null : reading.value * factor;
-  // Above the plausibility ceiling the AQI view uses, a value is taken to be
-  // an instrument fault: unrated here too (`hourlyCeiling`).
-  if (!reason && value > hourlyCeiling(reading.parameter))
-    reason = msg(
-      'Implausibly high for this pollutant; no health category is assigned.',
-    );
-  if (reason)
-    return {
-      ...reading,
-      assessment: { reason },
-      color: AIR_QUALITY_UNRATED_COLOR,
-    };
-  const severity = hourlyBandIndex(reading.parameter, value);
-  const band = EEA_HOURLY_BANDS[severity];
-  return {
-    ...reading,
-    color: band.color,
-    assessment: {
-      ...band,
-      severity,
-      // CO's bands are the WHO's guideline values, not the EEA's.
-      method:
-        reading.parameter === 'CO'
-          ? msg('WHO-based carbon monoxide bands')
-          : msg('EEA hourly pollutant bands'),
-      basis: 'calculated',
-      concentration: value,
-      units: layerUnits(reading.parameter),
-      range: hourlyLegend(reading.parameter)[severity].range,
-      general: EEA_GENERAL_GUIDANCE[severity],
-      sensitive: EEA_SENSITIVE_GUIDANCE[severity],
-    },
-  };
 }

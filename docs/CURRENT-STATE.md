@@ -1245,8 +1245,13 @@ or tile API calls for retained bytes. Source-supplied decoded frame feeds retain
 their existing next-frame warming instead of downloading the standalone routes.
 Foreground loads share any pending preload. The cache and preload requests are
 cleared on disable or source change; suspension cancels background loading and
-resume fills remaining frames. Failed preloads are reported, with missing frames
-and archives exceeding the cache budget still acquired on demand. Unchanged failed
+resume fills remaining frames. Timeline Play joins unfinished preloading, verifies
+the archive and selected frame, and primes the next decoded weather frame before
+starting. It displays a cancellable preparation status; unavailable or oversized
+archives produce a visible error instead of starting incomplete playback.
+Layers enabled while preparation runs are included before playback starts.
+On-demand loads remain available for manual seeking and changed camera coverage.
+Unchanged failed
 archives retry at the product's refresh cadence, not on every rendered frame;
 changed views or history windows can start new warming immediately. Diagnostics
 expose `historyCache` frame, byte and pending counts. Satellite loading status is
@@ -1431,13 +1436,15 @@ There is no separate Live button. The NOAA proxy exposes at most 13 advertised
 frames within 24 hours; actual source retention may be shorter. The alternative
 EUMETSAT source provides 25 advertised observations over 72 hours at three-hour
 spacing, holding each image between observations without interpolation.
-The timeline's Play starts or resumes the world clock at two hours per
+The timeline's Play requests two hours per
 real second (rate 7200), or six hours per second (rate 21600) while EUMETSAT
 Satellite clouds is enabled. Switching sources during continuous playback updates
-the rate immediately; disabling Satellite clouds restores the normal rate.
-There is no speed dropdown. Playback stops at each
-product's next frame until that frame loads (for at most eight seconds), so
-every frame shows. Hidden documents, reduced motion and unavailable imagery
+the rate immediately; disabling Satellite clouds restores the normal requested rate.
+Dense weather observations cap it to at least 500 ms per advertised frame.
+There is no speed dropdown. Prepared playback keeps decoding ahead; if a changed
+view or slow renderer still leaves a prior frame loading at the next observation,
+the clock waits for at most eight seconds so it does not skip observations.
+Hidden documents, reduced motion and unavailable imagery
 hosts suspend products. Seeking to a historical time preserves whether playback
 is running or paused; seeking to the endpoint still returns to Live. Re-enabling or
 restoring a host joins the retained history target. The wind row explicitly says
@@ -3194,7 +3201,7 @@ its criteria cannot be silently ignored.
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Mapped Installations ⌖               | OpenFreeMap military areas; optional configured Overpass names and Google Places search                                                                                                                                                                                          | `src/data/militaryInstallations.js`                                                                                          | OpenFreeMap tiles, `/api/military-installations`, `/api/google/text-search`                                                  | viewport-driven; transient errors back off, missing capability switches to tiles                                   |
 | Earthquakes                          | USGS                                                                                                                                                                                                                                                                             | `src/layers/earthquakes/` via `src/app/layers/earthquakes.js`                                                                | —                                                                                                                            | 60s                                                                                                                |
-| Air quality                          | US AQI computed per station (default view, the one index); EEA-band per-pollutant views (CO on WHO-based bands); OpenAQ observations (worldwide, optional key); optional host-supplied model field and forecast                                                                  | `src/layers/airQuality/`                                                                                                     | `/api/air-quality/openaq`, optional `/api/air-quality/field`                                                                 | OpenAQ per view                                                                                                    |
+| Air quality | Native CAMS PM2.5, PM10 and PM-derived forecast AQI raster; panel-controlled, no station observations | `src/layers/airQuality/` | `/api/air-quality/field` | CAMS |
 | Traffic                              | Selectable TomTom / OpenStreetMap / Hybrid roads; optional TomTom flow (BYOK)                                                                                                                                                                                                    | `src/data/traffic.js`                                                                                                        | browser-direct OpenFreeMap tiles; `/api/tomtom` for flow                                                                     | viewport-driven; capped tile cache                                                                                 |
 | Radio                                | Radio Browser (public-domain station directory)                                                                                                                                                                                                                                  | `src/data/radio.js`                                                                                                          | `/api/radio/stations`, `/api/radio/click/:uuid`                                                                              | 45 min directory refresh                                                                                           |
 | Transit 🚌                           | Operator GTFS-Realtime VehiclePositions (53 keyless feeds, 50 regions, `src/data/transitFeeds.js`)                                                                                                                                                                               | `src/layers/transit/` via `src/app/layers/transit.js`                                                                        | `/api/transit`                                                                                                               | 15s (poll + delayed playback)                                                                                      |
@@ -6252,157 +6259,23 @@ datacenters, dams and the Nepal locator keep that shared credit while displayed.
 
 ## Air quality
 
-Weather → Air quality draws every observation provider together, de-duplicated,
-as one station set. The bundled provider is OpenAQ, worldwide; it republishes
-national networks (India's CPCB and South Africa's SAAQIS among them), which
-are not read separately. The US AQI that GEV computes from concentrations is the one
-index: there is no Canada AQHI (ECCC) provider, and Canadian
-stations come through OpenAQ like every other country's. A network that
-needs its key or is switched off is guidance, not a failure: the layer turns on
-with its key lines (OpenAQ's, the worldwide network's, first), its Layers row
-says KEY REQUIRED and names the keys it lacks (the layer's key-required stat)
-instead of reading UNAVAILABLE, a network this server leaves off is not named as
-a source, and an update fails only when every network asked failed and no other
-view is on offer. Without the OpenAQ key (the stand-alone default) an install
-shows no stations, and the card names the key to add.
-A host's own provider returns pollutant
-concentrations, one row per station and pollutant. Include `id`, `stationId`,
-`provider`, `name`, `lat`, `lon`, `observedMs`, `parameter`, `units`,
-`value`, `averagingMinutes` and `kind: 'observation'`. Rows in the index
-shape (`scale`, `value` and `band`, without `parameter`) draw no
-stations. A host using the reference source needs the `/api/air-quality` routes
-or its own providers, or should withhold the layer.
-There is no provider picker: the card offers views only, the US AQI (the
-default) or one pollutant (PM2.5, PM10, NO2, O3, SO2, CO). Observations retain
-original units and channel timestamps; each view rates them on its own scale
-(below), and no network's own index is requested or shown. A view with no reporting station in sight is displayed as a coverage gap.
-Stations that would overlap on screen draw as one cluster dot at far zoom,
-coloured by the mean of its rated members. A click flies to where its stations
-come apart or selects its highest station when the flight would zoom out or the
-stations never separate. The tiles read
-the selected station, else the model at the view centre, else the nearest
-station in view, preferring rated stations.
-The card shows each provider's status and says when data
-is cached, when a key was rejected, and while OpenAQ is still discovering a
-view, how many of its stations it has checked. A US AQI above 500 reads "500+"
-(the computed value stays in the data), and a station adds at most 500 to its
-cluster's mean. Readings older than six hours are not drawn, judged at draw
-time, even when no fetch has succeeded since; in the AQI view such a value
-leaves the index ("too old"), and the remembered AQI-view values another view's
-tiles read obey the same age. A station's originating network and its licence
-are named in its row's tooltip and in a line under the selected station's name.
-Share links carry only the view; whether stations are shown and the selected
-station are session state.
-The deterministic real-app gates are `scripts/qa-air-quality.mjs` and
-`scripts/qa-openaq.mjs`, each against a dev server; `qa-air-quality.mjs`
-answers `/api/air-quality/openaq` (no key) itself, so its keyless checks hold
-whatever key the server has.
+**Data Layers > Air Quality** controls the CAMS forecast raster. It starts no
+acquisition and draws nothing while disabled. Enabling it requests the forecast;
+disabling it removes the raster and cancels local grid/history requests.
+There is no automatic secondary overlay and no station observations, markers,
+clusters, station selector or station list.
 
-Air quality (`./layers/air-quality`) draws stations and clusters as one renderer
-point set. It reads bounds and movement through the camera port and focus and
-horizon visibility through the query port. A caller supplying an unbound Cesium
-viewer first loads `./render/cesium/unbound`.
+The standalone views are **PM-derived AQI**, **PM2.5** and **PM10**. The index
+is a forecast based on particulate matter, not a regulatory all-pollutant index.
+Only fields declared by the model are offered; missing gas fields have no station
+fallback. The readout samples the forecast at the view centre, and its colour
+legend remains in the scrollable bottom-right stack.
 
-Air quality accepts injected provider definitions through its source
-composition. The standalone default is worldwide OpenAQ (with its key).
-OpenAQ uses the Provider Settings registry
-(`OPENAQ_API_KEY`, server-only) and a fixed local proxy, with bounded
-progressive acquisition across all available countries/areas, explicit
-incomplete coverage and source attribution.
-Camera movement triggers debounced viewport discovery, starting near the
-map focus and continuing through the visible bounds (including dateline crossings).
-Loading and partial discovery are distinct from completed searches with no recent
-observations. Live coverage requires the operator's key.
-OpenAQ navigation reuses stable catalog regions and recent station observations.
-Each pass fetches at most one new catalog page and checks four nearby stations (hours or `/latest`);
-nearby enrichment waits eight seconds and yields capacity to new regions.
-A pass that brings no reading within 5° of the view centre doubles the wait
-before that view's next pass (8 s up to 2 minutes; `PASS_MS`, `MAX_PASS_MS`),
-and one view spends at most a quarter of the hourly budget (`VIEW_SHARE`,
-catalog pages included), so a view left open cannot drain it.
-Cancelling the last view consumer aborts upstream work. Cached observations survive
-view eviction and provider cooldowns. Provider remaining/reset and Retry-After
-headers govern automatic recovery; the card says when a network's request
-budget is reached. The viewport answer carries counts (checked, eligible,
-partial), not the station catalogue, and the browser's few-second discovery
-loop waits while the tab is hidden. A key OpenAQ refuses (a 401, or a 403
-whose answer names the key or account) is not sent upstream again until it
-changes or ten minutes pass; any other 403 fails only that request.
-An unresolved camera never launches a global scan. All views share conservative
-45/minute and 1,800/hour process limits; a shared key's other clients still count.
-
-The route's `at` (ms) asks a past hour (floored to the hour; within the
-current hour it is now, and a time after now is refused). Every pollutant is
-read from OpenAQ's hourly means up to that hour (`sensors/{id}/hours` with
-`datetime_to` at it): the US AQI view folds PM2.5, PM10, O3 and CO hours with
-`aqiStations` as at now, with NO2 and SO2 from their newest hour within six
-hours; a pollutant view shows that hour's means. Readings are aged against the
-hour, and stations that began reporting after it are skipped. An hour within
-three days of now is checked again hourly, as networks file hours late; an
-older hour's stations and means are read once. Each hour asked is a view with
-its own `VIEW_SHARE` under the same process limits.
-
-OpenAQ's selected pollutant uses explicit sensor hourly averages, with period,
-coverage and quality checks. Supported PM2.5, PM10, NO2, O3 and SO2 measurements
-receive a clearly labelled GEV comparison against the European Air Quality Index's
-(EEA) hourly pollutant bands: Good, Fair, Moderate, Poor, Very poor or Extremely
-poor. CO is not in the EEA index: its bands are WHO-based (4, 7, 10, 35 and
-100 mg/m³) and its assessment says so. This is a per-pollutant
-comparison, not an overall station AQI or a local official index. Unknown periods,
-incomplete or flagged hours, unsupported units and unclassified pollutants remain
-neutral and explain why. CO2 concentration is never described as emissions.
-The Weather card is the slim tile card: an Index group of one tile (the US
-AQI) across its row and a Pollutants group of six tiles coloured by band, a
-Stations switch, a ramp legend of
-the view's scale, a one-line HIGHEST IN VIEW list (rank, band colour, value,
-name; the station's method, observation age and provenance are its
-tooltip) and, for a selected station, a header with its name,
-who measures it and how old the reading is. It has no headline, status badge or
-activity guidance; the per-reading `general` and `sensitive` guidance texts
-exist only on the assessment in analyst records. Caches are pollutant-scoped. The list
-and counts exclude stations beyond the globe's
-horizon.
-Each view has one scale for colour, ranking and legend. The default US AQI view
-computes an index per station (`src/layers/airQuality/usAqi.js`): every
-observation provider is asked with `mode: 'aqi'` (OpenAQ from each sensor's
-hourly means for PM2.5, PM10, O3 and CO, asked at most once an hour, and each
-location's `/latest` for NO2 and SO2, within the same budget, cache and
-cancellation; a network with a national snapshot from that snapshot), each
-pollutant is put on its table's averaging period (`nowcast.js`: the PM NowCast,
-EPA's ozone NowCast, CO's 8-hour mean, NO2 and SO2 1-hour values; too few hours
-give no sub-index), a station's plausible values get a sub-index each on
-the EPA breakpoints (Technical Assistance Document, Table 6, PM2.5 as revised in
-2024; ozone's current hourly mean also on the 1-hour rows from 0.125 ppm, the
-higher kept) and the highest one sets its index, category, colour and time.
-Pollutant tiles in the AQI view show each pollutant's newest hourly mean on
-its EEA band. A low-cost sensor (`monitor: false`) gets no US AQI (OpenAQ asks
-nothing of one in that view); pollutant views keep it, its row and header
-marked as a sensor. Values more than three hours older than the
-station's newest value kept are left out, as are implausible ones (above a
-pollutant's ceiling, or PM2.5 more than 1.5 × PM10 + 10 µg/m³: smoke, where PM2.5
-nearly equals PM10, still counts); details name each value left out and why.
-The pollutant views leave a value above the same ceilings unrated (CO's at
-200 mg/m³, so its top band, above 100, stays reachable). Gas
-mixing ratios convert at 25 °C (`units.js`) for both the US AQI and the EEA
-comparison. A pollutant view rates every network's concentration on the
-EEA hourly bands, so every station is coloured, ranked and listed on one
-scale.
-Scale-specific translations: EEA hourly quality and US AQI categories are
-translated independently across legends, tiles, list rows and map labels.
-Source category values are English data; Russian quality and US AQI wording
-keep their own grammatical forms.
-
-### Merging providers
-
-Of two readings of one site within 150 m from different providers
-(`merge.js`), a reference monitor wins over a low-cost sensor, then a rated
-reading, a network's own (direct) reading over an aggregator's copy and the
-newer one take priority; "rated" is `isRatedReading` in `merge.js`. In the
-AQI view, where each reading is a whole station, the kept station takes in
-each pollutant's freshest value from the site's monitors
-(`mergeStationValues`, its source named in `valueSources` and in the
-station's details) and its index is computed from them, so no network's
-pollutants are lost to another's.
+The old OpenAQ acquisition route, provider registration and station display
+have been removed. The source contract is `sources['air-quality-field']`
+(`getManifest`, `getStep`); the public `./layers/air-quality/source` export
+now supplies `createLocalAirQualityFieldSource`, not a station snapshot source.
+The MCP source catalog maps `air-quality-field` to the Air Quality layer.
 
 ### Air-quality model field
 
@@ -6411,10 +6284,11 @@ pollutants and the US AQI on regular grids, one global and an optional finer
 Europe inset (`fieldSource`, `sources['air-quality-field']`; the contract is in
 `src/layers/airQuality/field.js`: `getManifest({ atMs? })` and `getStep(step)`,
 16-bit grids with a per-id scale and 65535 for no data). The stand-alone app has
-none unless one is configured (below), and then shows stations only.
+none unless a native CAMS token or local grid folder is configured (below).
+A model forecast is not a station measurement; no station source is acquired or displayed.
 
-With a field, every view (the US AQI or a pollutant)
-draws that view's field under the stations, in the same bands as the stations:
+With a field, every supported view (the US AQI or a pollutant)
+draws that view's raster on its pollutant or AQI scale:
 each band's colour at its middle, opacity `min(0.82, 0.05 + 0.26 · p)` for scale
 position `p`. It is one `single-image` imagery layer per image on the globe (the
 weather imagery host) and a raised raster shell over photorealistic 3D tiles
@@ -6423,7 +6297,7 @@ weather imagery host) and a raised raster shell over photorealistic 3D tiles
 step replaces the images without a gap or a moment of both (on the globe the new images load
 clear and take the old ones' place in one frame). Its strength follows the
 camera: 0.85 of the painted opacity from 600 km up, fading on a log scale to
-nothing at 60 km (`FIELD_FADE`); below that the map shows stations only and
+nothing at 60 km (`FIELD_FADE`); below that the coarse raster is hidden and
 the card still reads the model. The Europe inset blends into the global field over `blendDeg`
 (default 3°) inside its edge with a smoothstep weight. Where the inset is drawn
 both images carry that blended value, the value the tiles read, so the map's
@@ -6443,27 +6317,58 @@ all steps of the active model run, even while paused. Playback and selected
 pollutants share validated grids and any pending loads; the grid cache is bounded
 at 128 MiB, with failed or evicted steps fetched on demand. Replacing a run or its
 layout, disabling the layer, or destroying it cancels preloading and releases the
-cache. Starting Play or explicitly seeking within a run revalidates its small
-manifest, not every grid; returning to Live refreshes the current step so corrected
-live readings are not hidden by historical caching. The existing next-step painting
+cache. Timeline Play revalidates the small manifest and waits for the complete active-run
+grid archive before advancing; starting the prepared run does not revalidate again.
+Explicitly seeking within a run also revalidates its small manifest, not every grid;
+returning to Live refreshes the current step so corrected
+corrected forecasts are not hidden by historical caching. The existing next-step painting
 still prepares the selected pollutant ahead of playback.
 A time outside the run held asks the host for the run
 covering it (`atMs`), once per three hours of time (a failed ask again after a
-minute); at now a run that no longer covers now is let go. Stations follow
-the timeline when the clock follows the layer: an earlier hour than the
-current one asks each provider for that hour (`atMs`, the hour's start) and
-shows its stations once the provider answered for it, aged against that hour;
-ahead of now no station is drawn (their labels, list and count too), and
-nothing is asked. The card's time line names the model by the manifest's `sourceShort`, else
+minute); at now a run that no longer covers now is let go. The card's time line names the model by the manifest's `sourceShort`, else
 `source`: "updated {age}" at now, "forecast for {time}" ahead of it, the time
 behind it.
 Outside the run, with no run covering the time on its way, one muted line says
-"{source}: no forecast for this time". "Model field unavailable" shows only
-once a manifest has been read: before that a failure may only mean nobody
-configured a field, so the card says nothing.
+"{source}: no forecast for this time". "Model field unavailable" and setup/progress messages are shown even before the first usable forecast.
 Switched off, the layer keeps no grids or images. A manifest's `credit`, when
 it has one, joins the data credits for the session once a run is read. New wording
 from the same source replaces it. CAMS specifies the wording the host supplies.
+
+The standalone native source downloads CAMS global surface PM2.5 and PM10
+forecasts at their native approximately 0.4-degree resolution, without spatial
+sampling or interpolation to a coarser grid. Add the server-only
+`CAMS_ADS_API_KEY` in Provider Settings (CAMS), or the local environment file.
+Create a free [Atmosphere Data Store account/token](https://ads.atmosphere.copernicus.eu/how-to-api)
+and manually accept the [global composition forecast dataset terms](https://ads.atmosphere.copernicus.eu/datasets/cams-global-atmospheric-composition-forecasts).
+The initial ADS job may queue for hours; manifest requests report a pending
+state instead of waiting for the job. Missing tokens, rejected authentication,
+dataset access restrictions, request limits and retrieval failures are displayed
+in the layer, even before its first successful model manifest.
+
+The model's AQI is explicitly labelled **PM-derived forecast AQI**, not an
+all-pollutant regulatory AQI or station NowCast. Each displayed step uses the
+preceding 24-hour mean of PM2.5/PM10, with linear temporal interpolation between
+three-hour forecasts, then the existing US AQI breakpoints. The same-hour
+previous-day run supplies the first averaging window. Missing PM history
+produces a gap, not a falsely low AQI. Gases are not approximated: O3, NO2, SO2
+and CO views are not offered by the native PM source. The optional manifest
+`availableFields` array advertises supported views; older full-field manifests
+remain compatible.
+
+Native acquisition uses the verified latest catalogue run, requests steps
+0–24 every three hours, and shares one background job per refresh. Job IDs
+persist across server restarts without credentials; processing is bounded at
+eight hours, individual HTTP requests/downloads have deadlines and byte caps,
+and ecCodes decoding runs in a cancellable worker. Complete runs are published
+atomically in `.gev-cache/cams-air-quality/`; only the current and previous
+published run are retained. Routine refresh checks occur at most hourly;
+token/terms failures retry after a minute so account setup does not require
+a server restart. A catalogue rollover waits for any previous queued job to
+finish before submitting another; expired job records are retired for the
+next retry. The API token
+is sent only to ADS processing endpoints, never to the download object store.
+Server shutdown stops polling and decoding; a submitted ADS job can finish
+remotely and is resumed on restart. CAMS attribution and CC BY 4.0 are retained.
 
 Development and self-hosting option: `AIR_QUALITY_FIELD_DIR` names a local
 folder of baked grids. It holds `manifest.json` and `<region>/<step>/<id>.u16`,
@@ -6474,15 +6379,12 @@ new folder and swap it in. These are the files that
 the local server serves under `/api/air-quality/field/manifest` and
 `/api/air-quality/field/grid/<global|europe>/<step>/<id>.u16`
 (`server/providers/airQualityField.js`); standalone sources read it through
-`src/layers/airQuality/fieldSource.js`. Unset (the default), the manifest route
-answers `{ unavailable: true, code: 'not_configured' }` and the layer asks once
-and shows stations only; before a manifest was ever read, a page (a static host
+`src/layers/airQuality/fieldSource.js`. An explicit directory takes priority over
+native CAMS acquisition. Without a directory the standalone server uses native
+CAMS, reporting token setup when no token is configured. Other hosts without
+a field route answer `{ unavailable: true, code: 'not_configured' }`, or a page (a static host
 answering every path with its page), a server error or no answer counts the
-same. Only files already in the folder are served; nothing
-is downloaded. The browser gate `scripts/qa-air-quality.mjs` serves a small cut
-of such grids (`src/layers/airQuality/fixtures/field/`, CAMS, CC BY 4.0) to
-check that the field draws, the timeline spans its forecast and a later step
-changes the tiles.
+same. An explicit folder serves only files already baked into it. Field lifecycle, raster rendering and playback are covered by `src/layers/airQuality/field.test.mjs`; native acquisition/decoding is covered by `server/providers/airQualityCams*.test.mjs`.
 
 ## Shared native dropdowns and numeric fields
 

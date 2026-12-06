@@ -178,13 +178,13 @@ export const KEY_SETUP_KEYS = Object.freeze([
     tier: 'free',
   }),
   Object.freeze({
-    id: 'openaq',
-    title: 'OPENAQ', // i18n-ignore: provider product name
+    id: 'cams',
+    title: 'CAMS', // i18n-ignore: provider product name
     unlocks: msg(
-      'Air-quality observations worldwide. Free account key; coverage depends on reporting stations.',
+      'Global PM2.5, PM10 and PM-derived AQI forecast. Free ADS account token; accept the CAMS global forecast dataset terms first. Initial downloads may queue for hours.',
     ),
-    getUrl: 'https://explore.openaq.org/register',
-    envVars: Object.freeze(['OPENAQ_API_KEY']),
+    getUrl: 'https://ads.atmosphere.copernicus.eu/how-to-api',
+    envVars: Object.freeze(['CAMS_ADS_API_KEY']),
     tier: 'free',
   }),
   Object.freeze({

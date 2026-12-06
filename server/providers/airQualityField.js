@@ -3,8 +3,8 @@
 // folder of baked grids (manifest.json, then <region>/<step>/<id>.u16, as
 // src/layers/airQuality/field.js describes them), the layer draws that field
 // and puts its forecast on the timeline. Unset (the default), the manifest
-// route answers "not configured" and the layer shows stations only. Nothing is
-// downloaded: only files already in the folder are served. Bake each new run
+// route uses an injected native CAMS source, or answers "not configured".
+// An explicit folder always wins. Bake each new run
 // into a separate folder and swap it in (a `current` symlink switched to the
 // new folder works: each grid request resolves the folder once and reads the
 // manifest and the grid from that one run). Grids for another run receive 409.
@@ -83,10 +83,11 @@ async function readManifest(root) {
  * The local field routes: `GET manifest` (the folder's manifest.json, or an
  * `unavailable` answer) and `GET grid/<region>/<step>/<id>.u16` (one grid's
  * bytes). Every other path under the route is not found.
- * @param {{dir?: () => string | undefined}} [options]
+ * @param {{dir?: () => string | undefined, cams?: {getDirectory: () => Promise<{directory?: string, issue?: string}>, close: () => void | Promise<void>} | null}} [options]
  */
 export function airQualityFieldProxy({
   dir = () => process.env.AIR_QUALITY_FIELD_DIR,
+  cams = null,
 } = {}) {
   let warned = false;
   const handler = async (req, res) => {
@@ -106,7 +107,18 @@ export function airQualityFieldProxy({
       res.setHeader('Allow', 'GET, HEAD');
       return send(405, { error: 'method_not_allowed' });
     }
-    const configured = String(dir() ?? '').trim();
+    let configured = String(dir() ?? '').trim();
+    if (!configured && cams) {
+      const state = await cams.getDirectory();
+      if (!state.directory)
+        return send(grid ? 404 : 200, {
+          unavailable: true,
+          source: 'CAMS',
+          code: state.issue,
+          reason: 'Native CAMS forecast is not ready',
+        });
+      configured = state.directory;
+    }
     if (!configured)
       return grid
         ? send(404, { error: 'not_configured' })
@@ -189,11 +201,13 @@ export function airQualityFieldProxy({
   };
   return {
     name: 'air-quality-field',
-    configureServer({ middlewares }) {
+    configureServer({ middlewares, httpServer }) {
       middlewares.use(ROUTE, handler);
+      httpServer?.once('close', () => cams?.close());
     },
-    configurePreviewServer({ middlewares }) {
+    configurePreviewServer({ middlewares, httpServer }) {
       middlewares.use(ROUTE, handler);
+      httpServer?.once('close', () => cams?.close());
     },
   };
 }

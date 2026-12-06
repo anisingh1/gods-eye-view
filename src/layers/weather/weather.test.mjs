@@ -1918,6 +1918,47 @@ test('radar and lightning preload their whole advertised history before Play and
   }
 });
 
+test('playback preparation joins unfinished history and primes the next decoded frame', async () => {
+  const h = layerHarness();
+  const history = deferred();
+  let downloads = 0;
+  const primed = [];
+  h.rendering.prefetchHistory = () => {
+    downloads++;
+    return history.promise;
+  };
+  h.rendering.prefetch = async (_manifest, time) => primed.push(time);
+  const initial = h.layer.update();
+  await flush();
+  h.stages.at(-1).finish();
+  await initial;
+  worldClock.seek(Date.parse(times[0]));
+  await flush();
+  h.stages.at(-1).finish();
+  await flush();
+  let ready = false;
+  const preparing = worldClock
+    .preparePlayback({
+      signal: new AbortController().signal,
+    })
+    .then(() => {
+      ready = true;
+    });
+  await flush();
+  assert.equal(ready, false);
+  assert.equal(
+    downloads,
+    1,
+    'Play does not cancel and restart background downloads',
+  );
+  assert.deepEqual(primed, []);
+  history.resolve();
+  await preparing;
+  assert.deepEqual(primed, [times[1]]);
+  assert.equal(worldClock.isPlaying(), false);
+  assert.equal(worldClock.playbackRate(7200), 600);
+});
+
 test('failed history loading does not restart on every frame or unchanged refresh', async (t) => {
   t.mock.method(console, 'warn', () => {});
   const h = layerHarness();

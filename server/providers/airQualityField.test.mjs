@@ -8,9 +8,9 @@ const FIXTURE = fileURLToPath(
   new URL('../../src/layers/airQuality/fixtures/field/', import.meta.url),
 );
 
-function harness(dir, preview = false) {
+function harness(dir, preview = false, cams = null) {
   let handler;
-  const plugin = airQualityFieldProxy({ dir: () => dir });
+  const plugin = airQualityFieldProxy({ dir: () => dir, cams });
   plugin[preview ? 'configurePreviewServer' : 'configureServer']({
     middlewares: {
       use(path, fn) {
@@ -46,6 +46,43 @@ function harness(dir, preview = false) {
   };
 }
 const json = (answer) => JSON.parse(String(answer.body));
+
+test('native fallback exposes pending/setup states and a ready field, while an explicit directory takes priority', async () => {
+  let directory = null;
+  let issue = 'key_required';
+  const cams = {
+    async getDirectory() {
+      return directory ? { directory } : { issue };
+    },
+    close() {},
+  };
+  for (const preview of [false, true]) {
+    const request = harness('', preview, cams);
+    assert.equal(json(await request('/manifest')).source, 'CAMS');
+    assert.equal(json(await request('/manifest')).code, 'key_required');
+    issue = 'pending';
+    assert.equal(json(await request('/manifest')).code, 'pending');
+    directory = FIXTURE;
+    const manifest = json(await request('/manifest'));
+    assert.equal(
+      (
+        await request(
+          `/grid/global/000/pm25.u16?run=${encodeURIComponent(manifest.run)}`,
+        )
+      ).status,
+      200,
+    );
+    directory = null;
+    issue = 'key_required';
+  }
+  const explicit = harness(FIXTURE, false, {
+    getDirectory() {
+      assert.fail('Explicit folder must not contact CAMS');
+    },
+    close() {},
+  });
+  assert.equal(json(await explicit('/manifest')).run, '2026-11-20T00:00:00Z');
+});
 
 test('without AIR_QUALITY_FIELD_DIR the field route says it is not configured', async () => {
   for (const preview of [false, true]) {

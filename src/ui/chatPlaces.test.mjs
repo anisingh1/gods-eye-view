@@ -73,6 +73,38 @@ function transportHarness(loadTransportDetails, onDrawingChange) {
   };
 }
 
+test('place pins use sharp category glyphs instead of numbered low-resolution images', () => {
+  const h = transportHarness();
+  try {
+    h.places.show({
+      tool: 'search_places',
+      data: { rows: [
+        { id: 'airport', name: 'Airport', type: 'airport', lat: 28, lon: 77 },
+        { id: 'international', name: 'International Airport', type: 'international_airport', lat: 28.1, lon: 77 },
+        { id: 'rail', name: 'Station', type: 'train_station', lat: 28.2, lon: 77 },
+        { id: 'hotel', name: 'Hotel', type: 'lodging', lat: 28.3, lon: 77 },
+        { id: 'unknown', name: 'Unclassified', type: 'point_of_interest', lat: 28.4, lon: 77 },
+        { id: 'missing', name: 'No category', lat: 28.5, lon: 77 },
+      ] },
+    });
+    const image = (id) => h.icons.get(`chat-places:${id}`).image;
+    assert.equal(image('airport'), image('international'));
+    assert.notEqual(image('airport'), image('rail'));
+    assert.notEqual(image('rail'), image('hotel'));
+    assert.equal(image('unknown'), image('missing'));
+    for (const pin of h.icons.values()) {
+      const svg = decodeURIComponent(pin.image.split(',')[1]);
+      assert.match(svg, /width="96" height="126" viewBox="0 0 32 42"/);
+      assert.doesNotMatch(svg, /<text/);
+      assert.deepEqual(pin.size, [32, 42], 'raster detail does not enlarge the pin');
+    }
+    h.click('airport');
+    assert.equal(h.shown().label, 'Airport');
+  } finally {
+    h.destroy();
+  }
+});
+
 test('the user map layer clears future registered content alongside search pins without touching data layers', () => {
   let state;
   const h = transportHarness(null, (next) => {

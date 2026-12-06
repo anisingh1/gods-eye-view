@@ -310,9 +310,11 @@ clock, the catalog's `weatherClock`, follows the world clock (`gods-eye-view/tim
 and has no time controls of its own: move time with the world clock's `seek`,
 `play`, `pause` and `goLive` (`weatherClock.world` is the one it follows).
 The bottom timeline has no Live button or speed selector: each press of Play that starts or
-resumes historical playback sets two world hours per real second (rate 7200),
+resumes historical playback requests two world hours per real second (rate 7200),
 or six hours per real second (rate 21600) while EUMETSAT Satellite clouds is
-enabled. Switching cloud sources during playback updates the rate immediately.
+enabled. Dense weather observations cap that rate to at least 500 ms per
+advertised frame so decoding and rendering can keep ahead. Switching cloud
+sources during playback updates the rate immediately.
 At the end (including Live on a track ending at now), Play restarts from the
 beginning; elsewhere it plays from the current cursor.
 Seeking on the timeline preserves playback: a running track continues from the
@@ -336,7 +338,15 @@ in a per-layer, 25-frame/100 MiB cache, separate from the smaller decoded-canvas
 caches. Completed preloads and subsequent replays reuse those bytes without
 additional image API calls; frames not yet loaded (or evicted) still require
 acquisition. Disable or source changes clear the cache and cancel preloads.
-Preload failures are reported and missing frames can load on demand.
+Rain radar and Lightning density also preload their advertised history, including
+the current view's requested detail tiles or shell detail window. Air Quality
+warms all validated grids of its active model run in a separate 128 MiB cache.
+Timeline Play waits for these archives, the selected frame and the next decoded
+weather frame before starting. It shows a cancellable preparation status and
+reports an error rather than starting with an incomplete or oversized archive.
+Layers enabled during preparation are included before Play starts. Replays reuse
+compressed weather data and model grids; not every decoded image or GPU texture
+is retained. A changed camera view or source can still require new data.
 The satellite row shows loading only until its first successful frame; historical
 frame loads retain frame-loading holds and diagnostics without toggling the row's
 loading status. Hosts can still set rates through the world-clock API.
@@ -344,6 +354,12 @@ loading status. Hosts can still set rates through the world-clock API.
 A layer gives the world clock's timeline the time it can show with
 `worldClock.register({ id, coverage })` (`gods-eye-view/time`), which returns
 the unregister; call `worldClock.coverageChanged()` when that time changes.
+Sources may also provide `preparePlayback({ signal })` and `maxPlaybackRate`.
+The timeline awaits preparation of followed sources with coverage. Hosts using
+the low-level clock controls should likewise await
+`worldClock.preparePlayback({ signal })` before calling
+`worldClock.play({ rate: worldClock.playbackRate(requestedRate), continuous: true })`.
+The low-level `play` remains synchronous and does not prepare data itself.
 `coverage()` returns null while the layer has none, or
 `{ start, end, marks? }` in epoch ms. `marks` are the moments worth going to,
 drawn as ticks the timeline's arrow keys step to and a tap on or within 6 px of

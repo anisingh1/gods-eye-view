@@ -9,7 +9,7 @@ import { AMBIENT_CARD_COLLISION_CAPACITY } from './worldOverlay.js';
 
 import { RADIO_OVERLAY_COHORT_LIMIT } from '../data/radio.js';
 import { CABLE_REFERENCE_LABEL_WINNER_CAP } from '../layers/submarineCables/index.js';
-import { AIR_QUALITY_OVERLAY_COHORT_LIMIT } from '../layers/airQuality/model.js';
+
 import { isCalibratedAllocationRuntime } from '../../scripts/run-unit-tests.mjs';
 
 /** GC-bracketed steady-frame budgets for retained overlay sources and detection. */
@@ -76,23 +76,6 @@ const WORKLOADS = [
     entries: CABLE_REFERENCE_LABEL_WINNER_CAP,
     candidates: CABLE_REFERENCE_LABEL_WINNER_CAP,
     maxBytesPerFrame: 19_000,
-    saturated: true,
-  },
-  {
-    // The air-quality station cohort on its own. Measured standalone rather
-    // than stacked on the Phase-5 host (the submarine-cable precedent): these
-    // stations are sparse and, with the single registered provider,
-    // continental, so what matters is its own cohort cost.
-    //
-    // Re-measured against the current worker: median 3,900 B/frame, max 4,114,
-    // and 85.7 B/candidate at the ceiling — inside the shared 154 B/candidate
-    // bound, so no per-source exception is taken. The 5,200 frame budget
-    // carries 26.4% headroom over the measured maximum.
-    name: 'with the air-quality station cohort live',
-    profile: 'air-quality',
-    entries: AIR_QUALITY_OVERLAY_COHORT_LIMIT,
-    candidates: AIR_QUALITY_OVERLAY_COHORT_LIMIT,
-    maxBytesPerFrame: 5_200,
     saturated: true,
   },
 ];
