@@ -223,6 +223,12 @@ export function createWeatherClock({
       if (!destroyed)
         uncover = world.register({
           id: product.id,
+          preparePlayback: (options) => product.preparePlayback?.(options),
+          get maxPlaybackRate() {
+            const times = timesFor(product).map(Date.parse);
+            const gaps = times.slice(1).map((time, i) => time - times[i]);
+            return gaps.length ? Math.min(...gaps) / 500 : Infinity;
+          },
           coverage: () => {
             const times = timesFor(product);
             return times.length
@@ -271,6 +277,7 @@ export function createWeatherClock({
       return Promise.resolve(true);
     },
     getState,
+    whenSettled: () => pending ?? Promise.resolve(),
     subscribe(listener) {
       if (!destroyed) listeners.add(listener);
       return () => listeners.delete(listener);

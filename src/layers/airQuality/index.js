@@ -25,6 +25,8 @@ import {
   sampleField,
 } from './field.js';
 import { createFieldDrawing } from './fieldDrawing.js';
+import { createFieldHistory } from './fieldHistory.js';
+import { waitForSignal } from '../../sources/requestDeadline.js';
 import {
   isTrackingClickGesture,
   isTrackingSelectionGesture,
@@ -432,6 +434,7 @@ export function createAirQualityLayer({
    * the step loaded (`data`), what is being asked, and whether the host has
    * no field to give (`absent`). See `syncField`.
    */
+  const fieldHistory = fieldSource ? createFieldHistory(fieldSource) : null;
   const field = {
     manifest: null,
     /** What the request in flight asks for: 'now', or a time's three-hour bucket. */
@@ -458,6 +461,10 @@ export function createAirQualityLayer({
     manifestRequest: null,
     stepRequest: null,
     aheadRequest: null,
+    historyRequest: null,
+    historyKey: null,
+    clockJumps: clock.getState().jumps,
+    wasPlaying: clock.isPlaying(),
     ahead: null,
     failedAhead: null,
     /** When each ask may be made again: 'now', or a time's three hours. */
@@ -1696,7 +1703,31 @@ export function createAirQualityLayer({
   const syncClock = () => {
     const on = fieldOn();
     // Registered once a field is first on the map; off, it covers no time.
-    if (on && !uncover) uncover = clock.register({ id: CLOCK_ID, coverage });
+    if (on && !uncover)
+      uncover = clock.register({
+        id: CLOCK_ID,
+        coverage,
+        preparePlayback: async ({ signal }) => {
+          if (!_enabled || !field.manifest) return;
+          if (shownStep() !== null) {
+            askManifest(true);
+            await waitForSignal(field.manifestPromise, signal);
+            if (field.manifestFailed || !field.manifest)
+              throw new Error('Air-quality model unavailable for playback');
+          }
+          let key;
+          do {
+            syncField();
+            key = fieldHistory.getKey();
+            await waitForSignal(fieldHistory.preload({ signal }), signal);
+            if (field.stepRequest)
+              await waitForSignal(field.stepRequest.promise, signal);
+          } while (_enabled && key !== fieldHistory.getKey());
+          if (shownStep() !== null && !fieldReady())
+            throw new Error('Air-quality step unavailable for playback');
+          field.preparedKey = key;
+        },
+      });
     if (on && !releaseHold) releaseHold = clock.hold(CLOCK_ID);
     else if (!on && releaseHold) {
       releaseHold();
@@ -1727,6 +1758,10 @@ export function createAirQualityLayer({
 
   /** Let go of the run held, and of its step. */
   const dropRun = () => {
+    field.historyRequest?.abort();
+    field.historyRequest = null;
+    field.historyKey = null;
+    fieldHistory?.clear();
     cancelAhead();
     fieldDrawing?.forget();
     field.manifest = null;
@@ -1765,7 +1800,7 @@ export function createAirQualityLayer({
    * layer's time, the run covering it (`atMs`), once per three hours of it.
    * A failed ask is tried again after `FIELD_RETRY_MS`.
    */
-  const askManifest = () => {
+  const askManifest = (refresh = false) => {
     if (field.absent || !_enabled) return;
     const live = liveTime();
     const time = layerTime();
@@ -1775,7 +1810,14 @@ export function createAirQualityLayer({
       held.run !== field.goneRun &&
       fieldStepAt(held, time) !== null;
     // Nothing to ask away from now inside the run held.
-    const want = live ? 'now' : covered ? null : bucketOf(time);
+    const want = live ? 'now' : covered && !refresh ? null : bucketOf(time);
+    if (
+      field.manifestRequest &&
+      covered &&
+      !refresh &&
+      field.manifestWant === bucketOf(time)
+    )
+      return;
     if (field.manifestRequest) {
       if (field.manifestWant === want) return;
       // Playing on, an ask for an earlier time stays: an archive may answer
@@ -1794,6 +1836,7 @@ export function createAirQualityLayer({
       field.asks.delete(field.manifestWant);
     }
     if (want === null) return;
+    if (refresh) field.asks.delete(want);
     if (Date.now() < (field.asks.get(want) ?? 0)) return;
     // Only the recent spans are remembered.
     if (field.asks.size > 64) field.asks.clear();
@@ -1802,7 +1845,7 @@ export function createAirQualityLayer({
     field.manifestRequest = request;
     field.manifestWant = want;
     field.manifestJumps = clock.getState().jumps;
-    Promise.resolve()
+    field.manifestPromise = Promise.resolve()
       .then(() =>
         fieldSource.getManifest({
           signal: request.signal,
@@ -1836,6 +1879,11 @@ export function createAirQualityLayer({
         const relaid =
           !replaced && fieldLayout(field.manifest) !== fieldLayout(manifest);
         field.manifest = manifest;
+        if (replaced || relaid) {
+          field.historyRequest?.abort();
+          field.historyRequest = null;
+          field.historyKey = null;
+        }
         if (relaid) cancelAhead();
         // A span answered by the run let go may be asked again; a failed one keeps its wait.
         if (replaced) {
@@ -1918,9 +1966,9 @@ export function createAirQualityLayer({
       held: false,
       controller: new AbortController(),
     };
-    Promise.resolve()
+    request.promise = Promise.resolve()
       .then(() =>
-        fieldSource.getStep(step, {
+        fieldHistory.getStep(step, {
           signal: request.controller.signal,
           run: request.run,
         }),
@@ -2056,6 +2104,33 @@ export function createAirQualityLayer({
     field.aheadRequest = startStep(manifest, next);
   };
 
+  const warmFieldHistory = () => {
+    if (!_enabled || !fieldReady() || field.goneRun === field.manifest.run)
+      return;
+    const key = fieldHistory.getKey();
+    if (field.historyKey === key) return;
+    field.historyRequest?.abort();
+    const controller = new AbortController();
+    field.historyRequest = controller;
+    field.historyKey = key;
+    const held = field.manifest;
+    void fieldHistory.preload({ signal: controller.signal }).catch((error) => {
+      if (controller.signal.aborted || field.historyRequest !== controller)
+        return;
+      console.warn(
+        '[Data:AirQuality] Model field history preload failed:',
+        error,
+      );
+      if (error.errors?.some((cause) => cause?.code === 'run_changed')) {
+        controller.abort();
+        field.goneRun = held.run;
+        field.asks.delete('now');
+        field.asks.delete(bucketOf(layerTime()));
+        syncField();
+      }
+    });
+  };
+
   /** Load the step the layer's time shows, adopting a prefetch if available. */
   const askStep = () => {
     const manifest = field.manifest;
@@ -2155,15 +2230,17 @@ export function createAirQualityLayer({
    * go once expired), the clock's registration and hold, the run and step to
    * load, what is drawn, and whether the stations show (only at now).
    */
-  const syncField = () => {
+  const syncField = (refreshManifest = false) => {
     if (!fieldSource || syncing) return;
     syncing = true;
     try {
       expireRun();
+      if (field.manifest) fieldHistory.setManifest(field.manifest);
       syncClock();
-      askManifest();
+      askManifest(refreshManifest);
       askStep();
       drawField();
+      warmFieldHistory();
       askAhead();
       clockKey = clockState();
       syncVisibility();
@@ -2179,17 +2256,37 @@ export function createAirQualityLayer({
    */
   const onClock = () => {
     if (!_enabled || syncing) return;
+    const state = clock.getState();
+    const refreshManifest = Boolean(
+      field.manifest &&
+      fieldStepAt(field.manifest, layerTime()) !== null &&
+      (state.jumps !== field.clockJumps ||
+        (state.playing &&
+          !field.wasPlaying &&
+          field.preparedKey !== fieldHistory?.getKey())),
+    );
+    if (state.playing && !field.wasPlaying) field.preparedKey = null;
+    field.clockJumps = state.jumps;
+    field.wasPlaying = state.playing;
+    const returned = liveTime() && !field.wasLive;
+    if (returned && field.manifest) {
+      field.historyRequest?.abort();
+      field.historyKey = null;
+      fieldHistory.invalidate(shownStep());
+      field.data = null;
+      cancelAhead();
+    }
     followTime();
     if (field.absent) return;
     // Play began while the step was loading: hold the clock for it too, once.
     if (field.stepRequest && !field.stepRequest.held)
       field.stepRequest.held = waitForStep();
-    if (clockState() === clockKey) {
+    if (clockState() === clockKey && !refreshManifest && !returned) {
       askAhead();
       return;
     }
     // A new step must adopt its prefetch before askAhead chooses its successor.
-    syncField();
+    syncField(refreshManifest);
     followView();
     notify();
   };
@@ -2204,6 +2301,10 @@ export function createAirQualityLayer({
     field.asks.clear();
     cancelStep();
     field.data = null;
+    field.historyRequest?.abort();
+    field.historyRequest = null;
+    field.historyKey = null;
+    fieldHistory?.clear();
     cancelAhead();
     fieldDrawing?.dispose();
     drawnField = null;

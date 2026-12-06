@@ -31,9 +31,19 @@ const EUMETSAT_PLAYBACK_RATE = 21_600;
 export const useWorldTimeStore = defineStore('gev-world-time', () => {
   let satelliteProduct = null;
   const playbackRate = () =>
-    satelliteProduct === 'clouds-eumetsat'
-      ? EUMETSAT_PLAYBACK_RATE
-      : PLAYBACK_RATE;
+    worldClock.playbackRate(
+      satelliteProduct === 'clouds-eumetsat'
+        ? EUMETSAT_PLAYBACK_RATE
+        : PLAYBACK_RATE,
+    );
+  const preparing = shallowRef(false);
+  const playbackError = shallowRef(null);
+  let preparation = null;
+  const cancelPreparation = () => {
+    preparation?.abort();
+    preparation = null;
+    preparing.value = false;
+  };
   // Cloud history ends at the newest available observation, not the wall clock.
   const cloudTimeline = () => worldClock.follows('weather-satellite');
   const reach = () => {
@@ -131,6 +141,7 @@ export const useWorldTimeStore = defineStore('gev-world-time', () => {
   });
   syncTicker();
   onScopeDispose(() => {
+    cancelPreparation();
     unsubscribe();
     if (ticker !== null) clearInterval(ticker);
     ticker = null;
@@ -138,6 +149,8 @@ export const useWorldTimeStore = defineStore('gev-world-time', () => {
 
   return {
     time,
+    preparing,
+    playbackError,
     setSatelliteProduct(product) {
       if (satelliteProduct === product) return;
       satelliteProduct = product;
@@ -152,22 +165,53 @@ export const useWorldTimeStore = defineStore('gev-world-time', () => {
      * runs the clock itself: weather follows the time frame by frame like
      * every other layer the track covers.
      */
-    togglePlay() {
+    async togglePlay() {
+      if (preparing.value) {
+        cancelPreparation();
+        return;
+      }
       const { playing, live, timeMs } = worldClock.getState();
       if (playing) return worldClock.pause();
       const covered = reach();
       if (!covered) return;
       if (timeMs >= covered.end || (live && endsAtNow(covered)))
         worldClock.seek(covered.start);
-      worldClock.play({ rate: playbackRate(), continuous: true });
+      const controller = new AbortController();
+      preparation = controller;
+      preparing.value = true;
+      playbackError.value = null;
+      try {
+        const pending = worldClock.preparePlayback({
+          signal: controller.signal,
+        });
+        if (pending) await pending;
+        controller.signal.throwIfAborted();
+        if (
+          preparation === controller &&
+          worldClock.getState().supported &&
+          reach()
+        )
+          worldClock.play({ rate: playbackRate(), continuous: true });
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          playbackError.value = error.message;
+          console.error('Playback preparation failed:', error);
+        }
+      } finally {
+        if (preparation === controller) cancelPreparation();
+      }
     },
-    goLive: () => worldClock.goLive(),
+    goLive() {
+      cancelPreparation();
+      worldClock.goLive();
+    },
     /**
      * Scrub to `ms`, preserving play or pause; at now, return to live.
      * How near now counts as now goes by `length`, the stretch the track
      * shows, all of the span unless it is zoomed.
      */
     scrub(ms, length) {
+      cancelPreparation();
       const span = time.value.span;
       length ??= span ? span.end - span.start : 0;
       if (nearNow(ms, length)) {

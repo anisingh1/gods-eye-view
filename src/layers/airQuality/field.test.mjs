@@ -802,6 +802,9 @@ test('with a field the layer registers its span with the world clock', async () 
   // The step shown is the one nearest now, from the run the manifest names.
   assert.deepEqual(host.calls.step, [
     { step: 6, run: new Date(host.run).toISOString() },
+    { step: 0, run: new Date(host.run).toISOString() },
+    { step: 3, run: new Date(host.run).toISOString() },
+    { step: 24, run: new Date(host.run).toISOString() },
   ]);
   // Off, the layer lets the clock go; on again, it follows it again.
   layer.disable();
@@ -814,6 +817,68 @@ test('with a field the layer registers its span with the world clock', async () 
   layer.destroy();
   assert.equal(clock.coverage(), null);
   assert.equal(clock.follows('air-quality'), false);
+});
+
+test('all Air Quality steps preload while paused and repeated playback reuses them', async (t) => {
+  const host = hostField();
+  const { layer, clock } = fieldHarness({ fieldSource: host.source });
+  t.after(() => layer.destroy());
+  await layer.update();
+  await settle();
+  assert.equal(clock.isPlaying(), false);
+  assert.deepEqual(
+    host.calls.step.map(({ step }) => step),
+    [6, 0, 3, 24],
+  );
+  clock.play({ rate: 3600, continuous: true });
+  for (let replay = 0; replay < 2; replay++) {
+    for (const step of [0, 3, 6, 24]) {
+      clock.seek(host.run + step * HOUR);
+      await settle();
+      assert.equal(clock.getState().buffering, false);
+    }
+  }
+  assert.equal(
+    host.calls.step.length,
+    4,
+    'cached steps need no additional grid reads',
+  );
+  layer.disable();
+  layer.enable();
+  await layer.update();
+  await settle();
+  assert.equal(host.calls.step.length, 8, 'disable releases the history');
+});
+
+test('losing a model run cancels outstanding history acquisitions', async (t) => {
+  const host = hostField();
+  const signals = [];
+  let unavailable = false;
+  const source = {
+    async getManifest(options) {
+      if (unavailable)
+        throw Object.assign(new Error('Model field not configured'), {
+          code: 'not_configured',
+        });
+      return host.source.getManifest(options);
+    },
+    getStep(step, options) {
+      if (step === 6) return host.source.getStep(step, options);
+      signals.push(options.signal);
+      return new Promise(() => {});
+    },
+  };
+  const { layer, clock } = fieldHarness({ fieldSource: source });
+  t.after(() => layer.destroy());
+  await layer.update();
+  await settle();
+  assert.ok(signals.length >= 2);
+  assert.ok(signals.every((signal) => !signal.aborted));
+  unavailable = true;
+  clock.play({ rate: 3600, continuous: true });
+  await settle();
+  assert.ok(signals.every((signal) => signal.aborted));
+  assert.equal(clock.coverage(), null);
 });
 
 test('the manifest credit joins the data credits, as written and escaped', async () => {
@@ -1227,7 +1292,7 @@ test('replacing a manifest releases the previous run’s painted images', async 
     t.mock.timers.tick(11 * 60_000);
     await layer.update();
     await settle();
-    assert.equal(host.calls.step.at(-1).step, 6);
+    assert.equal(host.calls.step.find(({ step }) => step === 6).step, 6);
     assert.equal(count(), expected);
   }
 });
@@ -1369,13 +1434,13 @@ test('while playing, the next step is fetched and painted ahead', async (t) => {
   await settle();
   assert.deepEqual(
     host.calls.step.map(({ step }) => step),
-    [6],
+    [6, 0, 3, 24],
   );
   moveTo(1_000_000);
   await settle();
   assert.deepEqual(
     host.calls.step.map(({ step }) => step),
-    [6, 24],
+    [6, 0, 3, 24],
   );
   assert.equal(count(), 2);
   const shown = live().map(({ spec }) => spec.image);
@@ -1390,7 +1455,7 @@ test('while playing, the next step is fetched and painted ahead', async (t) => {
   assert.equal(count(), 4);
   assert.deepEqual(
     host.calls.step.map(({ step }) => step),
-    [6, 24],
+    [6, 0, 3, 24],
   );
   assert.ok(live().every(({ spec }) => !shown.includes(spec.image)));
 });
@@ -1414,7 +1479,7 @@ test('while the timeline plays the clock waits for the next step, at most 20 s',
   await settle();
   assert.deepEqual(
     host.calls.step.map(({ step }) => step),
-    [6, 24],
+    [6, 0, 3, 24],
   );
   assert.equal(clock.getState().buffering, true);
   t.mock.timers.tick(19_000);
@@ -1536,7 +1601,7 @@ test('switched off, the layer lets go of the loaded step; on again it loads it a
   await settle();
   assert.deepEqual(
     host.calls.step.map(({ step }) => step),
-    [6, 6],
+    [6, 0, 3, 24, 6, 0, 3, 24],
   );
   assert.equal(
     layer.getRowControls().sublists[0].subtitle,

@@ -254,6 +254,27 @@ export function createWorldClock({
     isLive: () => live,
     isPlaying: () => playing,
     getRate: () => rate,
+    preparePlayback({ signal }) {
+      const tasks = [...sources]
+        .filter(
+          ({ source }) =>
+            isFollowed(source.id) &&
+            spanOf(source) &&
+            typeof source.preparePlayback === 'function',
+        )
+        .map(({ source }) => source.preparePlayback({ signal }));
+      return tasks.length
+        ? Promise.all(tasks).then(() => signal.throwIfAborted())
+        : null;
+    },
+    playbackRate(limit) {
+      for (const { source } of sources) {
+        if (!isFollowed(source.id) || !spanOf(source)) continue;
+        const next = source.maxPlaybackRate;
+        if (Number.isFinite(next) && next > 0) limit = Math.min(limit, next);
+      }
+      return limit;
+    },
 
     /** Hold the world at `ms`; a playing clock plays on from there. */
     seek(ms) {

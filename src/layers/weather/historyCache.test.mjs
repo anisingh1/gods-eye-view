@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWeatherHistoryCache } from './historyCache.js';
-import { weatherImageUrl } from './source.js';
+import { weatherImageUrl, weatherTileUrl } from './source.js';
 
 const times = Array.from({ length: 25 }, (_, i) =>
   new Date(Date.UTC(2026, 11, 1, i * 3)).toISOString(),
@@ -11,6 +11,45 @@ const size = { width: 2048, height: 1024 };
 const url = (time) => weatherImageUrl(snapshot.product, time, size);
 const signal = () => new AbortController().signal;
 const turn = () => new Promise((resolve) => setImmediate(resolve));
+
+test('radar and lightning retain full images, detail windows and tiles for repeated playback', async () => {
+  for (const product of ['radar', 'lightning']) {
+    const calls = [];
+    const cache = createWeatherHistoryCache({
+      timeoutMs: 1000,
+      fetchImpl: async (url) => {
+        calls.push(url);
+        return new Response(new Uint8Array([1, 2]));
+      },
+    });
+    const urls = times.slice(0, 13).flatMap((time) => [
+      weatherImageUrl(product, time),
+      weatherImageUrl(product, time, undefined, {
+        west: -110,
+        south: 30,
+        east: -100,
+        north: 35,
+      }),
+      weatherTileUrl(product, time, { size: 256 })
+        .replace('{z}', '6')
+        .replace('{x}', '27')
+        .replace('{y}', '19'),
+    ]);
+    await cache.preloadUrls(urls, { signal: signal() });
+    for (let replay = 0; replay < 2; replay++)
+      for (const url of urls)
+        assert.deepEqual(
+          new Uint8Array(await (await cache.fetch(url)).arrayBuffer()),
+          new Uint8Array([1, 2]),
+        );
+    assert.equal(
+      calls.length,
+      urls.length,
+      'playback reuses every warmed representation',
+    );
+    cache.clear();
+  }
+});
 
 test('enabling can preload the whole archive with two workers and replay twice without any more API calls', async () => {
   let calls = 0,

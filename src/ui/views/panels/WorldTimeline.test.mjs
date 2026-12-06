@@ -78,6 +78,77 @@ test('the timeline shows live, and plays, pauses and goes back', async (t) => {
   assert.equal(bar().querySelector('.world-timeline-live'), null);
 });
 
+test('Play waits for complete preparation and uses the followed layer pacing limit', async (t) => {
+  const bar = mount(t);
+  const at = Date.now();
+  let ready;
+  const loaded = new Promise((resolve) => { ready = resolve; });
+  const release = worldClock.hold('prepared-weather');
+  const unregister = worldClock.register({
+    id: 'prepared-weather',
+    coverage: () => ({ start: at - 3600_000, end: at }),
+    maxPlaybackRate: 600,
+    preparePlayback: () => loaded,
+  });
+  t.after(() => { unregister(); release(); });
+  worldClock.seek(at - 3600_000);
+  await nextTick();
+  bar().querySelector('.world-timeline-play').click();
+  await nextTick();
+  assert.equal(worldClock.isPlaying(), false);
+  assert.match(bar().querySelector('[role=status]').textContent, /Loading historical/);
+  ready();
+  await new Promise((resolve) => setImmediate(resolve));
+  await nextTick();
+  assert.equal(worldClock.isPlaying(), true);
+  assert.equal(worldClock.getRate(), 600);
+  assert.equal(bar().querySelector('[role=status]'), null);
+});
+
+test('cancelling preparation prevents a late completion from starting Play', async (t) => {
+  const bar = mount(t);
+  const at = Date.now();
+  let ready;
+  const loaded = new Promise((resolve) => { ready = resolve; });
+  const release = worldClock.hold('cancelled-weather');
+  const unregister = worldClock.register({
+    id: 'cancelled-weather',
+    coverage: () => ({ start: at - 3600_000, end: at }),
+    preparePlayback: () => loaded,
+  });
+  t.after(() => { unregister(); release(); });
+  await nextTick();
+  const button = bar().querySelector('.world-timeline-play');
+  button.click();
+  await nextTick();
+  assert.equal(button.getAttribute('aria-label'), 'Cancel');
+  button.click();
+  ready();
+  await new Promise((resolve) => setImmediate(resolve));
+  await nextTick();
+  assert.equal(worldClock.isPlaying(), false);
+  assert.equal(button.getAttribute('aria-label'), 'Play');
+});
+
+test('an incomplete archive is shown as an error instead of starting stalled playback', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const bar = mount(t);
+  const at = Date.now();
+  const release = worldClock.hold('failed-weather');
+  const unregister = worldClock.register({
+    id: 'failed-weather',
+    coverage: () => ({ start: at - 3600_000, end: at }),
+    preparePlayback: async () => { throw new Error('History exceeds cache budget'); },
+  });
+  t.after(() => { unregister(); release(); });
+  await nextTick();
+  bar().querySelector('.world-timeline-play').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  await nextTick();
+  assert.equal(worldClock.isPlaying(), false);
+  assert.match(bar().querySelector('[role=alert]').textContent, /cache budget/);
+});
+
 test('the timeline hides while no layer with time to show is on', async (t) => {
   const bar = mount(t);
   const at = Date.UTC(2026, 9, 30, 6, 15, 42);

@@ -1821,7 +1821,10 @@ test('retired satellite modes keep Clouds only without changing history or lates
   assert.equal(h.stages.length, 2, 'retired modes do not restage history');
   assert.equal(h.stages[1].infrared, 100);
   assert.equal(h.layer.getParams().infrared, 100);
-  assert.deepEqual(h.layer.getRowControls().chips.map(({ id }) => id), ['source-clouds', 'source-clouds-eumetsat']);
+  assert.deepEqual(
+    h.layer.getRowControls().chips.map(({ id }) => id),
+    ['source-clouds', 'source-clouds-eumetsat'],
+  );
   assert.equal(h.layer.getDiagnostics().followLatest, false);
   assert.equal(h.layer.getDiagnostics().time, times[1]);
   h.layer.setParams({ infrared: 'invalid' });
@@ -1841,7 +1844,10 @@ test('satellite loading status is initial-only while historical frames still rep
   await flush();
   assert.equal(h.layer.getDiagnostics().loading, true);
   assert.equal(h.layer.getStats().loading, false);
-  assert.notEqual(h.layer.getRowControls().summary.status, 'Loading next frame…');
+  assert.notEqual(
+    h.layer.getRowControls().summary.status,
+    'Loading next frame…',
+  );
   assert.doesNotMatch(h.layer.getRowControls().info, / · loading/);
   h.stages.at(-1).finish();
   await flush();
@@ -1870,7 +1876,11 @@ test('satellite history starts preloading after its first image, not Play, and s
   await flush();
   h.stages.at(-1).finish();
   await refresh;
-  assert.equal(requests.length, 1, 'unchanged metadata does not restart preloading');
+  assert.equal(
+    requests.length,
+    1,
+    'unchanged metadata does not restart preloading',
+  );
   h.layer.setParams({ product: 'clouds-eumetsat' });
   assert.equal(requests[0].signal.aborted, true);
   await flush();
@@ -1880,6 +1890,142 @@ test('satellite history starts preloading after its first image, not Play, and s
   h.layer.disable();
   assert.equal(requests[1].signal.aborted, true);
   h.layer.destroy();
+});
+
+test('radar and lightning preload their whole advertised history before Play and cancel on disable', async () => {
+  for (const [id, product] of [
+    ['weather-radar', 'radar'],
+    ['weather-lightning', 'lightning'],
+  ]) {
+    const requests = [];
+    const h = layerHarness({
+      id,
+      feed: { getSnapshot: async () => ({ ...snapshot, product }) },
+    });
+    h.rendering.prefetchHistory = async (manifest, { signal }) =>
+      requests.push({ manifest, signal });
+    const initial = h.layer.update();
+    await flush();
+    assert.equal(requests.length, 0, 'the initial frame is loaded first');
+    h.stages.at(-1).finish();
+    await initial;
+    assert.equal(worldClock.isPlaying(), false);
+    assert.deepEqual(requests[0].manifest.times, times);
+    assert.equal(requests[0].manifest.product, product);
+    h.layer.disable();
+    assert.equal(requests[0].signal.aborted, true);
+    h.layer.destroy();
+  }
+});
+
+test('failed history loading does not restart on every frame or unchanged refresh', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const h = layerHarness();
+  let requests = 0;
+  let view = 'initial';
+  h.rendering.getHistoryKey = () => view;
+  h.rendering.prefetchHistory = async () => {
+    requests++;
+    throw new Error('history temporarily unavailable');
+  };
+  for (let refresh = 0; refresh < 3; refresh++) {
+    const update = h.layer.update();
+    await flush();
+    h.stages.at(-1).finish();
+    await update;
+    await flush();
+  }
+  assert.equal(requests, 1);
+  assert.equal(h.layer.getDiagnostics().time, snapshot.latest);
+  assert.match(h.layer.getRowControls().info, /could not be preloaded/);
+  view = 'refined';
+  const update = h.layer.update();
+  await flush();
+  h.stages.at(-1).finish();
+  await update;
+  await flush();
+  assert.equal(requests, 2, 'a changed viewport can warm its own history');
+});
+
+test('globe history preloads requested detail tiles and the displayed tile hook reuses them', async () => {
+  const calls = [];
+  const h = renderingHarness({
+    fetchImpl: async (url) => {
+      calls.push(url);
+      return new Response(new Uint8Array([1]));
+    },
+  });
+  const initial = h.rendering.setFrame(snapshot, snapshot.latest);
+  const tile = deferred();
+  h.providers[0].response = tile;
+  const loaded = h.providers[0].requestImage(27, 19, 6, {});
+  tile.resolve({});
+  await loaded;
+  h.settle();
+  assert.equal(await initial, true);
+  await h.rendering.prefetchHistory(snapshot, {
+    signal: new AbortController().signal,
+  });
+  assert.ok(
+    calls.some((url) => url.includes('z=6&x=27&y=19')),
+    'actual detail is warmed, not just level-zero tiles',
+  );
+  const count = calls.length;
+  for (const time of times) {
+    const showing = h.rendering.setFrame(snapshot, time);
+    const { spec } = h.providers.at(-1);
+    assert.equal(typeof spec.fetchTile, 'function');
+    for (const level of [0, 6]) {
+      const tile = { x: level ? 27 : 0, y: level ? 19 : 0, level };
+      await h.layers.at(-1).request(tile, () =>
+        spec.fetchTile({
+          tile,
+          signal: new AbortController().signal,
+        }),
+      );
+    }
+    h.settle();
+    assert.equal(await showing, true);
+    h.settle();
+  }
+  assert.equal(
+    calls.length,
+    count,
+    'cached display requests make no network calls',
+  );
+  h.rendering.clear();
+});
+
+test('history warms both sides of a viewport crossing the date line', async () => {
+  const calls = [];
+  const h = renderingHarness({
+    cameraOf: () => ({
+      viewRectangle: () => ({ west: 170, south: -10, east: -170, north: 10 }),
+    }),
+    fetchImpl: async (url) => {
+      calls.push(new URL(url, 'http://localhost'));
+      return new Response(new Uint8Array([1]));
+    },
+  });
+  await h.rendering.prefetchHistory(
+    {
+      ...snapshot,
+      product: 'lightning',
+      bounds: { west: -180, south: -90, east: 180, north: 90 },
+    },
+    { signal: new AbortController().signal },
+  );
+  assert.deepEqual(
+    [
+      ...new Set(
+        calls
+          .filter((url) => url.searchParams.get('z') === '0')
+          .map((url) => url.searchParams.get('x')),
+      ),
+    ].sort(),
+    ['0', '1'],
+  );
+  h.rendering.clear();
 });
 
 test('satellite inline info shows just its source heading in Live and history, but retains errors', async (t) => {
@@ -1934,8 +2080,14 @@ test('satellite Clouds only is fixed without mode buttons or a filter slider', (
   assert.equal(h.layer.getParams().infrared, 100);
   assert.equal(h.layer.getParams().opacity, 'strong');
   assert.equal(h.getAlpha(), 0.7);
-  assert.deepEqual(h.layer.getRowControls().chips.map(({ id }) => id), ['source-clouds', 'source-clouds-eumetsat']);
-  assert.deepEqual(h.layer.getRowControls().summary.settings.map(({ id }) => id), ['source']);
+  assert.deepEqual(
+    h.layer.getRowControls().chips.map(({ id }) => id),
+    ['source-clouds', 'source-clouds-eumetsat'],
+  );
+  assert.deepEqual(
+    h.layer.getRowControls().summary.settings.map(({ id }) => id),
+    ['source'],
+  );
   for (const infrared of ['full', 'filtered', 0, 53, 100, 101]) {
     h.layer.setParams({ infrared });
     assert.equal(h.layer.getParams().infrared, 100);
@@ -1977,7 +2129,10 @@ test('satellite clouds keep Global and Vivid without redundant UI controls and m
   assert.deepEqual(products, ['clouds']);
   assert.equal(h.getAlpha(), 0.7);
   const controls = h.layer.getRowControls();
-  assert.deepEqual(controls.summary.settings.map(({ id }) => id), ['source']);
+  assert.deepEqual(
+    controls.summary.settings.map(({ id }) => id),
+    ['source'],
+  );
   assert.deepEqual(controls.summary.actions, []);
   for (const chips of [
     controls.chips,
@@ -2013,11 +2168,17 @@ test('satellite source buttons reload imagery, retain the history target and can
   });
   const initial = h.layer.update();
   await flush();
-  const eumet = h.layer.getRowControls().chips.find(({ label }) => label === 'EUMETSAT');
+  const eumet = h.layer
+    .getRowControls()
+    .chips.find(({ label }) => label === 'EUMETSAT');
   h.layer.setParams(eumet.params);
   assert.equal(pending[0].signal.aborted, true);
   assert.equal(pending[1].product, 'clouds-eumetsat');
-  assert.equal(h.layer.getRowControls().chips.find(({ label }) => label === 'EUMETSAT').active, true);
+  assert.equal(
+    h.layer.getRowControls().chips.find(({ label }) => label === 'EUMETSAT')
+      .active,
+    true,
+  );
   assert.equal(h.layer.getStats().source, 'EUMETSAT EUMETView');
   pending[1].resolve({ ...snapshot, product: 'clouds-eumetsat' });
   await flush();
@@ -2030,7 +2191,11 @@ test('satellite source buttons reload imagery, retain the history target and can
   h.stages.at(-1).finish();
   await flush();
   h.layer.setParams({ product: 'clouds' });
-  assert.equal(h.layer.getDiagnostics().time, null, 'old source is not shown under the new label');
+  assert.equal(
+    h.layer.getDiagnostics().time,
+    null,
+    'old source is not shown under the new label',
+  );
   pending[2].resolve(snapshot);
   await flush();
   h.stages.at(-1).finish();
@@ -2039,7 +2204,11 @@ test('satellite source buttons reload imagery, retain the history target and can
   assert.equal(h.layer.getDiagnostics().time, times[1]);
   pending[0].resolve({ ...snapshot, latest: times[0], times: [times[0]] });
   await initial;
-  assert.equal(h.layer.getDiagnostics().time, times[1], 'superseded source cannot overwrite current frames');
+  assert.equal(
+    h.layer.getDiagnostics().time,
+    times[1],
+    'superseded source cannot overwrite current frames',
+  );
   assert.equal(h.layer.getParams().product, 'clouds');
   h.layer.destroy();
 });
@@ -2047,12 +2216,15 @@ test('satellite source buttons reload imagery, retain the history target and can
 test('a saved EUMETSAT selection is applied before the first acquisition', async () => {
   const products = [];
   const h = layerHarness({
-    id: 'weather-satellite', enable: false,
+    id: 'weather-satellite',
+    enable: false,
     params: { product: 'clouds-eumetsat' },
-    feed: { getSnapshot: async ({ product }) => {
-      products.push(product);
-      return { ...snapshot, product };
-    } },
+    feed: {
+      getSnapshot: async ({ product }) => {
+        products.push(product);
+        return { ...snapshot, product };
+      },
+    },
   });
   assert.deepEqual(products, []);
   h.layer.enable();
@@ -2482,7 +2654,9 @@ test('observed descriptors keep configuration only and label satellite clouds by
 
 const globalSnapshot = { ...snapshot, product: 'clouds' };
 async function showMosaic(h, time, infrared = 100, product = 'clouds') {
-  const pending = h.rendering.setFrame({ ...globalSnapshot, product }, time, { infrared });
+  const pending = h.rendering.setFrame({ ...globalSnapshot, product }, time, {
+    infrared,
+  });
   await flush();
   h.settle();
   assert.equal(await pending, true);
@@ -2534,7 +2708,11 @@ test('mosaic cache skips fetch and decode, separates modes, evicts LRU at 6 and 
     decodeMs: 0,
   });
   await showMosaic(h, times[0], 0);
-  assert.equal(fetches, 2, 'a different filter reuses compressed source pixels');
+  assert.equal(
+    fetches,
+    2,
+    'a different filter reuses compressed source pixels',
+  );
   assert.equal(h.rendering.getDiagnostics().mosaic.cached, false);
   await showMosaic(h, times[0]);
   const extra = Array.from({ length: 4 }, (_, i) =>

@@ -16,6 +16,7 @@ import { formatScaleLabel } from '../../ui/unitLabels.js';
 import { translateFeedError } from '../../ui/statusText.js';
 import { cameraOf, findCamera } from '../../render/rendererOf.js';
 import { groundAtViewCentre } from '../../render/viewCentre.js';
+import { waitForSignal } from '../../sources/requestDeadline.js';
 
 const STOPS = [
   [10, '#00ecec'],
@@ -241,6 +242,9 @@ export function createWeatherLayer({
   let historyRequest = null;
   let historyKey = null;
   let historyError = null;
+  let historyRetryAt = 0;
+  let historyPromise = null;
+  let historyPending = false;
   const initialLoading = () => loading && (!satellite || !hasRendered);
   // A product's own gap, and the delay after which its latest frame reads
   // late. A feed whose frames come further apart holds each frame, and waits
@@ -283,6 +287,7 @@ export function createWeatherLayer({
     historyRequest = null;
     historyKey = null;
     historyError = null;
+    historyRetryAt = 0;
     hasRendered = false;
     frameRequest?.abort();
     frameRequest = null;
@@ -349,6 +354,34 @@ export function createWeatherLayer({
       getShownTime: shownTime,
       apply: applyClockTime,
       isSuspended: suspended,
+      preparePlayback: async ({ signal }) => {
+        if (!enabled || suspended() || !manifest) return;
+        const selected = isLatest()
+          ? manifest.latest
+          : clock.selectFor(id, clockState().target);
+        if (!selected) return;
+        await waitForSignal(clock.whenSettled?.(), signal);
+        if (shownTime() !== selected)
+          throw new Error('Weather frame unavailable for playback');
+        let prepared;
+        do {
+          prepared = `${manifest.product}:${manifest.times.join(',')}:${rendering.getHistoryKey?.() ?? ''}`;
+          await waitForSignal(warmHistory(true), signal);
+          if (historyError) throw new Error(historyError);
+          signal.throwIfAborted();
+          const next = manifest?.times[manifest.times.indexOf(selected) + 1];
+          if (next)
+            await waitForSignal(
+              rendering.prefetch(manifest, next, { infrared }),
+              signal,
+            );
+        } while (
+          enabled &&
+          manifest &&
+          prepared !==
+            `${manifest.product}:${manifest.times.join(',')}:${rendering.getHistoryKey?.() ?? ''}`
+        );
+      },
     });
   }
   async function warmNext(time) {
@@ -363,36 +396,50 @@ export function createWeatherLayer({
       // Speculative work must not change the displayed frame or playback state.
     }
   }
-  async function warmHistory() {
+  function warmHistory(required = false) {
     if (
-      !satellite ||
       !enabled ||
       suspended() ||
       !manifest ||
+      !hasRendered ||
       !rendering?.prefetchHistory
     )
-      return;
+      return Promise.resolve();
     const snapshot = manifest;
-    const key = `${snapshot.product}:${snapshot.times.join(',')}`;
-    if (key === historyKey && !historyRequest?.signal.aborted) return;
+    const key = `${snapshot.product}:${snapshot.times.join(',')}:${rendering.getHistoryKey?.() ?? ''}`;
+    if (
+      key === historyKey &&
+      !historyRequest?.signal.aborted &&
+      (!historyError || Date.now() < historyRetryAt) &&
+      (!required || historyPending)
+    )
+      return historyPromise;
     historyRequest?.abort();
     const controller = new AbortController();
     historyRequest = controller;
     historyKey = key;
     historyError = null;
-    try {
-      await rendering.prefetchHistory(snapshot, { signal: controller.signal });
-    } catch (cause) {
-      if (!controller.signal.aborted && historyRequest === controller) {
-        historyKey = null;
-        historyError = msg(
-          'Some historical cloud images could not be preloaded; missing frames will load during playback',
-        );
-        console.warn('[weather] history preload unavailable:', cause);
-      }
-    } finally {
-      if (historyRequest === controller) notify();
-    }
+    historyPending = true;
+    historyPromise = Promise.resolve()
+      .then(() =>
+        rendering.prefetchHistory(snapshot, { signal: controller.signal }),
+      )
+      .catch((cause) => {
+        if (!controller.signal.aborted && historyRequest === controller) {
+          historyRetryAt = Date.now() + kind().updateInterval;
+          historyError = msg(
+            'Some historical weather frames could not be preloaded; missing frames will load during playback',
+          );
+          console.warn('[weather] history preload unavailable:', cause);
+        }
+      })
+      .finally(() => {
+        if (historyRequest === controller) {
+          historyPending = false;
+          notify();
+        }
+      });
+    return historyPromise;
   }
   async function show(time, signal) {
     checkHost(false);
@@ -454,7 +501,10 @@ export function createWeatherLayer({
       rendering = createRendering({
         viewer,
         getHost,
-        onChange: notify,
+        onChange: () => {
+          notify();
+          if (hasRendered) void warmHistory();
+        },
         frameSource: weatherFrameSource(feed),
       });
       checkHost(false);
@@ -489,6 +539,7 @@ export function createWeatherLayer({
         removeCamera =
           findCamera(viewer)?.on('moveEnd', () => {
             checkHost();
+            void warmHistory();
             notify();
           }) ?? null;
       }

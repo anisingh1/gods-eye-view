@@ -18,7 +18,7 @@ import { vRootClass } from '../../rail/rootClass.js';
 // or one a host follows) is on with time to show; with only live feeds such
 // as flights on, the bar stays hidden.
 const store = useWorldTimeStore();
-const { time } = storeToRefs(store);
+const { time, preparing, playbackError } = storeToRefs(store);
 
 const DATE_TIME = Object.freeze({
   dateStyle: 'medium',
@@ -397,8 +397,10 @@ const onKey = (event) => {
 
 <template>
   <div v-if="visible" id="world-timeline" v-root-class="{ 'has-world-timeline': true }" role="group" :aria-label="t('World time')"
-    ><UiButton class="world-timeline-play" :label="time.playing ? t('Pause') : t('Play')" @click="store.togglePlay()"
-      ><UiIcon :name="time.playing ? 'pause' : 'play_arrow'" :size="20" /></UiButton
+    ><UiButton class="world-timeline-play" :label="preparing ? t('Cancel') : time.playing ? t('Pause') : t('Play')" @click="store.togglePlay()"
+      ><UiIcon :name="preparing ? 'close' : time.playing ? 'pause' : 'play_arrow'" :size="20" /></UiButton
+    ><span v-if="preparing" role="status">{{ t('Loading historical data…') }}</span
+    ><span v-else-if="playbackError" role="alert">{{ playbackError }}</span
     ><div class="world-timeline-track" :class="{ 'is-zoomed': zoomed }" :title="markTip?.hover ? undefined : t('Scroll or pinch to zoom, drag to move along · double-click to see it all')" @wheel="onWheel" @dblclick="showAll" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp" @pointerleave="hovered = null"
       ><time class="world-timeline-time" :class="{ 'is-waiting': waiting }" :style="{ '--at': place(shown) / 100 }" :datetime="new Date(time.timeMs).toISOString()" aria-live="off"
         ><span v-if="waiting" class="world-timeline-spinner" aria-hidden="true"></span>{{ bubble }}</time
