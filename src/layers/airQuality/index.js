@@ -1049,6 +1049,12 @@ export function createAirQualityLayer({
     },
     getRowControls() {
       const { bands, limits } = scaleOf(view);
+      const legend = bands.map((band, position) => ({
+        color: band.color,
+        label: !position
+          ? '0'
+          : `${limits[position - 1]}${position === limits.length ? '+' : ''}`,
+      }));
       const lines = [];
       const status = statusText();
       if (status)
@@ -1089,13 +1095,25 @@ export function createAirQualityLayer({
           unitsVerbatim: true,
           lines,
         },
-        legend: bands.map((band, position) => ({
-          color: band.color,
-          label: !position
-            ? '0'
-            : `${limits[position - 1]}${position === limits.length ? '+' : ''}`,
-        })),
+        legend,
         legendCategorical: false,
+        mapLegend:
+          view === 'aqi'
+            ? {
+                categorical: false,
+                stops: legend.map((stop, position) => ({
+                  ...stop,
+                  at: (position ? limits[position - 1] : 0) / limits.at(-1),
+                })),
+                ticks: Array.from(
+                  { length: limits.at(-1) / 50 + 1 },
+                  (_, i) => ({
+                    at: (i * 50) / limits.at(-1),
+                    label: `${i * 50}${i * 50 === limits.at(-1) ? '+' : ''}`,
+                  }),
+                ),
+              }
+            : undefined,
         sublists: tileGroups(),
       };
     },

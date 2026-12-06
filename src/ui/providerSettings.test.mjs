@@ -15,6 +15,7 @@ import { useLocaleStore } from './stores/locale.js';
 import ProviderSettingsView from './views/ProviderSettingsView.vue';
 import { keySetupStatus } from '../keySetupCore.mjs';
 import { setLocale } from '../i18n/index.js';
+import { createAirQualityLayer } from '../layers/airQuality/index.js';
 
 const STATUS = Object.freeze({
   total: 3,
@@ -228,6 +229,46 @@ test('corner legends retain quantitative units, categorical counts, tooltips and
   } finally {
     setLocale('en');
   }
+});
+
+test('the Air Quality corner ramp shows evenly spaced AQI ticks without changing pollutant legends', async (t) => {
+  const { $, pinia } = await fixture(t, { status: null });
+  const layer = createAirQualityLayer();
+  const store = useMapLegendsStore(pinia);
+  const controls = layer.getRowControls();
+  store.publish([
+    { id: 'air-quality', title: 'Air quality', ...controls.mapLegend },
+  ]);
+  await nextTick();
+  const ticks = [
+    ...$('[data-layer="air-quality"]').querySelectorAll('.map-legend-tick'),
+  ];
+  assert.deepEqual(
+    ticks.map((tick) => tick.textContent),
+    ['0', '50', '100', '150', '200', '250', '300+'],
+  );
+  for (let i = 0; i < ticks.length; i++)
+    assert.ok(
+      Math.abs(parseFloat(ticks[i].style.left) - (i / 6) * 100) < 1e-10,
+    );
+  assert.equal($('.map-legend-range'), null);
+  assert.match($('.map-legend-ramp').style.background, /#8f3f97 66\.666/);
+  assert.match($('.map-legend-ramp').style.background, /#7e0023 100%/);
+  layer.setParams({ view: 'PM2.5' });
+  const pollutant = layer.getRowControls();
+  assert.equal(pollutant.mapLegend, undefined);
+  store.publish([
+    {
+      id: 'air-quality',
+      title: 'Air quality',
+      categorical: false,
+      stops: pollutant.legend,
+      units: pollutant.summary.units,
+    },
+  ]);
+  await nextTick();
+  assert.equal($('.map-legend-ticks'), null);
+  assert.ok($('.map-legend-range'));
 });
 
 test('an unavailable setup endpoint removes the chip and the dialog', async (t) => {

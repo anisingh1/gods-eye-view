@@ -29,6 +29,12 @@ function zeroStyle(legend) {
     ? { left: `${index / (legend.stops.length - 1) * 100}%` }
     : null;
 }
+function rampStyle(legend) {
+  const stops = legend.stops.map(stop =>
+    stop.at == null ? stop.color : `${stop.color} ${stop.at * 100}%`,
+  );
+  return { background: `linear-gradient(to right, ${stops.join(',')})` };
+}
 // The key setup owner (src/keySetup.js) presents the chip, the dialog and its
 // rows; until it does, the chip stays hidden and the dialog closed. When the
 // setup endpoint is not there, the owner reports it unavailable and both go.
@@ -78,10 +84,13 @@ const removeTitle = (title) =>
         </div>
       </div>
       <template v-else>
-        <div class="map-legend-ramp" :style="{ background: `linear-gradient(to right, ${legend.stops.map(stop => stop.color).join(',')})` }" aria-hidden="true">
+        <div class="map-legend-ramp" :style="rampStyle(legend)" aria-hidden="true">
           <span v-if="zeroStyle(legend)" class="map-legend-zero" :style="zeroStyle(legend)"></span>
         </div>
-        <div class="map-legend-range">{{ formatScaleRange(legend.stops[0].label, legend.stops.at(-1).label, legend.units, legend.unitsVerbatim) }}</div>
+        <div v-if="legend.ticks?.length" class="map-legend-ticks">
+          <span v-for="(tick, index) in legend.ticks" :key="index" class="map-legend-tick" :style="{ left: `${tick.at * 100}%` }">{{ formatScaleLabel(tick.label) }}</span>
+        </div>
+        <div v-else class="map-legend-range">{{ formatScaleRange(legend.stops[0].label, legend.stops.at(-1).label, legend.units, legend.unitsVerbatim) }}</div>
       </template>
     </aside>
     </div>

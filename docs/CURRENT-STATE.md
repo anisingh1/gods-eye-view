@@ -6269,7 +6269,9 @@ The standalone views are **PM-derived AQI**, **PM2.5** and **PM10**. The index
 is a forecast based on particulate matter, not a regulatory all-pollutant index.
 Only fields declared by the model are offered; missing gas fields have no station
 fallback. The readout samples the forecast at the view centre, and its colour
-legend remains in the scrollable bottom-right stack.
+legend remains in the scrollable bottom-right stack. The AQI ramp has numeric
+ticks every 50 points (0, 50, 100, 150, 200, 250, 300+), positioned on a linear
+AQI scale below the colour bar; pollutant views retain their concentration ranges.
 
 The old OpenAQ acquisition route, provider registration and station display
 have been removed. The source contract is `sources['air-quality-field']`
