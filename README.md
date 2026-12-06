@@ -164,8 +164,8 @@ npm run doctor
 npm run dev
 ```
 
-Open **`http://localhost:4173`**. Choose **Environmental**
-or **Explore Manually** from the first-run panel.
+Open **`http://localhost:4173`**. The map opens directly without welcome or
+first-run question dialogs. Enable the data layers you want using **Data Layers**.
 
 **VS Code:** After installing dependencies, select **Build app** or **Run app**
 in **Run and Debug** using [.vscode/launch.json](.vscode/launch.json).
@@ -348,7 +348,7 @@ and it carries the LAN-sharing rules alongside [Keys & Costs](#-api-keys).
 
 ## 🕐 The First Five Minutes
 
-Choose a first-run mission, or try these in order. Your starting basemap depends on the keys you've added.
+The map opens directly; try these in order. Your starting basemap depends on the keys you've added.
 
 1. **Explore a place.** Search a city, landmark or decimal coordinates.
 2. **Read the weather.** Turn on Wind, Rain radar or Satellite clouds and use the world timeline.

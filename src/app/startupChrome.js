@@ -1,7 +1,6 @@
-import { initFirstRunExperience } from '../firstRunExperience.js';
-
 /**
- * Reveal welcome controls only after restoration and the loading transition.
+ * Finish restoration and the loading transition without first-run dialogs.
+ * Hosts may explicitly supply optional welcome controls.
  * `playOpening` plays the opening (src/app/openingIntro.js) on a bare address
  * or a share of only a view.
  */
@@ -10,7 +9,7 @@ export function startApplicationChrome({
   styleManager,
   dataManager,
   signal,
-  initializeWelcome = initFirstRunExperience,
+  initializeWelcome,
   initializeSettings,
   playOpening = null,
 }) {
@@ -34,7 +33,7 @@ export function startApplicationChrome({
   };
   // Welcome waits for the cover's fade, or for 900 ms where none ends.
   const revealAfterCover = () => {
-    if (disposed || signal.aborted) return;
+    if (disposed || signal.aborted || !initializeWelcome) return;
     loadingScreen.addEventListener('transitionend', revealFirstRun, {
       once: true,
     });
