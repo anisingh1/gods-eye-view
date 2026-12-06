@@ -53,7 +53,7 @@ export const readDataSource = defineTool({
   name: 'read_data_source',
   title: 'Read a data source',
   description:
-    'Read fresh source data independently of map layers. First call list_data_sources with source to discover supported operations and exact parameters. Supports wildlife sightings (iNaturalist and Acartia, backend only), air-quality stations/model samples, GNSS, GhostMaps catalog, shipwrecks, drone airspace, news, rail, weather history including EUMETSAT, street photographs, library datasets and raster overlays. Results are bounded; inspect truncated_paths and never interpret omitted rows as absent. Raster images are not numerical observations.',
+    'Read source data independently of map layers. First call list_data_sources with source to discover supported operations and exact parameters. Includes Google/Transitland public transit, seven forecast providers, AirLabs/Aviationstack flight status, NWS/MeteoAlarm/SACHET official alerts, Google-identified transport enrichment including Cirium schedules, dated Duffel offers and Distribusion ground journeys, official AIS publications, GTFS discovery, wildlife sightings, air quality, GNSS, GhostMaps, shipwrecks, drone airspace, news, rail, weather history, street photographs, library datasets and raster overlays. Provider caches, credentials, plan rights and geographic coverage apply. Inspect retrieved_at, area matches, coverage_complete, live/test mode, price units, expiry and truncated_paths. Missing/omitted records do not prove absence or travel safety. Raster images are not numerical observations.',
   inputSchema: {
     type: 'object',
     properties: {

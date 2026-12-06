@@ -5,6 +5,8 @@ They are defined once and exposed through adapters: the Model Context Protocol
 (MCP) and function calling, which voice uses.
 
 To use them from Claude or Codex, see [MCP setup](MCP_SETUP.md).
+For airport, railway-station and bus-terminal enrichment, see
+[transport context sources](TRANSPORT_CONTEXT.md).
 
 ## Layers
 
@@ -90,15 +92,31 @@ and WGS84 geodesic-radius circles. A circle of 200 km uses
 Circle boundaries are rendered as a 256-segment approximation whose vertices
 are at the requested ellipsoidal surface distance.
 
-Drawings occupy their own `mcp-drawings:*` renderer sets, separate from search
-pins, routes, annotations and data overlays. The **Clear all drawings** button
-beside the top-right map-view button clears only this layer.
+Agent-created content belongs to the session-owned `user-map` layer:
+`user-map:places`, `user-map:route`, and `user-map:drawings:*` renderer sets.
+It is independent of Data Layers (including radio station markers) and user
+annotations. The **Clear all drawings** button
+beside the top-right map-view button becomes enabled when agent-created search
+pins, routes or drawings are present and clears all three. It also removes
+search-pin Context records and cancels pending transport enrichment, so late
+responses cannot restore cleared pins. Other data layers and user annotations
+are unchanged.
+
+Future agent-rendered features must register their content with
+`tools.userMapLayer.register(id, { clear })`, use renderer sets under
+`user-map:*`, and publish their current logical item count through the returned
+handle. The toolbar reads the layer's aggregate state and clears all registered
+content, without enumerating feature types. Clear operations must cancel pending
+work and remove owned renderer data and Context records. Successful clears reset
+the registered item count to zero automatically.
 
 Click a drawing to select it. The selection has a white outline and resize
 handles. Drag inside a circle or polygon (or the middle of a line) to move it;
 drag near its boundary/handles to resize it. Circle resizing changes its WGS84
 radius; polygon/line resizing scales the entire shape about its center,
 preserving proportions. Pins can be selected, moved and deleted.
+Interactive circle resizing is capped at 2,000 km; polygon/line scaling is
+limited to 10,000 km from the center to avoid wrapping around the globe.
 Arrow keys move the selection by approximately 10 screen pixels; Shift increases
 the step fivefold. Delete/Backspace deletes the selected drawing. Escape or
 clicking empty map space deselects. Keyboard editing does not intercept typing

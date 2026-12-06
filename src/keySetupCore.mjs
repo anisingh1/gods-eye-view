@@ -14,6 +14,7 @@
  */
 
 import { msg } from './i18n/marker.js';
+import { FORECAST_PROVIDERS } from './tools/travelCatalog.js';
 import {
   hasProxySignals,
   isExactOrigin,
@@ -39,6 +40,85 @@ export const KEY_SETUP_APPEND_HEADER =
  * bundle by design (restrict them at the provider, per SECURITY.md).
  * `hidden` keeps advanced configuration out of the panel and missing-key count.
  */
+const TRAVEL_SETUP_KEYS = [
+  ...Object.entries(FORECAST_PROVIDERS).map(([provider, config]) =>
+    Object.freeze({
+      id: `travel-${provider}`,
+      title: provider.toUpperCase(),
+      unlocks:
+        provider === 'google-weather'
+          ? msg(
+              'Travel transit routes + forecasts; enable Routes and Weather APIs',
+            )
+          : msg(
+              'Optional travel forecast provider; subscription and plan limits apply',
+            ),
+      getUrl: config.signup,
+      envVars: Object.freeze([config.key]),
+      tier: 'metered',
+    }),
+  ),
+  ...[
+    [
+      'travel-transitland',
+      'TRANSITLAND',
+      'https://app.interline.io/products/tlv2_api/orders/new',
+      ['TRANSITLAND_API_KEY'],
+      msg('US public transit itineraries; commercial usage needs a paid plan'),
+    ],
+    [
+      'travel-airlabs',
+      'AIRLABS',
+      'https://airlabs.co/account',
+      ['AIRLABS_API_KEY'],
+      msg('Current flight status, timings and gates where covered'),
+    ],
+    [
+      'travel-aviationstack',
+      'AVIATIONSTACK',
+      'https://aviationstack.com/signup/free',
+      ['AVIATIONSTACK_API_KEY'],
+      msg('Current flight status; HTTPS and fields depend on plan'),
+    ],
+    [
+      'travel-cirium',
+      'CIRIUM',
+      'https://developer.flightstats.com/',
+      ['CIRIUM_APP_ID', 'CIRIUM_APP_KEY'],
+      msg(
+        'Licensed airport schedules; daily snapshots also require explicit server opt-in',
+      ),
+    ],
+    [
+      'travel-duffel',
+      'DUFFEL',
+      'https://app.duffel.com/join',
+      ['DUFFEL_ACCESS_TOKEN'],
+      msg(
+        'Flight offers; token mode and airline inventory determine live coverage',
+      ),
+    ],
+    [
+      'travel-distribusion',
+      'DISTRIBUSION',
+      'https://www.distribusion.com/',
+      ['DISTRIBUSION_API_KEY'],
+      msg(
+        'Existing licensed ground journeys; carrier approval is still required',
+      ),
+    ],
+  ].map(([id, title, getUrl, envVars, unlocks]) =>
+    Object.freeze({
+      id,
+      title,
+      getUrl,
+      envVars: Object.freeze(envVars),
+      unlocks,
+      tier: 'metered',
+    }),
+  ),
+];
+
 export const KEY_SETUP_KEYS = Object.freeze([
   Object.freeze({
     id: 'google-maps',
@@ -166,6 +246,7 @@ export const KEY_SETUP_KEYS = Object.freeze([
     tier: 'free',
     clientExposed: true,
   }),
+  ...TRAVEL_SETUP_KEYS,
 ]);
 
 /** Hostnames a Provider Settings request may arrive under or originate from. */

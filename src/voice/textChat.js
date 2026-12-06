@@ -279,21 +279,33 @@ export function createTextChat({
               incomplete: true,
             });
           if (presentPlaces) {
+            let searchShown = false;
             for (const result of mapResults) {
               if (!current()) return;
+              const isSearch = ['search_places', 'places_nearby'].includes(
+                result.tool,
+              );
               emit({
                 type: 'map-results',
-                count: ['plan_route', 'draw_map'].includes(result.tool)
+                count: [
+                  'plan_route',
+                  'draw_map',
+                  'get_transport_details',
+                ].includes(result.tool)
                   ? 1
                   : (result.data?.rows?.length ?? 0),
               });
               try {
                 await waitForSignal(
                   Promise.resolve(
-                    presentPlaces(result, { signal: owner.signal }),
+                    presentPlaces(result, {
+                      signal: owner.signal,
+                      appendSearch: isSearch && searchShown,
+                    }),
                   ),
                   owner.signal,
                 );
+                if (isSearch) searchShown = true;
               } catch (error) {
                 owner.signal.throwIfAborted();
                 throw Object.assign(

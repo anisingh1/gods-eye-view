@@ -27,7 +27,7 @@ function clearDrawings() {
 <nav id="top-center-actions" :aria-label="t('Globe actions')">
   <MapViewSwitcher />
   <UiButton id="clear-map-drawings" :label="t('Clear all drawings')" :disabled="!mapDrawings?.count" @click="clearDrawings">
-    <UiIcon name="delete_sweep" :size="null" />
+    <UiIcon name="layers_clear" :size="null" />
   </UiButton>
   <GlobeCompass @click="act('northUp')" />
   <UiButton id="my-location-view" :aria-label="locateBusy ? t('Finding your location') : t('Go to my location')" :title="locateBusy ? t('Finding your location') : t('Go to my location')" :aria-busy="locateBusy ? 'true' : undefined" :aria-disabled="locateBusy ? 'true' : undefined" @click="!locateBusy && act('locate')">

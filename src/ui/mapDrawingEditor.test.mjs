@@ -89,7 +89,7 @@ function fixture(t) {
     selected = [];
   let cameraHolds = 0,
     clickHolds = 0,
-    hit = { set: 'mcp-drawings:fills', meta: { drawingId: 'circle' } };
+    hit = { set: 'user-map:drawings:fills', meta: { drawingId: 'circle' } };
   const input = {
     onPointer(type, fn, options = {}) {
       const entry = { type, fn, ...options };

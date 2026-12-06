@@ -85,6 +85,57 @@ const providers = {
 };
 
 for (const [name, provider] of Object.entries(providers)) {
+  test(`${name}: transport MCP receipts reach both the next agent round and browser Context`, async (t) => {
+    const place = {
+      id: 'ChI_airport',
+      name: 'Example Airport',
+      lat: 30,
+      lon: 78,
+      type: 'airport',
+      types: ['airport'],
+    };
+    const bodies = [];
+    const f = await fixture(
+      t,
+      provider,
+      async (_url, init) => {
+        bodies.push(JSON.parse(init.body));
+        return Response.json(
+          agentReply(
+            name,
+            bodies.length === 1
+              ? [
+                  {
+                    name: 'get_transport_details',
+                    args: { place_id: place.id, sources: ['google'] },
+                  },
+                ]
+              : [],
+          ),
+        );
+      },
+      {
+        connectMcp: (options) =>
+          connectChatMcp({
+            ...options,
+            createServer: (settings) =>
+              createLocalMcpServer({
+                ...settings,
+                fetchImpl: async () => Response.json({ place }),
+              }),
+          }),
+      },
+    );
+    const response = await f.send();
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.deepEqual(result.toolTrace, [
+      { tool: 'get_transport_details', transport: 'mcp', ok: true },
+    ]);
+    assert.equal(result.mapResults[0].tool, 'get_transport_details');
+    assert.equal(result.mapResults[0].data.place.id, place.id);
+    assert.ok(JSON.stringify(bodies[1]).includes('aircraft_jet_approval'));
+  });
   test(`${name}: a genuine MCP drawing call returns a browser command and tool receipt`, async (t) => {
     let rounds = 0;
     const f = await fixture(t, provider, async () =>

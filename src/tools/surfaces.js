@@ -16,6 +16,15 @@ export const TOOL_SURFACES = Object.freeze({
   list_data_sources: voiceOff,
   read_data_source: voiceOff,
   draw_map: voiceOff,
+  get_transport_details: voiceOff,
+  read_transport_publication: voiceOff,
+  search_flight_offers: voiceOff,
+  search_ground_journeys: voiceOff,
+  plan_transit_journey: voiceOff,
+  get_destination_forecast: voiceOff,
+  get_travel_alerts: voiceOff,
+  get_flight_status: voiceOff,
+  get_travel_provider_status: voiceOff,
   // Voice runs inside the app, so a link to it adds nothing.
   show_in_gods_eye_view: voiceOff,
   // Only the Locus panel calls this, to load the app.

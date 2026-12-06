@@ -82,6 +82,7 @@ test('drawings upsert, remove and clear independently; invalid batches do not er
   const viewer = {},
     data = {},
     disposed = [],
+    setIds = [],
     frames = [];
   const set = (name) => ({
     set: (items) => {
@@ -91,9 +92,18 @@ test('drawings upsert, remove and clear independently; invalid batches do not er
   });
   bindRenderer(viewer, {
     draw: {
-      icons: () => set('pins'),
-      lines: () => set('lines'),
-      shapes: () => set('fills'),
+      icons: ({ id }) => {
+        setIds.push(id);
+        return set('pins');
+      },
+      lines: ({ id }) => {
+        setIds.push(id);
+        return set('lines');
+      },
+      shapes: ({ id }) => {
+        setIds.push(id);
+        return set('fills');
+      },
     },
     frame: { requestRender() {} },
   });
@@ -133,6 +143,7 @@ test('drawings upsert, remove and clear independently; invalid batches do not er
   assert.equal(data.fills.length, 2);
   assert.equal(data.lines.length, 3);
   assert.equal(data.pins.length, 1);
+  assert.ok(setIds.every((id) => id.startsWith('user-map:drawings:')));
   assert.ok(frames[0].length > 256);
   drawings.show({
     action: 'upsert',

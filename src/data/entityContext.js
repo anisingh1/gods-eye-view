@@ -171,6 +171,13 @@ const HIDDEN_FACTS = new Set([
 
 /** Facts that lead the list when a record has them, in this order. */
 const FACT_ORDER = [
+  'schedule_date',
+  'scheduled_departures',
+  'scheduled_arrivals',
+  'flight_service',
+  'operating_carriers',
+  'served_destinations',
+  'travel_data_status',
   'callsign',
   'registration',
   'operator',
@@ -1143,6 +1150,7 @@ export function describeEntity(
     // What the item's data says it is, as a paragraph; null when it says
     // nothing.
     description: recordDescription(record, stored?.properties),
+    transportContext: stored?.properties?.transport_context || null,
     links: recordLinks(record, stored?.properties),
     source: text(stored?.source) || text(record?.source) || null,
     // What the card was built from: the layer's own record, the store's

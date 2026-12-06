@@ -44,6 +44,10 @@ const gridFacts = computed(() => {
   return facts.filter((fact) => !shown.has(fact.field) && !(card.value.operator && fact.field === 'operator'));
 });
 const source = computed(() => { void tick.value; return store.sourceOf(card.value); });
+const airportActivity = computed(() => {
+  const activity = card.value?.transportContext?.sources?.cirium;
+  return activity?.status === 'ok' ? activity : null;
+});
 const ageText = computed(() => { void tick.value; const age = card.value?.observedAgeMs; return Number.isFinite(age) ? t('updated {age}', { age: contextAgeText(age) }) : ''; });
 const failedPhoto = ref('');
 const photo = computed(() => {
@@ -95,6 +99,18 @@ watch(() => card.value?.key, async (key, previous) => {
       </header>
       <div class="entity-card__meta"><span v-if="status" class="entity-card__status" :class="`entity-card__status--${status.tone}`">{{ status.text }}</span><span v-if="position" class="entity-card__where">{{ position }}</span></div>
       <p v-if="card.description" class="entity-card__description">{{ card.description }}</p>
+      <details v-if="airportActivity" class="entity-card__description">
+        <summary>{{ t('Operating airlines') }} ({{ airportActivity.carriers.length }})</summary>
+        <ul>
+          <li v-for="airline in airportActivity.carriers" :key="airline.code">{{ airline.name }} ({{ airline.code }})</li>
+        </ul>
+      </details>
+      <details v-if="airportActivity" class="entity-card__description">
+        <summary>{{ t('Destinations') }} ({{ airportActivity.destinations.length }})</summary>
+        <ul>
+          <li v-for="destination in airportActivity.destinations" :key="destination.code">{{ destination.name || destination.code }} ({{ destination.code }})</li>
+        </ul>
+      </details>
       <div v-if="card.warnings?.length" class="entity-card__warning" role="alert"><UiIcon name="warning" :size="null" /><span>{{ card.warnings.map((warning, index) => sayWords(card.warningWords?.[index], warning)).join(' · ') }}</span></div>
       <div v-if="photo && tiles.length && !contextNeedle" class="entity-card__tiles" :style="{ gridTemplateColumns: `repeat(${tiles.length}, minmax(0, 1fr))` }">
         <div v-for="fact in tiles" :key="fact.field" class="entity-card__tile"><span>{{ factLabel(fact) }}</span><strong>{{ factFigure(fact).number }}<small v-if="factFigure(fact).unit">{{ factFigure(fact).unit }}</small></strong></div>

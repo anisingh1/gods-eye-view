@@ -19,6 +19,16 @@ import {
   WGS84,
 } from '../geo/index.js';
 
+test('drawing selection owns arrows without letting map navigation consume them', (t) => {
+  const f = fixture(t);
+  const lease = claimPointer('mcp-drawings');
+  t.after(() => releasePointer(lease));
+  assert.equal(f.key('keydown', 'ArrowRight').defaultPrevented, false);
+  assert.deepEqual(f.handoffs, []);
+  releasePointer(lease);
+  assert.equal(f.key('keydown', 'ArrowRight').defaultPrevented, true);
+});
+
 function fixture(t, { mac = false } = {}) {
   document.body.replaceChildren();
   const canvas = document.body.appendChild(document.createElement('canvas'));
@@ -87,16 +97,6 @@ function fixture(t, { mac = false } = {}) {
         exactPose = null;
         pose = { ...view.destination, ...view.orientation };
       }
-
-      test('drawing selection owns arrows without letting map navigation consume them', (t) => {
-        const f = fixture(t);
-        const lease = claimPointer('mcp-drawings');
-        t.after(() => releasePointer(lease));
-        assert.equal(f.key('keydown', 'ArrowRight').defaultPrevented, false);
-        assert.deepEqual(f.handoffs, []);
-        releasePointer(lease);
-        assert.equal(f.key('keydown', 'ArrowRight').defaultPrevented, true);
-      });
     },
     cancelFlight: () => handoffs.push('cancel'),
     follow: (target) => handoffs.push(target),

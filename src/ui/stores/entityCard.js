@@ -627,7 +627,7 @@ export const useEntityCardStore = defineStore('gev-entity-card', () => {
     if (!forAction && shell.value?.isOpen && !shell.value.isOpen()) return;
     const next = describeEntity(dataManager(), current.identity);
     // Keep showing the last reading when the item drops out of its feed.
-    if (!next || next.key !== current.key || next.basis !== 'record') {
+    if (!next || next.key !== current.key || !['record', 'store'].includes(next.basis)) {
       lost.value = current.basis === 'record';
       away.value = lost.value || !shown(current);
       tick.value++;
@@ -861,6 +861,7 @@ export function createContextCardOpener(pinia) {
   const store = () => useEntityCardStore(pinia);
   return {
     generation: () => store().selectionGeneration(),
+    refresh: () => store().refresh({ forAction: true }),
     clear(layerId) {
       if (store().card?.layerId === layerId) store().clear();
     },

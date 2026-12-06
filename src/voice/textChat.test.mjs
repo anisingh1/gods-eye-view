@@ -211,6 +211,41 @@ for (const provider of ['openai', 'gemini']) {
     h.chat.stop();
   });
 
+  test(`${provider}: multiple search groups append within a turn and reset on a later turn`, async () => {
+    const mapped = [];
+    const result = (id) => ({
+      tool: 'search_places',
+      data: { rows: [{ id, name: id, lat: 28.6, lon: 77.2 }] },
+    });
+    const h = harness(
+      provider,
+      (n) => ({
+        ...w.final('Found places'),
+        mapResults:
+          n === 1
+            ? [result('station'), result('airport')]
+            : [result('new-search')],
+      }),
+      {
+        chat: {
+          presentPlaces: (result, options) =>
+            mapped.push([result.data.rows[0].id, options.appendSearch]),
+        },
+      },
+    );
+    h.chat.start();
+    h.chat.sendText('Find stations and airports in Delhi');
+    await settle();
+    h.chat.sendText('Find hotels in another city');
+    await settle();
+    assert.deepEqual(mapped, [
+      ['station', false],
+      ['airport', true],
+      ['new-search', false],
+    ]);
+    h.chat.stop();
+  });
+
   test(`${provider}: backend MCP receipts are not re-executed and source exchanges survive followups`, async () => {
     const intermediate = w.calls(1, 'server-call');
     const protocol = (await import('./textProtocol.js')).textProtocols[

@@ -14,6 +14,7 @@ import {
 import { isTrackingSelectionGesture } from '../data/trackingClickGesture.js';
 import { hexColor } from '../render/color.js';
 import { createMapDrawings } from './mapDrawings.js';
+import { createUserMapLayer, USER_MAP_LAYER_ID } from './userMapLayer.js';
 
 const LAYER_ID = 'chat-places';
 
@@ -33,40 +34,228 @@ export function createChatPlaces({
   input = inputFor,
   onDrawingChange,
   onDrawingError,
+  loadTransportDetails = null,
 }) {
   let markers = null;
   let route = null;
+  let drawingState = {
+    count: 0,
+    selectedId: null,
+    selectedShape: null,
+    error: '',
+  };
+  const enrichments = new Map();
   const records = new Map();
+  const userLayer = createUserMapLayer({
+    onChange: (state) => onDrawingChange?.({ ...drawingState, ...state }),
+  });
+  const placeContent = userLayer.register('places', { clear: clearPlaces });
+  const routeContent = userLayer.register('route', { clear: clearRoute });
+  const drawingContent = userLayer.register('drawings', {
+    clear() {
+      if (drawingState.count) drawings.clear();
+      else {
+        drawingState = { ...drawingState, error: '' };
+        drawingContent.publish(drawingState);
+      }
+    },
+  });
   const drawings = createMapDrawings({
     viewer,
     framePoints,
     input,
-    onChange: onDrawingChange,
+    onChange(state) {
+      drawingState = state;
+      drawingContent.publish(state);
+    },
     onError: onDrawingError,
   });
   registerPickOwner(LAYER_ID, (id) => records.has(id));
   const offClick = input(viewer).onClick((event) => {
     if (!isTrackingSelectionGesture(event.gesture) || clickCard(event)) return;
     const hit = event.topHit ?? event.hit;
-    const record = records.get(hit?.id);
-    if (!record) return;
-    contextCard.show({
-      layerId: LAYER_ID,
-      id: record.id,
-      label: record.label,
-      lat: record.latitude,
-      lon: record.longitude,
-    });
+    if (!records.has(hit?.id)) return;
+    const record = records.get(hit.id);
+    open(record);
   });
-  function clear() {
+  function open(record, since = null) {
+    contextCard.show(
+      {
+        layerId: LAYER_ID,
+        id: record.id,
+        label: record.label,
+        lat: record.latitude,
+        lon: record.longitude,
+      },
+      { since },
+    );
+  }
+  async function enrich(record) {
+    const controller = new AbortController();
+    enrichments.set(record.id, controller);
+    const loading = registerEntityContext(record.entity, {
+      ...record,
+      properties: {
+        ...record.properties,
+        transport_state: 'loading',
+        description: 'Loading transport details...',
+      },
+    });
+    records.set(record.id, loading);
+    try {
+      const details = await loadTransportDetails(
+        record.id.slice(`${LAYER_ID}:`.length),
+        { signal: controller.signal },
+      );
+      controller.signal.throwIfAborted();
+      if (records.get(record.id) !== loading) return;
+      show({ tool: 'get_transport_details', data: details }, { focus: false });
+    } catch (error) {
+      if (controller.signal.aborted || records.get(record.id) !== loading)
+        return;
+      const failed = registerEntityContext(record.entity, {
+        ...loading,
+        properties: {
+          ...loading.properties,
+          transport_state: 'unavailable',
+          description: `Transport details unavailable: ${error.message}`,
+        },
+      });
+      records.set(record.id, failed);
+      contextCard.refresh?.();
+    } finally {
+      if (enrichments.get(record.id) === controller)
+        enrichments.delete(record.id);
+    }
+  }
+  function clearPlaces() {
+    for (const controller of enrichments.values()) controller.abort();
+    enrichments.clear();
     contextCard.clear(LAYER_ID);
     markers?.clear();
-    route?.clear();
     records.clear();
     removeEntityContextsForLayer(LAYER_ID);
+    placeContent.publish({ count: 0 });
+    findFrame(viewer)?.requestRender('chat-places-clear');
   }
-  function show(result, { signal } = {}) {
+  function clearRoute() {
+    route?.clear();
+    routeContent.publish({ count: 0 });
+    findFrame(viewer)?.requestRender('chat-route-clear');
+  }
+  function clear() {
+    clearPlaces();
+    clearRoute();
+  }
+  function show(
+    result,
+    { signal, appendSearch = false, focusSince = null, focus = true } = {},
+  ) {
     signal?.throwIfAborted();
+    if (result?.tool === 'get_transport_details') {
+      const details = result.data;
+      const place = details?.place;
+      if (
+        !place ||
+        typeof place.id !== 'string' ||
+        !details.sources ||
+        !Number.isFinite(place.lat) ||
+        !Number.isFinite(place.lon)
+      )
+        throw new Error('Invalid transport context results');
+      const id = `${LAYER_ID}:${place.id}`;
+      const previous = records.get(id);
+      // An older searched facility may no longer have a visible pin.
+      if (!previous) return;
+      if (focus) enrichments.get(id)?.abort();
+      const airport = details.sources.ourairports;
+      const activity = details.sources.cirium;
+      const scheduled = activity?.status === 'ok';
+      const osm = details.sources.osm;
+      const gtfs =
+        details.sources.gtfs?.feeds?.filter((feed) => feed.status === 'ok') ||
+        [];
+      const properties = {
+        ...previous.properties,
+        transport_state: null,
+        description: null,
+        schedule_date: scheduled
+          ? `${activity.date} (${activity.time_zone})`
+          : null,
+        scheduled_departures: scheduled ? activity.scheduled_departures : null,
+        scheduled_arrivals: scheduled ? activity.scheduled_arrivals : null,
+        flight_service: scheduled ? activity.service : null,
+        operating_carriers: scheduled
+          ? activity.carriers.map((row) => row.name).join(', ')
+          : null,
+        served_destinations: scheduled
+          ? activity.destinations.map((row) => row.code).join(', ')
+          : null,
+        travel_data_status: activity ? activity.status : null,
+        icao: null,
+        iata: null,
+        runways: null,
+        approximate_mapped_area: null,
+        operator: null,
+        published_routes: null,
+        platform_ids: null,
+        website: null,
+        phone: null,
+        data_sources: Object.entries(details.sources)
+          .map(([name, source]) => `${name}: ${source.status}`)
+          .join('; '),
+        unknown:
+          details.kind === 'airport' || place.type === 'airport'
+            ? 'Jet approval, international service, capacity: unverified'
+            : 'Capacity and authoritative platform totals: unverified',
+        ...(airport?.icao ? { icao: airport.icao } : {}),
+        ...(airport?.iata ? { iata: airport.iata } : {}),
+        ...(airport?.runways?.length
+          ? {
+              runways: airport.runways
+                .map(
+                  (runway) =>
+                    `${runway.designators || 'Runway'}: ${runway.length_m ?? '?'} x ${runway.width_m ?? '?'} m, ${runway.surface || 'surface unknown'}${runway.closed ? ', closed' : ''}`,
+                )
+                .join('; '),
+            }
+          : {}),
+        ...(osm?.mapped_area_m2 != null
+          ? {
+              approximate_mapped_area: `${osm.mapped_area_m2.toLocaleString()} m2 (OSM site outline)`,
+            }
+          : {}),
+        ...(osm?.tags?.operator ? { operator: osm.tags.operator } : {}),
+        ...(gtfs.length
+          ? {
+              published_routes: gtfs
+                .flatMap((feed) => feed.routes || [])
+                .map((row) => row.name)
+                .join('; '),
+              platform_ids: gtfs
+                .flatMap((feed) => feed.stations || [])
+                .map((row) => row.platform)
+                .filter(Boolean)
+                .join(', '),
+            }
+          : {}),
+        ...(place.website ? { website: place.website } : {}),
+        ...(place.phone ? { phone: place.phone } : {}),
+        transport_context: details,
+      };
+      if (activity && !scheduled)
+        properties.description = `Flight schedules unavailable: ${activity.error || activity.reason || activity.status}`;
+      else if (scheduled) properties.description = activity.limitation;
+      const record = registerEntityContext(previous.entity, {
+        ...previous,
+        source: 'Google Places + transport enrichment',
+        properties,
+      });
+      records.set(id, record);
+      if (focus) open(record, focusSince);
+      else contextCard.refresh?.();
+      return;
+    }
     if (result?.tool === 'draw_map') {
       const { requires_browser_render, ...command } = result.data;
       drawings.show(command);
@@ -90,7 +279,10 @@ export function createChatPlaces({
       )
         throw new Error('Invalid map route results');
       const points = path.map(([lon, lat]) => fromDegrees(lon, lat));
-      route ??= drawOf(viewer).lines({ id: 'chat-route', pickable: false });
+      route ??= drawOf(viewer).lines({
+        id: `${USER_MAP_LAYER_ID}:route`,
+        pickable: false,
+      });
       route.upsert([
         {
           id: 'chat-route:path',
@@ -105,6 +297,7 @@ export function createChatPlaces({
           },
         },
       ]);
+      routeContent.publish({ count: 1 });
       findFrame(viewer)?.requestRender('chat-route');
       framePoints(points);
       return;
@@ -125,38 +318,38 @@ export function createChatPlaces({
       )
     )
       throw new Error('Invalid map place results');
-    clear();
+    if (!appendSearch) clear();
     markers ??= drawOf(viewer).icons({
-      id: LAYER_ID,
+      id: `${USER_MAP_LAYER_ID}:places`,
       horizonCull: true,
       clampTo: 'both',
     });
-    const points = [];
     const items = rows.map((row, index) => {
-      const id = `${LAYER_ID}:${row.id || index}`;
+      const id = `${LAYER_ID}:${row.id || `anonymous:${records.size}:${index}`}`;
       const carrier = {};
-      const record = registerEntityContext(carrier, {
-        id,
-        layerId: LAYER_ID,
-        layerName: 'Google Places',
-        label: row.name,
-        latitude: row.lat,
-        longitude: row.lon,
-        source: 'Google Places',
-        properties: {
-          name: row.name,
-          address: row.address,
-          category: row.type?.replaceAll('_', ' '),
-          distance_m: row.distance_m,
-        },
-      });
+      const record =
+        records.get(id) ||
+        registerEntityContext(carrier, {
+          id,
+          layerId: LAYER_ID,
+          layerName: 'Google Places',
+          label: row.name,
+          latitude: row.lat,
+          longitude: row.lon,
+          source: 'Google Places',
+          properties: {
+            name: row.name,
+            address: row.address,
+            category: row.type?.replaceAll('_', ' '),
+            distance_m: row.distance_m,
+          },
+        });
       records.set(id, record);
       const pos = fromDegrees(row.lon, row.lat);
-      points.push(pos);
       return {
         id,
         pos,
-        image: markerImage(index + 1),
+        image: markerImage([...records.keys()].indexOf(id) + 1),
         size: [32, 42],
         anchor: 'bottom',
         height: 'clampGround',
@@ -164,8 +357,35 @@ export function createChatPlaces({
       };
     });
     markers.upsert(items);
+    placeContent.publish({ count: records.size });
     findFrame(viewer)?.requestRender('chat-places');
-    framePoints(points);
+    framePoints(
+      [...records.values()].map((record) =>
+        fromDegrees(record.longitude, record.latitude),
+      ),
+    );
+    for (const row of rows) {
+      if (!row.id) continue;
+      const record = records.get(`${LAYER_ID}:${row.id}`);
+      if (
+        loadTransportDetails &&
+        !record.properties.transport_context &&
+        !record.properties.transport_state &&
+        !enrichments.has(record.id) &&
+        [
+          'airport',
+          'international airport',
+          'train station',
+          'railway station',
+          'bus station',
+          'bus terminal',
+          'subway station',
+          'light rail station',
+          'transit station',
+        ].includes(record.properties.category)
+      )
+        void enrich(record);
+    }
   }
   function framePoints(points) {
     if (!points.length) return;
@@ -228,13 +448,14 @@ export function createChatPlaces({
   }
   return {
     show,
-    clearDrawings: () => drawings.clear(),
+    userLayer,
+    clearDrawings: () => userLayer.clear(),
     destroy() {
       offClick();
-      clear();
+      drawings.destroy();
+      userLayer.destroy();
       markers?.dispose();
       route?.dispose();
-      drawings.destroy();
       unregisterPickOwner(LAYER_ID);
     },
   };

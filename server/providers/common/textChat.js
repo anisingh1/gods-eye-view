@@ -352,6 +352,7 @@ export function createTextChatHandler({
               'places_nearby',
               'plan_route',
               'draw_map',
+              'get_transport_details',
             ].includes(call.name)
           )
             mapResults.push({ tool: call.name, data: result.data });

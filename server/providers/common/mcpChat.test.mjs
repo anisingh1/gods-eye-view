@@ -7,6 +7,27 @@ import {
 } from './mcpChat.js';
 import { createLocalMcpServer } from '../../mcp/server.js';
 import { textProtocols } from '../../../src/voice/textProtocol.js';
+import { DATA_SOURCE_CATALOG } from '../../../src/tools/sourceCatalog.js';
+
+test('expanded source discovery reaches the model with every provider and its exact parameter schema', async () => {
+  const mcp = await connectChatMcp({
+    signal: new AbortController().signal,
+    createServer: () => createLocalMcpServer(),
+  });
+  const result = await mcp.call('list_data_sources', {});
+  assert.equal(result.ok, true);
+  assert.equal(result.data.sources.length, DATA_SOURCE_CATALOG.length);
+  const weather = result.data.sources.find(
+    (source) => source.id === 'travel-forecast-weatherbit',
+  );
+  assert.ok(weather.operations.forecast.properties.days);
+  assert.deepEqual(weather.operations.forecast.required, ['lat', 'lon']);
+  assert.ok(
+    result.data.sources.find(
+      (source) => source.id === 'travel-transit-transitland',
+    ).operations.journeys,
+  );
+});
 
 const hotel = {
   id: 'star',

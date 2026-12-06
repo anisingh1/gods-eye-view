@@ -38,6 +38,8 @@ export function createSourceDataService({
   fetchImpl,
   environment = process.env,
   wildlife = sharedWildlifeSource(fetchImpl),
+  transport,
+  travelPlanning,
 }) {
   const field = createLocalAirQualityFieldSource({ fetchImpl });
   const panorama = createPanoramaxSource({ fetchImpl });
@@ -90,7 +92,53 @@ export function createSourceDataService({
     }) {
       signal?.throwIfAborted();
       let payload;
-      if (source === 'wildlife-sightings') {
+      if (source === 'travel-flights' || source === 'travel-ground') {
+        if (!transport?.travel)
+          throw new ToolError(
+            'unavailable',
+            'Travel providers are not configured on this server',
+          );
+        payload =
+          source === 'travel-flights'
+            ? await transport.travel.flightOffers(parameters, { signal })
+            : await transport.travel.groundJourneys(parameters, { signal });
+      } else if (source.startsWith('travel-')) {
+        if (!travelPlanning)
+          throw new ToolError(
+            'unavailable',
+            'Travel planning is not configured on this server',
+          );
+        payload = await travelPlanning.read(source, operation, parameters, {
+          signal,
+        });
+      } else if (source.startsWith('transport-')) {
+        if (!transport)
+          throw new ToolError(
+            'unavailable',
+            'Transport enrichment is not configured on this server',
+          );
+        if (source === 'transport-details')
+          payload = await transport.details(parameters, { signal });
+        else if (source === 'transport-gtfs')
+          payload = { feeds: transport.gtfs.list() };
+        else if (operation === 'document')
+          payload = await transport.publications.read(parameters, { signal });
+        else {
+          const rows = await transport.publications.directory(signal);
+          payload = {
+            records: parameters.country
+              ? rows.filter((row) =>
+                  row.country
+                    .toLowerCase()
+                    .includes(parameters.country.toLowerCase()),
+                )
+              : rows,
+            source_url: 'https://www.eurocontrol.int/articles/ais-online',
+            limitation:
+              'Official provider directory, not a guarantee of publicly retrievable publications. Some providers require login, subscriptions, JavaScript or OCR.',
+          };
+        }
+      } else if (source === 'wildlife-sightings') {
         payload = await wildlife.read({ operation, parameters, area, signal });
       } else if (source === 'basemaps') {
         payload = MAP_STACKS.map((entry) => ({

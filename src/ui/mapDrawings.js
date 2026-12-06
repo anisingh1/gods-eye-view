@@ -4,6 +4,7 @@ import { geodesicDestination } from '../geo/geodesic.js';
 import { hexColor } from '../render/color.js';
 import { validateMapDrawing } from '../tools/queries/drawing.js';
 import { createMapDrawingEditor } from './mapDrawingEditor.js';
+import { USER_DRAWINGS_ID } from './userMapLayer.js';
 
 /** Boundary vertices lie at the requested WGS84 surface distance, not a screen radius. */
 export function circleVertices({ lat, lon }, radiusM) {
@@ -80,7 +81,7 @@ export function createMapDrawings({
         drawingId: shape.id,
         label: shape.label || shape.id,
       };
-      const renderId = `mcp-drawings:${shape.id}`;
+      const renderId = `${USER_DRAWINGS_ID}:${shape.id}`;
       if (shape.type === 'pin') {
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="42"><path d="M16 40S2 24 2 16a14 14 0 1 1 28 0c0 8-14 24-14 24Z" fill="${color}" stroke="white" stroke-width="2"/></svg>`;
         pins.push({
@@ -147,16 +148,16 @@ export function createMapDrawings({
       const allocated = {};
       try {
         allocated.pins = draw.icons({
-          id: 'mcp-drawings:pins',
+          id: `${USER_DRAWINGS_ID}:pins`,
           clampTo: 'both',
           pickable: true,
         });
         allocated.lines = draw.lines({
-          id: 'mcp-drawings:lines',
+          id: `${USER_DRAWINGS_ID}:lines`,
           pickable: true,
         });
         allocated.fills = draw.shapes({
-          id: 'mcp-drawings:fills',
+          id: `${USER_DRAWINGS_ID}:fills`,
           pickable: true,
         });
         sets = allocated;

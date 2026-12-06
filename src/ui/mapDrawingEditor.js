@@ -16,6 +16,7 @@ import {
   toAxes,
 } from '../geo/index.js';
 import { geodesicDestination, geodesicInverse } from '../geo/geodesic.js';
+import { USER_DRAWINGS_ID } from './userMapLayer.js';
 
 const radians = Math.PI / 180;
 const wrap = (lon) => ((lon + 540) % 360) - 180;
@@ -144,6 +145,7 @@ export function createMapDrawingEditor({
     lease = null,
     releaseCamera = null,
     releaseClicks = null;
+  let destroyed = false;
   const windowRef = documentRef?.defaultView;
   const cursor = canvas?.style?.cursor || '';
   const tabIndex = canvas?.getAttribute?.('tabindex');
@@ -156,6 +158,7 @@ export function createMapDrawingEditor({
   }
   function choose(id) {
     endDrag();
+    if (id === selectedId) return;
     if (!id) {
       releaseClicks?.();
       releaseClicks = null;
@@ -182,7 +185,7 @@ export function createMapDrawingEditor({
       height: 24,
       purpose: 'select',
     });
-    return hit?.set?.startsWith('mcp-drawings:') &&
+    return hit?.set?.startsWith(`${USER_DRAWINGS_ID}:`) &&
       getShape(hit.meta?.drawingId)
       ? hit
       : null;
@@ -261,9 +264,10 @@ export function createMapDrawingEditor({
     const target = event.target;
     if (
       !selectedId ||
+      event.isComposing ||
       target?.isContentEditable ||
       target?.closest?.(
-        'input, textarea, select, button, [role="textbox"], [role="dialog"]',
+        'input, textarea, select, button, dialog, [role="textbox"], [role="dialog"]',
       ) ||
       event.ctrlKey ||
       event.metaKey ||
@@ -335,7 +339,9 @@ export function createMapDrawingEditor({
       if (selectedId && !getShape(selectedId)) choose(null);
     },
     destroy() {
+      if (destroyed) return;
       choose(null);
+      destroyed = true;
       offs.forEach((off) => off());
       documentRef?.removeEventListener('keydown', key, true);
       windowRef?.removeEventListener('blur', endDrag);

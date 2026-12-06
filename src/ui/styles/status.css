@@ -36,10 +36,22 @@
   transform: scale(0.95);
 }
 
+/* Font fallback text must not cover neighboring toolbar controls. */
+#top-center-actions > button {
+  overflow: hidden;
+}
+
 #top-center-actions button:is(:disabled, [aria-busy='true']) {
-  cursor: wait;
   opacity: 0.55;
   transform: none;
+}
+
+#top-center-actions button:disabled {
+  cursor: not-allowed;
+}
+
+#top-center-actions button[aria-busy='true'] {
+  cursor: progress;
 }
 
 #top-center-actions .material-symbols-outlined {

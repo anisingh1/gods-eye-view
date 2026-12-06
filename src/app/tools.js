@@ -31,6 +31,7 @@ import {
 } from '../renderGovernor.js';
 import { entityRecord, readEntityRecord } from '../data/entityRecords.js';
 import { createChatPlaces } from '../ui/chatPlaces.js';
+import { loadTransportDetails } from '../ui/transportContext.js';
 import { nextTick } from 'vue';
 
 /**
@@ -281,6 +282,7 @@ export function createApplicationTools({
   const chatPlaces = createChatPlaces({
     viewer,
     contextCard,
+    loadTransportDetails,
     navigate: (fly) => styleManager.runImmediateNavigation('voice', fly),
     onDrawingChange: (state) => displayStore.publishMapDrawings(state),
   });
@@ -333,6 +335,7 @@ export function createApplicationTools({
   // (data/inputOwnership.js).
   return {
     annotations,
+    userMapLayer: chatPlaces.userLayer,
     voiceCommands,
     pointer: {
       claim: claimPointer,

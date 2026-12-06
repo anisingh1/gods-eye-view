@@ -24,6 +24,32 @@ test('provider requirements name the registry env vars and next step', () => {
   assert.equal(keySetupRequirement('unknown'), '');
 });
 
+test('travel credentials save through the local provider registry without exposure or automatic Cirium opt-in', () => {
+  const updates = {
+    AIRLABS_API_KEY: 'fixture-travel-key',
+    CIRIUM_APP_ID: 'fixture-id',
+    CIRIUM_APP_KEY: 'fixture-key',
+    GOOGLE_TRAVEL_API_KEY: 'fixture-google-key',
+  };
+  assert.equal(validateKeySetupUpdates(updates).ok, true);
+  const status = keySetupStatus(updates);
+  assert.equal(
+    status.keys.find((row) => row.id === 'travel-airlabs').set,
+    true,
+  );
+  assert.equal(JSON.stringify(status).includes('fixture-travel-key'), false);
+  assert.equal(
+    [...knownKeySetupEnvVars()].includes('CIRIUM_AIRPORT_SCHEDULES_ENABLED'),
+    false,
+  );
+  assert.equal(
+    KEY_SETUP_KEYS.filter((row) => row.id.startsWith('travel-')).some(
+      (row) => row.clientExposed,
+    ),
+    false,
+  );
+});
+
 test('the boot provenance snapshot survives in-process Vite config re-evaluation', () => {
   // server.restart() re-evaluates vite.config.js in the SAME process after a
   // panel save has already set its values live on process.env. A recomputed

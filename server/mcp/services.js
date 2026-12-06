@@ -8,8 +8,15 @@ import { fileURLToPath } from 'node:url';
 import { createToolServices } from '../../src/tools/services.js';
 import { createSourceDataService } from './sourceData.js';
 import { sharedWildlifeSource } from './wildlife.js';
+import {
+  createTransportDetailsService,
+  sharedTransportDetails,
+} from './transportDetails.js';
 import { googleServerApiKey } from '../providers/places/google-key.js';
 import { photonEndpointSetting } from '../../src/search/photonSetting.js';
+import { createTravelPlanning } from './travelPlanning.js';
+
+const planningServices = new Map();
 
 // Bundled data some sources read by module-relative URL.
 const BUNDLED_DATA = new URL('../../src/data/local_data/', import.meta.url);
@@ -61,6 +68,25 @@ async function readBundled(url) {
 /** Construct every service Core's tools read, backed by the local server. */
 export function createLocalToolServices(options = {}) {
   const fetchImpl = createApiFetch(options);
+  const transport = options.fetchImpl
+    ? createTransportDetailsService({ fetchImpl })
+    : sharedTransportDetails(fetchImpl, options.apiBase ?? DEFAULT_API_BASE);
+  const planningKey = options.apiBase ?? DEFAULT_API_BASE;
+  let travelPlanning =
+    options.fetchImpl || options.environment
+      ? null
+      : planningServices.get(planningKey);
+  if (!travelPlanning) {
+    travelPlanning = createTravelPlanning({
+      fetchImpl,
+      environment: options.environment || process.env,
+    });
+    if (!options.fetchImpl && !options.environment) {
+      planningServices.set(planningKey, travelPlanning);
+      while (planningServices.size > 16)
+        planningServices.delete(planningServices.keys().next().value);
+    }
+  }
   return {
     ...createToolServices({
       fetchImpl,
@@ -74,6 +100,10 @@ export function createLocalToolServices(options = {}) {
     sourceData: createSourceDataService({
       fetchImpl,
       wildlife: sharedWildlifeSource(options.fetchImpl),
+      transport,
+      travelPlanning,
     }),
+    transport,
+    travelPlanning,
   };
 }

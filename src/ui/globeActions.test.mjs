@@ -8,6 +8,9 @@ import { createPinia } from 'pinia';
 import { useGlobeActionsStore } from './stores/globeActions.js';
 import { useDisplayStore } from './stores/display.js';
 import GlobeActions from './views/panels/GlobeActions.vue';
+import { createChatPlaces } from './chatPlaces.js';
+import { bindRenderer } from '../render/rendererOf.js';
+import { getContextStore } from '../data/contextStore.js';
 
 function mount(t) {
   document.body.replaceChildren();
@@ -28,6 +31,82 @@ function mount(t) {
   return { calls, store, token, display: useDisplayStore(pinia) };
 }
 const $ = (id) => document.getElementById(id);
+
+test('airport search pins enable Clear all drawings and clicking removes their data and Context', async (t) => {
+  const { display } = mount(t);
+  const viewer = {};
+  const pins = new Map();
+  bindRenderer(viewer, {
+    draw: {
+      icons: () => ({
+        clear: () => pins.clear(),
+        upsert: (items) => items.forEach((item) => pins.set(item.id, item)),
+        dispose() {},
+      }),
+    },
+    frame: { requestRender() {} },
+    camera: {
+      pose: () => ({ pitch: -1.2, heading: 0, fovy: 1 }),
+      flyToBounds() {},
+    },
+  });
+  let clearedContext = null;
+  const places = createChatPlaces({
+    viewer,
+    onDrawingChange: (state) => display.publishMapDrawings(state),
+    contextCard: {
+      clear: (layerId) => {
+        clearedContext = layerId;
+      },
+    },
+    input: () => ({ onClick: () => () => {} }),
+  });
+  const token = display.connect({
+    clearMapDrawings: () => places.clearDrawings(),
+  });
+  t.after(() => {
+    places.destroy();
+    display.detach(token);
+  });
+  const button = $('clear-map-drawings');
+  assert.equal(button.disabled, true);
+  places.show({
+    tool: 'search_places',
+    data: {
+      rows: [
+        { id: 'delhi-airport', name: 'Delhi Airport', lat: 28.55, lon: 77.1 },
+        { id: 'safdarjung', name: 'Safdarjung Airport', lat: 28.58, lon: 77.2 },
+      ],
+    },
+  });
+  await nextTick();
+  assert.equal(button.disabled, false);
+  assert.equal(pins.size, 2);
+  button.click();
+  await nextTick();
+  assert.equal(pins.size, 0);
+  assert.equal(clearedContext, 'chat-places');
+  assert.equal(
+    getContextStore().entities.has('chat-places:delhi-airport'),
+    false,
+  );
+  assert.equal(button.disabled, true);
+  const futureItems = new Map([['future-output', {}]]);
+  const future = places.userLayer.register('future-output', {
+    clear: () => futureItems.clear(),
+  });
+  future.publish({ count: futureItems.size });
+  await nextTick();
+  assert.equal(
+    button.disabled,
+    false,
+    'future user-layer content enables the same button',
+  );
+  button.click();
+  await nextTick();
+  assert.equal(futureItems.size, 0);
+  assert.equal(button.disabled, true);
+});
 
 test('the top bar offers map views beside North Up and My Location', (t) => {
   const { calls } = mount(t);
@@ -54,7 +133,7 @@ test('the top bar offers map views beside North Up and My Location', (t) => {
   assert.deepEqual(calls, ['northUp', 'locate']);
 });
 
-test('clear drawings targets only its connected layer and surfaces failures', async (t) => {
+test('clear drawings targets its connected map-data owner and surfaces failures', async (t) => {
   const { calls, display } = mount(t);
   const button = $('clear-map-drawings');
   assert.equal(button.disabled, true);

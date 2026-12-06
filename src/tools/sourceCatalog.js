@@ -1,3 +1,5 @@
+import { TRAVEL_READS } from './travelCatalog.js';
+
 const text = { type: 'string', minLength: 1, maxLength: 160 };
 const id = { ...text, pattern: '^[a-zA-Z0-9_-]+$' };
 const lat = { type: 'number', minimum: -90, maximum: 90 };
@@ -14,8 +16,142 @@ const operation = (path, properties = {}, required = []) => ({
   },
 });
 
-/** Fixed, read-only acquisition routes, never caller-supplied URLs. */
+/** Read-only routes; publication URLs are admitted by the official-source reader. */
 export const SOURCE_READS = Object.freeze({
+  ...TRAVEL_READS,
+  'transport-details': {
+    details: operation(
+      null,
+      {
+        place_id: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 256,
+          pattern: '^[A-Za-z0-9_-]+$',
+        },
+        kind: {
+          type: 'string',
+          enum: ['airport', 'railway_station', 'bus_terminal'],
+        },
+        date: {
+          type: 'string',
+          pattern: '^\\d{4}-\\d{2}-\\d{2}$',
+          description:
+            'Airport local schedule date; defaults to today in the airport time zone.',
+        },
+        include_flights: {
+          type: 'boolean',
+          description:
+            'Include up to 100 scheduled flight records. Defaults to false for lightweight airline/activity Context; aggregate counts and carrier/destination lists are still returned.',
+        },
+        sources: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 6,
+          items: {
+            type: 'string',
+            enum: [
+              'google',
+              'ourairports',
+              'osm',
+              'wikidata',
+              'gtfs',
+              'cirium',
+            ],
+          },
+          description:
+            'Optional enrichment subset; Google identity verification always runs.',
+        },
+      },
+      ['place_id'],
+    ),
+  },
+  'transport-publications': {
+    directory: operation(null, {
+      country: { type: 'string', minLength: 2, maxLength: 100 },
+    }),
+    document: operation(
+      null,
+      {
+        url: { type: 'string', minLength: 10, maxLength: 2048 },
+        facility_name: { type: 'string', minLength: 3, maxLength: 160 },
+        facility_code: { type: 'string', pattern: '^[A-Z0-9]{3,6}$' },
+      },
+      ['url', 'facility_name'],
+    ),
+  },
+  'transport-gtfs': { feeds: operation(null) },
+  'travel-flights': {
+    offers: operation(
+      null,
+      {
+        origin: {
+          type: 'string',
+          pattern: '^[A-Z]{3}$',
+          description:
+            'Verified origin IATA airport code from transport receipts.',
+        },
+        destination: {
+          type: 'string',
+          pattern: '^[A-Z]{3}$',
+          description: 'Verified destination IATA airport code.',
+        },
+        departure_date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+        return_date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+        passengers: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 9,
+          items: {
+            type: 'object',
+            properties: {
+              type: { type: 'string', enum: ['adult'] },
+              age: { type: 'integer', minimum: 0, maximum: 17 },
+            },
+            additionalProperties: false,
+          },
+        },
+        cabin_class: {
+          type: 'string',
+          enum: ['economy', 'premium_economy', 'business', 'first'],
+        },
+      },
+      ['origin', 'destination', 'departure_date', 'passengers'],
+    ),
+  },
+  'travel-ground': {
+    journeys: operation(
+      null,
+      {
+        origin_place_id: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,256}$' },
+        destination_place_id: {
+          type: 'string',
+          pattern: '^[A-Za-z0-9_-]{1,256}$',
+        },
+        departure_date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+        departure_time: {
+          type: 'string',
+          pattern: '^([01]\\d|2[0-3]):[0-5]\\d$',
+          description: 'HH:MM in the departure station local time zone.',
+        },
+        currency: { type: 'string', pattern: '^[A-Z]{3}$' },
+        passenger_ages: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 9,
+          items: { type: 'integer', minimum: 0, maximum: 120 },
+        },
+      },
+      [
+        'origin_place_id',
+        'destination_place_id',
+        'departure_date',
+        'departure_time',
+        'currency',
+        'passenger_ages',
+      ],
+    ),
+  },
   'air-quality': {
     snapshot: operation(
       '/api/air-quality/openaq',
@@ -175,6 +311,30 @@ export const SOURCE_READS = Object.freeze({
 /** Source coverage is independent of whether the corresponding layer is enabled. */
 export const DATA_SOURCE_CATALOG = Object.freeze(
   [
+    ...Object.keys(TRAVEL_READS).map((source) => [
+      source,
+      [],
+      [
+        'read_data_source',
+        ...[
+          ['travel-forecast-', 'get_destination_forecast'],
+          ['travel-transit-', 'plan_transit_journey'],
+          ['travel-status-', 'get_flight_status'],
+          ['travel-alerts-', 'get_travel_alerts'],
+        ]
+          .filter(([prefix]) => source.startsWith(prefix))
+          .map(([, tool]) => tool),
+      ],
+    ]),
+    ['transport-details', [], ['get_transport_details', 'read_data_source']],
+    [
+      'transport-publications',
+      [],
+      ['read_transport_publication', 'read_data_source'],
+    ],
+    ['transport-gtfs', [], ['get_transport_details', 'read_data_source']],
+    ['travel-flights', [], ['search_flight_offers', 'read_data_source']],
+    ['travel-ground', [], ['search_ground_journeys', 'read_data_source']],
     ['directions', ['directions'], ['plan_route']],
     ['recent-imagery', ['recent-imagery'], ['get_recent_imagery']],
     ['radio', ['radio'], ['find_radio_stations']],
