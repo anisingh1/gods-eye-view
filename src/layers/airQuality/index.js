@@ -463,6 +463,8 @@ export function createAirQualityLayer({
     aheadRequest: null,
     historyRequest: null,
     historyKey: null,
+    manifestPromise: null,
+    preparedKey: null,
     clockJumps: clock.getState().jumps,
     wasPlaying: clock.isPlaying(),
     ahead: null,
@@ -1965,6 +1967,7 @@ export function createAirQualityLayer({
       step,
       held: false,
       controller: new AbortController(),
+      promise: null,
     };
     request.promise = Promise.resolve()
       .then(() =>

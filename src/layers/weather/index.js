@@ -288,6 +288,8 @@ export function createWeatherLayer({
     historyKey = null;
     historyError = null;
     historyRetryAt = 0;
+    historyPromise = null;
+    historyPending = false;
     hasRendered = false;
     frameRequest?.abort();
     frameRequest = null;
