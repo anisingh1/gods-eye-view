@@ -195,7 +195,6 @@ export const SOURCE_READS = Object.freeze({
     catalog: operation('/api/ghostmaps/catalog'),
   },
   shipwrecks: { snapshot: operation('/api/shipwrecks') },
-  'drone-airspace': { snapshot: operation('/api/drone-airspace') },
   news: {
     hotspots: operation('/api/news/hotspots', { hours: integer(1, 24) }),
     feed: operation('/api/news/feed', {
@@ -278,19 +277,6 @@ export const SOURCE_READS = Object.freeze({
     index: operation('/api/library/index/{id}', { id }, ['id']),
   },
   basemaps: { catalog: operation(null) },
-  'map-overlays': {
-    catalog: operation(null),
-    tile: operation(
-      null,
-      {
-        id: { type: 'string', enum: ['sea-marks', 'ski-pistes'] },
-        z: integer(0, 18),
-        x: integer(0, 262143),
-        y: integer(0, 262143),
-      },
-      ['id', 'z', 'x', 'y'],
-    ),
-  },
 });
 
 /** Source coverage is independent of whether the corresponding layer is enabled. */
@@ -324,11 +310,6 @@ export const DATA_SOURCE_CATALOG = Object.freeze(
     ['recent-imagery', ['recent-imagery'], ['get_recent_imagery']],
     ['radio', ['radio'], ['find_radio_stations']],
     ['traffic', ['traffic'], ['get_traffic_flow']],
-    [
-      'installations',
-      ['military-installations'],
-      ['find_military_installations'],
-    ],
     ['firms', ['local-firms'], ['get_active_fires']],
     ['wind', ['wind'], ['get_wind']],
     [
@@ -344,17 +325,11 @@ export const DATA_SOURCE_CATALOG = Object.freeze(
     ['gnss-integrity', ['gnss-integrity'], ['read_data_source']],
     ['s2-ghostmaps', ['s2-ghostmaps'], ['read_data_source']],
     ['shipwrecks', ['shipwrecks'], ['read_data_source']],
-    ['drone-airspace', ['drone-airspace'], ['read_data_source']],
     ['news', ['news'], ['read_data_source']],
-    ['cables', ['telegeography-submarine-cables'], ['find_submarine_cables']],
     ['transit', ['transit'], ['get_transit_vehicles']],
     ['rail', ['rail'], ['read_data_source']],
     ['street-level', ['street-level'], ['read_data_source']],
-    [
-      'infrastructure',
-      ['local-datacenters', 'local-dams'],
-      ['find_infrastructure'],
-    ],
+    ['infrastructure', ['local-datacenters'], ['find_infrastructure']],
     [
       'events',
       ['bhote-koshi-2026', 'bhote-koshi-locator'],
@@ -365,7 +340,6 @@ export const DATA_SOURCE_CATALOG = Object.freeze(
       ['osm-places'],
       ['search_places', 'places_nearby', 'get_map_features'],
     ],
-    ['map-overlays', ['sea-marks', 'ski-pistes'], ['read_data_source']],
     ['library', [], ['read_data_source']],
     ['basemaps', [], ['read_data_source']],
     ['weather-conditions', [], ['get_weather']],

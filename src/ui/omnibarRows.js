@@ -161,7 +161,6 @@ export const ALIASES = Object.freeze({
   lightning: ['weather-lightning'],
   storms: ['weather-cyclones'],
   hurricanes: ['weather-cyclones'],
-  cables: ['telegeography-submarine-cables'],
   trains: ['rail'],
   buses: ['transit'],
   'radio stations': ['radio'],

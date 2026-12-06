@@ -11,10 +11,8 @@
 import { createCycloneSource } from '../layers/cyclones/source.js';
 import { createUsgsEarthquakeSource } from '../layers/earthquakes/source.js';
 import { createFirmsSource } from '../layers/firms/source.js';
-import { createInstallationSource } from '../layers/installations/source.js';
 import { createWfigsPerimeterSource } from '../layers/perimeters/source.js';
 import { createRadioSource } from '../layers/radio/source.js';
-import { createBundledCableSource } from '../layers/submarineCables/bundledSource.js';
 import { searchHls } from '../layers/recentImagery/catalog.js';
 import { rankLatest, wvsSnapshotUrl } from '../layers/recentImagery/model.js';
 import { createTrafficSource } from '../layers/traffic/source.js';
@@ -54,7 +52,6 @@ export function createToolServices({
     weatherMaps: createWeatherSource({ fetchImpl }),
     wind: createWindSource({ fetchImpl }),
     imagery: createImageryService({ fetchImpl }),
-    cables: createBundledCableSource({ fetchImpl }),
     infrastructure: createInfrastructureSource({ fetchImpl }),
     events: createEventPackSource({ fetchImpl }),
     regional: requests.regional,
@@ -63,10 +60,6 @@ export function createToolServices({
     features: requests.features,
     cyclones: createCycloneSource({ fetchImpl }),
     perimeters: createWfigsPerimeterSource({ fetchImpl }),
-    installations: createInstallationSource({
-      fetchImpl,
-      tileFetchImpl: fetchImpl,
-    }),
     places: createGeocodePlaceService({
       fetchImpl,
       resolveApiKey,

@@ -8,8 +8,5 @@ export function readShellElements(document = globalThis.document) {
     _radioEnableBtn: document.getElementById('radio-enable-btn'),
     _radioTunerSlider: document.getElementById('radio-tuner-slider'),
     _radioVolume: document.getElementById('radio-volume'),
-    _installationsSearchBtn: document.getElementById(
-      'installations-search-btn',
-    ),
   };
 }

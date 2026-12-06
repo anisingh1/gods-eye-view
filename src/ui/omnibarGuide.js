@@ -36,7 +36,6 @@ const GLOBE_ALTITUDE = 2_500_000;
  */
 const VIEW_ALTITUDE = Object.freeze({
   'weather-cyclones': GLOBE_ALTITUDE,
-  'telegeography-submarine-cables': GLOBE_ALTITUDE,
   earthquakes: GLOBE_ALTITUDE,
   'local-firms': GLOBE_ALTITUDE,
   'weather-satellite': GLOBE_ALTITUDE,

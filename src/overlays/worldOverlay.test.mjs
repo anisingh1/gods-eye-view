@@ -1,5 +1,5 @@
 import { bindOverlayPorts } from '../testSupport/fakeOverlayPorts.mjs';
-import { createNamedMarkers } from '../layers/installations/namedMarkers.js';
+
 import { bindFakeCesiumScene } from '../testSupport/fakeCesiumScene.mjs';
 import { renderApplicationHtml } from '../testSupport/applicationHtml.mjs';
 import { readStylesheet } from '../testSupport/readStylesheet.mjs';
@@ -3103,118 +3103,6 @@ test('diagnostics facade preserves the complete binding shape', () => {
     'paintedBySource',
   ];
   assert.deepEqual(Object.keys(diagnostics).sort(), fields.sort());
-});
-
-test('installation titles share persistent card arbitration and retain a bounded Contacts cohort', (t) => {
-  const env = installMockEnvironment({ width: 1600, height: 1000 });
-  t.after(() => env.cleanup());
-  const scene = env.viewer.scene;
-  scene.canvas = env.viewer.canvas;
-  scene.preRender = new Cesium.Event();
-  scene.primitives = { add: (value) => value, remove() {} };
-  env.viewer.camera.changed = new Cesium.Event();
-  t.mock.method(
-    Cesium.Cartesian3,
-    'fromDegrees',
-    (lon, lat) => new Cesium.Cartesian3(lon, lat, 0),
-  );
-  t.mock.method(
-    Cesium.EllipsoidalOccluder.prototype,
-    'isPointVisible',
-    () => true,
-  );
-  t.mock.method(
-    Cesium.SceneTransforms,
-    'worldToWindowCoordinates',
-    (_scene, _point, scratch = new Cesium.Cartesian2()) => {
-      scratch.x = scratch.y = 100;
-      return scratch;
-    },
-  );
-  const state = { enabled: true, viewer: env.viewer, contextAnchor: {} };
-  env.ports.unbind();
-  bindFakeCesiumScene(env.viewer);
-  const markers = createNamedMarkers({
-    state,
-    services: { render: { governorRequestRender() {} } },
-    parts: { rendering: { installationSurfaceHeightM: () => 0 } },
-    // The markers place titles in ECEF; this camera looks at degrees, as the
-    // mocked fromDegrees above makes them.
-    overlayHost: {
-      setEntries: (id, entries, policy) =>
-        setOverlayEntries(
-          id,
-          entries.map((entry) => {
-            const { longitude, latitude } = Cesium.Cartographic.fromCartesian(
-              entry.position,
-            );
-            return {
-              ...entry,
-              position: new Cesium.Cartesian3(
-                Cesium.Math.toDegrees(longitude),
-                Cesium.Math.toDegrees(latitude),
-                0,
-              ),
-            };
-          }),
-          policy,
-        ),
-      clearSource: clearOverlaySource,
-      setVisible: setOverlaySourceVisible,
-      getDiagnostics: getWorldOverlayDiagnostics,
-    },
-  });
-  initWorldOverlay(env.viewer);
-  markers.enable();
-  const records = Array.from({ length: 40 }, (_, i) => ({
-    id: `site:${i}`,
-    name: `Base ${i}`,
-    namedArea: true,
-    pointOnly: i % 2 === 0,
-    areaM2: 1000 - i,
-    longitude: -0.8 + (i % 8) * 0.22,
-    latitude: -0.7 + Math.floor(i / 8) * 0.32,
-  }));
-  // The smaller coincident title must lose to the larger installation.
-  records.push({ ...records[0], id: 'small', areaM2: 1 });
-  records[1].longitude = records[0].longitude + 0.03;
-  records[1].latitude = records[0].latitude;
-  markers.sync(records);
-  env.postRender.raise();
-  const source = 'military-installations';
-  env.advanceTime(250);
-  env.postRender.raise();
-  assert.equal(markers.stats().labelsOnScreen, 24);
-  assert.ok(getOverlayPaintRect(source, 'site:0'));
-  assert.equal(getOverlayPaintRect(source, 'small'), null);
-  for (let i = 0; i < 30; i++) {
-    env.viewer.camera.viewMatrix[12] -= 0.003;
-    if (i > 15)
-      env.viewer.camera.viewMatrix[0] = env.viewer.camera.viewMatrix[5] = 0.03;
-    scene.preRender.raiseEvent();
-    env.advanceTime(16);
-    env.postRender.raise();
-    assert.ok(
-      markers.stats().labelsOnScreen > 0 &&
-        markers.stats().labelsOnScreen <= 24,
-    );
-    // Incumbents persist through collisions during a pan, as for Data Centers.
-    if (i < 10) assert.ok(getOverlayPaintRect(source, 'site:0'));
-  }
-  state.enabled = false;
-  markers.hide();
-  env.postRender.raise();
-  assert.equal(getWorldOverlayDiagnostics().entriesBySource[source], 0);
-  assert.equal(markers.stats().labelsOnScreen, 0);
-  state.enabled = true;
-  markers.enable();
-  env.postRender.raise();
-  env.advanceTime(250);
-  env.postRender.raise();
-  assert.ok(markers.stats().labelsOnScreen > 0);
-  markers.destroy();
-  env.postRender.raise();
-  assert.equal(getWorldOverlayDiagnostics().entriesBySource[source], 0);
 });
 
 test('promoting an ambient entry to selected paints it once with no fading duplicate', () => {

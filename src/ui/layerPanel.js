@@ -51,15 +51,7 @@ const PANEL_GROUPS = [
   },
   {
     label: msg('Infrastructure'),
-    ids: [
-      'military-installations',
-      'drone-airspace',
-      'local-datacenters',
-      'telegeography-submarine-cables',
-      'local-dams',
-      'sea-marks',
-      'ski-pistes',
-    ],
+    ids: ['local-datacenters'],
   },
   {
     label: msg('Events'),

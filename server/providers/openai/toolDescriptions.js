@@ -396,7 +396,7 @@ export const ACTION_DESCRIPTIONS = {
       properties: {
         layers: {
           description:
-            'Layers to query: fires=local-firms; buses/trains=transit; hurricanes=weather-cyclones; bases=military-installations. Units differ per layer, so rank within one layer.',
+            'Layers to query: fires=local-firms; buses/trains=transit; hurricanes=weather-cyclones; datacenters=local-datacenters. Units differ per layer, so rank within one layer.',
           $position: 2,
         },
         scope: {

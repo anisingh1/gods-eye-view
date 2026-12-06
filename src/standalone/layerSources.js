@@ -5,7 +5,6 @@ import { createRadioSource } from '../layers/radio/source.js';
 import { createTransitSource } from '../layers/transit/source.js';
 import { createRailSource } from '../layers/rail/source.js';
 import { createTrafficSource } from '../layers/traffic/source.js';
-import { createInstallationSource } from '../layers/installations/source.js';
 import { createWeatherSource } from '../layers/weather/source.js';
 import { createCycloneSource } from '../layers/cyclones/source.js';
 import { createWindSource } from '../layers/wind/source.js';
@@ -27,9 +26,6 @@ export function createStandaloneLayerSources(
   const trafficTiles = createMapTiles({
     selectDecoded: ({ roads }) => ({ roads }),
   });
-  const installationTiles = createMapTiles({
-    selectDecoded: ({ military }) => ({ military }),
-  });
   const defaults = {
     ...createReferenceSources(),
     directions: createDirectionsSource(),
@@ -38,7 +34,6 @@ export function createStandaloneLayerSources(
     traffic: createTrafficSource({ mapTiles: trafficTiles }),
     transit: createTransitSource(),
     rail: createRailSource(),
-    installations: createInstallationSource({ mapTiles: installationTiles }),
     firms: createFirmsSource(),
     's2-ghostmaps': createGhostMapsSource(),
     // Same-origin /api/news: the local server proxies GEV_NEWS_ORIGIN and,

@@ -15,7 +15,8 @@ test('data providers have both hooks; credential editing stays development-only'
   assert.ok(plugins.some(({ name }) => name === 'fire-perimeters'));
   assert.ok(plugins.some(({ name }) => name === 'gnss-integrity'));
   assert.ok(plugins.some(({ name }) => name === 'ghostmaps'));
-  assert.ok(plugins.some(({ name }) => name === 'drone-airspace'));
+  for (const name of ['drone-airspace', 'military-installations-proxy'])
+    assert.ok(!plugins.some((plugin) => plugin.name === name));
   assert.ok(!plugins.some(({ name }) => name === 'inaturalist'));
   assert.ok(!plugins.some(({ name }) => name === 'acartia'));
   for (const plugin of plugins) {

@@ -1,10 +1,6 @@
 import { ToolError } from '../../src/tools/catalog.js';
 import { SOURCE_READS } from '../../src/tools/sourceCatalog.js';
-import {
-  readResponseJsonCapped,
-  readResponseBytesCapped,
-} from '../../src/sources/httpBody.js';
-import { OSM_OVERLAYS } from '../../src/sources/mapOverlays.js';
+import { readResponseJsonCapped } from '../../src/sources/httpBody.js';
 import { createPanoramaxSource } from '../../src/layers/streetLevel/providers/panoramax/source.js';
 import { createKartaViewSource } from '../../src/layers/streetLevel/providers/kartaview/source.js';
 import { createMapillarySource } from '../../src/layers/streetLevel/providers/mapillary/source.js';
@@ -246,44 +242,14 @@ export function createSourceDataService({
           units:
             'Concentrations in ug/m3, CO in mg/m3, AQI as an index; null means missing.',
         };
-      } else if (source === 'map-overlays') {
-        if (operation === 'catalog') payload = OSM_OVERLAYS;
-        else {
-          const { id, z, x, y } = parameters;
-          if (x >= 2 ** z || y >= 2 ** z)
-            throw new ToolError(
-              'invalid_arguments',
-              'Tile coordinates exceed this zoom level',
-            );
-          const overlay = OSM_OVERLAYS.find((entry) => entry.id === id);
-          const url = overlay.urlTemplate
-            .replace('{z}', z)
-            .replace('{x}', x)
-            .replace('{y}', y);
-          const response = await fetchImpl(url, { signal, redirect: 'error' });
-          if (!response.ok) {
-            void response.body?.cancel().catch(() => {});
-            throw new ToolError(
-              'unavailable',
-              `Overlay tile HTTP ${response.status}`,
-            );
-          }
-          const bytes = await readResponseBytesCapped(
-            response,
-            2 * 1024 * 1024,
-            signal,
-          );
-          const mimeType = response.headers.get('content-type')?.split(';')[0];
-          if (!['image/png', 'image/jpeg', 'image/webp'].includes(mimeType))
-            throw new ToolError('malformed', 'The overlay returned no image');
-          return {
-            summary: `${overlay.name} tile ${z}/${x}/${y}.`,
-            data: { source, tile: { z, x, y }, attribution: overlay.credit },
-            images: [{ mimeType, data: toBase64(bytes) }],
-          };
-        }
       } else {
-        let route = SOURCE_READS[source][operation].path;
+        const definition = SOURCE_READS[source]?.[operation];
+        if (!definition?.path)
+          throw new ToolError(
+            'invalid_arguments',
+            'This source operation is not supported',
+          );
+        let route = definition.path;
         const query = new URLSearchParams();
         for (const [key, value] of Object.entries(parameters)) {
           const token = `{${key}}`;

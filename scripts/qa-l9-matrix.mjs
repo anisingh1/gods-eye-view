@@ -29,7 +29,7 @@
  *   node scripts/qa-l9-matrix.mjs --url http://localhost:4220
  *   node scripts/qa-l9-matrix.mjs --cheap                # read-only, no heavy harnesses
  *   node scripts/qa-l9-matrix.mjs --only A,B             # groups or ids
- *   node scripts/qa-l9-matrix.mjs --skip D8,D12          # drop specific checks
+ *   node scripts/qa-l9-matrix.mjs --skip D8,D11          # drop specific checks
  *   node scripts/qa-l9-matrix.mjs --list                 # print the matrix and exit
  *   node scripts/qa-l9-matrix.mjs --json out.json        # machine-readable results
  *   node scripts/qa-l9-matrix.mjs --headful              # watch the browser group
@@ -186,11 +186,8 @@ const CREDIT_EXPECTATIONS = {
   earthquakes: /Geological Survey|USGS/i,
   traffic: /TomTom|OpenStreetMap/i,
   radio: /Radio Browser/i,
-  'military-installations': /OpenStreetMap/i,
   'local-datacenters': /OpenStreetMap/i,
-  'local-dams': /OpenStreetMap/i,
   'local-firms': /FIRMS/i,
-  'telegeography-submarine-cables': /TeleGeography/i,
   'local-neighborhoods': /DataSF|San Francisco/i,
   'weather-effects': /Open-Meteo/i,
 };
@@ -407,8 +404,6 @@ const tail = (s, n = 220) =>
 // contradictory scoreboards — both of which let a broken harness pass.
 const RESULT_RE =
   /^[^\S\n]*RESULT:[^\S\n]*(\d+)[^\S\n]+passed,[^\S\n]*(\d+)[^\S\n]+failed(?:,[^\S\n]*(\d+)[^\S\n]+(?:skipped|inconclusive))?[^\S\n]*$/gm;
-const OVERLAY_RE =
-  /^[^\S\n]*Summary:[^\S\n]*(\d+)[^\S\n]+measured[^\S\n]*·[^\S\n]*(\d+)[^\S\n]+skipped[^\S\n]*·[^\S\n]*(\d+)[^\S\n]+errors[^\S\n]*$/gm;
 
 /**
  * Collect EVERY complete verdict line in a transcript.
@@ -513,75 +508,7 @@ function applyKnownConditions(verdict, conditions, transcript) {
   return verdict;
 }
 
-/**
- * qa-overlay-baseline's `Summary:` line only proves SAMPLING completed — a
- * scene whose layer never activated still reports `1 measured · 0 errors`. The
- * harness's own `--json` carries the proof: `layerActivations[].toggleResult`
- * and `.delta` (entities / primitiveLabels / nonemptyLabelText). Read that.
- */
-function readOverlaySummary(layerId, jsonPath) {
-  return ({ code, out, err, timedOut }) => {
-    if (timedOut) return fail('timed out');
-    const sole = soleVerdict(OVERLAY_RE, 'Summary', { out, err });
-    if (sole.verdict) return sole.verdict;
-    const m = sole.matches[0];
-    if (!m) return classifyNoScoreboard('Summary', { code, out, err });
-    const [, measured, skipped, errors] = m;
-    if (Number(errors) > 0)
-      return fail(`${measured} measured, ${errors} errors`);
-    if (Number(measured) === 0) {
-      return fail(
-        `0 measured, ${skipped} skipped — the ${layerId} scene produced nothing to measure, so the layer never activated`,
-      );
-    }
-    let run = null;
-    try {
-      run = JSON.parse(readFileSync(jsonPath, 'utf8'));
-    } catch (e) {
-      return crash(
-        `harness reported ${measured} measured but wrote no readable --json (${String(e?.message || e).slice(0, 80)}); this check cannot prove the ${layerId} overlay was nonempty`,
-      );
-    }
-    const act = (run.scenes || [])
-      .flatMap((sc) => sc.layerActivations || [])
-      .find((a) => a.layerId === layerId);
-    if (!act)
-      return crash(
-        `no activation record for ${layerId} in the harness JSON — the check cannot verify its claim`,
-      );
-    if (act.toggleResult?.error)
-      return fail(
-        `${layerId} failed to activate: ${String(act.toggleResult.error).slice(0, 120)}`,
-      );
-    if (act.toggleResult?.enabled !== true)
-      return fail(
-        `${layerId} did not report enabled after activation: ${JSON.stringify(act.toggleResult).slice(0, 120)}`,
-      );
-    const d = act.delta || {};
-    const drawn =
-      (d.entities || 0) +
-      (d.primitiveLabels || 0) +
-      (d.primitiveBillboards || 0) +
-      (d.primitivePoints || 0);
-    const layerCount = act.state?.stats?.count;
-    if (!(drawn > 0)) {
-      return fail(
-        `${layerId} activated but drew nothing (entities=${d.entities ?? 'n/a'} primitiveLabels=${d.primitiveLabels ?? 'n/a'} stats.count=${layerCount ?? 'n/a'}) — an empty overlay is not a baseline`,
-      );
-    }
-    if (code !== 0)
-      return crash(
-        `${measured} measured, but the harness exited ${code} after reporting: ${tail(err)}`,
-      );
-    return pass(
-      `${measured} measured, 0 errors; ${layerId} activated and drew ${drawn} (entities=${d.entities} labels=${d.primitiveLabels} nonemptyLabelText=${d.nonemptyLabelText ?? 'n/a'} stats.count=${layerCount ?? 'n/a'})`,
-    );
-  };
-}
-
 const HARNESS_LOG_DIR = resolve(REPO_ROOT, '.gev-logs', 'qa-l9-matrix');
-/** Where D12 asks qa-overlay-baseline to write its machine-readable run. */
-const OVERLAY_JSON = resolve(HARNESS_LOG_DIR, 'D12-overlay-baseline.json');
 
 /** Declarative harness runner: reuses the shipped fleet, never reimplements it. */
 function harness({
@@ -840,7 +767,7 @@ check({
     // blockers because both are legitimately present in the shipping tree: one
     // is the name of the auto-detection default view (README, CHANGELOG,
     // src/data/*), the other appears inside the bundled public geodata
-    // (datacenter and submarine-cable landing points). Scanning for them
+    // (datacenters). Scanning for them
     // produces only false positives — flagged as a stale checklist item in
     // the maintainers' release runbook, not silently honoured.
     //
@@ -1076,7 +1003,7 @@ check({
 check({
   id: 'B18',
   group: 'B',
-  desc: 'Overpass proxy answers a real query (roads, annotations, installations)',
+  desc: 'Overpass proxy answers a real query (roads, annotations, places)',
   heavy: true,
   run: async () => {
     // Contract: a form-encoded body with exactly one bounded `data` query.
@@ -1210,10 +1137,7 @@ const BROWSER_CHECKS = [
     'C10',
     'Traffic: LIVE mode when keyed, clearly-labelled SIMULATION when not',
   ],
-  [
-    'C11',
-    'Bundled layers render: datacenters, dams, submarine cables, installations',
-  ],
+  ['C11', 'Bundled Data Centers render'],
   ['C12', 'Attribution lightbox lists a credit for every enabled layer'],
   ['C13', 'Fixed view keeps the Google/Cesium credit line visible (ToS)'],
   ['C14', 'No key material reaches browser state, URLs or storage'],
@@ -1281,19 +1205,6 @@ check({
     timeoutMs: 900000,
   }),
 });
-check({
-  id: 'D12',
-  group: 'D',
-  desc: 'qa-overlay-baseline (submarine cables scene) — overlay/label baseline',
-  heavy: true,
-  run: harness({
-    id: 'D12',
-    script: 'qa-overlay-baseline.mjs',
-    args: ['--url', APP_URL, '--scene', 'cables', '--json', OVERLAY_JSON],
-    parse: readOverlaySummary('telegeography-submarine-cables', OVERLAY_JSON),
-    timeoutMs: 900000,
-  }),
-});
 
 // ─── M · OWNER-EYES (never automated; steps in the runbook) ───────────────
 const MANUAL = [
@@ -1320,7 +1231,7 @@ function selected(c) {
   if (SKIP_IDS.includes(c.id)) return false;
   if (!ONLY.length) return true;
   // EXACT id or whole-group only. Prefix matching made `--only D1` quietly
-  // select D10/D11/D12 as well, so a "single-check rerun" was not one.
+  // select D10/D11 as well, so a "single-check rerun" was not one.
   return ONLY.some((sel) => c.id === sel || c.group === sel);
 }
 
@@ -1640,14 +1551,7 @@ async function runBrowserGroup(record) {
     await evalBounded(
       async () => {
         const dm = window.__godsEyeView.dataManager;
-        const heavy = [
-          'traffic',
-          'telegeography-submarine-cables',
-          'local-datacenters',
-          'local-dams',
-          'military-installations',
-          'earthquakes',
-        ];
+        const heavy = ['traffic', 'local-datacenters', 'earthquakes'];
         for (const id of heavy) {
           if (!dm.layers.has(id)) continue;
           try {
@@ -1840,7 +1744,7 @@ async function runBrowserGroup(record) {
   await step('C11', async () => {
     // These are GLOBAL datasets and their rendered counts are viewport-scoped.
     // C10 leaves the camera at 2,500 m over Austin, where a worldwide
-    // datacenter/dam set legitimately has nothing in view — inheriting that
+    // datacenter set legitimately has nothing in view — inheriting that
     // camera made this check report an empty layer that was actually fine.
     // Establish the camera this check needs instead of inheriting one.
     await evalBounded(
@@ -1858,11 +1762,7 @@ async function runBrowserGroup(record) {
     );
     await new Promise((r) => setTimeout(r, 2000));
 
-    const bundled = [
-      'local-datacenters',
-      'local-dams',
-      'telegeography-submarine-cables',
-    ];
+    const bundled = ['local-datacenters'];
     const out = [];
     const stillLoading = [];
     let loadNote = '';
@@ -1870,7 +1770,7 @@ async function runBrowserGroup(record) {
       // eslint-disable-next-line no-await-in-loop
       const r = await settle(id, 45);
       const s = r.stats || {};
-      const label = id.replace(/^local-|^telegeography-/, '');
+      const label = id.replace(/^local-/, '');
       out.push(`${label}=${r.missing ? 'MISSING' : (s.count ?? 0)}`);
       // "Still loading when my budget expired" is not "empty". Under full-run
       // load these can take longer than an isolated run, and calling that a
@@ -1889,7 +1789,7 @@ async function runBrowserGroup(record) {
         `still loading when the ${45}s budget expired: ${stillLoading.join(', ')} [all: ${out.join(', ')}] — this check could not determine whether they render, so it verified nothing`,
       );
     }
-    let zero = out.filter((o) => /=0$|MISSING/.test(o));
+    const zero = out.filter((o) => /=0$|MISSING/.test(o));
     if (zero.length) {
       // A bundled layer can read 0 while heavy traffic layers are live —
       // the perf-wave budgets and scope mask legitimately
@@ -1901,9 +1801,7 @@ async function runBrowserGroup(record) {
       await quiesce();
       const retried = [];
       for (const label of contested) {
-        const id = bundled.find(
-          (b2) => b2.replace(/^local-|^telegeography-/, '') === label,
-        );
+        const id = bundled.find((b2) => b2.replace(/^local-/, '') === label);
         if (!id) continue;
         // eslint-disable-next-line no-await-in-loop
         const r2 = await settle(id, 45);
@@ -1915,128 +1813,9 @@ async function runBrowserGroup(record) {
           `empty bundled layer(s) even on a quiet stage: ${stillZero.join(', ')} [under load: ${out.join(', ')}]`,
         );
       }
-      // Do NOT return here: the installations assertion below is part of this
-      // check's claim and must still run.
       loadNote = ` (under load: ${out.join(', ')}; on a quiet stage: ${retried.join(', ')} — the zero reading was load-related suppression, not a render failure)`;
     }
-    zero = [];
-
-    // military-installations is named in this check's description, so it is
-    // asserted — not quietly excluded. It is viewport-scoped (≤10° span,
-    // src/data/militaryInstallations.js MAX_VIEWPORT_DEGREES) and returns 0
-    // from a global camera, so fly to a tight box over a known base cluster
-    // first, and cross-check the layer against its own API: rows from the API
-    // but nothing on the map is a PRODUCT failure; nothing from either is a
-    // positively-identified upstream-data condition.
-    const box = {
-      name: 'San Diego / Coronado',
-      lat: 32.7,
-      lon: -117.18,
-      span: 0.6,
-    };
-    const api = await jget(
-      `/api/military-installations?south=${(box.lat - box.span).toFixed(5)}&west=${(box.lon - box.span).toFixed(5)}&north=${(box.lat + box.span).toFixed(5)}&east=${(box.lon + box.span).toFixed(5)}`,
-      { timeoutMs: 60000 },
-    ).catch((e) => ({ status: 0, json: null, text: String(e?.message || e) }));
-    const apiRows = Array.isArray(api.json?.features)
-      ? api.json.features.length
-      : Array.isArray(api.json?.elements)
-        ? api.json.elements.length
-        : Array.isArray(api.json)
-          ? api.json.length
-          : null;
-    // The layer gates on the camera's COMPUTED VIEW RECTANGLE (<=10 degrees,
-    // MAX_VIEWPORT_DEGREES), not on the request box. An oblique camera sees to
-    // the horizon and blows past that even from low altitude, so look straight
-    // down: nadir at 25 km spans well under a degree.
-    await evalBounded(
-      async (b) => {
-        const g = window.__godsEyeView;
-        g.viewer.camera.cancelFlight();
-        g.styleManager.applyCameraState(
-          { lat: b.lat, lon: b.lon, alt: 25000, heading: 0, pitch: -90 },
-          1.2,
-        );
-        await new Promise((r) => setTimeout(r, 4000));
-      },
-      box,
-      30000,
-    );
-    // `zoom-in` is a TRANSIENT: the layer evaluates the viewport at enable time
-    // and republishes after the camera settles. settle() breaks on the first
-    // truthy `error`, so it latched that transient and never saw the real load.
-    // Poll for a definitive outcome instead, and only then judge.
-    const mi = await settle('military-installations', 5);
-    let ms = mi.stats || {};
-    for (let i = 0; i < 40; i += 1) {
-      if (ms.count > 0) break;
-      if (ms.error && !/zoom.?in/i.test(String(ms.error))) break;
-      // eslint-disable-next-line no-await-in-loop
-      const snap = await evalBounded(
-        () => {
-          const dm = window.__godsEyeView.dataManager;
-          // Nudge the viewport-driven reload: the layer reloads on camera settle.
-          try {
-            dm.layers.get('military-installations')?.module?.refresh?.();
-          } catch {
-            /* optional */
-          }
-          return (
-            dm.layers.get('military-installations')?.module?.getStats?.() ??
-            null
-          );
-        },
-        null,
-        10000,
-      );
-      if (snap) ms = snap;
-      // eslint-disable-next-line no-await-in-loop
-      await new Promise((r) => setTimeout(r, 1000));
-    }
-    if (mi.missing)
-      return fail(
-        `military-installations layer is not registered [bundled: ${out.join(', ')}]`,
-      );
-    if (ms.count > 0)
-      return pass(
-        `${out.join(', ')}, military-installations=${ms.count} over ${box.name}${loadNote}`,
-      );
-    if (/zoom-in/.test(String(ms.status || ''))) {
-      return fail(
-        `military-installations refused the ${box.span * 2}° box over ${box.name} as too wide (status=${ms.status}, error="${ms.error}") — the probe camera and the layer's own ≤10° gate disagree`,
-      );
-    }
-    if (api.status !== 200) {
-      // Distinguish an honest upstream outage from a broken route: the proxy
-      // has a documented degraded shape (503 + "temporarily unavailable") for
-      // when Overpass is down. That is the app degrading correctly, so it is a
-      // positively identified ENV condition — anything else is a product FAIL.
-      const honestOutage =
-        api.status === 503 &&
-        /temporarily unavailable/i.test(String(api.text || ''));
-      if (honestOutage) {
-        return skip(
-          `bundled layers OK (${out.join(', ')}); military-installations could not be checked — its upstream is down and the proxy says so honestly (HTTP 503 "${String(api.json?.error || '').slice(0, 60)}")`,
-          'ENV',
-        );
-      }
-      return fail(
-        `military-installations rendered 0 and its API returned HTTP ${api.status} for ${box.name} — a responsive app failing this route is a product failure: ${String(api.text || '').slice(0, 100)}`,
-      );
-    }
-    if (apiRows === null)
-      return crash(
-        `could not read a row count from /api/military-installations to cross-check the empty layer: ${String(api.text || '').slice(0, 100)}`,
-      );
-    if (apiRows > 0) {
-      return fail(
-        `/api/military-installations returned ${apiRows} features over ${box.name} but the layer rendered 0 (status=${ms.status}, error=${ms.error || 'none'}) [bundled: ${out.join(', ')}]`,
-      );
-    }
-    return skip(
-      `bundled layers OK (${out.join(', ')}); military-installations rendered 0 AND its API returned 0 features over ${box.name} — positively an upstream-data condition, not a render failure`,
-      'ENV',
-    );
+    return pass(`${out.join(', ')}${loadNote}`);
   });
 
   await step('C12', async () => {
@@ -2051,7 +1830,7 @@ async function runBrowserGroup(record) {
         null,
         20000,
       )) || [];
-    const SELF_ARM = ['earthquakes', 'telegeography-submarine-cables'];
+    const SELF_ARM = ['earthquakes', 'local-datacenters'];
     if (armed.length === 0) {
       for (const id of SELF_ARM) {
         // eslint-disable-next-line no-await-in-loop
@@ -2105,9 +1884,8 @@ async function runBrowserGroup(record) {
     if (!credR.ok)
       return crash(`could not read the credit display: ${credR.reason}`);
     const cred = credR.value;
-    // EVERY enabled layer is checked. Filtering to a known subset meant a layer
-    // outside the list — military-installations, which C11 now enables — could
-    // ship with no attribution while this check claimed full coverage.
+    // EVERY enabled layer is checked. Filtering to a known subset could let a
+    // layer ship with no attribution while this check claimed full coverage.
     const missing = [];
     const unmapped = [];
     const exempted = [];

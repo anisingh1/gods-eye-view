@@ -1,59 +1,13 @@
 import { t, tn } from '../i18n/index.js';
-import { translateStatusMessage } from './statusText.js';
 
-/** Retained Context actions: nearby installations and clearing selected layers. */
+/** Clearing selected layers without disturbing panel state. */
 export class ContextControls {
-  constructor({ elements, installations, actions, publish = () => {} }) {
-    Object.assign(this, elements, { installations, actions, publish });
-    this.listeners = new AbortController();
+  constructor({ actions }) {
+    this.actions = actions;
     this.destroyed = false;
     this._dataManager = null;
-    this._installationsSearchBusy = false;
     this._preservePanelStateDuringLayerClear = false;
     this._clearSelectedLayersPromise = null;
-    this._installationsSearchBtn?.addEventListener(
-      'click',
-      () => {
-        if (this.destroyed || this._installationsSearchBusy) return;
-        this._installationsSearchBusy = true;
-        this._presentContext();
-        void this._runUserFacingContextAction(async (notificationToken) => {
-          if (!this._dataManager?.layers?.has('military-installations'))
-            throw new Error('Military installations layer unavailable');
-          const enabled = await this._dataManager.setEnabled(
-            'military-installations',
-            true,
-            {
-              origin: 'user',
-              notificationToken,
-            },
-          );
-          if (this.destroyed || enabled === false) return false;
-          const searched = await this.installations.searchNearby();
-          if (this.destroyed || searched === false) return false;
-          const stats = this.installations.getStats();
-          this.showToast(
-            (stats?.statusMessage &&
-              translateStatusMessage(stats.statusMessage)) ||
-              (stats?.status === 'zoom-in'
-                ? t('Zoom in to search mapped installations')
-                : t('Nearby installations refreshed')),
-          );
-          return true;
-        }, t('Nearby installations could not be refreshed; try again')).finally(
-          () => {
-            this._installationsSearchBusy = false;
-            this._presentContext();
-          },
-        );
-      },
-      { signal: this.listeners.signal },
-    );
-    this._presentContext();
-  }
-  _presentContext() {
-    if (!this.destroyed)
-      this.publish({ installationsBusy: this._installationsSearchBusy });
   }
   connect(manager) {
     this._dataManager = manager;
@@ -149,6 +103,5 @@ export class ContextControls {
   stop() {
     if (this.destroyed) return;
     this.destroyed = true;
-    this.listeners.abort();
   }
 }

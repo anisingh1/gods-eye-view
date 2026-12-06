@@ -24,12 +24,7 @@ import {
   RADIO_OVERLAY_SOURCE_ID,
   RADIO_OVERLAY_SOURCE_OPTIONS,
 } from '../data/radio.js';
-import {
-  CABLE_OVERLAY_COLLISION_CAPACITY,
-  CABLE_OVERLAY_SOURCE_ID,
-  CABLE_REFERENCE_LABEL_WINNER_CAP,
-  createCableOverlayEntry,
-} from '../layers/submarineCables/index.js';
+
 import { withEntityRecord } from '../data/entityRecords.js';
 
 /**
@@ -319,38 +314,24 @@ function buildWorkload(count) {
 
 function buildLocalInfrastructureWorkload(count) {
   const workload = buildWorkload(count);
-  const split = Math.ceil(count / 2);
-  const datacenters = [];
-  const dams = [];
-  for (let index = 0; index < workload.entries.length; index++) {
-    const sourceId = index < split ? 'local-datacenters' : 'local-dams';
-    const isDatacenter = sourceId === 'local-datacenters';
+  const datacenters = workload.entries.map((original, index) => {
     const entry = createLocalInfrastructureOverlayEntry({
-      id: `${isDatacenter ? 'dc' : 'dam'}-${index}`,
-      layerId: sourceId,
-      position: workload.entries[index].position,
-      properties: isDatacenter
-        ? {
-            tags: {
-              name: `DC ${1000 + index}`,
-              operator: `Operator ${index % 17}`,
-              'capacity:it_load': `${20 + (index % 40)} MW`,
-            },
-          }
-        : {
-            name: `Dam ${1000 + index}`,
-            tags: { associated_river: `River ${index % 23}` },
-          },
+      id: `dc-${index}`,
+      layerId: 'local-datacenters',
+      position: original.position,
+      properties: {
+        tags: {
+          name: `DC ${1000 + index}`,
+          operator: `Operator ${index % 17}`,
+          'capacity:it_load': `${20 + (index % 40)} MW`,
+        },
+      },
       priority: index % 7,
-      accent: isDatacenter ? '#00ffff' : '#0088ff',
+      accent: '#00ffff',
     });
-    // The allocation harness uses identity view/projection matrices, so its
-    // positions are normalized screen coordinates rather than WGS84 points.
-    // Only horizon culling is disabled; every allocation-relevant production
-    // field and the two real source registrations stay intact.
     entry.horizonCull = false;
-    (isDatacenter ? datacenters : dams).push(entry);
-  }
+    return entry;
+  });
   return {
     ...workload,
     registrations: [
@@ -362,49 +343,33 @@ function buildLocalInfrastructureWorkload(count) {
           cohortLimit: LOCAL_OVERLAY_COHORT_LIMIT,
         },
       },
-      {
-        sourceId: 'local-dams',
-        entries: dams,
-        options: {
-          collisionCapacity: 96,
-          cohortLimit: LOCAL_OVERLAY_COHORT_LIMIT,
-        },
-      },
     ],
   };
 }
 
 function buildPhase3FirmsWorkload(count) {
-  const localCount = LOCAL_OVERLAY_COHORT_LIMIT * 2;
+  const localCount = LOCAL_OVERLAY_COHORT_LIMIT;
   const expectedCount = localCount + FIRMS_AMBIENT_COHORT_LIMIT;
   if (count !== expectedCount)
     throw new Error(`phase3-firms requires ${expectedCount} entries`);
   const workload = buildWorkload(count);
-  const datacenters = [];
-  const dams = [];
-  const firms = [];
+  const datacenters = [],
+    firms = [];
   for (let index = 0; index < workload.entries.length; index++) {
     const position = workload.entries[index].position;
     if (index < localCount) {
-      const isDatacenter = index < LOCAL_OVERLAY_COHORT_LIMIT;
-      const sourceId = isDatacenter ? 'local-datacenters' : 'local-dams';
       const entry = createLocalInfrastructureOverlayEntry({
-        id: `${isDatacenter ? 'dc' : 'dam'}-${index}`,
-        layerId: sourceId,
+        id: `dc-${index}`,
+        layerId: 'local-datacenters',
         position,
-        properties: isDatacenter
-          ? {
-              tags: { name: `DC ${index}`, operator: `Operator ${index % 17}` },
-            }
-          : {
-              name: `Dam ${index}`,
-              tags: { associated_river: `River ${index % 23}` },
-            },
+        properties: {
+          tags: { name: `DC ${index}`, operator: `Operator ${index % 17}` },
+        },
         priority: index % 7,
-        accent: isDatacenter ? '#00ffff' : '#0088ff',
+        accent: '#00ffff',
       });
       entry.horizonCull = false;
-      (isDatacenter ? datacenters : dams).push(entry);
+      datacenters.push(entry);
       continue;
     }
     const fireIndex = index - localCount;
@@ -415,7 +380,6 @@ function buildPhase3FirmsWorkload(count) {
           position,
           gapPx: 10,
           accent: '224, 82, 82',
-          // i18n-ignore: benchmark fixture
           title: `▲ ${50 + fireIndex} MW`,
           details: ['high · 2h · N20'],
           selected: false,
@@ -438,14 +402,6 @@ function buildPhase3FirmsWorkload(count) {
         },
       },
       {
-        sourceId: 'local-dams',
-        entries: dams,
-        options: {
-          collisionCapacity: 96,
-          cohortLimit: LOCAL_OVERLAY_COHORT_LIMIT,
-        },
-      },
-      {
         sourceId: FIRMS_OVERLAY_SOURCE_ID,
         entries: firms,
         options: {
@@ -459,16 +415,11 @@ function buildPhase3FirmsWorkload(count) {
 }
 
 function buildAllLiveRadioWorkload(count) {
-  const baseCount = LOCAL_OVERLAY_COHORT_LIMIT * 2 + FIRMS_AMBIENT_COHORT_LIMIT;
-  const expectedCount =
-    baseCount +
-    RADIO_OVERLAY_COHORT_LIMIT +
-    1 +
-    CABLE_REFERENCE_LABEL_WINNER_CAP;
+  const baseCount = LOCAL_OVERLAY_COHORT_LIMIT + FIRMS_AMBIENT_COHORT_LIMIT;
+  const expectedCount = baseCount + RADIO_OVERLAY_COHORT_LIMIT + 1;
   if (count !== expectedCount)
     throw new Error(`all-live-radio requires ${expectedCount} entries`);
   const workload = buildPhase3FirmsWorkload(baseCount);
-  appendSubmarineCableWorkload(workload, CABLE_REFERENCE_LABEL_WINNER_CAP);
   const entries = [];
   for (let index = 0; index < RADIO_OVERLAY_COHORT_LIMIT; index += 1) {
     const position = new Cesium.Cartesian3(
@@ -519,70 +470,6 @@ function buildAllLiveRadioWorkload(count) {
   return workload;
 }
 
-/**
- * Append the submarine-cable reference cohort (2026-08-18 host migration):
- * the full 160-winner ambient-label field a mid-ocean camera can produce,
- * mixing cable and landing-point accents. Per-frame drift republishes
- * nothing (the real source republishes at 2 Hz and skips identical
- * cohorts); the probe measures the host's steady projection/solve/paint
- * cost for the source shape. Shared by the isolated row and the all-live
- * aggregate.
- */
-function appendSubmarineCableWorkload(workload, count) {
-  const entries = [];
-  for (let index = 0; index < count; index++) {
-    const column = index % 16;
-    const row = Math.floor(index / 16);
-    const baseX = -0.84 + column * 0.112;
-    const baseY = -0.78 + row * 0.164;
-    const position = new Cesium.Cartesian3(baseX, baseY, 0);
-    workload.positions.push(position);
-    workload.drifts.push({
-      baseX,
-      baseY,
-      phase: index * 0.23,
-      rate: 0.33 + (index % 5) * 0.04,
-    });
-    const kind = index % 3 === 0 ? 'cable' : 'landing-point';
-    const entry = createCableOverlayEntry({
-      id: `${kind}-reference-${index}-alloc`,
-      kind,
-      label:
-        // i18n-ignore: benchmark fixture
-        kind === 'cable' ? `Cable System ${index}` : `Landing Point ${index}`,
-      tip: position,
-      distanceM: 200_000 + index * 40_000,
-    });
-    entry.horizonCull = false;
-    // The mock camera sits beyond the source's real 9,000 km label range;
-    // lift the range gate (an environment adjustment like horizonCull) so the
-    // probe measures painting labels, not distance-culling them.
-    entry.maxDistance = Number.POSITIVE_INFINITY;
-    entries.push(entry);
-  }
-  workload.registrations.push({
-    sourceId: CABLE_OVERLAY_SOURCE_ID,
-    entries,
-    options: {
-      cohortLimit: CABLE_REFERENCE_LABEL_WINNER_CAP,
-      collisionCapacity: CABLE_OVERLAY_COLLISION_CAPACITY,
-    },
-  });
-  return workload;
-}
-
-function buildSubmarineCablesWorkload(count) {
-  if (count !== CABLE_REFERENCE_LABEL_WINNER_CAP) {
-    throw new Error(
-      `submarine-cables requires ${CABLE_REFERENCE_LABEL_WINNER_CAP} entries`,
-    );
-  }
-  return appendSubmarineCableWorkload(
-    { entries: [], positions: [], drifts: [], registrations: [] },
-    count,
-  );
-}
-
 function advanceWorkload(positions, drifts, frame) {
   for (let index = 0; index < positions.length; index++) {
     const drift = drifts[index];
@@ -599,8 +486,6 @@ const WORKLOADS = {
   'phase3-firms': buildPhase3FirmsWorkload,
 
   'all-live-radio': buildAllLiveRadioWorkload,
-
-  'submarine-cables': buildSubmarineCablesWorkload,
 };
 
 function main() {

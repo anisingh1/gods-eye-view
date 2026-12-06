@@ -98,17 +98,6 @@ export function localInfrastructureOverlayCopy(properties, layerId) {
       )
       .join(' · ');
     if (line) details.push(clampCardLine(line));
-  } else if (layerId === 'local-dams') {
-    const river = firstClean([
-      tags.associated_river,
-      props.associated_river,
-      tags.river,
-      props.river,
-      tags['river:name'],
-    ]);
-    if (river && river.toLocaleLowerCase() !== title.toLocaleLowerCase()) {
-      details.push(clampCardLine(river));
-    }
   } else if (Array.isArray(props.__gevDetails)) {
     // Data Library features carry their card lines from the manifest
     // (src/library/formats.js presentLibraryProperties).
@@ -2044,7 +2033,6 @@ function labelPriorityFromProperties(props, layerId) {
   if (cleanLabel(tags['name:en'])) score += 700;
   if (cleanLabel(tags.operator) || cleanLabel(props.operator)) score += 180;
   if (props.output || tags['plant:output:electricity']) score += 120;
-  if (layerId === 'local-dams') score += 80;
   if (layerId === 'local-datacenters') score += 60;
   // Data Library features carry their manifest importance (0–600), below the
   // named/unnamed gap so a rank never promotes an unnamed feature.

@@ -21,6 +21,12 @@ const retired = [
   'military-awareness',
   'rocket-launches',
   'satellites',
+  'military-installations',
+  'drone-airspace',
+  'local-dams',
+  'telegeography-submarine-cables',
+  'sea-marks',
+  'ski-pistes',
 ];
 
 test('retired state is discarded while its public tokens remain permanently reserved', () => {
@@ -43,22 +49,21 @@ test('retired state is discarded while its public tokens remain permanently rese
   assert.equal(nextLayerStateToken(), '03');
 });
 
-test('retained military sites, GNSS and weather imagery keep their existing tokens', () => {
+test('retained GNSS and weather imagery keep their existing tokens', () => {
   const state = decodeLayerStateParams(
     new URLSearchParams({
       v: '2',
-      l: 'i.3.o.j.02',
+      l: '3.o.j.02',
       lo: 'o.i.53',
     }),
   );
   assert.deepEqual(state.enabledLayerIds, [
     'gnss-integrity',
-    'military-installations',
     'rail',
     'transit',
     'weather-satellite',
   ]);
-  assert.equal(state.options['weather-satellite'].infrared, 53);
+  assert.equal(state.options['weather-satellite'].infrared, 100);
 });
 
 test('a historical mixed share restores retained layers passively and persists only later explicit options', async (t) => {

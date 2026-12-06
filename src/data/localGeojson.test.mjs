@@ -87,7 +87,7 @@ async function createRealLocalLayerHarness({
     eye: { lon: -97.695, lat: 30.205, height: 100_000 },
   });
   const layer = createLocalGeoJsonLayer({
-    id: 'local-dams',
+    id: 'fixture-geojson',
     url: '/runtime-dam.geojsonl',
     name: 'Runtime Dams',
     color: '#0088ff',
@@ -152,11 +152,11 @@ test('local infrastructure card copy uses the owner-approved source fields', () 
         name: 'Barrage Bin el Ouidane',
         tags: { associated_river: 'El Abid' },
       },
-      'local-dams',
+      'fixture-geojson',
     ),
     {
       title: 'Barrage Bin el Ouidane',
-      details: ['El Abid'],
+      details: [],
     },
   );
 
@@ -387,7 +387,7 @@ test('real layer disable clears its published host entries and balances settle l
   env.layer.disable(env.viewer);
   assert.ok(
     env.hostCalls.some(
-      (call) => call[0] === 'clear' && call[1] === 'local-dams',
+      (call) => call[0] === 'clear' && call[1] === 'fixture-geojson',
     ),
     'real disable path must clear the host source',
   );
@@ -542,7 +542,7 @@ async function enableLayerWithFetch(
     };
   }
   const layer = createLocalGeoJsonLayer({
-    id: 'local-dams',
+    id: 'fixture-geojson',
     url: '/missing.geojsonl',
     name: 'Dams',
     color: '#0088ff',
@@ -1084,7 +1084,7 @@ test('a failed ground sample schedules the retry frame the idle governor would n
   );
   t.mock.timers.tick(2_100); // GROUND_SAMPLE_RETRY_MS (2000) + slack
   assert.ok(
-    governorReasons().includes('local-ground-retry:local-dams'),
+    governorReasons().includes('local-ground-retry:fixture-geojson'),
     `expected a scheduled retry render; saw ${JSON.stringify(governorReasons())}`,
   );
 });

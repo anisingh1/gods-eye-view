@@ -130,8 +130,8 @@ function encode(state) {
 
 test('production registry is exact, canonical, and rejects incomplete contracts', async () => {
   assert.equal(validateLayerStateRegistry(), true);
-  assert.equal(REGISTERED_LAYER_IDS.length, 29);
-  assert.equal(new Set(REGISTERED_LAYER_IDS).size, 29);
+  assert.equal(REGISTERED_LAYER_IDS.length, 23);
+  assert.equal(new Set(REGISTERED_LAYER_IDS).size, 23);
   assert.ok(REGISTERED_LAYER_IDS.includes('transit'));
   assert.deepEqual(REGISTERED_LAYER_IDS, [...REGISTERED_LAYER_IDS].sort());
   assert.deepEqual(LEGACY_LAYER_STATE_TOKENS, {
@@ -686,9 +686,17 @@ test('EUMETSAT satellite selection persists locally and in long-form share links
     options: { 'weather-satellite': { product: 'clouds-eumetsat' } },
   });
   assert.equal(state.options['weather-satellite'].product, 'clouds-eumetsat');
-  assert.equal(parseStoredLayerState(serializeStoredLayerState(state)).options['weather-satellite'].product, 'clouds-eumetsat');
+  assert.equal(
+    parseStoredLayerState(serializeStoredLayerState(state)).options[
+      'weather-satellite'
+    ].product,
+    'clouds-eumetsat',
+  );
   const encoded = new URLSearchParams(encode(state));
-  assert.equal(decodeLayerStateParams(encoded).options['weather-satellite'].product, 'clouds-eumetsat');
+  assert.equal(
+    decodeLayerStateParams(encoded).options['weather-satellite'].product,
+    'clouds-eumetsat',
+  );
 });
 
 test('retired lightning Soft settings restore as Vivid from storage and links', () => {
@@ -698,12 +706,15 @@ test('retired lightning Soft settings restore as Vivid from storage and links', 
   });
   assert.equal(state.options['weather-lightning'].opacity, 'strong');
   assert.equal(
-    parseStoredLayerState(serializeStoredLayerState(state)).options['weather-lightning'].opacity,
+    parseStoredLayerState(serializeStoredLayerState(state)).options[
+      'weather-lightning'
+    ].opacity,
     'strong',
   );
   assert.equal(
-    decodeLayerStateParams(new URLSearchParams('v=2&l=l&lo=l.o.l'))
-      .options['weather-lightning'].opacity,
+    decodeLayerStateParams(new URLSearchParams('v=2&l=l&lo=l.o.l')).options[
+      'weather-lightning'
+    ].opacity,
     'strong',
   );
 });
@@ -934,20 +945,9 @@ test('retired wildlife state is discarded without reusing its published token', 
   assert.equal(decodeLayerStateParams(new URLSearchParams('v=2&l=9')), null);
 });
 
-test('drone restrictions uses digit 8 without colliding with fire perimeters', () => {
-  const decoded = decodeLayerStateParams(new URLSearchParams('v=2&l=8.2'));
-  assert.deepEqual(decoded.enabledLayerIds, [
-    'drone-airspace',
-    'fire-perimeters',
-  ]);
-  assert.equal(
-    LAYER_STATE_REGISTRY.find(({ id }) => id === 'drone-airspace').token,
-    '8',
-  );
-  assert.deepEqual(
-    decodeLayerStateParams(new URLSearchParams(encode(decoded))),
-    decoded,
-  );
+test('retired drone restrictions keeps digit 8 reserved and rejects old URLs', () => {
+  assert.equal(LAYER_STATE_TOKEN_RESERVATIONS['drone-airspace'], '8');
+  assert.equal(decodeLayerStateParams(new URLSearchParams('v=2&l=8.2')), null);
 });
 
 test('GNSS interference uses digit 3 without colliding with other digit tokens', () => {

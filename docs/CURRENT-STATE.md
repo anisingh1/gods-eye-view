@@ -494,91 +494,7 @@ the position is known, period notes or the Wikidata description, cargo or
 finds, protected status and source.
 Clicking the card opens the Wikipedia article (else the Wikidata item), the
 wreck's own web page when EMODnet lists one, else EMODnet's portal. Voice does
-not toggle this layer yet (prompt budget, as for the airspace layer).
-
-## Prohibited & Restricted Airspace — FAA special-use airspace
-
-The Infrastructure group includes **Prohibited & Restricted Airspace** (`drone-airspace`,
-share-link token `8`), off by default. `/api/drone-airspace` pages the public
-FAA Special Use Airspace FeatureServer for `TYPE_CODE` P (prohibited) and R
-(restricted), simplifies geometry, caches for an hour, and serves the last
-good snapshot as stale when a refresh fails. The globe draws ground-clamped
-outlines with a translucent fill: red for prohibited, orange for restricted.
-Selecting a zone shows name, an altitude range built from the
-`LOWER_*`/`UPPER_*` value, unit and reference fields (for example `SFC to
-5,000 ft MSL` or `20,000 ft MSL to Unlimited`), times of use and controlling
-agency,
-plus a notice that the layer is informational only and not a substitute for
-official UAS flight-planning tools. Pick ownership is unregistered so sibling
-layer cards still work over a zone. Voice is off for this layer for now
-(`VOICE_OFF_LAYERS`: the Realtime prompt has no room), so neither voice nor the
-analyst can toggle or query it. The layer covers FAA prohibited and restricted
-special-use airspace only, not the UAS Facility Map / LAANC grids, National
-Security UAS Flight Restrictions or TFRs; the label and legend say so.
-See the live-layers table below.
-
-Vessel sources can report healthy empty coverage using a current, complete
-snapshot with zero raw rows, a healthy transport and a positive last-message
-time. This clears obsolete contacts and settles startup without manufacturing
-position timestamps. Stale, incomplete and malformed empty results keep their
-ordinary recovery behavior.
-
-Every `/api` response on the dev and preview servers carries
-`Content-Security-Policy: default-src 'none'; sandbox` and
-`X-Content-Type-Options: nosniff`. `apiResponseHeadersPlugin` sets them ahead of
-the Host check and matches `/api` the way the router mounts it (any letter case, a
-`/` or `.` boundary, absolute-form targets), so errors, partial responses, Host
-refusals and unknown routes are covered too; a route's own policy is sent as an
-additional policy, never in place of it. The app document keeps its own policy.
-
-Catalog source contracts and their consuming layers are declared in
-`src/app/sourceComposition.js`. Omitted or null acquisition sources preserve layer
-registration and serialization, report unavailable, and are refused by the
-visibility lifecycle before initialization. Availability is held in an explicit
-catalog lookup supplied to the lifecycle, without modifying layer instances;
-unavailable reasons use the layer display name. Invalid supplied methods fail
-construction. `createStandaloneApplication` and `createStandaloneCatalog` accept
-`sources` overrides; unspecified entries retain
-standalone defaults, and null entries explicitly remove a source. Street Level
-accepts an explicit provider list. An empty Street Level provider
-list uses the same unavailable lifecycle and disabled layer toggle. Directions (`getRoute`) and
-Recent Imagery (`searchHls`, `getThumbnail`, `getTileTemplate`) use the same source
-configuration boundary. Standalone selects their default adapters; layers retain
-route normalization, imagery selection and rendering. Recent Imagery adapters
-consume the HLS/VIIRS product schema and provide their own tile attribution.
-The source factories are exported at `layers/directions/source` and
-`layers/recent-imagery/source`. Configuration is applied at construction time;
-there is no live source replacement.
-
-Application catalog composition also accepts an optional `placement`, a
-host-supplied placement provider (`src/data/placementProvider.js`): an object
-whose `layer(kind)` returns, for `transit` or `rail`, either null or
-`{ place(id, wallMs), observe?(id, fix), forget?(id) }`. Accepted fixes feed the
-provider; its position, optional height, course and speed drive placement.
-A null/throwing provider or an omitted kind retains the layer's own motion.
-Transit and rail vehicles advance each frame in view while their placed
-position changes. A held-still placement lets rendering idle and is checked
-again each second. Transit draws at the placed point; rail uses the placed
-point instead of its bound line.
-
-Application catalog composition accepts an optional `streetLevelProviders` list.
-An explicit list replaces the default Mapillary provider; an empty list removes
-all imagery providers. Without that option, Mapillary is registered only when
-`sources.mapillary` is supplied. An absent source leaves Street Level registered
-with a truthful no-provider state, preserving layer controls and share tokens.
-Malformed selected sources and provider definitions fail validation.
-An explicit provider list bypasses the unused Mapillary source, including its
-validation. Layer share identities and the legacy Mapillary `m` option remain
-stable. Custom provider switches use the `r` option (`example-1*panoramax-0`),
-with URL-safe separators and a shared layer-neutral boolean-switch codec, sorted by provider ID rather
-than registration order, and round-trip through links and stored state. A receiver
-applies only switches for its registered providers; absent custom switches leave
-current defaults unchanged. Explicit provider toggles persist only their requested
-switch IDs through the state coordinator; unrelated live values remain transient.
-The custom switch field is bounded to 256 characters;
-provider registration rejects compositions that cannot fit rather than truncating
-identities. A malformed or duplicate entry invalidates the complete custom-switch
-field. Whole-link size limits apply as well.
+not toggle this layer yet (prompt budget).
 
 ## Data Library
 
@@ -2550,55 +2466,8 @@ the server, and a non-OK response releases its connection at once. FIRMS
 warnings include the per-address connection errors and never the request URL,
 which embeds the MAP_KEY.
 
-## Installations and map-source guidance
+## Map-source guidance
 
-- Installations expose the `./layers/installations` factory, which owns its
-  records, selection, presentation, navigation and lifecycle. The standalone
-  entry supplies scene operations and the installation instance for nearby
-  queries. Installation requests use a bounded source adapter. Invalid snapshots
-  retain the previous display, and cancelled requests cannot publish a later
-  failure state.
-- Keyless mapped installations use OpenFreeMap `landuse` military polygons,
-  merge touching parcels and tile fragments into one "Military area" marker;
-  tiles carry no site names. The marker uses an area-weighted centroid, moved
-  inside a footprint when necessary. Source-feature aliases retain ids across
-  pans (4096-entry cap); grouping admits at most 2048 fragments per view and
-  reports saturation if that cap is reached. Tile-buffer geometry is clipped to each core and
-  artificial clipping edges never become outlines. Fills, boundary polylines
-  and markers clamp to the visible globe or photoreal mesh. Wide views start
-  at z10, local views at z12, stepping down no further than z9 to fit the
-  16-tile view cap: OpenMapTiles carries `landuse=military` only from z9, so a
-  view too wide for 16 z9 tiles is a "Zoom in" state, never an empty area.
-  Camera changes debounce for 180 ms, with a final moveEnd check; identical
-  windows reuse the active load. Disabling clears its active search anchor; passive refreshes cannot reclaim it. Background repaints
-  refresh context records without publishing a new selection.
-  Installation tiles decode only the `landuse` layer. The site dots, the
-  selected site's dot (a set of its own, so selecting one redraws no other),
-  their ground outlines and the selected site's fill are renderer draw sets;
-  reloads keep the drawn items of sites whose geometry is unchanged, so
-  outlines and fills do not blink. The layer does not reach
-  Cesium directly; a caller handing it a Cesium viewer, with no
-  renderer bound, loads the `./render/cesium/unbound` export once first.
-  A host-supplied `setContextAnchor` can load a window around an explicit
-  geographic point instead of the camera view (100 km half-width at mid
-  latitudes, shrinking to fit 16 z9 tiles). The fetch anchor moves only after
-  20 km; camera `moveEnd` is ignored until the anchor is cleared. The
-  row status names what was found, including "No mapped sites in view" and tile failures read "Map tiles
-  temporarily unavailable". Google Places
-  search/classification stays separate. Configured Overpass can
-  supply named sites; a not-configured miss switches to tiles once.
-  Retryable tile/configured-upstream failures use a 30–240 second
-  backoff, extended when Retry-After requires it. The top status and installation row explain the
-  outage and scheduled countdown; an active retry says "Retrying mapped
-  sites" and successful recovery clears the previous error. Known upstream
-  rate limits, timeouts, and query failures are distinguished without exposing
-  raw server errors. Failures from other loading layers take precedence.
-- Click a selected installation again or click elsewhere on the map to clear
-  its selection. Clearing the installation does not clear another layer's
-  newly selected record, and refreshes do not revive the cleared site.
-- Installation ways and relations without an explicit center use the midpoint
-  of finite, ordered bounds spanning at most 10 degrees per axis. Explicit
-  coordinates and centers retain precedence; invalid bounds are dropped.
 - Unavailable map-source tooltips and toasts share provider guidance: missing credentials
   point to Provider Settings, while a configured Google 3D route that fails
   points to restrictions, quota, or connectivity. These hints do not expose keys.
@@ -2975,16 +2844,21 @@ quota and reserve their footprint against ambient entries.
 
 ### Infrastructure cards
 
-Datacenters and Dams publish card entries into the host on their 450 ms
+The Infrastructure group contains **Data Centers** only. Military Installations,
+Drone Airspace, Submarine Cables, Dams, Sea Marks and Ski Pistes are retired,
+including their dedicated source adapters, providers, tools and bundled data.
+Their historical share tokens remain permanently reserved.
+
+Data Centers publish card entries into the host on their 450 ms
 screen-grid cadence. Each source keeps two deterministic contenders per grid
 cell and publishes at most 160 entries. Cards use the infrastructure name plus
-available operator/capacity for datacenters or river for dams. Their native
+available operator/capacity. Their native
 Cesium points, stems, polygons, selection/picking, terrain sampling, and
 enable/disable lifecycle stay in `src/data/localGeojsonCore.js`; it creates no
 native label graphics. The bundled public-release snapshots omit
 contact-oriented fields and note values containing email or phone identifiers.
 Runtime cards and entity context do not depend on those fields; geometry,
-identity, name, operator/capacity/river metadata, and ODbL attribution remain
+identity, name, operator/capacity metadata, and ODbL attribution remain
 intact.
 
 Stem position and polyline properties change only at initialization, camera
@@ -2994,36 +2868,9 @@ tips do not call `setValue`, and each record alternates between two
 preallocated two-position stem arrays so real tip changes notify Cesium
 without steady-state allocation.
 
-Mapped Military Installations create no empty native labels; selected names
-show in the tracked readout.
-
-### Submarine-cable labels
-
-Cable text is a bounded nearest-160 `ambient-label` host cohort
-(`src/layers/submarineCables/`). It publishes on a dirty sweep with
-exactly two dirty conditions — camera `moveEnd` / layer enable / load
-completion, plus a motion fallback that samples the camera at most once per
-2 s and only re-arms past 250 m of travel since the last swept position, so
-tracked and orbit cameras (which never emit `moveEnd`) cannot starve the
-sweep while a parked camera still costs zero. There is no timer-driven sweep:
-timer-driven stem re-sizes would rebuild the 2,629-instance batched stem
-primitive mid-motion. The 2,629 reference stems are static constants (no
-per-frame `CallbackProperty`), and an unchanged cohort is never republished,
-so a parked camera stays governor-idle at the source level. Stems and points
-stay Cesium-native, depth-tested, and pickable, so only the text loses tile
-occlusion: cable labels may render on top of tiles, like every other host
-label.
-
-`load()` carries a load-generation ownership token : a stale aborted load bails after every await and never
-clears a successor's lifecycle, so rapid toggle/destroy sequences cannot
-double-add data sources.
-
-The dedicated `submarine-cables` allocation row gates the source under a 19,000 B/frame budget. Aggregate allocation gates cover retained host-source cohorts without relaxing per-source ceilings.
-
 ### World-label accounting
 
-All world labels and cards use the shared host; cable text may render over
-tile geometry. The Directions A/B letters (`directions-markers` source) and
+All world labels and cards use the shared host. The Directions A/B letters (`directions-markers` source) and
 data-pack media labels (a pooled `data-pack-labels:<n>` source per pack
 resource, through the pack handle's `label`) are host entries, and
 `src/noCesiumLabels.test.mjs` keeps no allow-list, so **there are zero native
@@ -3199,7 +3046,6 @@ its criteria cannot be silently ignored.
 
 | Layer                                | Source                                                                                                                                                                                                                                                                           | File                                                                                                                         | Proxy                                                                                                                        | Update Interval                                                                                                    |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Mapped Installations ⌖               | OpenFreeMap military areas; optional configured Overpass names and Google Places search                                                                                                                                                                                          | `src/data/militaryInstallations.js`                                                                                          | OpenFreeMap tiles, `/api/military-installations`, `/api/google/text-search`                                                  | viewport-driven; transient errors back off, missing capability switches to tiles                                   |
 | Earthquakes                          | USGS                                                                                                                                                                                                                                                                             | `src/layers/earthquakes/` via `src/app/layers/earthquakes.js`                                                                | —                                                                                                                            | 60s                                                                                                                |
 | Air quality | Native CAMS PM2.5, PM10 and PM-derived forecast AQI raster; panel-controlled, no station observations | `src/layers/airQuality/` | `/api/air-quality/field` | CAMS |
 | Traffic                              | Selectable TomTom / OpenStreetMap / Hybrid roads; optional TomTom flow (BYOK)                                                                                                                                                                                                    | `src/data/traffic.js`                                                                                                        | browser-direct OpenFreeMap tiles; `/api/tomtom` for flow                                                                     | viewport-driven; capped tile cache                                                                                 |
@@ -3208,17 +3054,12 @@ its criteria cannot be silently ignored.
 | Rail 🚆                              | Live operator train positions (GPS, or station reports for Irish Rail) and trip updates, trains only, with opt-in route packs built from static GTFS (30 keyless feeds, all on, 28 out of the box; `src/data/railFeeds.js`)                                                      | `src/layers/rail/` via `src/app/layers/rail.js`                                                                              | `/api/rail`                                                                                                                  | 15s (poll + delayed playback)                                                                                      |
 | Directions 🧭                        | OSRM on FOSSGIS servers (OpenStreetMap)                                                                                                                                                                                                                                          | `src/layers/directions/` via `src/app/layers/directions.js`                                                                  | `/api/route` (`steps=1`)                                                                                                     | on placement / mode change                                                                                         |
 | Datacenters ▣                        | OSM extract (bundled)                                                                                                                                                                                                                                                            | `src/data/infrastructure.js`                                                                                                 | —                                                                                                                            | static                                                                                                             |
-| Dams ▰                               | OpenInfraMap/OSM extract (bundled)                                                                                                                                                                                                                                               | `src/data/infrastructure.js`                                                                                                 | —                                                                                                                            | static                                                                                                             |
-| Submarine Cables ◠                   | TeleGeography public map (bundled)                                                                                                                                                                                                                                               | `src/layers/submarineCables/` via `src/app/layers/submarineCables.js`                                                        | —                                                                                                                            | static                                                                                                             |
 | FIRMS Active Fires ▲                 | NASA FIRMS live (VIIRS ×2 NRT + MODIS NRT, trailing 24h)                                                                                                                                                                                                                         | `src/layers/firms/`                                                                                                          | `/api/firms` (`FIRMS_MAP_KEY`)                                                                                               | 10 min (proxy TTL 30 min)                                                                                          |
 | Street Level 📷                      | Mapillary street-level imagery (vector tiles, Graph API, MapillaryJS)                                                                                                                                                                                                            | `src/layers/streetLevel/` via `src/app/layers/streetLevel.js`                                                                | `/api/mapillary/status`, `/api/mapillary/tiles/coverage/{z}/{x}/{y}` (`MAPILLARY_CLIENT_TOKEN`)                              | camera-driven (320 ms debounce, ≤9 tiles, server memory cache 24 h)                                                |
 | Wind 🌬                               | NOAA GFS 10 m wind (keyless, 0.25°→1° grid; animated particles)                                                                                                                                                                                                                  | `src/data/wind.js`                                                                                                           | `/api/wind`                                                                                                                  | 1 h (forecast cycle)                                                                                               |
 | GNSS Integrity 📡 (`gnss-integrity`) | adsb.lol point snapshot, low navigation accuracy binned per H3 res-4 hexagon (GEV NIC/NACp threshold + gpsjam.org grid, formula and bands, keyless, ODbL)                                                                                                                        | `src/layers/gnss/`                                                                                                           | `/api/gnss-integrity`                                                                                                        | camera-driven (600 ms debounce, minimum 2.5 s between reads) + 60s poll (server cache 60 s; 30 min rolling window) |
 | S2 GhostMaps 👻 (`s2-ghostmaps`)     | S2 Underground's public GhostMaps repository on GitHub (KMZ intel products, keyless, CC BY-NC-SA 4.0)                                                                                                                                                                            | `src/layers/ghostMaps/` via `src/app/layers/ghostMaps.js`                                                                    | `/api/ghostmaps/catalog`, `/api/ghostmaps/events` (server-sent events), `/api/ghostmaps/file/{product}`                      | branch head checked every 15 s; new commits pushed to the page; 5 min catalog backstop                             |
-| Sea Marks ⚓ (`sea-marks`)           | OpenSeaMap seamark raster tiles (keyless; CC BY-SA 2.0 tiles, OSM data ODbL)                                                                                                                                                                                                     | `src/data/osmOverlays.js`                                                                                                    | — (browser-direct tiles)                                                                                                     | on view (Cesium tile requests; no polling)                                                                         |
-| Ski Pistes ⛷ (`ski-pistes`)          | OpenSnowMap piste raster tiles (keyless; CC BY-SA tiles, OSM data ODbL; no bulk download)                                                                                                                                                                                        | `src/data/osmOverlays.js`                                                                                                    | — (browser-direct tiles)                                                                                                     | on view (Cesium tile requests; no polling)                                                                         |
 | Fire Perimeters 🔥                   | NIFC WFIGS current interagency perimeters (keyless, paged past the 2000-record cap); InciWeb catalog + incident page origin and update time checks for verified incident-page links                                                                                              | `src/layers/perimeters/` via `src/app/layers/perimeters.js`                                                                  | `/api/fire-perimeters` + `/api/fire-perimeters/inciweb/*`                                                                    | 5 min (server caches: catalog 1 h; publication 30 min)                                                             |
-| Prohibited & Restricted Airspace 🚫  | FAA Special Use Airspace prohibited (P) and restricted (R) zones (keyless FeatureServer, simplified geometry)                                                                                                                                                                    | `src/layers/droneAirspace/` via `src/app/layers/droneAirspace.js`                                                            | `/api/drone-airspace`                                                                                                        | 1 h (server cache 1 h; stale-on-error)                                                                             |
 | Shipwrecks ⚓ (`shipwrecks`)         | EMODnet Human Activities heritage shipwrecks (European waters, keyless WFS, CC BY 4.0) and Wikidata (notable wrecks worldwide, keyless, CC0)                                                                                                                                     | `src/layers/shipwrecks/` via `src/app/layers/shipwrecks.js`                                                                  | `/api/shipwrecks`                                                                                                            | 6 h page check; server refresh once a day (stale-on-error up to 7 days)                                            |
 | News ◆ (`news`)                      | The last 24 h of reports in two sections, Conflicts and Local, with hotspots, outlines and disputed areas: from a news server (`GEV_NEWS_ORIGIN`), else Core's own reading of GDELT 2.0 events (no key), Liveuamap (`LIVEUAMAP_API_KEY`) and World News API (`WORLDNEWSAPI_KEY`) | `src/layers/news/`; panel `src/ui/newsPanel.js`, `src/ui/news/`; server `server/providers/news.js`, `server/providers/news/` | `/api/news/hotspots`, `/api/news/feed`, `/api/news/outline` (forwarded to `GEV_NEWS_ORIGIN` when set, else answered by Core) | 2 min map refresh; Local re-read when the camera settles 0.8 s in a new half-degree cell below 3,000 km            |
 
@@ -6126,26 +5967,10 @@ There is no aircraft decoder, local receiver feed API or tracking layer.
   Disconnect, Stop and replacement revoke workers, USB reads and audio;
   output from an obsolete session cannot acquire the replacement's device.
 
-## Bundled geography and submarine cable components
-
-Submarine cables use separate source, geometry, rendering, interaction and
-lifecycle modules. The layer factory accepts cable and landing-point GeoJSON
-collections from a source with `fetch(signal)` and a display label. The default
-source loads the bundled TeleGeography files. Disabling removes all
-three Cesium data sources; enabling rebuilds from the accepted parsed cache,
-and destroying clears it. Load ownership prevents cancelled work from adding
-entities after teardown.
-
-Every Cesium entity from multipart cable or landing-point geometry stays tied
-to its source feature, including generated IDs and IDs that collide with
-Cesium's multipart suffixes. Each segment gets its own feature's styling, click
-destination and horizon-culling reference, and each source feature has one
-reference stem. The source collections are not modified.
+## Bundled geography
 
 Natural Earth regions and neighborhood polygon lookup are package exports,
-with lazy loaders, retry behavior, bundled datasets and attribution. The cable
-dataset is CC BY-NC-SA 3.0 and is not covered by
-the project's MIT license; see `DATA_SOURCES.md`.
+with lazy loaders, retry behavior, bundled datasets and attribution.
 
 Country outlines use the lazy Natural Earth admin-0 pack. UK constituent
 countries use their own map-unit geometry; parent-country qualifiers stay separate
@@ -6218,44 +6043,12 @@ work and releases owned resources, including late factory results. Supplied 3D
 tilesets stay owned by the caller; tilesets created through the controller's
 factory are added to its viewer and removed on destruction.
 
-## Military installation footprints and names
-
-Military viewport membership checks every merged footprint. Military fragments
-stitch by source identity. Different source identities (different mapped
-parcels) merge only when their footprints touch or contain one another, never
-across a seam tolerance gap; identity aliases are zoom-scoped so coarse
-associations cannot join separated detailed parcels.
-
-Installation camera-load keys belong to their scheduled view; an older aborted
-request cannot clear a newer view’s pending key.
-
-Name acquisition has a ten-second deadline and retry cooldown. Close views publish
-polygons immediately and enrich only the current view when names arrive.
-Military names load lazily from the separately licensed Overture/OSM pack when
-installation context needs them. Typed OSM ids join polygon fragments before
-merging; canonical group identity survives partial views independently of the
-largest named member supplying the title. Enrichment reconciles canonical ids
-to the named parent across zooms, migrating selection, context and marker ownership
-through explicit aliases. Geometry-union evidence stays zoom-scoped. Parent names and other member names
-remain available across same-zoom pans. Wide views use a viewport-culled, area-ranked grid of at most 512
-point primitives and 24 decluttered titles. Wide-point and polygon titles share
-one world-overlay source using the same ambient-card entries, paint lane and persistent
-label arbitration as datacenters and dams, with a 24-title source ceiling.
-Camera changes reproject existing markers and titles without source loads or
-per-frame allocation. Selection promotes the record’s own entry to a selected card;
-clicking empty ground restores its ambient title without a second readout. Selected
-footprints receive a 22% outline-colored classification fill on Google 3D tiles or
-the active terrain, removed on deselect/disable and rebound on map-source changes. Labels follow the host’s Clean-UI behavior; disable/destroy
-clears the source and removes marker listeners. Named point ids carry into polygon
-views; wide named points remain until their close polygons publish. Unnamed
-polygons remain “Military area”.
-
 ## OpenStreetMap attribution
 
 OSM-derived layers share one OpenStreetMap data attribution entry. Displayed
 OSM data keeps a short inline OpenStreetMap credit, plus OpenMapTiles while
 OpenFreeMap tiles are used; its display follows the map-credit rules. Routing, Warendorf cameras,
-datacenters, dams and the Nepal locator keep that shared credit while displayed.
+datacenters and the Nepal locator keep that shared credit while displayed.
 
 ## Air quality
 

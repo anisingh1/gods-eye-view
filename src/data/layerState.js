@@ -505,11 +505,7 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     disposition: 'enabled-only',
   }),
   Object.freeze({ id: 'directions', token: 'n', disposition: 'enabled-only' }),
-  Object.freeze({
-    id: 'drone-airspace',
-    token: '8',
-    disposition: 'enabled-only',
-  }),
+
   Object.freeze({ id: 'earthquakes', token: 'e', disposition: 'enabled-only' }),
   Object.freeze({
     id: 'fire-perimeters',
@@ -521,7 +517,7 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     token: '3',
     disposition: 'enabled-only',
   }),
-  Object.freeze({ id: 'local-dams', token: 'q', disposition: 'enabled-only' }),
+
   Object.freeze({
     id: 'local-datacenters',
     token: 'd',
@@ -533,11 +529,7 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     disposition: 'enabled+options',
     optionOwner: 'local-firms',
   }),
-  Object.freeze({
-    id: 'military-installations',
-    token: 'i',
-    disposition: 'enabled-only',
-  }),
+
   Object.freeze({ id: 'news', token: '00', disposition: 'enabled-only' }),
   Object.freeze({
     id: 'radio',
@@ -562,20 +554,16 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     token: '5',
     disposition: 'enabled-only',
   }),
-  Object.freeze({ id: 'sea-marks', token: '6', disposition: 'enabled-only' }),
+
   Object.freeze({ id: 'shipwrecks', token: '01', disposition: 'enabled-only' }),
-  Object.freeze({ id: 'ski-pistes', token: '7', disposition: 'enabled-only' }),
+
   Object.freeze({
     id: 'street-level',
     token: '0',
     disposition: 'enabled+options',
     optionOwner: 'street-level',
   }),
-  Object.freeze({
-    id: 'telegeography-submarine-cables',
-    token: 'u',
-    disposition: 'enabled-only',
-  }),
+
   Object.freeze({
     id: 'traffic',
     token: 't',

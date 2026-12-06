@@ -86,7 +86,7 @@ export function terrainHeightsProxy(options = {}) {
    * measurement: across a full `npm run test:track` run — the heaviest
    * exercise this app has — the route served 10 requests, peaking at 8/min.
    * 90/min is an order of magnitude above that, and the band `/api/overpass`
-   * and `/api/military-installations` already use.
+   * already uses.
    */
   const RATE_PER_MIN = 90;
   const allow = makeRateLimiter({

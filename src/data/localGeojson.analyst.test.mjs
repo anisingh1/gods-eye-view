@@ -73,13 +73,13 @@ test('infra analyst record: datacenter maps name, operator, capacity', () => {
   });
 });
 
-test('infra analyst record: dam maps name, operator, river, output; names stay unclamped', () => {
-  const r = mapAnalystRecord(DAM_RAW, 'local-dams');
+test('generic GeoJSON names stay unclamped without retired dam fields', () => {
+  const r = mapAnalystRecord(DAM_RAW, 'fixture-geojson');
   assert.equal(r.id, 'Usina Hidrelétrica de Itaipu');
   assert.equal(r.name, 'Usina Hidrelétrica de Itaipu');
   assert.equal(r.operator, 'Itaipú Binacional');
-  assert.equal(r.river, 'Paraná');
-  assert.equal(r.output, '14000 MW');
+  assert.equal(r.river, null);
+  assert.equal(r.output, null);
   assert.equal(r.capacity, null);
 });
 
@@ -99,8 +99,8 @@ test('infra analyst record: unnamed feature falls back to source id', () => {
 });
 
 test('infra analyst record: empty record yields nulls, never NaN/undefined', () => {
-  const r = mapAnalystRecord(undefined, 'local-dams');
-  assert.equal(r.id, 'Dam');
+  const r = mapAnalystRecord(undefined, 'fixture-geojson');
+  assert.equal(r.id, 'Feature');
   for (const [key, value] of Object.entries(r)) {
     assert.notEqual(value, undefined, `${key} must not be undefined`);
     if (typeof value === 'number')
@@ -115,7 +115,7 @@ test('infra analyst record: output is JSON-safe (no Cesium types leak)', () => {
       entity: {},
       position: { x: 1 },
     },
-    'local-dams',
+    'fixture-geojson',
   );
   assert.deepEqual(JSON.parse(JSON.stringify(r)), r);
   assert.equal('entity' in r, false);
@@ -156,7 +156,7 @@ test('infra getAnalystRecords: enabled layer snapshots loaded stems; disable ret
     eye: { lon: -97.695, lat: 30.205, height: 100_000 },
   });
   const layer = createLocalGeoJsonLayer({
-    id: 'local-dams',
+    id: 'fixture-geojson',
     url: '/runtime-dam.geojsonl',
     name: 'Runtime Dams',
     color: '#0088ff',
@@ -179,8 +179,8 @@ test('infra getAnalystRecords: enabled layer snapshots loaded stems; disable ret
     assert.equal(rows[0].id, 'Runtime Dam');
     assert.equal(rows[0].name, 'Runtime Dam');
     assert.equal(rows[0].operator, 'Test Hydro');
-    assert.equal(rows[0].river, 'Test River');
-    assert.equal(rows[0].output, '12 MW');
+    assert.equal(rows[0].river, null);
+    assert.equal(rows[0].output, null);
     assert.ok(Number.isFinite(rows[0].lat) && Number.isFinite(rows[0].lon));
     assert.deepEqual(JSON.parse(JSON.stringify(rows[0])), rows[0]);
     assert.equal(
@@ -244,7 +244,7 @@ test('infra getAnalystRecords: line features are listed at their middle vertex, 
     eye: { lon: -97.8, lat: 30.3, height: 100_000 },
   });
   const layer = createLocalGeoJsonLayer({
-    id: 'local-dams',
+    id: 'fixture-geojson',
     url: '/line-dam.geojsonl',
     name: 'Line Dams',
     color: '#0088ff',
@@ -376,7 +376,7 @@ test('infra getAnalystRecords: a multi-part line feature is listed once', async 
     eye: { lon: -97.8, lat: 30.3, height: 100_000 },
   });
   const layer = createLocalGeoJsonLayer({
-    id: 'local-dams',
+    id: 'fixture-geojson',
     url: '/multi-part-dam.geojsonl',
     name: 'Multi-part Dams',
     color: '#0088ff',
@@ -401,7 +401,7 @@ test('infra getAnalystRecords: a multi-part line feature is listed once', async 
     assert.equal(crest.lat, 30.302);
     assert.equal(crest.lon, -97.81);
     assert.equal(rows.length, 5, 'the split crest is listed once');
-    const row = { id: 'local-dams', enabled: true, module: layer };
+    const row = { id: 'fixture-geojson', enabled: true, module: layer };
     const manager = { layers: new Map([[row.id, row]]) };
     for (const [lon, lat, name] of [
       [14.2915, 46.169, 'Two Crest Plant'],
@@ -516,7 +516,7 @@ test('infra getAnalystRecords: a multi-part line feature is listed once', async 
 
     const point = describeEntity(manager, {
       layerId: row.id,
-      id: 'local-dams:visitor-centre',
+      id: 'fixture-geojson:visitor-centre',
     });
     assert.equal(point.operator, 'Visitor centre operator');
     assert.equal(websiteOf(point), 'https://example.org/visitor-centre');

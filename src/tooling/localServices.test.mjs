@@ -12,7 +12,6 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { overpassProxy } from 'gods-eye-view/server/providers/overpass';
-import { militaryInstallationsProxy } from 'gods-eye-view/server/providers/military-installations';
 import {
   regionalBriefProxy,
   weatherEffectsProxy,
@@ -102,7 +101,6 @@ test('standalone service guards run in development and preview without upstream 
   for (const preview of [false, true]) {
     for (const [factory, route] of [
       [overpassProxy, '/api/overpass'],
-      [militaryInstallationsProxy, '/api/military-installations'],
       [regionalBriefProxy, '/api/regional-brief'],
       [weatherEffectsProxy, '/api/weather-effects'],
     ]) {

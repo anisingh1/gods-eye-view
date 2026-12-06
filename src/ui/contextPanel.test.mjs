@@ -9,6 +9,7 @@ import { createApp, nextTick } from 'vue';
 import ContextView from './views/ContextView.vue';
 import LayerPanelsView from './views/LayerPanelsView.vue';
 import { LayerPanel } from './layerPanel.js';
+import { readShellElements } from './shellElements.js';
 import { useLayerFinderStore } from './stores/layerFinder.js';
 import { INSPECTOR_PULSE_MS, useEntityCardStore } from './stores/entityCard.js';
 import { usePanelChromeStore } from './stores/panelChrome.js';
@@ -244,10 +245,7 @@ function contactsFixture(t) {
   const $ = (id) => document.getElementById(id);
   const store = useContextStore(pinia);
   const controls = new ContextControls({
-    elements: {
-      _installationsSearchBtn: $('installations-search-btn'),
-    },
-    installations: { getStats: () => ({}) },
+    elements: readShellElements(document),
     actions: {
       claimVisualAuthority() {},
       showToast() {},
@@ -269,37 +267,6 @@ function contactsFixture(t) {
   };
   return { $, controls, sync };
 }
-
-test('the nearby sites search is busy, without native disable, until it settles', async (t) => {
-  const { $, controls } = contactsFixture(t);
-  const button = $('installations-search-btn');
-  let release;
-  let enables = 0;
-  controls._dataManager = {
-    layers: new Map([['military-installations', {}]]),
-    setEnabled: () => {
-      enables += 1;
-      return new Promise((resolve) => (release = resolve));
-    },
-    isEnabled: () => true,
-  };
-  controls.installations.searchNearby = async () => true;
-  button.focus();
-  button.click();
-  await nextTick();
-  assert.equal(button.getAttribute('aria-busy'), 'true');
-  assert.equal(button.getAttribute('aria-disabled'), 'true');
-  assert.equal(button.disabled, false);
-  assert.equal(document.activeElement === button, true);
-  button.click();
-  assert.equal(enables, 1, 'a busy search ignores a second click');
-
-  release(true);
-  await turn();
-  await nextTick();
-  assert.equal(button.getAttribute('aria-busy'), 'false');
-  assert.equal(button.getAttribute('aria-disabled'), 'false');
-});
 
 test('with Context closed, the collapsible sections are already in the page for PanelChrome', (t) => {
   // PanelChrome finds collapsible panels once, at startup, by their collapse

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import { overpassProxy } from '../overpass.js';
-import { militaryInstallationsProxy } from '../military-installations.js';
 import { regionalBriefProxy } from '../regional/briefing.js';
 import {
   parseOverpassUpstreams,
@@ -11,13 +10,7 @@ import {
 } from './constants.js';
 import { fetchOverpassPayload } from './transport.js';
 import { _overpassCache } from './cache.js';
-import { _militaryInstallationCache } from '../military-installations/cache.js';
-import {
-  militaryInstallationCacheKey,
-  quantizeMilitaryInstallationBox,
-} from '../military-installations/query.js';
 import { createApplicationRequestServices } from '../../../src/services/requests.js';
-import { createInstallationSource } from '../../../src/layers/installations/source.js';
 import {
   resolveOutlineWithRetry,
   createAnnotationEngine,
@@ -107,36 +100,6 @@ test('the shared transport refuses an unset chain without calling fetch', async 
   });
 });
 
-test('the installations proxy refuses cross-site and forwarded requests before any Overpass work', async (t) => {
-  env(t);
-  t.mock.method(globalThis, 'fetch', () =>
-    assert.fail('unexpected upstream fetch'),
-  );
-  const handlers = routes(militaryInstallationsProxy());
-  const url =
-    '/api/military-installations?south=48.8&west=2.2&north=48.9&east=2.4';
-  for (const headers of [
-    { 'sec-fetch-site': 'cross-site' },
-    { 'sec-fetch-site': 'same-site' },
-    { origin: 'https://foreign.example' },
-    { origin: 'null' },
-    { 'sec-fetch-site': 'same-origin', 'x-forwarded-for': '203.0.113.9' },
-  ]) {
-    const response = await call(handlers, url, { headers });
-    assert.equal(response.status, 403, JSON.stringify(headers));
-    assert.equal(response.headers.get('cache-control'), 'no-store');
-  }
-  for (const headers of [
-    {},
-    { origin: 'http://localhost:4173', 'sec-fetch-site': 'same-origin' },
-  ]) {
-    const response = await call(handlers, url, {
-      headers: { host: 'localhost:4173', ...headers },
-    });
-    assert.notEqual(response.status, 403, JSON.stringify(headers));
-  }
-});
-
 test('an unconfigured server is probed once and never sent a feature query', async (t) => {
   env(t);
   t.mock.method(globalThis, 'fetch', () =>
@@ -195,7 +158,7 @@ test('default handlers serve expired caches with original dates and no upstream 
   t.mock.method(globalThis, 'fetch', () =>
     assert.fail('cached default made network request'),
   );
-  const handlers = routes(overpassProxy(), militaryInstallationsProxy());
+  const handlers = routes(overpassProxy());
   const q = `[out:json];node(around:10,30,-97)["name"="${randomUUID()}"];out;`;
   const body = `data=${encodeURIComponent(q)}`;
   const cachedAt = Date.now() - 60 * 86400000;
@@ -218,23 +181,6 @@ test('default handlers serve expired caches with original dates and no upstream 
   );
   assert.equal(response.headers.get('x-overpass-upstream'), null);
   assert.doesNotMatch(JSON.stringify([...response.headers]), /secret/);
-  const box = { south: 31.2, west: -97.8, north: 31.3, east: -97.7 };
-  const key = militaryInstallationCacheKey(
-    quantizeMilitaryInstallationBox(box),
-  );
-  _militaryInstallationCache.set(key, {
-    cachedAt,
-    payload: { elements: [], retrievedAt: new Date(cachedAt).toISOString() },
-  });
-  t.after(() => _militaryInstallationCache.delete(key));
-  const sites = await (
-    await call(
-      handlers,
-      '/api/military-installations?' + new URLSearchParams(box),
-    )
-  ).json();
-  assert.equal(sites.status, 'stale');
-  assert.equal(sites.retrievedAt, new Date(cachedAt).toISOString());
 });
 
 test('configured refusal response has a safe JSON body, Retry-After and no URL header', async (t) => {
@@ -292,41 +238,6 @@ test('feature capability misses stop source calls and deferred outline retry wai
   );
   assert.equal(requests, 1);
   assert.equal(waits, 0);
-});
-
-test('installation capability miss switches to tiles once, including later viewport loads', async () => {
-  let queries = 0,
-    tiles = 0;
-  const source = createInstallationSource({
-    fetchImpl: async () => {
-      queries++;
-      return Response.json(
-        { code: 'OVERPASS_NOT_CONFIGURED', retryable: false },
-        { status: 503 },
-      );
-    },
-    mapTiles: {
-      async fetchBounds() {
-        tiles++;
-        return {
-          tiles: [
-            {
-              military: [{ id: 'area', sources: [{ name: 'OpenStreetMap' }] }],
-            },
-          ],
-          partial: false,
-        };
-      },
-      clear() {},
-    },
-  });
-  const box = { south: 30.2, north: 30.3, west: -97.8, east: -97.7 };
-  const first = await source.getMappedSites(box);
-  await source.getMappedSites(box);
-  assert.equal(queries, 1);
-  assert.equal(tiles, 2);
-  assert.ok(first.records[0].retrievedAt);
-  assert.equal(first.tileSource, true);
 });
 
 test('annotation capability miss keeps its pin and exposes the unavailable label without a synthetic ring', async (t) => {

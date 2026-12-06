@@ -1,8 +1,6 @@
 import { getWeatherMap, getWind } from './queries/atmosphere.js';
-import { findSubmarineCables } from './queries/cables.js';
 import { situationBrief } from './queries/brief.js';
 import {
-  findMilitaryInstallations,
   getCyclones,
   getFirePerimeters,
   getMapFeatures,
@@ -89,14 +87,12 @@ export const coreTools = Object.freeze([
   getWeatherMap,
   getWind,
   getRecentImagery,
-  findSubmarineCables,
   findInfrastructure,
   getBhoteKoshiFlood,
   getRegionalBrief,
   getCyclones,
   getFirePerimeters,
   getTerrainHeight,
-  findMilitaryInstallations,
   getMapFeatures,
   situationBrief,
   showInGodsEyeView,

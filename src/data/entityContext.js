@@ -42,8 +42,7 @@ const KINDS = Object.freeze({
     icon: 'air',
     headline: ['value', 'band'],
   },
-  'military-installations': { kind: msg('installation'), icon: 'factory' },
-  'local-dams': { kind: msg('dam'), icon: 'factory', headline: ['capacity'] },
+
   'local-datacenters': {
     kind: msg('data centre'),
     icon: 'factory',
@@ -62,11 +61,7 @@ const KINDS = Object.freeze({
     icon: 'streetview',
     name: msg('Street-level photo'),
   },
-  'drone-airspace': {
-    kind: msg('airspace'),
-    icon: 'pentagon',
-    headline: ['lowerAltitude', 'upperAltitude'],
-  },
+
   rail: {
     kind: msg('train'),
     icon: 'train',
@@ -78,10 +73,7 @@ const KINDS = Object.freeze({
     icon: 'traffic',
     headline: ['flow', 'flowPct'],
   },
-  'telegeography-submarine-cables': {
-    kind: msg('submarine cable'),
-    icon: 'timeline',
-  },
+
   'bhote-koshi-2026': { kind: msg('evidence'), icon: 'photo_camera' },
   'bhote-koshi-locator': { kind: msg('place'), icon: 'location_on' },
   news: { kind: msg('news report'), icon: 'newspaper' },
@@ -329,17 +321,10 @@ const finite = (value) =>
  * The record field that tells a layer's kinds of item apart; the card names
  * the kind, so the field is not listed as a fact too.
  */
-const RECORD_KIND_FIELDS = Object.freeze({
-  'telegeography-submarine-cables': 'feature',
-});
+const RECORD_KIND_FIELDS = Object.freeze({});
 
 /** Items a layer lists beside its main kind, told apart by a record field. */
-const RECORD_KINDS = Object.freeze({
-  'telegeography-submarine-cables': (record) =>
-    record?.feature === 'landing point'
-      ? { kind: msg('cable landing point'), icon: 'location_on' }
-      : null,
-});
+const RECORD_KINDS = Object.freeze({});
 
 /**
  * What a layer's items are, and the glyph that stands for them. A record,

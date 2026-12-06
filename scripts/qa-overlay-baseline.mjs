@@ -42,31 +42,13 @@ const SCENES = Object.freeze([
     camera: [-98, 38, 6_000_000, 0, -Math.PI / 2],
   },
   {
-    id: 'dams',
-    layers: ['local-dams'],
-    camera: [-98, 38, 6_000_000, 0, -Math.PI / 2],
-  },
-  {
-    id: 'datacenters+dams',
-    layers: ['local-datacenters', 'local-dams'],
-    camera: [-98, 38, 6_000_000, 0, -Math.PI / 2],
-  },
-  {
-    id: 'submarine-cables',
-    layers: ['telegeography-submarine-cables'],
-    camera: [-20, 12, 11_000_000, 0, -Math.PI / 2],
-  },
-  {
     id: 'firms',
     layers: ['local-firms'],
     camera: [-110, 45, 5_000_000, 0, -Math.PI / 2],
   },
 ]);
 
-const SCENE_ALIASES = Object.freeze({
-  'datacenters-dams': 'datacenters+dams',
-  cables: 'submarine-cables',
-});
+const SCENE_ALIASES = Object.freeze({});
 
 const argv = process.argv.slice(2);
 
@@ -487,8 +469,6 @@ async function readLayerState(page, layerId) {
 async function waitForLayer(page, layerId) {
   const dataBearing = new Set([
     'local-datacenters',
-    'local-dams',
-    'telegeography-submarine-cables',
     'local-firms',
     'transit',
     'rail',

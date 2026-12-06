@@ -68,7 +68,7 @@ test('tool enums are generated from the manifest', () => {
     'weather-satellite',
     'weather-lightning',
     'weather-cyclones',
-    'military-installations',
+    'local-datacenters',
     'directions',
   ])
     assert.ok(toggle.includes(id), `${id} is voice-toggleable`);
@@ -83,6 +83,12 @@ test('tool enums are generated from the manifest', () => {
     'rocket-launches',
     'bikeshare',
     'military-awareness',
+    'military-installations',
+    'drone-airspace',
+    'local-dams',
+    'telegeography-submarine-cables',
+    'sea-marks',
+    'ski-pistes',
   ])
     assert.ok(!manifestIds.includes(id), `${id} is permanently retired`);
   assert.deepEqual(
@@ -146,10 +152,6 @@ test('spoken aliases resolve to retained layers, keep retained legacy phrases an
     datacenters: 'local-datacenters',
     'data centers': 'local-datacenters',
     'data centres': 'local-datacenters',
-    dams: 'local-dams',
-    'submarine cables': 'telegeography-submarine-cables',
-    cables: 'telegeography-submarine-cables',
-    telegeography: 'telegeography-submarine-cables',
     firms: 'local-firms',
     fires: 'local-firms',
     'active fires': 'local-firms',
@@ -163,7 +165,6 @@ test('spoken aliases resolve to retained layers, keep retained legacy phrases an
     cyclones: 'weather-cyclones',
     'weather radar': 'weather-radar',
     lightning: 'weather-lightning',
-    'military bases': 'military-installations',
     'recent imagery': 'recent-imagery',
     'street level': 'street-level',
     mapillary: 'street-level',
@@ -187,9 +188,17 @@ test('spoken aliases resolve to retained layers, keep retained legacy phrases an
     }
 });
 
-test('drone airspace stays out of voice and the analyst', () => {
-  for (const id of ['drone-airspace']) {
-    assert.ok(Object.hasOwn(VOICE_OFF_LAYERS, id), `${id} is voice-off`);
+test('retired infrastructure stays out of voice and the analyst', () => {
+  for (const id of [
+    'military-installations',
+    'drone-airspace',
+    'local-dams',
+    'telegeography-submarine-cables',
+    'sea-marks',
+    'ski-pistes',
+  ]) {
+    assert.ok(!Object.hasOwn(VOICE_OFF_LAYERS, id), `${id} is retired`);
+    assert.ok(!manifestIds.includes(id), `${id} has no voice entry`);
     assert.ok(
       !Object.hasOwn(ANALYST_LAYERS, id),
       `${id} has no analyst records`,

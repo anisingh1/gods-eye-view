@@ -3,7 +3,6 @@ const CONTROL_LAYER_IDS = Object.freeze({
   streetLevelLayer: 'street-level',
   radioLayer: 'radio',
   transitLayer: 'transit',
-  militaryInstallationsLayer: 'military-installations',
 });
 
 /** Capture the ordered application instances and their serialization metadata. */

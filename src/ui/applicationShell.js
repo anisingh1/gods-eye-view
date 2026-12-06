@@ -541,18 +541,8 @@ export class StyleManager extends ShellFacade {
   }
 
   _initGlobalContextPanel() {
-    const { radioLayer, militaryInstallationsLayer } = this.services;
-    const contextStore = useContextStore(applicationPinia());
     this._contextControls = new ContextControls({
-      elements: {
-        _installationsSearchBtn: this._installationsSearchBtn,
-      },
-      installations: militaryInstallationsLayer,
-      publish: (view) => contextStore.publish(view),
       actions: {
-        refreshRadio: () => this._renderRadioState(radioLayer.getUIState()),
-        scheduleLayout: () => this._scheduleRightPanelLayout(),
-        setPanelCollapsed: (...args) => this.setPanelCollapsed(...args),
         showToast: (message) => {
           if (!this._disposed) this._showToast(message);
         },

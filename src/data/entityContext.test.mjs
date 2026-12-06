@@ -8,7 +8,7 @@ import {
   CONTEXT_LINES,
   contextLine,
 } from './contextGeometry.js';
-import { createControls as createInstallationControls } from '../layers/installations/controls.js';
+
 import {
   describeEntity,
   findRecord,
@@ -289,27 +289,6 @@ test('selected-card nearby rows open a cable at the point used for its distance'
     const { lat, lon } = describeEntity(layers, row.identity);
     assert.deepEqual({ lat, lon }, here);
   }
-});
-
-test('a cable card names its kind once, not again as a fact', () => {
-  const layerId = 'telegeography-submarine-cables';
-  const landing = {
-    id: 'landing:example',
-    name: 'Example Beach',
-    feature: 'landing point',
-    country: 'Example',
-    lat: 21,
-    lon: -150,
-  };
-  const card = describeEntity(
-    manager({ [layerId]: { name: 'Cables', records: [landing] } }),
-    { layerId, id: landing.id },
-  );
-  assert.equal(card.kind, 'cable landing point');
-  assert.deepEqual(
-    card.facts.map((fact) => fact.field),
-    ['country'],
-  );
 });
 
 test('a rounded GeoJSON pick stays on its selected part when the card refreshes', () => {

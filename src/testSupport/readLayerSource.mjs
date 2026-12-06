@@ -9,7 +9,6 @@ const LAYER_DIRS = {
   'aisLiveVessels.js': 'vessels',
   'satellites.js': 'satellites',
   'rocketLaunches.js': 'launches',
-  'militaryInstallations.js': 'installations',
   'militaryAwareness.js': 'awareness',
   'traffic.js': 'traffic',
   'bikeshare.js': 'bikeshare',

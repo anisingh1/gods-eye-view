@@ -4,13 +4,7 @@ import {
   createSharedDecodedTileCache,
   createVectorTileSource,
 } from './vectorTiles.js';
-import { clipTileRing, militaryOutlineLines } from './militaryTileGeometry.js';
 import { tileToBBox } from '../data/tomtomTiles.js';
-// Kept English in data; the map card and Contacts translate it.
-import { UNNAMED_MILITARY_AREA } from '../data/installationNames.js';
-
-/** Name of a military polygon the names pack has not named. */
-export { UNNAMED_MILITARY_AREA };
 
 const ROAD_TYPES = Object.freeze({
   motorway: 'motorway',
@@ -129,28 +123,6 @@ export function openMapRoad(coordinates, properties = {}) {
   };
 }
 
-/** Area-weighted centroid in tile-scale longitude/latitude coordinates. */
-export function polygonCentroid(ring) {
-  if (!ring?.length) return null;
-  const [ox, oy] = ring[0];
-  let area = 0,
-    x = 0,
-    y = 0;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const ax = ring[j][0] - ox,
-      ay = ring[j][1] - oy;
-    const bx = ring[i][0] - ox,
-      by = ring[i][1] - oy;
-    const cross = ax * by - bx * ay;
-    area += cross;
-    x += (ax + bx) * cross;
-    y += (ay + by) * cross;
-  }
-  return Math.abs(area) > 1e-15
-    ? [ox + x / (3 * area), oy + y / (3 * area)]
-    : ring[0];
-}
-
 /** Clip a line to its tile core so buffered copies never animate duplicate dots. */
 export function clipTileLine(coords, box, minMetres = 12) {
   const lines = [];
@@ -206,20 +178,14 @@ export function clipTileLine(coords, box, minMetres = 12) {
   });
 }
 
-/** Decode road lines and unnamed military polygons from an OpenMapTiles tile. */
+/** Decode drivable road lines from an OpenMapTiles tile. */
 export function decodeOpenFreeMapTile(bytes, z, x, y) {
-  return decodeLayers(bytes, z, x, y, ['transportation', 'landuse']);
-}
-
-/** Decode only the unnamed military polygons; installations never use roads. */
-export function decodeOpenFreeMapMilitaryTile(bytes, z, x, y) {
-  return decodeLayers(bytes, z, x, y, ['landuse']);
+  return decodeLayers(bytes, z, x, y, ['transportation']);
 }
 
 function decodeLayers(bytes, z, x, y, layerNames, parsedTile = null) {
   const tile = parsedTile || new VectorTile(new PbfReader(bytes));
-  const roads = [],
-    military = [];
+  const roads = [];
   const box = tileToBBox(z, x, y);
   for (const name of layerNames) {
     const layer = tile.layers[name];
@@ -229,72 +195,27 @@ function decodeLayers(bytes, z, x, y, layerNames, parsedTile = null) {
     for (let i = 0; i < layer.length; i++) {
       const feature = layer.feature(i),
         props = feature.properties;
-      if (
-        name === 'transportation'
-          ? !isDrivableOpenMapRoad(props)
-          : props.class !== 'military'
-      )
-        continue;
+      if (!isDrivableOpenMapRoad(props)) continue;
       const geometry = feature.toGeoJSON(x, y, z).geometry;
-      if (name === 'transportation') {
-        const lines =
-          geometry.type === 'LineString'
-            ? [geometry.coordinates]
-            : geometry.type === 'MultiLineString'
-              ? geometry.coordinates
-              : [];
-        for (const coords of lines)
-          for (const clipped of clipTileLine(coords, box))
-            roads.push(openMapRoad(clipped, props));
-      } else {
-        const polygons =
-          geometry.type === 'Polygon'
-            ? [geometry.coordinates]
-            : geometry.type === 'MultiPolygon'
-              ? geometry.coordinates
-              : [];
-        for (let p = 0; p < polygons.length; p++) {
-          const rings = polygons[p]
-            .map((r) => clipTileRing(r, box))
-            .filter((r) => r.length >= 4);
-          const ring = rings[0],
-            centroid = polygonCentroid(ring);
-          if (!centroid || ring.length < 4) continue;
-          const [longitude, latitude] = centroid;
-          military.push({
-            id: `ofm:${z}/${x}/${y}:${feature.id ?? i}:${p}`,
-            kind: 'installation',
-            class: 'military_land',
-            name: UNNAMED_MILITARY_AREA,
-            latitude,
-            longitude,
-            footprint: ring,
-            rings,
-            featureKey:
-              feature.id == null
-                ? `tile:${z}/${x}/${y}:${i}`
-                : String(feature.id),
-            tileEpsilon: (box.east - box.west) / feature.extent,
-            tileBounds: box,
-            tileZoom: z,
-            outlineLines: rings.flatMap((r) => militaryOutlineLines(r, box)),
-            validation: 'unreviewed',
-            sources: [{ name: 'OpenStreetMap', id: `tile:${z}/${x}/${y}` }],
-          });
-        }
-      }
+      const lines =
+        geometry.type === 'LineString'
+          ? [geometry.coordinates]
+          : geometry.type === 'MultiLineString'
+            ? geometry.coordinates
+            : [];
+      for (const coords of lines)
+        for (const clipped of clipTileLine(coords, box))
+          roads.push(openMapRoad(clipped, props));
     }
   }
-  return { roads, military };
+  return { roads };
 }
 
 function decodeSharedOpenFreeMapTile(bytes, z, x, y) {
   let tile = null;
   const parsed = () => (tile ??= new VectorTile(new PbfReader(bytes)));
-  // Each layer is decoded when a consumer first selects it, so installations
-  // never pay for roads, nor outlines for either.
+  // Each projection is decoded only when a consumer first selects it.
   let roads = null;
-  let military = null;
   let projections = null;
   let baseBytes = 0;
   let resizeCacheEntry = null;
@@ -332,16 +253,6 @@ function decodeSharedOpenFreeMapTile(bytes, z, x, y) {
         parsed(),
       ).roads);
     },
-    get military() {
-      return (military ??= decodeLayers(
-        bytes,
-        z,
-        x,
-        y,
-        ['landuse'],
-        parsed(),
-      ).military);
-    },
     project,
     bindSharedCacheEntry(resize, initialBytes) {
       resizeCacheEntry = resize;
@@ -376,8 +287,8 @@ export function createOpenFreeMapSource(options = {}) {
   } = options;
   const shared = !decode;
   // Shared consumers hold only their slice of each tile. The shared decode
-  // (32 MiB) plus traffic and installations (12 MiB each) and outlines
-  // (8 MiB) are charged 64 MiB together. The independent map-label consumer
+  // (32 MiB) plus traffic (12 MiB) and outlines (8 MiB)
+  // are charged separately. The independent map-label consumer
   // adds up to 32 MiB; charges are estimates.
   return createVectorTileSource({
     tileJsonUrl: 'https://tiles.openfreemap.org/planet',
@@ -392,7 +303,7 @@ export function createOpenFreeMapSource(options = {}) {
             selectDecoded ||
             (projection
               ? (value, _tile, signal) => value.project(projection, signal)
-              : ({ roads, military }) => ({ roads, military })),
+              : ({ roads }) => ({ roads })),
         }
       : {
           ...(sharedDecodedCache ? { sharedDecodedCache } : {}),

@@ -4,7 +4,6 @@ import { tomtomProxy } from './traffic.js';
 import { firmsProxy } from './firms.js';
 import { terrainHeightsProxy } from './terrain.js';
 import { overpassProxy } from './overpass.js';
-import { militaryInstallationsProxy } from './military-installations.js';
 import { regionalBriefProxy } from './regional/briefing.js';
 import { geocodeProxy, NOMINATIM_CACHE_DIR } from './regional/place.js';
 import { weatherEffectsProxy } from './regional/weather-effects.js';
@@ -21,7 +20,6 @@ import { firePerimetersProxy } from './firePerimeters.js';
 import { gnssIntegrityProxy } from './gnssIntegrity.js';
 import { ghostMapsProxy } from './ghostMaps.js';
 import { shipwrecksProxy } from './shipwrecks.js';
-import { droneAirspaceProxy } from './droneAirspace.js';
 import { newsProxy } from './news.js';
 import { cycloneProxy } from './cyclones.js';
 import { windProxy } from './wind.js';
@@ -49,7 +47,6 @@ function localProviderPlugins({
     withCount('local-firms', firmsProxy()),
     terrainHeightsProxy(),
     overpassProxy(),
-    militaryInstallationsProxy(),
     regionalBriefProxy(),
     geocodeProxy({ storageDir: nominatimStorageDir }),
     weatherEffectsProxy(),
@@ -69,7 +66,6 @@ function localProviderPlugins({
     libraryProxy(),
     ghostMapsProxy(),
     shipwrecksProxy(),
-    droneAirspaceProxy(),
     newsProxy(),
     layerCountsEndpoint(countReaders),
     keySetupEndpoint(),

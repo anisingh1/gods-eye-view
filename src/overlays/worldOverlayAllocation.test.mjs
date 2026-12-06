@@ -8,7 +8,6 @@ import { FIRMS_AMBIENT_COHORT_LIMIT } from '../data/firmsLabels.js';
 import { AMBIENT_CARD_COLLISION_CAPACITY } from './worldOverlay.js';
 
 import { RADIO_OVERLAY_COHORT_LIMIT } from '../data/radio.js';
-import { CABLE_REFERENCE_LABEL_WINNER_CAP } from '../layers/submarineCables/index.js';
 
 import { isCalibratedAllocationRuntime } from '../../scripts/run-unit-tests.mjs';
 
@@ -29,28 +28,26 @@ const WORKLOADS = [
     saturated: true,
   },
   {
-    name: 'with both local infrastructure sources live',
+    name: 'with Data Centers live',
     profile: 'local-infrastructure',
-    entries: LOCAL_OVERLAY_COHORT_LIMIT * 2,
-    candidates: LOCAL_OVERLAY_COHORT_LIMIT * 2,
+    entries: LOCAL_OVERLAY_COHORT_LIMIT,
+    candidates: LOCAL_OVERLAY_COHORT_LIMIT,
     maxBytesPerFrame: 49_000,
     saturated: true,
   },
   {
-    name: 'with infrastructure, FIRMS, cable labels and radio live',
+    name: 'with Data Centers, FIRMS and radio live',
     profile: 'all-live-radio',
     entries:
-      LOCAL_OVERLAY_COHORT_LIMIT * 2 +
+      LOCAL_OVERLAY_COHORT_LIMIT +
       FIRMS_AMBIENT_COHORT_LIMIT +
       RADIO_OVERLAY_COHORT_LIMIT +
-      1 +
-      CABLE_REFERENCE_LABEL_WINNER_CAP,
+      1,
     candidates:
-      LOCAL_OVERLAY_COHORT_LIMIT * 2 +
+      LOCAL_OVERLAY_COHORT_LIMIT +
       FIRMS_AMBIENT_COHORT_LIMIT +
       RADIO_OVERLAY_COHORT_LIMIT +
-      1 +
-      CABLE_REFERENCE_LABEL_WINNER_CAP,
+      1,
     maxBytesPerFrame: 182_000,
     maxBytesPerCandidatePerFrame: 225,
     saturated: true,
@@ -59,24 +56,11 @@ const WORKLOADS = [
   {
     name: 'with infrastructure and FIRMS live',
     profile: 'phase3-firms',
-    entries: LOCAL_OVERLAY_COHORT_LIMIT * 2 + FIRMS_AMBIENT_COHORT_LIMIT,
-    candidates: LOCAL_OVERLAY_COHORT_LIMIT * 2 + FIRMS_AMBIENT_COHORT_LIMIT,
+    entries: LOCAL_OVERLAY_COHORT_LIMIT + FIRMS_AMBIENT_COHORT_LIMIT,
+    candidates: LOCAL_OVERLAY_COHORT_LIMIT + FIRMS_AMBIENT_COHORT_LIMIT,
     maxBytesPerFrame: 53_600,
     saturated: true,
     ambientCardCapacity: AMBIENT_CARD_COLLISION_CAPACITY,
-  },
-
-  {
-    // Cables publish up to 160 ambient labels, saturating the 96 collision slots.
-    // This row isolates their cost. The all-live aggregate covers their interactions.
-    // Node 24.19 measures a median of 17,015 B/frame (106.3 B/candidate). The 19,000
-    // budget gives ~11.7% headroom and the shared 154 B/candidate ceiling applies.
-    name: 'with the bounded submarine-cable reference cohort',
-    profile: 'submarine-cables',
-    entries: CABLE_REFERENCE_LABEL_WINNER_CAP,
-    candidates: CABLE_REFERENCE_LABEL_WINNER_CAP,
-    maxBytesPerFrame: 19_000,
-    saturated: true,
   },
 ];
 

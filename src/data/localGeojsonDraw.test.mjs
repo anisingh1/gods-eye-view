@@ -87,7 +87,7 @@ async function enabledLayer(t, features) {
   const holds = [];
   const layer = createLocalGeoJsonLayer(
     {
-      id: 'local-dams',
+      id: 'fixture-geojson',
       url: '/draw.geojsonl',
       name: 'Dams',
       color: '#0088ff',
@@ -212,9 +212,9 @@ test('a rendered GeoJSON ID with trailing space stays exact through card refresh
     meta: pins.items.get(padded.id).meta,
   };
   env.click({ drawHit: hit });
-  assert.equal(getContextStore().selectedEntityId, 'local-dams:hall ');
+  assert.equal(getContextStore().selectedEntityId, 'fixture-geojson:hall ');
   const identity = resolvePickedContext(hit, { dataManager });
-  assert.equal(identity.id, 'local-dams:hall ');
+  assert.equal(identity.id, 'fixture-geojson:hall ');
   cards.select(identity);
   const pickTitle = cards.card.title;
 

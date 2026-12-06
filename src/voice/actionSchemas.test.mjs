@@ -26,7 +26,7 @@ test('the complete Realtime tool payload pins the retained layer release', () =>
     .digest('hex');
   assert.equal(
     digest,
-    '20d9ba136f8b214a16c95442084ca60aec07e644b5d9c50fca7ed3c879938948',
+    'c2a27f26cc9951794794d83049f26a1035d290248f648cab89e772244936ff2e',
   );
 });
 

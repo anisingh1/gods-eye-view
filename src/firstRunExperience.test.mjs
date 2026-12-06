@@ -920,13 +920,7 @@ test('named first-run views remain instructions over the existing tools', () => 
     instructions.indexOf('NAMED VIEWS are shorthand'),
   );
   const paragraph = mapping.split('\n')[0];
-  for (const layerId of [
-    'local-datacenters',
-    'local-dams',
-    'telegeography-submarine-cables',
-    'local-firms',
-    'earthquakes',
-  ]) {
+  for (const layerId of ['local-datacenters', 'local-firms', 'earthquakes']) {
     assert.ok(
       paragraph.includes(layerId),
       `mapping must name the existing ${layerId} enum value`,
