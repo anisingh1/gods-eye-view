@@ -482,7 +482,7 @@ such word can still pass. Deaths appear only as a Wikidata count.
 The globe draws a round marker with a hull and mast per wreck, all in one
 billboard collection, ground-clamped with the depth test off and the horizon
 cull GhostMaps uses, sized by deaths (a bigger toll draws on top) and coloured
-by era (a legend under the row): before 1900 (ancient wrecks dated only by
+by era (a legend in the map's corner stack): before 1900 (ancient wrecks dated only by
 period count here), 1900–1945, after 1945, and date unknown. A period filter
 under the row picks a start year and an end year side by side (two pickers
 over the years that have a wreck; a reversed pair is stored swapped); undated
@@ -632,7 +632,7 @@ datasets keep the GeoJSON layer's stems, cards and level of detail with a
 per-feature colour (`featureColor` in `localGeojsonCore.js`). Values sharing a
 `colorBy.labels` label form one legend group (coal, gas and oil are "Fossil");
 values the manifest does not colour draw in `display.color` and count as
-Other. The row legend lists each group with its count (in view, or in the
+Other. The corner map legend lists each group with its count (in view, or in the
 loaded set), one item per line as Fire Perimeters' does. Status-like fields
 (GDACS and PortWatch alert levels, NWS severity, bridge condition) use the
 fixed status palette (good #0ca30c, warning #fab219, serious #ec835a,
@@ -1261,8 +1261,8 @@ counter, and closing a frame clears its retry state.
 No code or assets from Mapped.earth's public bundles are reused; no
 application licence grants reuse.
 
-The right-rail WEATHER panel shows active-product readouts, coverage badges
-and legends; its heading shows the newest selected frame and its age while
+The right-rail WEATHER panel shows active-product readouts and coverage badges;
+colour scales are in the corner map legend stack. Its heading shows the newest selected frame and its age while
 live (each product's newest, suspended products included), or the timeline
 time in history, and each product card shows its
 displayed frame's UTC time and age, marked synced or nearest in history.
@@ -1292,7 +1292,17 @@ Soft/Vivid or coverage-navigation buttons. Its color scale appears above the
 bottom-right language controls only while the layer's displayed status is ON
 (not OFF, UNAVAILABLE, loading or transitioning), rather than
 inside the layer section; source-provided scale labels and units are retained.
-On phones, where corner controls move to the top, the scale sits below them.
+All other layer colour indexes use that same corner stack: Wind, Rain Radar,
+Air Quality, selected cyclone geometry, Active Fires' FRP thresholds, Fire
+Perimeters, GNSS Integrity, Rail, prohibited/restricted airspace, Shipwrecks,
+and library palettes, categories, terrain and coverage outlines. Their source
+descriptors still own colours, labels, counts and units. Their settings and data
+lists stay in their panels; the Active Fires minimum-FRP slider keeps its log
+axis and ticks but no longer doubles as a colour key. Non-lightning keys remain
+available for retained partial, stale, fallback or degraded data, with the feed
+status shown; unavailable, initial-loading and transitioning layers hide them.
+The stack is keyboard- and pointer-scrollable when taller than the available
+viewport. On phones, where corner controls move to the top, it sits below them.
 Weather imagery orders scalar context below
 satellite, radar and lightning consistently across enable and history order.
 
@@ -2444,7 +2454,7 @@ Re-enabling Active Fires keeps the retained heat imagery hidden when the current
 filtered set is empty, including while a new snapshot is pending.
 
 The Active Fires row carries a "Fire intensity (FRP)" slider on a log scale
-whose track is painted with the ramp and ticked at the same six values (its
+with a neutral track ticked at the same six thresholds as the corner legend (its
 value reads "All" or "≥ N MW"), a "Confidence" switch with All / Nominal+ /
 High, and an "N of M shown" counter. The default is 0 MW and
 All, because many of the strongest detections are rated low confidence. The

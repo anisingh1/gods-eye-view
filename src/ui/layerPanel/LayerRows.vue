@@ -89,17 +89,7 @@ defineProps({
               (end, value) =>
                 onRange(item.id, item.controls.range.id, end, value)
             "
-          /><span
-            v-for="(entry, index) in item.controls.legend"
-            :key="index"
-            class="data-toggle-legend-item"
-            :title="entry.blurb || undefined"
-            ><span
-              class="data-toggle-legend-swatch"
-              :style="{ background: entry.color }"
-            ></span
-            ><span>{{ entry.text }}</span></span
-          ><div
+          /><div
             v-if="item.controls.info"
             class="data-toggle-controls-info"
             :title="item.controls.info.title"

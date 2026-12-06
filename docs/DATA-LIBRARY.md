@@ -9,6 +9,40 @@ library is on until someone adds it.
 Runtime behaviour is described in [CURRENT-STATE.md](CURRENT-STATE.md#data-library).
 This page is the authoring guide.
 
+## Map legends
+
+All library colour indexes appear in the map's corner legend stack alongside
+core-layer legends, not in their Data Layers rows. This includes static
+`display.legend` palettes, `display.colorBy` categories and their live counts,
+Terrarium elevation classes, and coverage-outline swatches. Disabling or
+removing a layer removes its legend. Retained partial, stale or degraded data
+keeps its key with a matching status label; unavailable layers do not show one.
+The stack scrolls when needed and follows the corner controls on mobile.
+Zoom/remove actions and other row controls stay in Data Layers.
+
+The current library entries with explicit colour scales or categories are:
+
+| Entry | Colour index |
+| --- | --- |
+| US power plants, 100 MW and up (EIA) | Fuel categories |
+| Global power plants (WRI) | Fuel categories |
+| Home energy ratings, England and Wales (EPC) | Energy ratings |
+| US building footprints (FEMA USA Structures) | Building categories |
+| Biodiversity records (GBIF) | Record density |
+| Disaster alerts (GDACS) | Alert levels |
+| Port disruptions (IMF PortWatch) | Disruption levels |
+| Surface water occurrence (JRC) | Water occurrence |
+| Norway counties and municipalities (Kartverket) | Administrative categories |
+| Norway sea depths (Kartverket) | Depth bands |
+| Geologic map (Macrostrat) | Geologic periods |
+| NASA EONET open natural events | Event categories |
+| US bridges and their condition (NBI) | Bridge condition |
+| US weather alerts with drawn areas (NWS) | Alert severity |
+
+Global terrain shaded relief (Mapterhorn) additionally derives its six-class
+elevation index from `source.encoding: "terrarium"`. Entries with
+`display.outline` also expose a coverage-outline key.
+
 ## The one rule: live sources only
 
 A library entry points at data its provider hosts. That can be a query API, a
@@ -106,14 +140,14 @@ Unknown fields are errors, so a typo cannot silently drop a cap or a licence.
 | `source.view` | no | `{ "maxAltitudeM": 300–50000, "sample": [w, s, e, n] }`. Makes a huge ArcGIS layer view-bounded: below that camera height it loads what is in view, one page at a time; above it the row asks the viewer to zoom in. Needs `arcgis` or `geoparquet`, and `browser-direct`. `sample` is where Zoom to layer lands and what `library:probe` queries. |
 | `source.partitions` | no | GeoParquet only: `{ "listUrl": "<S3 ListObjectsV2 URL with prefix>", "keyBase": "<URL keys are relative to>" }`, both on the source host. Needs `source.view`. The library indexes each file by its footer bbox and reads only the files in view. |
 | `source.minZoom`, `source.maxZoom` | no | Tiles only, 0–22. |
-| `source.encoding` | no | Tiles (`xyz`): `terrarium` when the pixels are elevation as terrain-RGB (height = R × 256 + G + B / 256 − 32768 m). The browser draws them as shaded relief: one orange ramp in six elevation classes (legend in metres), lit from the north-west; sea (exactly 0 m) is transparent. |
+| `source.encoding` | no | Tiles (`xyz`): `terrarium` when the pixels are elevation as terrain-RGB (height = R × 256 + G + B / 256 − 32768 m). The browser draws them as shaded relief: one orange ramp in six elevation classes (legend in metres), lit from the north-west; sea (exactly 0 m) is transparent. The elevation legend appears in the bottom-right map corner alongside Lightning Density, rather than in the Data Layers row, while the layer is enabled and available. |
 | `source.tileSize` | no | Tiles: 256 (default) or 512 px. |
 | `source.bounded` | no | Tiles with `coverage.bbox`: `true` requests tiles inside the bbox only. Required for aerial imagery, whose servers paint a fill (white, a flat ocean, a coarse world mosaic) everywhere they have no photos. A 4xx tile answer is treated as "no imagery here", never retried or counted as an error. |
 | `source.key` | no | `{ "id": "<key registry id>", "in": "query" \| "header", "name": "…" }`. The id must exist in `src/keySetupCore.mjs`. A keyed entry must be `proxied`, so the key never reaches the browser. |
 | `display.color`, `display.label`, `display.fields` (≤ 4, two shown) | no | Datasets only, except `opacity`. |
 | `display.rank` | no | `{ "field": "…", "order": "desc" \| "asc" }`. Keeps the most important features when capped and lets the map prefer them at global zoom. Numbers or ISO dates. Without it, a zoomed-out view shows whichever features come first. |
-| `display.colorBy` | no | View-bounded datasets: `{ "field": "…", "colors": { "<value>": "#rrggbb" }, "labels": { "<value>": "…" } }`, up to 12 values. Colours each feature by value; the row legend lists each label with the count in view. |
-| `display.legend` | no | `[{ "label": "…", "color": "#rrggbb" }]`, up to 12: a static legend, such as a tile layer's colour scale. Take the colours from the provider's own legend or colour map. |
+| `display.colorBy` | no | View-bounded datasets: `{ "field": "…", "colors": { "<value>": "#rrggbb" }, "labels": { "<value>": "…" } }`, up to 12 values. Colours each feature by value; the corner map legend lists each label with the count in view. |
+| `display.legend` | no | `[{ "label": "…", "color": "#rrggbb" }]`, up to 12: a static corner map legend, such as a tile layer's colour scale. Take the colours from the provider's own legend or colour map. |
 | `display.outline` | no | Tiles: `countries` outlines every part of each covered country, `coverage` only the parts inside `coverage.bbox`, `bbox` the bbox rectangle itself (a state, county or city inside a country). Use it for aerial imagery so its edge shows. |
 | `display.aerial` | no | Tiles: `true` for aerial or satellite photography. It drapes above every other imagery layer, including core overlays, and stays there when another layer is switched on. Pair it with `source.bounded`. |
 | `display.noDataColor` | no | Tiles: `#rrggbb` of the provider's no-imagery fill, drawn transparent (within a small tolerance for JPEG noise along its edge). Measure it from a tile outside the coverage; do not guess. Globe maps only: Google 3D tiles ignore it. |

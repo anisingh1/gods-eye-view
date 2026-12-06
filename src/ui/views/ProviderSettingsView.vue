@@ -8,7 +8,9 @@ import { vStatusText } from '../rail/statusText.js';
 import { useLocaleStore } from '../stores/locale.js';
 import { useProviderSettingsStore } from '../stores/providerSettings.js';
 import { useLightningLegendStore } from '../stores/lightningLegend.js';
-import { formatScaleLabel } from '../unitLabels.js';
+import { useMapLegendsStore } from '../stores/mapLegends.js';
+import { FEED_STATE_LABEL_KEYS } from '../layerRowState.js';
+import { formatCount, formatScaleLabel, formatScaleRange } from '../unitLabels.js';
 import LocalePicker from './panels/LocalePicker.vue';
 import UiButton from '../kit/UiButton.vue';
 import UiCloseButton from '../kit/UiCloseButton.vue';
@@ -16,6 +18,17 @@ import UiIcon from '../kit/UiIcon.vue';
 
 const { picker } = storeToRefs(useLocaleStore());
 const { legend: lightningLegend } = storeToRefs(useLightningLegendStore());
+const { legends: mapLegends } = storeToRefs(useMapLegendsStore());
+const legendTitles = computed(() => [
+  ...(lightningLegend.value ? [t('Lightning density · 15 min')] : []),
+  ...(mapLegends.value ?? []).map(legend => legend.title),
+].join(', '));
+function zeroStyle(legend) {
+  const index = legend.stops.findIndex(stop => stop.label === '0');
+  return legend.units === '°C' && index >= 0 && legend.stops.length > 1
+    ? { left: `${index / (legend.stops.length - 1) * 100}%` }
+    : null;
+}
 // The key setup owner (src/keySetup.js) presents the chip, the dialog and its
 // rows; until it does, the chip stays hidden and the dialog closed. When the
 // setup endpoint is not there, the owner reports it unavailable and both go.
@@ -44,7 +57,8 @@ const removeTitle = (title) =>
   <!-- Bottom-right HUD row: the POWER UP chip (while keys are missing) and
        the language picker, once the shell publishes it. -->
   <div id="corner-actions">
-    <aside v-if="lightningLegend" id="lightning-legend" aria-labelledby="lightning-legend-title">
+    <div v-if="lightningLegend || mapLegends?.length" id="map-legends" tabindex="0" role="region" :aria-label="legendTitles">
+    <aside v-if="lightningLegend" id="lightning-legend" class="map-legend" aria-labelledby="lightning-legend-title">
       <h3 id="lightning-legend-title">{{ t('Lightning density · 15 min') }}</h3>
       <div class="lightning-legend-scale">
         <div v-for="(stop, index) in lightningLegend.stops" :key="index" class="lightning-legend-step" :title="stop.blurb">
@@ -54,6 +68,23 @@ const removeTitle = (title) =>
       </div>
       <div class="lightning-legend-units">{{ lightningLegend.unitsVerbatim ? lightningLegend.units : t(lightningLegend.units) }}</div>
     </aside>
+    <aside v-for="legend in mapLegends ?? []" :key="legend.id" class="map-legend" :class="{ 'elevation-legend': legend.kind === 'elevation' }" :data-layer="legend.id" :aria-labelledby="`map-legend-title-${legend.id}`">
+      <h3 :id="`map-legend-title-${legend.id}`">{{ legend.title }}</h3>
+      <div v-if="legend.feedState && legend.feedState !== 'nominal'" class="map-legend-status">{{ t(FEED_STATE_LABEL_KEYS[legend.feedState]) }}</div>
+      <div v-if="legend.categorical !== false" class="map-legend-scale">
+        <div v-for="(stop, index) in legend.stops" :key="index" class="map-legend-step" :title="stop.blurb || undefined">
+          <span class="map-legend-color" :class="{ 'elevation-legend-color': legend.kind === 'elevation' }" :style="{ background: stop.color }" aria-hidden="true"></span>
+          <span>{{ stop.count == null ? stop.label : `${stop.label} ${formatCount(stop.count)}` }}</span>
+        </div>
+      </div>
+      <template v-else>
+        <div class="map-legend-ramp" :style="{ background: `linear-gradient(to right, ${legend.stops.map(stop => stop.color).join(',')})` }" aria-hidden="true">
+          <span v-if="zeroStyle(legend)" class="map-legend-zero" :style="zeroStyle(legend)"></span>
+        </div>
+        <div class="map-legend-range">{{ formatScaleRange(legend.stops[0].label, legend.stops.at(-1).label, legend.units, legend.unitsVerbatim) }}</div>
+      </template>
+    </aside>
+    </div>
     <UiButton v-if="available" id="key-setup-chip" :hidden="!chip || chip.hidden" aria-haspopup="dialog" aria-controls="key-setup" :title="chip?.title" :aria-label="chip?.title" @click="controls?.open()">
       <UiIcon name="bolt" :size="null" />
       <span data-key-setup-chip-label>{{ chip ? chip.label : t('POWER UP') }}</span>

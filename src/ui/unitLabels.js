@@ -1,5 +1,15 @@
 import { formatNumber, getLocale, isolate, msg, t } from '../i18n/index.js';
 
+export function formatCount(n) {
+  if (n >= 1000)
+    return `${formatNumber(n / 1000, {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+      useGrouping: false,
+    })}K`;
+  return String(n);
+}
+
 // Unit ids stay English in data, params and AI-tool readings; only the label
 // shown on the page is translated. dBZ and °C read the same in every language.
 const UNIT_LABELS = Object.freeze({

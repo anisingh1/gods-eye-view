@@ -10,9 +10,11 @@ import { initKeySetup } from '../keySetup.js';
 import { CLOUD_VOICE_AUTH_STORAGE_KEY } from '../voice/cloudVoiceAuth.js';
 import { useProviderSettingsStore } from './stores/providerSettings.js';
 import { useLightningLegendStore } from './stores/lightningLegend.js';
+import { useMapLegendsStore } from './stores/mapLegends.js';
 import { useLocaleStore } from './stores/locale.js';
 import ProviderSettingsView from './views/ProviderSettingsView.vue';
 import { keySetupStatus } from '../keySetupCore.mjs';
+import { setLocale } from '../i18n/index.js';
 
 const STATUS = Object.freeze({
   total: 3,
@@ -109,7 +111,8 @@ test('the lightning scale appears above corner controls independently of provide
     ],
   });
   await nextTick();
-  assert.equal($('#lightning-legend').parentElement, $('#corner-actions'));
+  assert.equal($('#lightning-legend').parentElement, $('#map-legends'));
+  assert.equal($('#map-legends').parentElement, $('#corner-actions'));
   assert.ok($('#locale-picker'));
   assert.equal(text('.lightning-legend-units'), 'source flashes/km²/min');
   assert.deepEqual(
@@ -123,6 +126,108 @@ test('the lightning scale appears above corner controls independently of provide
   await nextTick();
   assert.equal($('#lightning-legend'), null);
   assert.ok($('#locale-picker'));
+});
+
+test('elevation legends share the corner stack with lightning and disappear when their layer is removed', async (t) => {
+  const { $, pinia } = await fixture(t, { status: null });
+  const elevation = useMapLegendsStore(pinia);
+  const lightning = useLightningLegendStore(pinia);
+  lightning.publish({ stops: [{ label: '1', color: '#ffffff' }], units: 'u' });
+  elevation.publish([
+    {
+      id: 'library:mapterhorn-terrain',
+      kind: 'elevation',
+      title: 'Global terrain shaded relief (Mapterhorn)',
+      stops: [
+        { label: 'Below 250 m', color: '#fee1d6' },
+        { label: '3,000 m and above', color: '#983709' },
+      ],
+    },
+  ]);
+  await nextTick();
+  assert.equal($('.elevation-legend').parentElement, $('#map-legends'));
+  assert.match($('.elevation-legend').textContent, /Below 250 m/);
+  assert.equal($('.elevation-legend-color').style.background, '#fee1d6');
+  assert.equal($('#lightning-legend').parentElement, $('#map-legends'));
+  elevation.publish([]);
+  await nextTick();
+  assert.equal($('.elevation-legend'), null);
+  assert.ok($('#lightning-legend'));
+});
+
+test('corner legends retain quantitative units, categorical counts, tooltips and the temperature zero marker', async (t) => {
+  const { $, text, pinia } = await fixture(t, { status: null });
+  const store = useMapLegendsStore(pinia);
+  const quantitative = {
+    id: 'wind',
+    title: 'Wind speed',
+    categorical: false,
+    units: 'km/h',
+    stops: [
+      { label: '1', color: '#000000' },
+      { label: '2', color: '#ffffff' },
+    ],
+  };
+  const categorical = {
+    id: 'rail',
+    title: 'Rail',
+    categorical: true,
+    feedState: 'partial',
+    stops: [
+      {
+        label: 'Regional',
+        color: '#abcdef',
+        count: 1200,
+        blurb: 'Regional services',
+      },
+    ],
+  };
+  setLocale('ru');
+  try {
+    store.publish([quantitative, categorical]);
+    await nextTick();
+    assert.equal(text('.map-legend-range'), '1 — 2\u00a0км/ч');
+    assert.match($('[data-layer="rail"]').textContent, /Regional 1,2K/);
+    assert.equal($('.map-legend-step').title, 'Regional services');
+    assert.ok($('.map-legend-status'));
+    assert.match($('.map-legend-ramp').style.background, /linear-gradient/);
+    store.publish([{ ...quantitative, unitsVerbatim: true }, categorical]);
+    await nextTick();
+    assert.equal(text('.map-legend-range'), '1 — 2\u00a0km/h');
+    setLocale('en');
+    store.publish([
+      {
+        ...quantitative,
+        title: 'Air temperature',
+        units: '°C',
+        stops: [
+          { label: '-10', color: '#000000' },
+          { label: '0', color: '#abcdef' },
+          { label: '10', color: '#ffffff' },
+        ],
+      },
+    ]);
+    await nextTick();
+    assert.equal($('.map-legend-zero').style.left, '50%');
+    assert.match(text('.map-legend-range'), /-10.*10.*°C/);
+    store.publish([
+      {
+        ...quantitative,
+        units: '',
+        stops: [
+          { label: '0', color: '#000000' },
+          { label: '300+', color: '#ffffff' },
+        ],
+      },
+    ]);
+    await nextTick();
+    assert.equal(text('.map-legend-range'), '0 — 300+');
+    store.publish([]);
+    await nextTick();
+    assert.equal($('#map-legends'), null);
+  } finally {
+    setLocale('en');
+  }
 });
 
 test('an unavailable setup endpoint removes the chip and the dialog', async (t) => {

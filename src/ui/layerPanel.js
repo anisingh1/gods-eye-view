@@ -5,6 +5,7 @@ import {
   layerFinderFor,
 } from './layerFinderFilter.js';
 import LayerRows from './layerPanel/LayerRows.vue';
+import { formatCount } from './unitLabels.js';
 import { layerFeedState } from '../data/feedState.js';
 import { FEED_STATE_LABEL_KEYS } from './layerRowState.js';
 export { layerFeedState } from '../data/feedState.js';
@@ -115,16 +116,6 @@ function panelLabel(layer) {
   if (PANEL_LABELS[layer.id]) return t(PANEL_LABELS[layer.id]);
   const key = LAYER_NAME_KEYS[layer.id];
   return key ? t(key) : layer.name;
-}
-
-function formatCount(n) {
-  if (n >= 1000)
-    return `${formatNumber(n / 1000, {
-      minimumFractionDigits: 1,
-      maximumFractionDigits: 1,
-      useGrouping: false,
-    })}K`;
-  return String(n);
 }
 
 /** Qualify a loaded count when it does not mean items currently on screen. */
@@ -736,7 +727,7 @@ export class LayerPanel {
   }
 
   /**
-   * A layer's row chips, one-of-many switch, slider, start/end pickers, color legend, info line
+   * A layer's row chips, one-of-many switch, slider, start/end pickers and info line
    * and ordered list. The block
    * is hidden while the layer is off (or while a dependency owner has
    * surrendered it), so a quiet row stays quiet. Chips and list items are
@@ -762,14 +753,6 @@ export class LayerPanel {
         ? { ...chip, countText: formatCount(chip.count) }
         : chip,
     );
-    const legend = (controls?.legend || []).map((item) => ({
-      color: item.color,
-      blurb: item.blurb,
-      text:
-        item.count == null
-          ? String(item.label)
-          : `${item.label} ${formatCount(item.count)}`,
-    }));
     const infoText = controls?.info ? String(controls.info) : '';
     const segmented = controls?.segmented || null;
     const slider = controls?.slider || null;
@@ -778,17 +761,11 @@ export class LayerPanel {
     if (infoText) row.info = true;
     return {
       hidden:
-        chips.length === 0 &&
-        legend.length === 0 &&
-        !infoText &&
-        !segmented &&
-        !slider &&
-        !range,
+        chips.length === 0 && !infoText && !segmented && !slider && !range,
       chips,
       segmented,
       slider,
       range,
-      legend,
       info: row.info
         ? { text: infoText, title: controls?.infoTitle || '' }
         : null,

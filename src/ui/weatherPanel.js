@@ -187,9 +187,7 @@ export function createWeatherPanel({
           : historyTime(shownTime)
         : '';
     const models = active.map((entry) => {
-      const { id, icon, summary, legend = [], list, sublists = [] } = entry;
-      // Discrete classes (storm geometry) list swatches, not a ramp.
-      const categorical = entry.legendCategorical === true;
+      const { id, icon, summary, list, sublists = [] } = entry;
       let detail = summary.detail;
       const product = state.products.find((item) => item.id === id);
       if (OBSERVED.has(id)) {
@@ -227,18 +225,6 @@ export function createWeatherPanel({
         ...action,
         onClick: action.onClick || (() => onAction(id, action.id)),
       }));
-      const legendBlock = {
-        id: 'legend',
-        type: 'legend',
-        legend: {
-          categorical,
-          colors: legend.map(({ color }) => color),
-          labels: legend.map(({ label }) => label),
-          units: categorical ? '' : summary.units,
-          ...(summary.unitsVerbatim === true ? { unitsVerbatim: true } : {}),
-          zeroIndex: legend.findIndex(({ label }) => label === '0'),
-        },
-      };
       // A titled list says what it ranks in a muted line above it.
       const listBlocks = list?.items?.length
         ? [
@@ -279,12 +265,11 @@ export function createWeatherPanel({
         : [];
       const blocks = [
         ...(lead ? resultBlocks : []),
-        // A card with tiles reads top down: what it shows, its scale, the
-        // tiles, then what stands out in view.
+        // A card with tiles reads top down: what it shows, the tiles, then
+        // what stands out in view. Map colour scales live in the corner.
         ...(tileBlocks.length ? [] : listBlocks),
         { id: 'details', type: 'lines', lines },
         ...toggleBlocks,
-        ...(legend.length ? [legendBlock] : []),
         ...tileBlocks,
         ...(tileBlocks.length ? listBlocks : []),
         ...(summary.settings?.length

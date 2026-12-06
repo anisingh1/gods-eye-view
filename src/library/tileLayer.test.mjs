@@ -37,6 +37,44 @@ const xyz = (url, zOrder) => ({
   ...(zOrder ? { zOrder } : {}),
 });
 
+test('terrain relief exposes its exact elevation colours as a map legend, not a layer-panel legend', async (t) => {
+  const { viewer, globe } = globeViewer(t);
+  const layer = createLibraryTileLayer(
+    entryWithoutOutline('mapterhorn-terrain'),
+    { source },
+  );
+  await layer.init(viewer);
+  await layer.enable(viewer);
+  const controls = layer.getRowControls();
+  assert.equal(controls.legend, undefined);
+  assert.equal(controls.mapLegend.kind, 'elevation');
+  assert.equal(controls.mapLegend.stops.length, 6);
+  assert.deepEqual(controls.mapLegend.stops[0], {
+    label: 'Below 250 m',
+    color: '#fee1d6',
+  });
+  assert.deepEqual(controls.mapLegend.stops.at(-1), {
+    label: '3,000 m and above',
+    color: '#983709',
+  });
+  assert.equal(typeof globe.layers[0].spec.tileTransform, 'function');
+  await layer.destroy();
+  const entry = libraryEntry('mapterhorn-terrain');
+  const outlined = createLibraryTileLayer(
+    {
+      ...entry,
+      coverage: { ...entry.coverage, bbox: [1, 2, 3, 4] },
+      display: { ...entry.display, outline: 'bbox' },
+    },
+    { source },
+  );
+  assert.deepEqual(
+    outlined.getRowControls().legend.map((stop) => stop.label),
+    ['Coverage outline'],
+  );
+  assert.equal(outlined.getRowControls().mapLegend.stops.length, 6);
+});
+
 test('aerial imagery drapes above every other imagery layer', async (t) => {
   const { viewer, globe } = globeViewer(t);
   const base = globe.imagery.add(

@@ -10,7 +10,10 @@ import { WEATHER_PANEL_LAYER_IDS } from './weatherPanel.js';
 import { applicationPinia } from './vueRuntime.js';
 import { useWorldTimeStore } from './stores/worldTime.js';
 import { useLightningLegendStore } from './stores/lightningLegend.js';
+import { useMapLegendsStore } from './stores/mapLegends.js';
+import { onLocaleChange } from '../i18n/index.js';
 import { presentLayerToggle } from './layerPanel.js';
+import { shownLayerName } from './layerNames.js';
 
 /** Manager subscriptions and retained layer camera-entry services. */
 export class LayerBindings {
@@ -121,8 +124,10 @@ export class LayerBindings {
     this._updateTrafficSyncChip();
     this._dataManagerUnsubscribe?.();
     this._dataManagerUnsubscribe = null;
-    this._lightningLegendUnsubscribe?.();
-    this._lightningLegendUnsubscribe = null;
+    this._mapLegendActivityUnsubscribe?.();
+    this._mapLegendActivityUnsubscribe = null;
+    this._mapLegendLocaleUnsubscribe?.();
+    this._mapLegendLocaleUnsubscribe = null;
     controls._contextControls.connect(this._dataManager);
     const syncPlaybackSource = () =>
       useWorldTimeStore(applicationPinia()).setSatelliteProduct(
@@ -136,24 +141,77 @@ export class LayerBindings {
         .find(({ id }) => id === 'weather-lightning');
       useLightningLegendStore(applicationPinia()).publish(
         lightning && presentLayerToggle(lightning).feedState === 'nominal'
-          ? this._dataManager.layers
+          ? (this._dataManager.layers
               .get('weather-lightning')
-              ?.module?.getRowControls?.()?.mapLegend ?? null
+              ?.module?.getRowControls?.()?.mapLegend ?? null)
           : null,
       );
     };
+    const legendsByLayer = new Map();
+    const syncMapLegends = (layerId) => {
+      if (!layerId || layerId === 'weather-lightning') syncLightningLegend();
+      const rows = this._dataManager?.getAll?.() || [];
+      if (layerId) legendsByLayer.delete(layerId);
+      else legendsByLayer.clear();
+      for (const row of rows) {
+        if ((layerId && row.id !== layerId) || row.id === 'weather-lightning')
+          continue;
+        const feedState = presentLayerToggle(row).feedState;
+        if (
+          !row.enabled ||
+          !['nominal', 'partial', 'stale', 'fallback', 'degraded'].includes(
+            feedState,
+          )
+        )
+          continue;
+        let controls;
+        try {
+          controls = this._dataManager.layers
+            .get(row.id)
+            ?.module?.getRowControls?.();
+        } catch (error) {
+          console.warn(`[Data] ${row.id} getRowControls error:`, error);
+          continue;
+        }
+        const explicit = controls?.mapLegend;
+        const stops = explicit?.stops ?? controls?.legend ?? [];
+        if (!stops.length) continue;
+        legendsByLayer.set(row.id, {
+          ...explicit,
+          id: row.id,
+          title:
+            explicit?.title ??
+            controls?.summary?.label ??
+            shownLayerName(row.name, row.id),
+          stops,
+          categorical:
+            explicit?.categorical ??
+            controls?.legendCategorical ??
+            !controls?.summary?.units,
+          units: explicit?.units ?? controls?.summary?.units ?? '',
+          unitsVerbatim:
+            explicit?.unitsVerbatim ??
+            controls?.summary?.unitsVerbatim ??
+            false,
+          feedState,
+        });
+      }
+      useMapLegendsStore(applicationPinia()).publish(
+        rows.flatMap((row) =>
+          legendsByLayer.has(row.id) ? [legendsByLayer.get(row.id)] : [],
+        ),
+      );
+    };
     syncPlaybackSource();
-    syncLightningLegend();
-    this._lightningLegendUnsubscribe = this._dataManager?.subscribeActivity?.(
-      (change) => {
-        if (!change.layerId || change.layerId === 'weather-lightning')
-          syncLightningLegend();
-      },
+    syncMapLegends();
+    this._mapLegendLocaleUnsubscribe = onLocaleChange(() => syncMapLegends());
+    this._mapLegendActivityUnsubscribe = this._dataManager?.subscribeActivity?.(
+      (change) => syncMapLegends(change.layerId),
     );
     if (typeof this._dataManager?.subscribe === 'function') {
       this._dataManagerUnsubscribe = this._dataManager.subscribe((change) => {
         syncPlaybackSource();
-        syncLightningLegend();
+        syncMapLegends(change.layerId);
         this._feedback._loadingFeedbackEvent = change;
         this._updateGlobalLoadingFeedback(performance.now());
       });
@@ -175,13 +233,16 @@ export class LayerBindings {
   disconnect() {
     this._dataManagerUnsubscribe?.();
     this._dataManagerUnsubscribe = null;
-    this._lightningLegendUnsubscribe?.();
-    this._lightningLegendUnsubscribe = null;
+    this._mapLegendActivityUnsubscribe?.();
+    this._mapLegendActivityUnsubscribe = null;
+    this._mapLegendLocaleUnsubscribe?.();
+    this._mapLegendLocaleUnsubscribe = null;
     this._directionsShellModule?.attachShellServices(null);
     this._directionsShellModule = null;
     this._dataManager = null;
     useWorldTimeStore(applicationPinia()).setSatelliteProduct(null);
     useLightningLegendStore(applicationPinia()).publish(null);
+    useMapLegendsStore(applicationPinia()).publish(null);
     this._connectWeatherCamera();
   }
 }

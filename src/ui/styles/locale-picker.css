@@ -20,11 +20,31 @@
   pointer-events: auto;
 }
 
-#lightning-legend {
+#map-legends {
   position: absolute;
   inset-inline-end: 0;
   inset-block-end: calc(100% + 0.65rem);
   width: min(19rem, calc(100vw - 2 * var(--corner-screen-gap)));
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  /* Absolute-position percentages use the corner row's height. */
+  max-block-size: calc(
+    100dvh - 2 * var(--corner-screen-gap) - 100% - 0.65rem - 3rem
+  );
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  pointer-events: auto;
+}
+
+#map-legends:focus-visible {
+  outline: 1px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.map-legend {
+  flex-shrink: 0;
   box-sizing: border-box;
   padding: 0.65rem;
   color: var(--text-primary);
@@ -33,10 +53,10 @@
   border-radius: 0.42rem;
   font-family: var(--font-mono);
   font-size: 0.6rem;
-  pointer-events: none;
+  pointer-events: auto;
 }
 
-#lightning-legend h3 {
+.map-legend h3 {
   margin: 0 0 0.5rem;
   font-size: inherit;
   font-weight: 500;
@@ -64,9 +84,53 @@
   color: var(--text-secondary);
 }
 
-body.mobile-shell #lightning-legend {
+.map-legend-scale {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.map-legend-step {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.map-legend-color {
+  flex: 0 0 1.25rem;
+  height: 0.5rem;
+}
+
+.map-legend-ramp {
+  position: relative;
+  height: 0.5rem;
+  direction: ltr;
+}
+
+.map-legend-zero {
+  position: absolute;
+  top: -0.15rem;
+  height: 0.8rem;
+  border-inline-start: 1px solid var(--text-primary);
+}
+
+.map-legend-range,
+.map-legend-status {
+  margin-top: 0.4rem;
+  color: var(--text-secondary);
+}
+
+.map-legend-status {
+  margin-bottom: 0.4rem;
+}
+
+body.mobile-shell #map-legends {
   inset-block-start: calc(100% + 0.65rem);
   inset-block-end: auto;
+  max-block-size: calc(
+    100dvh - var(--mobile-top-inset) - 60px - 100% - 0.65rem -
+      var(--mobile-tab-space) - var(--corner-screen-gap)
+  );
 }
 
 .locale-picker {

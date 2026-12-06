@@ -187,7 +187,7 @@ test('ordered articles omit Controls and retain history labels, forecast dates a
   );
   view.destroy();
 });
-test('cyclone readout retains advisory, position, intensity, geometry, coverage, legend and source link', () => {
+test('cyclone readout retains advisory details and source link without duplicating its map legend', () => {
   const f = fixture();
   const view = createWeatherPanel(f);
   const cyclone = {
@@ -235,10 +235,11 @@ test('cyclone readout retains advisory, position, intensity, geometry, coverage,
   assert.equal(link.tagName, 'A');
   assert.equal(link.rel, 'noopener');
   const entries = f.find((n) => n.className === 'rail-card-legend-entries');
-  assert.equal(entries.children.length, 2);
-  assert.match(entries.children[0].children[1].textContent, /forecast track/);
-  assert.match(entries.children[1].children[1].textContent, /uncertainty cone/);
-  assert.equal(f.find((n) => n.className === 'rail-card-ramp').hidden, true);
+  assert.equal(entries, null);
+  assert.equal(
+    f.find((n) => n.className === 'rail-card-ramp'),
+    null,
+  );
   view.destroy();
 });
 test('identical updates write nothing and status keeps its line through loading and empty text', (t) => {
@@ -793,7 +794,7 @@ test('history time keeps the hour whatever the length of the localized date', ()
   }
 });
 
-test('air-quality readout renders the US AQI ramp, its coverage, one index tile and a worst-first list', async () => {
+test('air-quality readout retains coverage, one index tile and a worst-first list without a duplicate ramp', async () => {
   const observedMs = Date.now() - 10 * 60_000;
   /** A PM2.5 concentration (µg/m³) at a station. */
   const reading = (stationId, value, name, lat) => ({
@@ -850,14 +851,13 @@ test('air-quality readout renders the US AQI ramp, its coverage, one index tile 
     /^Ontario$/,
   );
   assert.match(line(f, 'air-quality', 'status').textContent, /2 stations/);
-  // The US AQI as a ramp, never a band list.
   assert.equal(
-    f.find((n) => n.className === 'rail-card-ramp', aq).hidden,
-    false,
+    f.find((n) => n.className === 'rail-card-ramp', aq),
+    null,
   );
   assert.equal(
-    f.find((n) => n.className === 'rail-card-legend-entries', aq).hidden,
-    true,
+    f.find((n) => n.className === 'rail-card-legend-entries', aq),
+    null,
   );
   // The index group holds one tile, the US AQI.
   const index = f.find((n) => n.dataset.blockId === 'tiles-index', aq);
@@ -886,7 +886,7 @@ test('air-quality readout renders the US AQI ramp, its coverage, one index tile 
   layer.destroy();
 });
 
-test('a scale without units shows its ramp and range as given', () => {
+test('a scale without units is not duplicated in the Weather panel', () => {
   const f = fixture();
   const view = createWeatherPanel(f);
   view.update([
@@ -916,20 +916,20 @@ test('a scale without units shows its ramp and range as given', () => {
   ]);
   const aq = card(f, 'air-quality');
   assert.equal(
-    f.find((n) => n.className === 'rail-card-ramp', aq).hidden,
-    false,
+    f.find((n) => n.className === 'rail-card-ramp', aq),
+    null,
   );
   assert.equal(
-    f.find((n) => n.className === 'rail-card-scale', aq).textContent,
-    '0 — 300+',
+    f.find((n) => n.className === 'rail-card-scale', aq),
+    null,
   );
   assert.equal(
-    f.find((n) => n.className === 'rail-card-legend-entries', aq).hidden,
-    true,
+    f.find((n) => n.className === 'rail-card-legend-entries', aq),
+    null,
   );
   view.destroy();
 });
-test('source-supplied legend units are shown as given; catalog units are translated', () => {
+test('source-supplied and catalog legends remain absent from Weather readouts', () => {
   setLocale('ru');
   try {
     const f = fixture();
@@ -942,12 +942,11 @@ test('source-supplied legend units are shown as given; catalog units are transla
         { label: '2', color: '#ffffff' },
       ],
     });
-    const scale = () =>
-      f.find((n) => n.className === 'rail-card-scale').textContent;
+    const scale = () => f.find((n) => n.className === 'rail-card-scale');
     view.update([row()]);
-    assert.equal(scale(), '1 — 2 км/ч');
+    assert.equal(scale(), null);
     view.update([row({ unitsVerbatim: true })]);
-    assert.equal(scale(), '1 — 2 km/h');
+    assert.equal(scale(), null);
     view.destroy();
   } finally {
     setLocale('en');

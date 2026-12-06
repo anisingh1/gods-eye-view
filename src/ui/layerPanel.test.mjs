@@ -188,7 +188,7 @@ test('readout rows contain only toggles and metadata; ordinary rows retain contr
       ordinary.querySelector('.data-toggle-controls-info').textContent,
       'Detailed time',
     );
-    assert.ok(ordinary.querySelector('.data-toggle-legend-item'));
+    assert.equal(ordinary.querySelector('.data-toggle-legend-item'), null);
     ordinary.querySelector('.data-toggle-chip').click();
     assert.deepEqual(calls.at(-1), [
       'other',

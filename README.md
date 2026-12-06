@@ -493,6 +493,18 @@ TomTom-powered and keeps its existing budget.
 
 In the app, **Data Layers** groups them as Movement, Cameras, Infrastructure, Events, Weather and Audio; Directions and OSM Places sit in the separate **Utilities** panel with Draw and Import.
 
+**Map colour legends** appear together above the bottom-right language controls,
+not inside Data Layers or Weather readouts. This covers Wind (speed, pressure and
+temperature), Rain Radar, Air Quality, selected cyclone geometry, Active Fires'
+FRP thresholds, Fire Perimeters, GNSS Integrity, Rail, prohibited/restricted
+airspace, Shipwrecks, terrain and Lightning Density. Library colour scales,
+category counts and coverage-outline keys use the same stack; see the
+[library legend inventory](docs/DATA-LIBRARY.md#map-legends). The stack scrolls
+when several layers are active. Filters, sliders, settings and data lists remain
+in their panels. On mobile, legends follow the existing corner controls below
+the top toolbar. Satellite clouds have no built-in colour index, but a
+provider-supplied palette also appears here.
+
 **The basemap ladder — what each tier buys you:**
 
 | You have                   | The globe you get                                                                                                                                             |
