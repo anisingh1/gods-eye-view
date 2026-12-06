@@ -2,7 +2,8 @@
 /**
  * Deterministic browser proof for the Radio companion layer.
  *
- * Intercepts Radio endpoints with a 750-station fixture, supplies fixed
+ * Intercepts Radio endpoints with a 750-station fixture (3000 with
+ * --catalog-only), supplies fixed
  * satellite/context support responses, and stubs the
  * browser media `play()` primitive. It proves marker scale/culling, dynamic
  * station-tag filtering, first-click selection, direct-action-only playback, panel/Context
@@ -10,6 +11,7 @@
  * console. Screenshots are written under the gitignored `qa-shots/radio/`.
  *
  * Run: node scripts/qa-radio.mjs --url http://localhost:4173
+ * Expanded directory smoke: add --catalog-only.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,6 +36,7 @@ const APP_ORIGIN = new URL(APP_URL).origin;
 const RADIO_URL = new URL(APP_URL);
 RADIO_URL.searchParams.set('welcome', '0');
 const HEADFUL = args.includes('--headful');
+const stationCount = args.includes('--catalog-only') ? 3000 : 750;
 
 const chromeCandidates = [
   process.env.PUPPETEER_EXECUTABLE_PATH,
@@ -61,8 +64,8 @@ const tags = [
   'music,rock',
   'community',
 ];
-const stations = Array.from({ length: 750 }, (_, index) => {
-  const row = Math.floor(index / 30);
+const stations = Array.from({ length: stationCount }, (_, index) => {
+  const row = Math.floor(index / 30) % 25;
   const column = index % 30;
   return {
     id: `00000000-0000-4000-8000-${index.toString(16).padStart(12, '0')}`,
@@ -397,12 +400,16 @@ async function main() {
     const enablePanels = await revealRadioControls(page, 'radio-enable-btn');
     const enableStartedAt = Date.now();
     await page.click('#radio-enable-btn');
-    await page.waitForFunction(() => {
-      const state = window.__godsEyeView.dataManager.layers
-        .get('radio')
-        .module.getUIState();
-      return state.enabled && !state.loading && state.stationCount === 750;
-    });
+    await page.waitForFunction(
+      (count) => {
+        const state = window.__godsEyeView.dataManager.layers
+          .get('radio')
+          .module.getUIState();
+        return state.enabled && !state.loading && state.stationCount === count;
+      },
+      {},
+      stationCount,
+    );
     const enableElapsedMs = Date.now() - enableStartedAt;
     // Later scenarios start from the collapsed rail this step began with.
     await restoreRadioPanels(page, enablePanels);
@@ -442,8 +449,8 @@ async function main() {
       };
     });
     check(
-      '750-station catalog renders within the browser budget',
-      initial.state.stationCount === 750 && enableElapsedMs < 5000,
+      `${stationCount}-station catalog renders within the browser budget`,
+      initial.state.stationCount === stationCount && enableElapsedMs < 5000,
       `${enableElapsedMs}ms`,
     );
     check(
@@ -474,13 +481,14 @@ async function main() {
     );
     check(
       'All is the initial Radio filter',
-      initial.state.filter === 'all' && initial.state.filteredCount === 750,
+      initial.state.filter === 'all' &&
+        initial.state.filteredCount === stationCount,
       `${initial.state.filteredCount} stations`,
     );
     check(
       'the default All filter exposes a draggable directory tuner band',
       initial.tunerVisible &&
-        initial.tunerCount === 750 &&
+        initial.tunerCount === stationCount &&
         initial.tunerLabel === 'DIRECTORY BAND',
       JSON.stringify({
         visible: initial.tunerVisible,
@@ -488,6 +496,41 @@ async function main() {
         label: initial.tunerLabel,
       }),
     );
+    if (args.includes('--catalog-only')) {
+      await revealRadioControls(page, 'radio-tuner-slider');
+      await page.focus('#radio-tuner-slider');
+      await page.keyboard.press('End');
+      await page.waitForFunction(
+        () => {
+          const radio =
+            window.__godsEyeView.dataManager.layers.get('radio').module;
+          return radio.getUIState().selected?.name === 'QA Radio 3000';
+        },
+        { timeout: 10_000 },
+      );
+      const lastStation = await page.evaluate(() => ({
+        max: document.getElementById('radio-tuner-slider').max,
+        plays: window.__qaRadioPlayCalls.length,
+      }));
+      check(
+        'directory keyboard tuning reaches station 3000 without autoplay',
+        lastStation.max === '2999' && lastStation.plays === 0,
+      );
+      await page.click('#radio-enable-btn');
+      await page.waitForFunction(
+        () =>
+          !window.__godsEyeView.dataManager.layers
+            .get('radio')
+            .module.getUIState().enabled,
+      );
+      check('expanded Radio directory disables successfully', true);
+      const failures = results.filter((result) => !result.ok).length;
+      console.log(
+        `RESULT: ${results.length - failures} passed, ${failures} failed, 0 skipped`,
+      );
+      process.exitCode = failures ? 1 : 0;
+      return;
+    }
     const uncertainPresentation = await page.evaluate(async () => {
       const gev = window.__godsEyeView;
       const style = gev.styleManager;
@@ -1189,7 +1232,7 @@ async function main() {
     });
     check(
       'degraded Radio catalog remains usable and is labeled explicitly',
-      degradedCatalog.state.stationCount === 750 &&
+      degradedCatalog.state.stationCount === stationCount &&
         degradedCatalog.state.degraded === true &&
         degradedCatalog.state.stale === false &&
         degradedCatalog.message.includes('degraded directory'),
@@ -1841,7 +1884,7 @@ async function main() {
       };
     });
     check(
-      'stationary Radio view skips repeated 750-marker horizon scans',
+      `stationary Radio view skips repeated ${stationCount}-marker horizon scans`,
       idleHorizonScans.after === idleHorizonScans.before,
       JSON.stringify(idleHorizonScans),
     );
@@ -2025,9 +2068,9 @@ async function main() {
     check(
       'far-side markers are horizon culled',
       horizon.front > 0 &&
-        horizon.front < 750 &&
+        horizon.front < stationCount &&
         horizon.back > 0 &&
-        horizon.back < 750,
+        horizon.back < stationCount,
       `${horizon.front}/${horizon.back} visible`,
     );
     check('horizon visibility follows camera hemisphere', horizon.changed);
@@ -2154,8 +2197,8 @@ async function main() {
     check(
       'All maps the complete directory to real left, center, and right station snap points',
       absoluteTuner.visible &&
-        absoluteTuner.stationCount === 750 &&
-        absoluteTuner.sliderMax === 749 &&
+        absoluteTuner.stationCount === stationCount &&
+        absoluteTuner.sliderMax === stationCount - 1 &&
         absoluteTuner.left.slot === 0 &&
         absoluteTuner.left.markerId ===
           `radio:selected:${absoluteTuner.leftExpectedId}` &&
@@ -2836,7 +2879,7 @@ async function main() {
     }, tunerCommit.id);
     check(
       'globe rotation leaves the catalog/filter directory order and absolute needle unchanged',
-      viewportTuner.count === 750 &&
+      viewportTuner.count === stationCount &&
         viewportTuner.signature === viewportTuner.before.signature &&
         JSON.stringify(viewportTuner.ids) ===
           JSON.stringify(viewportTuner.before.ids) &&
@@ -3063,7 +3106,7 @@ async function main() {
       filteredTunerCenter.filter === 'news' &&
         filteredTunerCenter.count === filteredTunerCenter.filteredCount &&
         filteredTunerCenter.count > 1 &&
-        filteredTunerCenter.count < 750 &&
+        filteredTunerCenter.count < stationCount &&
         filteredTunerCenter.slot === filteredTunerCenter.centerIndex &&
         Math.abs(filteredTunerCenter.ratio - 0.5) < 0.0001 &&
         filteredTunerCenter.markerId ===

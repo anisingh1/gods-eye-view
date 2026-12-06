@@ -4245,7 +4245,7 @@ acquired between the recenter and focus stages suppresses the later stage, and
 a delayed fallback rechecks the same live ownership. Voice Radio navigation
 remains non-moving; explicit station focus remains a separate user-requested
 route and also yields to a live tracked entity.
-The Radio tuner exposes the complete current filtered directory, up to 750
+The Radio tuner exposes the complete current filtered directory, up to 3,000
 stations, in stable catalog and filter order. Needle progress is absolute across
 that directory: the left, center, and right of the control resolve to the first,
 middle, and last available station. Every position snaps to a real station, so
@@ -5887,6 +5887,15 @@ Superseded road/flow responses cannot publish or refill cleared caches.
 
 ## Radio components
 
+The catalog includes up to 3,000 usable stations, selected by Radio Browser
+votes, then clicks, name and UUID for deterministic ties. Votes are cumulative,
+server-specific community counts, not star ratings. Country and specialist
+reservations remain in place. Broad searches page through at most 6,000
+candidates in 1,000-row requests, stopping once 3,000 unique usable stations
+are found. Failed page sequences cannot replace a healthy cached catalog.
+The existing 375-station health-admission floor and map-clustering budgets
+remain unchanged; a larger catalog does not draw thousands of labels.
+
 The radio entry composes one layer from directory ingestion, station queries,
 selection, globe rendering and playback modules. Its source supplies directory
 metadata and click reporting; scene, ground and overlay services are provided
@@ -5905,7 +5914,7 @@ directory is the global/tag-based one. Invalid configuration fails at startup.
 Each country adds one Radio Browser search capped at 200 rows, with the
 directory's HTTPS/geolocation/codec validation and an additional matching-country check.
 Up to 40 unique accepted stations per country are seeded before the specialist
-tag queries and global popularity fill, within the 750-station cap.
+tag queries and global vote-ranked fill, within the 3,000-station cap.
 No country gets exhaustive coverage. A valid, in-limit country response with
 zero eligible stations succeeds with zero selected stations.
 The response's `coverage.priorityCountries` reports accepted query status and
@@ -5931,8 +5940,10 @@ Validation: `node --test src/data/radioProxy.test.mjs` covers configuration,
 country quotas under global popularity pressure, duplicate records, concurrency,
 cache reuse, country mismatch/oversize/empty/ineligible responses, failure isolation on cold
 and warm refreshes beyond seven days, and retry/backoff recovery both with and
-without configured countries. `node scripts/qa-radio.mjs --url http://localhost:4173` covers the
-750-station browser presentation and playback contract.
+without configured countries. `node scripts/qa-radio.mjs --url http://localhost:4173`
+retains the existing 750-station presentation and playback fixture.
+Add `--catalog-only` to verify 3,000-station loading, complete tuner access,
+keyboard selection of the final station without autoplay, and disable.
 
 ## Local RTL-SDR FM reception
 

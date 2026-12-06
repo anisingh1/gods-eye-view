@@ -68,6 +68,21 @@ const stations = [
   { id: 'other', tags: ['community'] },
 ];
 
+test('the tuner exposes all 3000 accepted stations rather than the former 750-station slice', async () => {
+  const rows = Array.from({ length: 3000 }, (_, index) =>
+    radioStationRow({
+      id: `00000000-0000-4000-8000-${index.toString(16).padStart(12, '0')}`,
+      name: `Station ${index}`,
+    }),
+  );
+  await withRadioLayer({ stations: rows }, async () => {
+    assert.equal(radioLayer.getStats().count, 3000);
+    const tuner = radioLayer.getTunerStations();
+    assert.equal(tuner.length, 3000);
+    assert.equal(tuner.at(-1).id, rows.at(-1).id);
+  });
+});
+
 test('station-level tags produce canonical and detected-genre categories', () => {
   const categories = buildRadioCategories(stations);
   assert.equal(categories.find((category) => category.id === 'all').count, 4);

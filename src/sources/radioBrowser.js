@@ -82,6 +82,7 @@ export function normalizeRadioBrowserStation(
       ? normalizedCode
       : normalizeRadioCountryInput(cleanRadioText(raw?.country, 80));
   const bitrate = Number(raw?.bitrate);
+  const votes = Number(raw?.votes);
   return {
     id,
     name,
@@ -104,6 +105,7 @@ export function normalizeRadioBrowserStation(
         ? bitrate
         : null,
     clickCount: Math.max(0, Math.min(10_000_000, Number(raw?.clickcount) || 0)),
+    votes: Number.isSafeInteger(votes) && votes >= 0 ? votes : 0,
   };
 }
 

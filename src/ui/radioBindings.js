@@ -76,7 +76,7 @@ export function bindRadioControls() {
     if (this._radioTunerDragging || !this._radioTunerView.available)
       return false;
     const selectedId = this._radioState?.selected?.id || null;
-    const pool = this.radio.getTunerStations(750);
+    const pool = this.radio.getTunerStations();
     const poolSignature = pool.map((station) => station.id).join('|');
     const currentPoolSignature = this._radioTunerPool
       .map((station) => station.id)

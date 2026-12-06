@@ -17,7 +17,10 @@ const STATIONS = [
   { id: 's3', name: 'Three' },
 ];
 
-function fixture(t, { commitResult = { ok: true }, width = 300 } = {}) {
+function fixture(
+  t,
+  { commitResult = { ok: true }, width = 300, stations = STATIONS } = {},
+) {
   document.body.replaceChildren();
   // The dial and slider are laid out `layout.width` wide; happy-dom lays
   // nothing out. Resizes are reported through the stub observer.
@@ -51,7 +54,7 @@ function fixture(t, { commitResult = { ok: true }, width = 300 } = {}) {
   let render = null;
   const radio = {
     subscribe: () => () => {},
-    getTunerStations: () => STATIONS,
+    getTunerStations: (limit = stations.length) => stations.slice(0, limit),
     beginTuning: () => (calls.push(['begin']), true),
     previewTuningStation: (id) => calls.push(['preview', id]),
     commitTuningStation: (id) => {
@@ -59,7 +62,7 @@ function fixture(t, { commitResult = { ok: true }, width = 300 } = {}) {
       // Radio reports the new selection synchronously, as the real layer does.
       if (commitResult.ok)
         void render({
-          selected: STATIONS.find((station) => station.id === id),
+          selected: stations.find((station) => station.id === id),
         });
       return commitResult;
     },
@@ -97,15 +100,15 @@ function fixture(t, { commitResult = { ok: true }, width = 300 } = {}) {
     renderRadioState.call(controls, {
       enabled: true,
       categories: [
-        { id: 'all', label: 'All', count: 3, color: '' },
-        { id: 'news', label: 'News', count: 3, color: '' },
+        { id: 'all', label: 'All', count: stations.length, color: '' },
+        { id: 'news', label: 'News', count: stations.length, color: '' },
       ],
       filter: 'all',
-      filteredCount: 3,
-      stationCount: 3,
+      filteredCount: stations.length,
+      stationCount: stations.length,
       volume: 0.8,
       audioState: 'stopped',
-      selected: STATIONS[1],
+      selected: stations[1],
       ...state,
     });
     await nextTick();
@@ -131,6 +134,21 @@ function fixture(t, { commitResult = { ok: true }, width = 300 } = {}) {
 }
 
 const ratio = (el) => el.style.getPropertyValue('--radio-tuner-ratio');
+
+test('the expanded directory band reaches the last of 3000 stations', async (t) => {
+  const stations = Array.from({ length: 3000 }, (_, index) => ({
+    id: `s${index}`,
+    name: `Station ${index}`,
+  }));
+  const { $, render, key, calls } = fixture(t, { stations });
+  await render();
+  assert.equal($('radio-tuner-slider').max, '2999');
+  await key('keydown', 'End');
+  await key('keyup', 'End');
+  assert.ok(
+    calls.some(([action, id]) => action === 'commit' && id === 's2999'),
+  );
+});
 
 test('before RadioControls presents, the tuner is hidden with its initial readouts', (t) => {
   const { $ } = fixture(t);

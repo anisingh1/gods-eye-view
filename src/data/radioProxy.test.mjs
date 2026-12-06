@@ -111,6 +111,14 @@ test('normalization keeps only healthy geolocated public HTTPS MP3/AAC streams',
   assert.equal(publicRadioHttpsUrl('https://[::1]/stream'), null);
 });
 
+test('vote counts are normalized for selection without exposing ratings in the public payload', () => {
+  const normalized = normalizeRadioBrowserStation(station({ votes: '150' }));
+  assert.equal(normalized.votes, 150);
+  assert.equal('votes' in publicRadioStation(normalized), false);
+  for (const votes of [undefined, -1, 1.5, Infinity, 'invalid'])
+    assert.equal(normalizeRadioBrowserStation(station({ votes })).votes, 0);
+});
+
 test('catalog endpoint stations are reconstructed from the public field allowlist', () => {
   const stationRecord = {
     ...normalizeRadioBrowserStation(station()),
@@ -389,22 +397,83 @@ test('catalog generations advance only after healthy admission and survive degra
   assert.notEqual(recovered.stations[0].id, first.stations[0].id);
 });
 
-test('catalog response is hard-capped at 750 normalized stations', async () => {
-  const rows = Array.from({ length: 810 }, (_, index) => station({
-    stationuuid: `00000000-0000-4000-8000-${index.toString(16).padStart(12, '0')}`,
-    name: `Station ${index}`,
-    geo_lat: -70 + (index % 140),
-    geo_long: -175 + (index % 350),
-    clickcount: 1000 - index,
-  }));
+test('vote-ranked pagination fills 3000 unique usable stations beyond rejected rows', async () => {
+  const offsets = [];
+  const rows = Array.from({ length: 4200 }, (_, index) =>
+    station({
+      stationuuid: `00000000-0000-4000-8000-${index.toString(16).padStart(12, '0')}`,
+      name: `Station ${index}`,
+      geo_lat: -70 + (index % 140),
+      geo_long: -175 + (index % 350),
+      tags: 'news,talk,weather,emergency,scanner,aviation,marine,traffic',
+      votes: 5000 - index,
+      clickcount: index,
+      lastcheckok: index < 1000 ? 0 : 1,
+    }),
+  );
   const middleware = createProxy({
-    fetchImpl: async (url) => String(url).includes('/json/servers')
-      ? responseJson([{ name: 'de1.api.radio-browser.info' }])
-      : responseJson(rows),
+    fetchImpl: async (url) => {
+      const parsed = new URL(url);
+      if (parsed.pathname === '/json/servers')
+        return responseJson([{ name: 'de1.api.radio-browser.info' }]);
+      assert.equal(parsed.searchParams.get('order'), 'votes');
+      const limit = Number(parsed.searchParams.get('limit'));
+      const offset = Number(parsed.searchParams.get('offset') || 0);
+      if (queryTag(url)) return responseJson(rows.slice(1000, 1000 + limit));
+      assert.equal(limit, 1000);
+      offsets.push(offset);
+      return responseJson(rows.slice(offset, offset + limit));
+    },
   });
   const result = await invoke(middleware, '/stations');
   assert.equal(result.status, 200);
-  assert.equal(JSON.parse(result.body).stations.length, 750);
+  const body = JSON.parse(result.body);
+  assert.equal(body.degraded, false);
+  assert.equal(body.stations.length, 3000);
+  assert.equal(new Set(body.stations.map((row) => row.id)).size, 3000);
+  assert.deepEqual(offsets, [0, 1000, 2000, 3000]);
+  assert.equal(body.stations[0].name, 'Station 1000');
+  assert.equal(body.stations.at(-1).name, 'Station 3999');
+  assert.ok(!body.stations.some((row) => row.name === 'Station 4000'));
+  const count = offsets.length;
+  await invoke(middleware, '/stations');
+  assert.equal(offsets.length, count, 'the expanded catalog is cached');
+});
+
+test('broad pagination is bounded and an incomplete page sequence cannot replace a warm catalog', async () => {
+  let clock = 5_000_000;
+  let mode = 'healthy';
+  const offsets = [];
+  const fullPage = catalogRows('75000000', 'news', 1000);
+  const middleware = createProxy({
+    now: () => clock,
+    fetchImpl: async (url) => {
+      const parsed = new URL(url);
+      if (parsed.pathname === '/json/servers')
+        return responseJson([{ name: 'de1.api.radio-browser.info' }]);
+      if (queryTag(url) || mode === 'healthy')
+        return responseJson(healthyRowsForQuery(url));
+      const offset = Number(parsed.searchParams.get('offset') || 0);
+      offsets.push(offset);
+      if (mode === 'broken' && offset)
+        return responseJson({ error: 'malformed page' });
+      return responseJson(fullPage);
+    },
+  });
+  const healthy = JSON.parse((await invoke(middleware, '/stations')).body);
+  clock += 46 * 60 * 1000;
+  mode = 'duplicates';
+  await invoke(middleware, '/stations');
+  assert.deepEqual(offsets, [0, 1000, 2000, 3000, 4000, 5000]);
+  clock += 46 * 60 * 1000;
+  mode = 'broken';
+  offsets.length = 0;
+  const retained = JSON.parse((await invoke(middleware, '/stations')).body);
+  assert.deepEqual(offsets, [0, 1000]);
+  assert.equal(retained.stale, true);
+  assert.match(retained.degradedReason, /broad-query-unhealthy/);
+  assert.equal(retained.acceptedGeneration, 2);
+  assert.equal(healthy.acceptedGeneration, 1);
 });
 
 test('resolved Radio Browser addresses reject local, private, link-local, metadata, and IPv6-local forms', () => {
@@ -591,8 +660,10 @@ test('low-click country stations survive a full global catalog, with bounded cac
     fetchImpl: async (url) => {
       const parsed = new URL(url);
       calls.push(parsed);
-      if (parsed.pathname === '/json/servers') return responseJson([{ name: 'de1.api.radio-browser.info' }]);
-      if (parsed.pathname.startsWith('/json/url/')) return responseJson({ ok: true });
+      if (parsed.pathname === '/json/servers')
+        return responseJson([{ name: 'de1.api.radio-browser.info' }]);
+      if (parsed.pathname.startsWith('/json/url/'))
+        return responseJson({ ok: true });
       peak = Math.max(peak, ++active);
       await new Promise((resolve) => setTimeout(resolve, 1));
       active--;
@@ -600,26 +671,46 @@ test('low-click country stations survive a full global catalog, with bounded cac
       if (country) {
         assert.equal(parsed.searchParams.get('limit'), '200');
         assert.equal(parsed.searchParams.get('is_https'), 'true');
-        const rows = catalogRows(country === 'IN' ? '10000000' : '20000000', 'community', 60)
-          .map((row) => ({ ...row, countrycode: country, clickcount: 0 }));
+        const rows = catalogRows(
+          country === 'IN' ? '10000000' : '20000000',
+          'community',
+          60,
+        ).map((row) => ({ ...row, countrycode: country, clickcount: 0 }));
         return responseJson([rows[0], ...rows]);
       }
-      return responseJson(catalogRows('30000000', queryTag(url) || 'news', 900));
+      const rows = catalogRows('30000000', queryTag(url) || 'news', 3200).map(
+        (row, index) => ({ ...row, votes: 5000 - index }),
+      );
+      const offset = Number(parsed.searchParams.get('offset') || 0);
+      const limit = Number(parsed.searchParams.get('limit'));
+      return responseJson(rows.slice(offset, offset + limit));
     },
   });
-  const responses = await Promise.all([invoke(middleware, '/stations'), invoke(middleware, '/stations')]);
+  const responses = await Promise.all([
+    invoke(middleware, '/stations'),
+    invoke(middleware, '/stations'),
+  ]);
   const body = JSON.parse(responses[0].body);
   assert.equal(body.degraded, false);
-  assert.equal(body.stations.length, 750);
-  assert.equal(new Set(body.stations.map((row) => row.id)).size, 750);
+  assert.equal(body.stations.length, 3000);
+  assert.equal(new Set(body.stations.map((row) => row.id)).size, 3000);
   for (const country of ['IN', 'PL'])
-    assert.ok(body.stations.filter((row) => row.countryCode === country).length >= 40);
+    assert.ok(
+      body.stations.filter((row) => row.countryCode === country).length >= 40,
+    );
   assert.ok(body.stations.some((row) => row.countryCode === 'US'));
-  assert.equal(calls.filter((url) => url.pathname.includes('/stations/')).length, 11);
+  assert.equal(
+    calls.filter((url) => url.pathname.includes('/stations/')).length,
+    13,
+  );
   assert.ok(peak <= 3);
   const count = calls.length;
   await invoke(middleware, '/stations');
-  assert.equal(calls.length, count, 'country queries share the 45-minute cache');
+  assert.equal(
+    calls.length,
+    count,
+    'country queries share the 45-minute cache',
+  );
   const id = body.stations.find((row) => row.countryCode === 'IN').id;
   assert.equal((await invoke(middleware, `/click/${id}`, 'POST')).status, 204);
 });
