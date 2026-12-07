@@ -121,6 +121,42 @@ test('standalone service guards run in development and preview without upstream 
   }
 });
 
+test('saving a long Earthdata token persists it and the restarted provider reports setup progress without the token', async (t) => {
+  env(t, 'EARTHDATA_TOKEN', undefined);
+  const sourceRoot = root(t);
+  const token = 'fixture-'.padEnd(2048, 'x');
+  let restarted;
+  const restart = new Promise((resolve) => {
+    restarted = resolve;
+  });
+  const routes = new Map();
+  keySetupEndpoint({
+    sourceRoot,
+    getProviderSetup: (id) =>
+      id === 'earthdata' ? { state: 'discovering', discoveredCells: 12 } : null,
+  }).configureServer({
+    middlewares: { use: (route, handler) => routes.set(route, handler) },
+    restart: async () => restarted(),
+  });
+  const saved = await request(routes.get('/api/setup/keys'), {
+    method: 'POST',
+    body: JSON.stringify({ EARTHDATA_TOKEN: token }),
+  });
+  assert.equal(saved.status, 200);
+  assert.match(
+    readFileSync(path.join(sourceRoot, '.env'), 'utf8'),
+    /EARTHDATA_TOKEN=fixture-/,
+  );
+  assert.equal(saved.body.includes(token), false);
+  await restart;
+  const status = await request(routes.get('/api/setup/status'));
+  const row = status.json().keys.find(({ id }) => id === 'earthdata');
+  assert.equal(row.set, true);
+  assert.equal(row.managed, 'file');
+  assert.deepEqual(row.setup, { state: 'discovering', discoveredCells: 12 });
+  assert.equal(status.body.includes(token), false);
+});
+
 test('weather-only requests share upstream work and retain fresh and stale responses', async (t) => {
   let now = Date.now();
   t.mock.method(Date, 'now', () => now);
@@ -808,7 +844,7 @@ test('an oversized key-setup POST gets 413 before the connection closes and chan
   const response = await fetch(`${base}/api/setup/keys`, {
     method: 'POST',
     headers: { origin: base, 'content-type': 'application/json' },
-    body: JSON.stringify({ OPENAI_API_KEY: `sk-${'x'.repeat(9000)}` }),
+    body: JSON.stringify({ OPENAI_API_KEY: `sk-${'x'.repeat(20000)}` }),
   });
   assert.equal(response.status, 413);
   assert.deepEqual(await response.json(), {

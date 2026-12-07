@@ -36,7 +36,9 @@ test('catalogs construct distinct retained layers and weather clocks', async (t)
     signal: b.signal,
     surface: fixtureSurface(b.signal),
   });
-  assert.equal(first.layers.length, 21);
+  assert.equal(first.layers.length, 23);
+  assert.equal(first.get('terrain').libraryEntryId, undefined);
+  assert.equal(first.get('terrain').name, 'Terrain');
   for (const id of [
     'flights',
     'military',
@@ -87,7 +89,7 @@ test('catalogs construct distinct retained layers and weather clocks', async (t)
   const order = first.layers.map(({ id }) => id);
   assert.deepEqual(
     order.slice(order.indexOf('traffic'), order.indexOf('directions') + 1),
-    ['traffic', 'radio', 'transit', 'directions'],
+    ['traffic', 'road', 'terrain', 'radio', 'transit', 'directions'],
   );
   assert.ok(first.get('bhote-koshi-2026'));
   assert.ok(first.get('bhote-koshi-locator'));
@@ -173,7 +175,7 @@ test('Mapillary can be omitted or replaced without changing catalog membership',
     surface: fixtureSurface(lifetime.signal),
   };
   const catalog = createApplicationCatalog(options);
-  assert.equal(catalog.layers.length, 21);
+  assert.equal(catalog.layers.length, 23);
   assert.deepEqual(catalog.get('street-level').providerIds, []);
   assert.equal(
     catalogControlServices(catalog).streetLevelLayer,

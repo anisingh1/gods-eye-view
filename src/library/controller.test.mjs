@@ -760,7 +760,8 @@ test('shipped dataset and tile entries register, retired regional entries do not
   await library.start();
   assert.equal(await library.add('fema-usa-structures'), false);
   assert.equal(await library.add('wri-global-power-plants'), true);
-  assert.equal(await library.add('nasa-black-marble'), true);
+  assert.equal(await library.add('nasa-black-marble'), false);
+  assert.equal(await library.add('mapterhorn-terrain'), false);
 });
 
 test('an entry the server does not list is neither shown nor added', async (t) => {

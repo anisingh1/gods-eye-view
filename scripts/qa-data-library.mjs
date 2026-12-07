@@ -5,7 +5,7 @@
  *   npm run qa:data-library -- --url http://localhost:4173
  *
  * Every upstream a library entry names is answered from fixtures in the
- * browser (EONET, the WRI CSV, the GIBS tiles and the proxied
+ * browser (EONET, the WRI CSV, Macrostrat tiles and the proxied
  * volcano route), so the gate is deterministic and offline apart from the
  * app itself. It drives the real panel and dialog: Browse opens a modal,
  * Add registers a layer under the Library heading and switches it on, the
@@ -75,7 +75,7 @@ function fixtureFor(url) {
       ].join('\n'),
     };
   }
-  if (url.hostname === 'gibs.earthdata.nasa.gov') {
+  if (url.hostname === 'tiles.macrostrat.org') {
     seen.tiles += 1;
     return { status: 200, headers: cors, contentType: 'image/png', body: PNG };
   }
@@ -214,7 +214,7 @@ try {
     ['nasa-eonet-events', '2'],
     ['wri-global-power-plants', '3'],
     ['gvp-holocene-volcanoes', '1'],
-    ['nasa-black-marble', 'DRAPED'],
+    ['macrostrat-geology', 'DRAPED'],
   ])
     await step(
       `Add ${id} registers it under Library and switches it on`,
@@ -250,7 +250,7 @@ try {
       const draped = await page.evaluate(
         () =>
           window.__godsEyeView.dataManager.layers
-            .get('lib-nasa-black-marble')
+            .get('lib-macrostrat-geology')
             .module.getDiagnostics().draped,
       );
       assert.equal(draped, true);
@@ -314,7 +314,7 @@ try {
 
   await step('the share link carries lib= with the ledger tokens', async () => {
     await page.waitForFunction(
-      () => /(?:^|&)lib=00\.02\.01\.03(?:&|$)/.test(location.hash.slice(1)),
+      () => /(?:^|&)lib=00\.04\.01\.0b(?:&|$)/.test(location.hash.slice(1)),
       { timeout: 15_000 },
     );
   });
@@ -355,10 +355,10 @@ try {
       );
       const rows = await libraryRows(page);
       assert.deepEqual(rows.map(({ id, on }) => [id, on]).sort(), [
-        ['wri-global-power-plants', true],
         ['gvp-holocene-volcanoes', false],
-        ['nasa-black-marble', true],
+        ['macrostrat-geology', true],
         ['nasa-eonet-events', true],
+        ['wri-global-power-plants', true],
       ]);
     },
   );
@@ -437,20 +437,20 @@ try {
   await step('Remove destroys the layer and forgets it', async () => {
     await page.evaluate(() => window.__gevDataLibrary.browser.open());
     await page.click(
-      '#data-library button[data-library-id="nasa-black-marble"][data-library-action="remove"]',
+      '#data-library button[data-library-id="macrostrat-geology"][data-library-action="remove"]',
     );
     await page.waitForFunction(
       () =>
         !document.querySelector(
-          '#data-toggles [data-layer-id="lib-nasa-black-marble"]',
+          '#data-toggles [data-layer-id="lib-macrostrat-geology"]',
         ) &&
-        !window.__godsEyeView.dataManager.layers.has('lib-nasa-black-marble'),
+        !window.__godsEyeView.dataManager.layers.has('lib-macrostrat-geology'),
       { timeout: 30_000 },
     );
     const stored = await page.evaluate(() =>
       JSON.parse(localStorage.getItem('gev:library:v1')),
     );
-    assert.equal(stored.added.includes('nasa-black-marble'), false);
+    assert.equal(stored.added.includes('macrostrat-geology'), false);
   });
 
   await step(
@@ -541,10 +541,10 @@ try {
       await page.evaluate(async () => {
         const { library } = window.__gevDataLibrary;
         await library.add('nasa-eonet-events');
-        await library.add('nasa-black-marble');
+        await library.add('macrostrat-geology');
       });
       await page.waitForFunction(
-        () => /(?:^|&)lib=00\.03(?:&|$)/.test(location.hash.slice(1)),
+        () => /(?:^|&)lib=00\.0b(?:&|$)/.test(location.hash.slice(1)),
         { timeout: 15_000 },
       );
       const href = await page.evaluate(() =>
@@ -580,7 +580,7 @@ try {
           { timeout: 60_000 },
         );
         assert.deepEqual(await onIds(recipient), [
-          'nasa-black-marble',
+          'macrostrat-geology',
           'nasa-eonet-events',
         ]);
       } finally {
@@ -620,7 +620,7 @@ try {
       assert.deepEqual(
         (await libraryRows(page)).map(({ id, on }) => [id, on]).sort(),
         [
-          ['nasa-black-marble', false],
+          ['macrostrat-geology', false],
           ['nasa-eonet-events', false],
         ],
       );

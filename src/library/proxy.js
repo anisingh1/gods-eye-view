@@ -176,6 +176,8 @@ function cacheControl(entry) {
  *   dataset or tile request may make (a host's per-request subrequest
  *   limit); a request that would need more is refused with 503
  *   `subrequest_limit` before passing it.
+ * @param {object[]} [options.internalEntries] Trusted application imagery
+ *   served by id but never advertised in the Data Library catalog.
  * @returns {(request: Request) => Promise<Response>}
  */
 export function createLibraryHandler({
@@ -190,9 +192,12 @@ export function createLibraryHandler({
   partitionCache = new Map(),
   fetchIndex = null,
   subrequestLimit = Infinity,
+  nativeTiles = {},
+  internalEntries = [],
 } = {}) {
   const shown = entries.filter((entry) => listed(entry));
-  const byId = new Map(shown.map((entry) => [entry.id, entry]));
+  const served = [...shown, ...internalEntries];
+  const byId = new Map(served.map((entry) => [entry.id, entry]));
   const datasets = new Map();
   const views = new Map();
   const tiles = new Map();
@@ -419,6 +424,18 @@ export function createLibraryHandler({
     const at = parseLibraryTilePath(parts, entry.source);
     if (!at) return json(400, { error: 'invalid_tile' });
     try {
+      const native = nativeTiles[entry.source.format];
+      if (native) {
+        const result = await native.tile(at);
+        return new Response(result.bytes, {
+          headers: {
+            'Content-Type': 'image/png',
+            'Cache-Control': result.degraded ? 'no-store' : cacheControl(entry),
+            'X-Content-Type-Options': 'nosniff',
+            ...(result.degraded ? { 'X-Black-Marble-Degraded': 'true' } : {}),
+          },
+        });
+      }
       const { value } = await cached(
         tiles,
         `tile:${entry.id}:${at.z}/${at.x}/${at.y}`,
@@ -471,7 +488,16 @@ export function createLibraryHandler({
     const parts = path.replace(/^\//, '').split('/');
     if (parts.some((part) => part === ''))
       return json(404, { error: 'unknown_entry' });
-    const availability = libraryAvailability(shown, env);
+    const availability = libraryAvailability(served, env);
+    for (const entry of served)
+      if (
+        entry.source.format === 'black-marble' &&
+        !nativeTiles['black-marble']
+      )
+        availability.set(entry.id, {
+          available: false,
+          reason: 'server-unavailable',
+        });
 
     if (parts.length === 1 && parts[0] === 'catalog') {
       return json(200, {
@@ -500,8 +526,16 @@ export function createLibraryHandler({
 
     const [route, id, ...rest] = parts;
     const entry = byId.get(id);
-    if (!entry || !['data', 'tile', 'index'].includes(route))
+    if (!entry || !['data', 'tile', 'index', 'status'].includes(route))
       return json(404, { error: 'unknown_entry' });
+
+    if (route === 'status') {
+      const native = nativeTiles[entry.source.format];
+      if (rest.length || !native) return json(404, { error: 'unknown_entry' });
+      const { available, reason } = availability.get(id);
+      if (!available) return json(403, { error: reason });
+      return json(200, native.getStatus());
+    }
 
     if (route === 'index') {
       if (rest.length || !entry.source?.partitions)

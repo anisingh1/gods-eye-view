@@ -480,13 +480,14 @@ independent OpenFreeMap labels. Its free personal/non-commercial plan has monthl
 limits: vector/style/asset requests count toward API usage, not SDK sessions.
 Its key is browser-visible by design; restrict allowed origins in MapTiler Cloud.
 
-**Independent vector labels.** **Visual → Roads and place names** uses
-OpenFreeMap for place names, POIs and street names over satellite imagery and
-Google 3D and MapTiler Streets, without a separate label API key or TomTom label requests. Choose **Labels** or
-**Roads and labels**; existing Off/Labels preferences are retained. The overlay
-keeps labels on MapTiler while hiding duplicate road lines. Required OpenMapTiles
-and OpenStreetMap attribution appears while it is active. Live traffic remains
-TomTom-powered and keeps its existing budget.
+**Independent roads and place names.** OpenFreeMap supplies always-on place
+names and POIs without a separate label API key or TomTom label requests.
+**Movement → Road** independently enables draped roads, street names and route
+shields on Esri satellite imagery and Google 3D; it starts off and preserves the
+zoom-dependent road hierarchy. Both use the same vector-tile cache. MapTiler
+Streets keeps its built-in roads without duplicate overlay lines. Required
+OpenMapTiles and OpenStreetMap attribution appears while active. Live traffic
+remains TomTom-powered and keeps its existing budget.
 
 **Weather, keyless.** **Wind** animates 10 m forecast flow from NOAA GFS or ECMWF IFS, with an optional color field and a reading at map center. **Rain** uses [NASA GPM IMERG](https://gpm.nasa.gov/data/imerg) global precipitation estimates in mm/h, with half-hourly frames delivered several hours late and possible polar retrieval gaps. **Rain** and **Satellite clouds** follow the world timeline (drag back, **Play**, **Live**); **Cyclone advisories** draw NHC and CPHC positions, forecast tracks and cones, and JTWC warnings with their 34-knot wind danger areas for the other basins. On Google 3D Tiles the observed layers float above the city as translucent shells, sharpened around your view.
 
@@ -620,6 +621,39 @@ Provider terms vary: Google Maps and OpenAI are metered; Liveuamap is a paid sub
 | 🟡  | **Mapillary**      | 📷 Street Level coverage and photos. A public client token by design (see SECURITY.md)                                                                                                                                                                                                                                                                                                                     | [mapillary.com/dashboard/developers](https://www.mapillary.com/dashboard/developers) — register an app, copy its Client Token                                        |
 | 🟡  | **World News API** | 📰 News layer, Local: the news of the country in view. The free plan allows 50 points a day; `WORLDNEWSAPI_DAILY_READS` (default 30) keeps Core inside it. Core keeps each country's news for up to 1 hour, and World News API's [terms](https://worldnewsapi.com/terms/) allow caching only with its prior written permission, which is yours to get. The Data attribution popover credits it with a link | [worldnewsapi.com/console](https://worldnewsapi.com/console/) — free plan                                                                                            |
 | 🔴  | **Liveuamap**      | 📰 News layer, Conflicts: Liveuamap's mapped items beside GDELT's reports (🟢 Conflicts works without)                                                                                                                                                                                                                                                                                                     | [liveuamap.com/promo/api](https://liveuamap.com/promo/api) — paid API                                                                                                |
+
+**NASA Earthdata / Black Marble setup:** paste your `EARTHDATA_TOKEN` into the
+NASA EARTHDATA row in POWER UP. Saving it restarts the server and automatically
+downloads a global NOAA-20 VJ146A2 Collection 2 snapshot, with progress in that row.
+The first setup currently transfers approximately 8.5 GB; allow at least 13 GB
+of free space and keep the app's server running. Two files download at a time.
+Interrupted downloads resume on the next launch; verified files in
+`.gev-cache/black-marble/` are reused, not downloaded on every launch. The token
+stays server-side and is separate from the NASA FIRMS key. On a headless setup,
+set `EARTHDATA_TOKEN` before starting the server. Acquisition also runs in
+preview, but credential editing remains development-only.
+
+After acquisition, a bounded worker automatically prepares the native ~500 m
+rasters and a global overview (currently another ~1.6 GB of persistent cache).
+POWER UP reports processing progress and actual map readiness. Interrupted
+processing resumes, and unchanged prepared files are reused on restart.
+
+Google's **Day & Night** switch uses NASA's public Black Marble HD tile service at detailed
+zooms wherever available, composited over this global snapshot. HD is a
+**modelled 30 m downscaling**, not measured 30 m observations. The latest regional
+HD images currently date from March 2021 or March 2022; global snapshot product
+dates range from November 12 to December 6, 2026. Gap-filled global pixels may
+use older retrievals. Nepal and Delhi have no HD coverage and use the newer
+global data. A soft night mask follows the world clock; nighttime pixels are
+shown at 90% opacity with 65% brightness and a black no-data backdrop; daytime pixels
+remain clear. HD service outages visibly warn while global imagery stays
+available. Setup and errors appear beside the switch, without a ready caption.
+There is no standalone Earth at night library layer. Esri lighting is unchanged.
+During pan/zoom, a night-only loading shade keeps new Google geometry dark until
+the NASA tiles arrive, without changing ready imagery. Invisible next-minute
+tiles no longer block drawing; overlapping HD sources load concurrently.
+HD is fetched on demand, not bulk-downloaded as TIFFs.
+The global data is an initial snapshot, not an automatic daily refresh.
 
 `npm run doctor` reports Node/npm readiness, primary provider routes and
 where configured providers were found without printing credential values.

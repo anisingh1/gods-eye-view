@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStubRenderer } from '../render/stub/index.js';
 import { bindRenderer } from '../render/rendererOf.js';
-import { createMapLabels } from './mapLabels.js';
+import { createMapLabels as makeMapLabels } from './mapLabels.js';
+import { createRoadLayer } from './roadLayer.js';
 import { tomtomTrafficImagerySpec } from './tomtomImagery.js';
 import { memoryStorage } from '../testSupport/memoryStorage.mjs';
 import { encodeVectorTile } from '../render/conformance/vectorTileFixture.js';
@@ -49,6 +50,74 @@ const metadata = {
   maxzoom: 14,
 };
 test.beforeEach(() => clearSharedOpenFreeMapTiles());
+
+function createMapLabels(options) {
+  const owner = makeMapLabels(options);
+  owner.setRoadsEnabled(true);
+  return owner;
+}
+
+test('Road is off by default and toggles on Google and Esri independently of place names without new acquisition', async (t) => {
+  const renderer = createStubRenderer();
+  const viewer = {};
+  const unbind = bindRenderer(viewer, renderer);
+  t.after(() => {
+    unbind();
+    renderer.destroy();
+  });
+  let map = 'photoreal';
+  let changed;
+  let requests = 0;
+  const owner = makeMapLabels({
+    viewer,
+    maps: {
+      getState: () => ({ activeId: map }),
+      subscribe(fn) {
+        changed = fn;
+        return () => {};
+      },
+    },
+    store: { publishMapLayer() {} },
+    registerPaintLane: () => ({
+      setActive() {},
+      requestPaint() {},
+      unregister() {},
+    }),
+    fetchImpl: async (url) => {
+      requests++;
+      return url === metadataUrl
+        ? Response.json(metadata)
+        : new Response(mapTile);
+    },
+  });
+  t.after(() => owner.destroy());
+  const layer = createRoadLayer();
+  layer.attachMapLabels(owner);
+  t.after(() => layer.destroy());
+  await t.waitFor(() => assert.ok(owner.getStats().candidates > 0), {
+    timeout: 2000,
+  });
+  const count = requests;
+  const labels = owner.getStats().candidates;
+  assert.equal(owner.getRoadStats().count, 0);
+  assert.equal(
+    renderer.testing
+      .sets()
+      .filter((key) => renderer.testing.setRecord(key).kind === 'lines').length,
+    0,
+  );
+  for (map of ['photoreal', 'esri-imagery']) {
+    changed();
+    await layer.enable();
+    assert.ok(layer.getStats().count > 0);
+    assert.equal(owner.getStats().candidates, labels);
+    await layer.disable();
+    assert.equal(layer.getStats().count, 0);
+    assert.equal(owner.getRoadStats().count, 0);
+    assert.equal(owner.getStats().candidates, labels);
+  }
+  assert.equal(requests, count);
+});
 
 test('basemap switches preserve road geometry and labels and hide duplicate street overlays', async (t) => {
   const renderer = createStubRenderer();

@@ -1,0 +1,30 @@
+{
+  "id": "nasa-black-marble",
+  "kind": "tiles",
+  "family": "imagery",
+  "title": "Black Marble night imagery",
+  "provider": "NASA Black Marble / VEDA",
+  "description": "Regional modelled 30 m HD imagery over the latest acquired global ~500 m Black Marble snapshot. HD is older downscaling, not 30 m observations. Dates appear in the legend. Initial global setup requires NASA Earthdata in POWER UP.",
+  "icon": "☾",
+  "maintainer": "github:asturksever",
+  "coverage": { "global": true },
+  "source": {
+    "format": "black-marble",
+    "url": "https://www.earthdata.nasa.gov/data/catalog/laads-vj146a2-2",
+    "fetch": "proxied",
+    "cacheSeconds": 86400,
+    "minZoom": 0,
+    "maxZoom": 14
+  },
+  "display": { "opacity": 0.9 },
+  "licence": {
+    "name": "NASA data: U.S. public domain; no endorsement implied",
+    "url": "https://www.earthdata.nasa.gov/engage/open-data-services-software-policies"
+  },
+  "attribution": {
+    "text": "NASA Black Marble / LAADS / VEDA — modelled HD + NOAA-20 global observations",
+    "url": "https://science.data.nasa.gov/disasters/data-gallery/black-marble-hd"
+  },
+  "status": "community",
+  "reviewed": "2026-10-21"
+}

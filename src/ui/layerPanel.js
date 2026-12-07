@@ -42,8 +42,12 @@ function lifecycleStateLabel(lifecycleState) {
 // Presentation order is independent of catalog registration and startup order.
 const PANEL_GROUPS = [
   {
+    label: msg('Geo'),
+    ids: ['terrain'],
+  },
+  {
     label: msg('Movement'),
-    ids: ['traffic', 'transit', 'rail'],
+    ids: ['road', 'traffic', 'transit', 'rail'],
   },
   {
     label: msg('Cameras'),
@@ -88,14 +92,11 @@ const PANEL_POSITIONS = new Map(
 // Data Library layers follow every core group, in the order they were added.
 const LIBRARY_GROUP = msg('Library');
 const panelPosition = (layer) =>
-  layer.libraryEntryId
-    ? PANEL_ORDER.length + 1
-    : (PANEL_POSITIONS.get(layer.id) ?? PANEL_ORDER.length);
+  PANEL_POSITIONS.get(layer.id) ??
+  (layer.libraryEntryId ? PANEL_ORDER.length + 1 : PANEL_ORDER.length);
 const panelGroup = (layer) =>
-  layer.libraryEntryId
-    ? LIBRARY_GROUP
-    : (PANEL_ORDER[PANEL_POSITIONS.get(layer.id)]?.label ??
-      msg('Other layers'));
+  PANEL_ORDER[PANEL_POSITIONS.get(layer.id)]?.label ??
+  (layer.libraryEntryId ? LIBRARY_GROUP : msg('Other layers'));
 
 function englishPanelLabel(layer) {
   return PANEL_LABELS[layer.id] || LAYER_NAME_KEYS[layer.id] || layer.name;
@@ -228,7 +229,9 @@ export class LayerPanel {
     hasRowControls,
     weatherClock,
     finder,
+    includeDayNight = false,
   }) {
+    this._includeDayNight = includeDayNight;
     this._ownFinder = finder ?? createLayerFinder();
     this.finder = this._ownFinder;
     this.weatherClock = weatherClock;
@@ -520,10 +523,12 @@ export class LayerPanel {
     const layers = this.getAll()
       .slice()
       .sort((a, b) => panelPosition(a) - panelPosition(b));
-    this._rows = [];
+    this._rows = this._includeDayNight
+      ? [{ key: 'group:Geo', heading: msg('Geo') }]
+      : [];
     this._rowViews = new Map();
     this._timeFollowers = [];
-    let previousGroup = '';
+    let previousGroup = this._includeDayNight ? msg('Geo') : '';
     for (const layer of layers) {
       if (!layer.showInTogglePanel) continue;
       const group = panelGroup(layer);
@@ -594,7 +599,12 @@ export class LayerPanel {
     for (const id of this._groupContainers.keys()) lists.set(id, []);
     for (const row of this._rows) {
       let item;
-      if (row.heading) item = { key: row.key, heading: t(row.heading) };
+      if (row.heading)
+        item = {
+          key: row.key,
+          heading: t(row.heading),
+          dayNight: this._includeDayNight && row.key === 'group:Geo',
+        };
       else {
         const layer = layers.get(row.id);
         if (

@@ -71,7 +71,10 @@ const DEV_FRESH_EXTERNAL_KEYS_AT_BOOT = new Set(
  * keys exist. Prod builds never register this middleware (apply: 'serve'), so
  * the panel's status fetch fails and the client removes the whole surface.
  */
-function keySetupEndpoint({ sourceRoot = defaultSourceRoot } = {}) {
+function keySetupEndpoint({
+  sourceRoot = defaultSourceRoot,
+  getProviderSetup = () => null,
+} = {}) {
   const respond = (res, statusCode, payload) => {
     res.statusCode = statusCode;
     res.setHeader('Content-Type', 'application/json');
@@ -156,7 +159,7 @@ function keySetupEndpoint({ sourceRoot = defaultSourceRoot } = {}) {
       ? false
       : LAUNCHER_AT_BOOT === 'dev-fresh'
         ? DEV_FRESH_EXTERNAL_KEYS_AT_BOOT.has(name)
-        : PROVIDER_ENV_AT_BOOT[name] !== '';
+        : String(PROVIDER_ENV_AT_BOOT[name] ?? '') !== '';
     return isKeySetupExternallyManaged({
       effectiveValue: process.env[name],
       storedValue: inStore[name],
@@ -167,6 +170,8 @@ function keySetupEndpoint({ sourceRoot = defaultSourceRoot } = {}) {
     const inStore = storeValues();
     const status = keySetupStatus(process.env);
     for (const key of status.keys) {
+      const setup = getProviderSetup(key.id);
+      if (setup) key.setup = setup;
       // 'file' = this panel's own store holds exactly this value (replace/remove
       // offered); 'external' = supplied by env/Keychain/another workflow
       // (read-only — the panel must never rewrite or delete it).
@@ -267,7 +272,7 @@ function keySetupEndpoint({ sourceRoot = defaultSourceRoot } = {}) {
           return respond(res, admission.status, refusal(admission));
         let body;
         try {
-          body = await readRequestBody(req, 8192);
+          body = await readRequestBody(req, 16 * 1024);
         } catch (error) {
           if (error?.code === 'BODY_TOO_LARGE')
             return respond(res, 413, {

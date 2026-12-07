@@ -12,6 +12,7 @@ export const useDisplayStore = defineStore('gev-display', () => {
    * The Day & Night lighting switch; null where the renderer has no sky.
    */
   const [sky, publishSky] = presented();
+  const [nightLights, publishNightLights] = presented();
 
   /** The Draw controls; null until the draw tool first renders. */
   const draw = shallowRef(null);
@@ -59,6 +60,8 @@ export const useDisplayStore = defineStore('gev-display', () => {
   return {
     sky,
     publishSky,
+    nightLights,
+    publishNightLights,
     draw,
     publishDraw,
     geoImport,

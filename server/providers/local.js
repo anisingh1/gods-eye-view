@@ -23,6 +23,8 @@ import { cycloneProxy } from './cyclones.js';
 import { windProxy } from './wind.js';
 import { libraryProxy } from './library.js';
 import { layerCountsEndpoint } from './common/layerCounts.js';
+import { blackMarbleSetup, createBlackMarbleCache } from './blackMarble.js';
+import { createBlackMarbleImagery } from './blackMarbleImagery.js';
 
 /**
  * Construct the local provider plugins in their established order.
@@ -36,6 +38,9 @@ function localProviderPlugins({
   nominatimStorageDir = NOMINATIM_CACHE_DIR,
 } = {}) {
   const countReaders = {};
+  const blackMarble = createBlackMarbleImagery({
+    cache: createBlackMarbleCache(),
+  });
   function withCount(layerId, provider) {
     countReaders[layerId] = provider.api.readLayerCount;
     return provider;
@@ -60,11 +65,15 @@ function localProviderPlugins({
     airQualityFieldProxy({ cams: createCamsField() }),
     mapillaryProxy(),
     gnssIntegrityProxy(),
-    libraryProxy(),
+    libraryProxy({ blackMarble }),
     ghostMapsProxy(),
     newsProxy(),
     layerCountsEndpoint(countReaders),
-    keySetupEndpoint(),
+    blackMarbleSetup({ cache: blackMarble }),
+    keySetupEndpoint({
+      getProviderSetup: (id) =>
+        id === 'earthdata' ? blackMarble.getStatus() : null,
+    }),
   ];
 }
 

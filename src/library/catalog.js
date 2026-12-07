@@ -17,8 +17,6 @@ import imfPortwatchChokepoints from './entries/imf-portwatch-chokepoints.json' w
 import imfPortwatchDisruptions from './entries/imf-portwatch-disruptions.json' with { type: 'json' };
 import jrcSurfaceWater from './entries/jrc-surface-water.json' with { type: 'json' };
 import macrostratGeology from './entries/macrostrat-geology.json' with { type: 'json' };
-import mapterhornTerrain from './entries/mapterhorn-terrain.json' with { type: 'json' };
-import nasaBlackMarble from './entries/nasa-black-marble.json' with { type: 'json' };
 import nasaEonetEvents from './entries/nasa-eonet-events.json' with { type: 'json' };
 import wriGlobalPowerPlants from './entries/wri-global-power-plants.json' with { type: 'json' };
 
@@ -32,8 +30,6 @@ export const LIBRARY_MANIFESTS = Object.freeze([
   imfPortwatchDisruptions,
   jrcSurfaceWater,
   macrostratGeology,
-  mapterhornTerrain,
-  nasaBlackMarble,
   nasaEonetEvents,
   wriGlobalPowerPlants,
 ]);

@@ -8,6 +8,62 @@
  * when a private field is reached anywhere else.
  */
 
+const imageryWrapFix = Symbol.for('gev:cesium-imagery-antimeridian');
+
+/**
+ * Cesium's model-imagery mapping does not unwrap primitives crossing ±180°.
+ * Bind the four dependent mapping operations together; restore them when the
+ * last imagery port is disposed, without replacing another owner's changes.
+ */
+export function installImageryAntimeridianFix(cesium, createMapping) {
+  const {
+    ModelImageryMapping: mapping,
+    ImageryCoverage: coverage,
+    ImageryPipelineStage: pipeline,
+  } = cesium;
+  if (!mapping || !coverage || !pipeline)
+    throw new TypeError('Cesium model imagery mapping is unavailable');
+  let state = mapping[imageryWrapFix];
+  if (!state) {
+    const targets = [
+      [mapping, 'computeCartographicBoundingRectangle', 'bounds'],
+      [mapping, 'createTextureCoordinatesForMappedPositions', 'coordinates'],
+      [coverage, 'createImageryCoverages', 'coverages'],
+      [pipeline, '_createImageryInput', 'input'],
+    ];
+    const original = Object.fromEntries(
+      targets.map(([target, key, name]) => {
+        if (typeof target[key] !== 'function')
+          throw new TypeError(
+            `Cesium imagery mapping method unavailable: ${key}`,
+          );
+        return [name, target[key]];
+      }),
+    );
+    const fixed = createMapping(original);
+    state = {
+      holds: 0,
+      restore() {
+        for (const [target, key, name] of targets)
+          if (target[key] === fixed[name]) target[key] = original[name];
+        delete mapping[imageryWrapFix];
+      },
+    };
+    for (const [target, key, name] of targets) target[key] = fixed[name];
+    Object.defineProperty(mapping, imageryWrapFix, {
+      value: state,
+      configurable: true,
+    });
+  }
+  state.holds++;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    if (--state.holds === 0) state.restore();
+  };
+}
+
 /**
  * The scene's main view, whose per-pass command arrays outlive a frame.
  * Used by `sceneCommandRelease.js` to drop references to destroyed commands.

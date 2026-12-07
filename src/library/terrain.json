@@ -2,7 +2,7 @@
   "id": "mapterhorn-terrain",
   "kind": "tiles",
   "family": "environment",
-  "title": "Global terrain shaded relief (Mapterhorn)",
+  "title": "Terrain",
   "provider": "Mapterhorn",
   "description": "Elevation of the whole land surface from Mapterhorn's open terrain tiles (Copernicus and national elevation models), coloured by height and hill-shaded.",
   "icon": "⛰",

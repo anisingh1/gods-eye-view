@@ -21,7 +21,7 @@ import {
   requestAuthority,
 } from './localRequestGate.mjs';
 
-/** Longest accepted key/token value. Real provider keys are all far shorter. */
+/** Default accepted key length; long JWT providers override it in the registry. */
 export const KEY_SETUP_VALUE_LIMIT = 512;
 
 /** Most env vars accepted in one save. */
@@ -175,6 +175,17 @@ export const KEY_SETUP_KEYS = Object.freeze([
     unlocks: msg('Live active-fire detections'),
     getUrl: 'https://firms.modaps.eosdis.nasa.gov/api/map_key/',
     envVars: Object.freeze(['FIRMS_MAP_KEY']),
+    tier: 'free',
+  }),
+  Object.freeze({
+    id: 'earthdata',
+    title: 'NASA EARTHDATA', // i18n-ignore: provider product name
+    unlocks: msg(
+      'Global Black Marble download (~8.5 GB on first setup). Downloads resume automatically; the token stays server-side.',
+    ),
+    getUrl: 'https://urs.earthdata.nasa.gov/',
+    envVars: Object.freeze(['EARTHDATA_TOKEN']),
+    valueLimit: 4096,
     tier: 'free',
   }),
   Object.freeze({
@@ -647,12 +658,15 @@ export function validateKeySetupUpdates(body) {
         code: 'empty',
         params: { name },
       };
-    if (value.length > KEY_SETUP_VALUE_LIMIT) {
+    const limit =
+      KEY_SETUP_KEYS.find((entry) => entry.envVars.includes(name))
+        ?.valueLimit ?? KEY_SETUP_VALUE_LIMIT;
+    if (value.length > limit) {
       return {
         ok: false,
-        error: `${name} is longer than any real key (${KEY_SETUP_VALUE_LIMIT} max)`,
+        error: `${name} is longer than any real key (${limit} max)`,
         code: 'too-long',
-        params: { name, limit: KEY_SETUP_VALUE_LIMIT },
+        params: { name, limit },
       };
     }
     if (!/^[\x21-\x7e]+$/.test(value)) {

@@ -239,6 +239,12 @@ export interface ImageryLayer {
   /** Shaded by the sun like the surface (the default), or drawn unlit. */
   lit: boolean;
   /**
+   * Optional loading treatment on 3D objects, before imagery is drawable.
+   * `night` shades only the unlit night side using the scene's sun, at this
+   * layer's alpha; ready imagery and the day side are unchanged. Null clears it.
+   */
+  loadingShade?: 'night' | null;
+  /**
    * `imageryFrames`: a timed source, prefetched hidden. `clock: 'scene'`
    * (the default) shows the frame for the frame port's scene time;
    * `'own'` shows the one `setFrameTime` names.

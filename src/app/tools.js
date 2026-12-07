@@ -13,6 +13,9 @@ import { createContextCardOpener } from '../ui/stores/entityCard.js';
 import { initImageryBoxTool } from '../ui/imageryBoxTool.js';
 import { createRecentImageryPanel } from '../ui/recentImagery.js';
 import { createDataLibrary } from '../library/controller.js';
+import { createLibrarySource } from '../library/source.js';
+import { BLACK_MARBLE_ENTRY } from '../library/blackMarbleEntry.js';
+import { createGoogleNightLights } from '../library/nightLights.js';
 import { flyToLibraryExtent } from '../library/camera.js';
 import { openingPlaying } from './openingIntro.js';
 import { createLibraryBrowser } from '../ui/libraryBrowser.js';
@@ -32,7 +35,7 @@ import {
 import { entityRecord, readEntityRecord } from '../data/entityRecords.js';
 import { createChatPlaces } from '../ui/chatPlaces.js';
 import { loadTransportDetails } from '../ui/transportContext.js';
-import { nextTick } from 'vue';
+import { nextTick, watch } from 'vue';
 
 /**
  * Attach map tools, rendering listeners and the application debug handle.
@@ -136,6 +139,25 @@ export function createApplicationTools({
         ) !== false,
     });
     defer(() => dataLibrary.destroy());
+    const nightLights = createGoogleNightLights(viewer, {
+      source: createLibrarySource({
+        entries: [BLACK_MARBLE_ENTRY],
+        fetchImpl: library.fetchImpl ?? undefined,
+        fetchTile: library.fetchTile ?? null,
+      }),
+      getTileset: () => tileset,
+      mapStackController,
+      requestRender: governorRequestRender,
+      publish: (view) => displayStore.publishNightLights(view),
+      fetchImpl: library.fetchImpl ?? undefined,
+    });
+    defer(() => nightLights.destroy());
+    const stopNightLights = watch(
+      () => displayStore.sky?.switches.lighting,
+      (on) => nightLights.setEnabled(on),
+      { immediate: true, flush: 'sync' },
+    );
+    defer(stopNightLights);
     // Browse: the owner presents the dialog through the store; LayerPanelsView
     // draws the Browse button and the dialog from it.
     const libraryStore = useDataLibraryStore(applicationPinia());
@@ -154,6 +176,7 @@ export function createApplicationTools({
     // The live gate's handle (scripts/qa-data-library.mjs).
     const libraryHandle = {
       library: dataLibrary,
+      nightLights,
       browser: libraryBrowser,
       // What Copy Link would copy.
       buildShareLink: () =>

@@ -104,6 +104,27 @@ test('provider entries are refused with a clear reason until the kind ships', ()
   );
 });
 
+test('native Black Marble declares product metadata, not a fictional XYZ service, and must stay server-side', () => {
+  const native = dataset({
+    kind: 'tiles',
+    source: {
+      format: 'black-marble',
+      fetch: 'proxied',
+      url: 'https://www.earthdata.nasa.gov/data/catalog/laads-vj146a2-2',
+    },
+  });
+  assert.equal(validateLibraryManifest(native).ok, true);
+  for (const source of [
+    { ...native.source, fetch: 'browser-direct' },
+    { ...native.source, url: 'https://tiles.example.org/{z}/{x}/{y}.png' },
+  ])
+    assert.ok(
+      validateLibraryManifest({ ...native, source }).errors.some((error) =>
+        error.includes('black-marble needs the NASA product URL'),
+      ),
+    );
+});
+
 test('coverage needs global, countries or a valid bbox', () => {
   assert.ok(
     validateLibraryManifest(dataset({ coverage: {} })).errors.includes(

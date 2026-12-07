@@ -1,4 +1,6 @@
 import { libraryEntry as shippedEntry } from '../library/catalog.js';
+import { BLACK_MARBLE_ENTRY } from '../library/blackMarbleEntry.js';
+import { TERRAIN_ENTRY } from '../library/terrainEntry.js';
 
 const base = {
   kind: 'tiles',
@@ -22,6 +24,8 @@ const base = {
   status: 'community',
 };
 const fixtures = {
+  'nasa-black-marble': BLACK_MARBLE_ENTRY,
+  'mapterhorn-terrain': TERRAIN_ENTRY,
   'test-topo': { ...base },
   'test-aerial': {
     ...base,

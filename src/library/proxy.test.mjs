@@ -65,6 +65,72 @@ const png = () =>
 const get = (handle, path) =>
   handle(new Request(`https://app.example/api/library${path}`));
 
+test('internal night imagery remains routable without appearing in the library catalog', async () => {
+  const handle = createLibraryHandler({
+    entries: [],
+    internalEntries: [libraryEntry('nasa-black-marble')],
+    nativeTiles: {
+      'black-marble': {
+        getStatus: () => ({ state: 'complete', mapReady: true }),
+        tile: async () => ({ bytes: new Uint8Array([137, 80, 78, 71]) }),
+      },
+    },
+  });
+  assert.deepEqual((await (await get(handle, '/catalog')).json()).entries, []);
+  assert.equal((await get(handle, '/status/nasa-black-marble')).status, 200);
+  assert.equal(
+    (await get(handle, '/tile/nasa-black-marble/0/0/0')).status,
+    200,
+  );
+});
+
+test('native Black Marble routes never fetch a product-description URL and unsupported hosts report unavailable', async () => {
+  const entry = libraryEntry('nasa-black-marble');
+  let calls = 0;
+  const options = {
+    entries: [entry],
+    fetchImpl: async () =>
+      assert.fail(
+        'native imagery must not use a manifest URL as an XYZ service',
+      ),
+  };
+  const unsupported = createLibraryHandler(options);
+  const catalog = await (await get(unsupported, '/catalog')).json();
+  assert.equal(catalog.entries[0].reason, 'server-unavailable');
+  assert.equal(
+    (await get(unsupported, '/tile/nasa-black-marble/0/0/0')).status,
+    403,
+  );
+  const handle = createLibraryHandler({
+    ...options,
+    nativeTiles: {
+      'black-marble': {
+        getStatus: () => ({
+          state: 'preparing',
+          completedFiles: 1,
+          totalFiles: 2,
+        }),
+        tile: async (at) => {
+          calls++;
+          assert.deepEqual(at, { z: 12, x: 3637, y: 1612 });
+          return { bytes: new Uint8Array([137, 80, 78, 71]), degraded: true };
+        },
+      },
+    },
+  });
+  const status = await (await get(handle, '/status/nasa-black-marble')).json();
+  assert.equal(status.state, 'preparing');
+  assert.equal(
+    (await get(handle, '/tile/nasa-black-marble/15/0/0')).status,
+    400,
+  );
+  const response = await get(handle, '/tile/nasa-black-marble/12/3637/1612');
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.get('x-black-marble-degraded'), 'true');
+  assert.equal(calls, 1);
+});
+
 test('a hidden entry is listed as not offered and no route serves it', async () => {
   let calls = 0;
   const handle = createLibraryHandler({

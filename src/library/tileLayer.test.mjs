@@ -38,6 +38,38 @@ const xyz = (url, zOrder) => ({
   ...(zOrder ? { zOrder } : {}),
 });
 
+test('Black Marble waits for preparation, labels both dated sources, and never reports attach time as an observation date', async (t) => {
+  const { viewer, globe } = globeViewer(t);
+  const entry = libraryEntry('nasa-black-marble');
+  let status = { state: 'preparing', completedFiles: 10, totalFiles: 540 };
+  const layer = createLibraryTileLayer(entry, {
+    source: {
+      tileTemplate: () => '/api/library/tile/nasa-black-marble/{z}/{x}/{y}',
+      tileStatus: async () => status,
+    },
+  });
+  t.after(() => layer.destroy());
+  await layer.enable(viewer);
+  assert.equal(globe.layers.length, 0);
+  assert.equal(layer.getStats().count, 0);
+  assert.match(layer.getStats().statusMessage, /10\/540/);
+  await layer.disable();
+  status = {
+    state: 'complete',
+    mapReady: true,
+    dateRange: ['2026-11-12', '2026-12-06'],
+    hdDateRange: ['2021-03-01', '2022-03-31'],
+  };
+  await layer.enable(viewer);
+  assert.equal(globe.layers.length, 1);
+  assert.equal(layer.getStats().lastUpdate, null);
+  const labels = layer.getRowControls().legend.map((item) => item.label);
+  assert.match(labels[0], /2026-11-12.*2026-12-06.*older/);
+  assert.match(labels[1], /2021-03.*2022-03.*modelled 30 m/);
+  await layer.disable();
+  assert.equal(globe.layers.length, 0);
+});
+
 test('terrain relief uses proportional colour bands and regular metre ticks, not a layer-panel legend', async (t) => {
   const { viewer, globe } = globeViewer(t);
   const layer = createLibraryTileLayer(

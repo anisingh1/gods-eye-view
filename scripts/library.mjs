@@ -55,9 +55,7 @@ export function libraryDocsSection(entries = LIBRARY_ENTRIES) {
         (entry.licence.operatorOptIn
           ? `; operator adds \`${entry.id}\` to \`GEV_LIBRARY_ENABLE\``
           : '') +
-        (entry.source.key
-          ? `; needs the \`${entry.source.key.id}\` key`
-          : '');
+        (entry.source.key ? `; needs the \`${entry.source.key.id}\` key` : '');
       return `| **${cell(entry.title)}** (\`${entry.id}\`, \`${host}\`) | ${cell(how)} | [${cell(entry.licence.name)}](${entry.licence.url}) | "${cell(entry.attribution.text)}" |`;
     });
   return [
@@ -176,6 +174,10 @@ async function probeEntry(entry) {
   const started = Date.now();
   const signal = AbortSignal.timeout(30_000);
   try {
+    if (entry.source.format === 'black-marble')
+      throw new Error(
+        'Native raster source: configure NASA Earthdata and validate /api/library/status/nasa-black-marble and its /tile route on the running server',
+      );
     if (entry.kind === 'tiles') {
       // Regional imagery is probed at z13, the Open Imagery Register's
       // validation zoom (some caches start there); global layers at their
@@ -299,8 +301,7 @@ else if (command === 'next') {
   console.log('DATA_SOURCES.md Data Library section updated.');
 } else if (command === 'probe') {
   const results = [];
-  for (const entry of LIBRARY_ENTRIES)
-    results.push(await probeEntry(entry));
+  for (const entry of LIBRARY_ENTRIES) results.push(await probeEntry(entry));
   if (flag('--json')) console.log(JSON.stringify(results, null, 2));
   else
     for (const result of results)

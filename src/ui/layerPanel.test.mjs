@@ -394,6 +394,7 @@ async function utilitiesFixture({
   prepare = (list) => document.body.append(list),
   prepareUtilities = (list) => document.body.append(list),
   ids = ['radio', 'directions', 'transit'],
+  includeDayNight = false,
 } = {}) {
   const { LayerPanel } = await import('./layerPanel.js');
   document.body.replaceChildren();
@@ -413,6 +414,7 @@ async function utilitiesFixture({
     stats: {},
   }));
   const panel = new LayerPanel({
+    includeDayNight,
     getLayers: () => layers,
     isEnabled: (id) => layers.find((layer) => layer.id === id).enabled,
     setEnabled() {},
@@ -435,6 +437,128 @@ async function utilitiesFixture({
   };
   return { container, utilities, panel, layers, headings, rowIds, restore };
 }
+
+test('permanent terrain stays in Geo without library actions while library layers stay in Library', async () => {
+  const f = await utilitiesFixture({ ids: ['transit'] });
+  try {
+    f.layers.push(
+      {
+        id: 'lib-other',
+        libraryEntryId: 'other',
+        name: 'Other source',
+        enabled: false,
+        showInTogglePanel: true,
+        stats: {},
+      },
+      {
+        id: 'terrain',
+        name: 'Terrain',
+        enabled: false,
+        showInTogglePanel: true,
+        stats: {},
+      },
+    );
+    f.panel.rerender();
+    assert.deepEqual(f.headings(f.container), ['Geo', 'Movement', 'Library']);
+    assert.deepEqual(f.rowIds(f.container), [
+      'terrain',
+      'transit',
+      'lib-other',
+    ]);
+    assert.equal(
+      f.container.querySelector('[data-layer-id="terrain"] .data-name')
+        .textContent,
+      'Terrain',
+    );
+    f.panel.finder.select({ category: 'group:Geo' });
+    assert.ok(
+      !f.container
+        .querySelector('[data-layer-id="terrain"]')
+        .classList.contains('is-filtered'),
+    );
+    assert.ok(
+      f.container
+        .querySelector('[data-layer-id="lib-other"]')
+        .classList.contains('is-filtered'),
+    );
+    const terrainRow = f.container.querySelector('[data-layer-id="terrain"]');
+    assert.equal(terrainRow.getAttribute('data-library-entry'), null);
+    assert.equal(terrainRow.querySelector('.data-toggle-chip'), null);
+  } finally {
+    f.restore();
+  }
+});
+
+test('Geo keeps the Day & Night icon and control beside permanent Terrain across library changes', async () => {
+  const { nextTick } = await import('vue');
+  const { useDisplayStore } = await import('./stores/display.js');
+  const { applicationPinia } = await import('./vueRuntime.js');
+  const display = useDisplayStore(applicationPinia());
+  const previous = { sky: display.sky, nightLights: display.nightLights };
+  const calls = [];
+  const owner = display.connect({
+    setSkySwitch(name, enabled) {
+      calls.push([name, enabled]);
+      display.publishSky({ switches: { lighting: enabled } });
+    },
+  });
+  display.publishSky({ switches: { lighting: true } });
+  display.publishNightLights({
+    message: 'Preparing night imagery',
+    error: false,
+    legend: [],
+  });
+  const f = await utilitiesFixture({
+    ids: ['terrain', 'transit'],
+    includeDayNight: true,
+  });
+  try {
+    assert.deepEqual(f.headings(f.container), ['Geo', 'Movement']);
+    const heading = f.container.querySelector('[data-group="group:Geo"]');
+    const button =
+      heading.nextElementSibling.querySelector('#day-night-toggle');
+    assert.ok(button);
+    assert.equal(
+      heading.nextElementSibling.querySelector('.data-icon').textContent,
+      '◐',
+    );
+    button.click();
+    await nextTick();
+    assert.deepEqual(calls, [['lighting', false]]);
+    assert.equal(button.getAttribute('aria-pressed'), 'false');
+    assert.equal(
+      f.container.querySelector('#day-night-status').textContent,
+      'Preparing night imagery',
+    );
+    f.layers.push({
+      id: 'lib-other',
+      libraryEntryId: 'other',
+      name: 'Other source',
+      enabled: false,
+      showInTogglePanel: true,
+      stats: {},
+    });
+    f.panel.rerender();
+    assert.equal(
+      f.container.querySelectorAll('[data-group="group:Geo"]').length,
+      1,
+    );
+    assert.equal(
+      heading.nextElementSibling.nextElementSibling.dataset.layerId,
+      'terrain',
+    );
+    assertSameNode(f.container.querySelector('#day-night-toggle'), button);
+    f.layers.pop();
+    f.panel.rerender();
+    assert.deepEqual(f.headings(f.container), ['Geo', 'Movement']);
+    assertSameNode(f.container.querySelector('#day-night-toggle'), button);
+  } finally {
+    f.restore();
+    display.detach(owner);
+    display.publishSky(previous.sky);
+    display.publishNightLights(previous.nightLights);
+  }
+});
 
 test('Directions renders in the Utilities list without a heading, and Radio under Audio', async () => {
   const { container, utilities, panel, headings, rowIds, restore } =

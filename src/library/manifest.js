@@ -31,7 +31,7 @@ export const DATASET_FORMATS = Object.freeze([
 ]);
 
 /** Raster formats a `tiles` entry may declare. */
-export const TILE_FORMATS = Object.freeze(['xyz', 'bbox']);
+export const TILE_FORMATS = Object.freeze(['xyz', 'bbox', 'black-marble']);
 /**
  * What a tile's pixels hold when they are not a picture: `terrarium` is
  * elevation as terrain-RGB, drawn as shaded relief by the browser.
@@ -315,7 +315,18 @@ function checkSource(entry, errors) {
     errors.push('source.url must be an https URL without credentials');
   if (!FETCH_MODES.includes(source.fetch))
     errors.push(`source.fetch must be one of ${FETCH_MODES.join(', ')}`);
-  if (kind === 'tiles' && typeof source.url === 'string') {
+  if (
+    source.format === 'black-marble' &&
+    (source.fetch !== 'proxied' ||
+      source.url !==
+        'https://www.earthdata.nasa.gov/data/catalog/laads-vj146a2-2')
+  )
+    errors.push('black-marble needs the NASA product URL and fetch: proxied');
+  if (
+    kind === 'tiles' &&
+    typeof source.url === 'string' &&
+    source.format !== 'black-marble'
+  ) {
     if (source.format === 'bbox') {
       if (!source.url.includes(BBOX_TOKEN))
         errors.push(`source.url must contain ${BBOX_TOKEN}`);

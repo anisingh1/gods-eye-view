@@ -538,6 +538,7 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     disposition: 'enabled+options',
     optionOwner: 'recent-imagery',
   }),
+  Object.freeze({ id: 'road', token: '03', disposition: 'enabled-only' }),
   Object.freeze({
     id: 's2-ghostmaps',
     token: '5',
@@ -550,6 +551,7 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     disposition: 'enabled+options',
     optionOwner: 'street-level',
   }),
+  Object.freeze({ id: 'terrain', token: '04', disposition: 'enabled-only' }),
 
   Object.freeze({
     id: 'traffic',

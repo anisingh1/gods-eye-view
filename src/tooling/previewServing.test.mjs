@@ -52,6 +52,7 @@ test('real dev and built-preview servers serve provider JSON and terminate unkno
   for (const [name, value] of Object.entries({
     FIRMS_MAP_KEY: '',
     CAMS_ADS_API_KEY: '',
+    EARTHDATA_TOKEN: '',
     FIRMS_API_KEY: '',
     TOMTOM_API_KEY: '',
     GOOGLE_MAPS_API_KEY: '',
@@ -121,7 +122,8 @@ test('real dev and built-preview servers serve provider JSON and terminate unkno
         ['/api/mapillary/tiles/coverage/14/1/2', 503],
         ['/api/radio/unknown', 404],
         ['/api/library/catalog', 200],
-        ['/api/library/tile/nasa-black-marble/0/0/0', 404],
+        ['/api/library/status/nasa-black-marble', 200],
+        ['/api/library/tile/nasa-black-marble/0/0/0', 503],
         ['/api/library/tile/gvp-holocene-volcanoes/0/0/0', 404],
         ['/api/setup/status', isPreview ? 404 : 200],
         ['/api/setup/update', 404],
@@ -140,6 +142,10 @@ test('real dev and built-preview servers serve provider JSON and terminate unkno
           route,
         );
         const body = await response.json();
+        if (route === '/api/library/status/nasa-black-marble') {
+          assert.equal(body.state, 'key-required');
+          assert.equal(body.mapReady, undefined);
+        }
         if (route === '/api/layer-counts') {
           assert.ok(Array.isArray(body.counts), route);
           assert.equal(response.headers.get('cache-control'), 'no-store');

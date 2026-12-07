@@ -9,7 +9,10 @@
  * serves every browser-direct entry that is not operator opt-in.
  */
 import { loadLibraryDataset, boundLibraryFeatures } from './formats.js';
-import { readResponseTextCapped } from '../sources/httpBody.js';
+import {
+  readResponseTextCapped,
+  readResponseJsonCapped,
+} from '../sources/httpBody.js';
 import { BBOX_TOKEN, libraryViewBox } from './manifest.js';
 
 /** Partitions read per view before giving up, in parallel batches. */
@@ -558,11 +561,29 @@ export function createLibrarySource({
     return (request) => fetchTile({ ...request, entry });
   }
 
+  async function tileStatus(entry, { signal } = {}) {
+    if (!known.has(entry.id) || !base || entry.source.format !== 'black-marble')
+      throw new Error('Unsupported native tile status');
+    const timed = signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(10_000)])
+      : AbortSignal.timeout(10_000);
+    const response = await fetchImpl(
+      `${base}/status/${encodeURIComponent(entry.id)}`,
+      { signal: timed, cache: 'no-store' },
+    );
+    if (!response.ok) throw new Error('Native tile status unavailable');
+    const status = await readResponseJsonCapped(response, 128 * 1024, timed);
+    if (typeof status?.state !== 'string')
+      throw new Error('Invalid native tile status');
+    return status;
+  }
+
   return {
     getAvailability,
     loadDataset,
     tileTemplate,
     tileFetch,
+    tileStatus,
     requireCatalog,
   };
 }

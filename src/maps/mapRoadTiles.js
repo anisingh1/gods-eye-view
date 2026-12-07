@@ -145,7 +145,16 @@ export function createMapRoadTiles(
     labels() {
       return [...displayed].flatMap((key) => entries.get(key).data.labels);
     },
-    stats: () => ({ tiles: entries.size, cacheBytes }),
+    stats: () => ({
+      tiles: entries.size,
+      cacheBytes,
+      visibleRoads: shown
+        ? [...displayed].reduce(
+            (count, key) => count + entries.get(key).data.roads.length,
+            0,
+          )
+        : 0,
+    }),
     clear() {
       for (const [key, entry] of entries) remove(key, entry);
       wanted.clear();

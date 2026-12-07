@@ -39,6 +39,9 @@ import {
   videoProvider,
 } from './imageryFrames.js';
 import { withTileRequestHook } from './tileRequests.js';
+import { createImageryLoadingShade } from './imageryLoadingShade.js';
+import { createAntimeridianMapping } from './imageryAntimeridian.js';
+import { installImageryAntimeridianFix } from './internals.js';
 
 const SPLITS = { none: 'NONE', left: 'LEFT', right: 'RIGHT' };
 const DRAPES = new Set(['surface', 'objects', 'all']);
@@ -550,6 +553,10 @@ export function createCesiumImagery(
 ) {
   /** Port layers, bottom to top. */
   const layers = [];
+  const releaseAntimeridianFix = capabilities.has('imageryOnTiles')
+    ? installImageryAntimeridianFix(Cesium, createAntimeridianMapping)
+    : () => {};
+  const loadingShade = createImageryLoadingShade(report);
   let pending = 0;
   /** Tiles in flight by the `admit` their layers share. */
   const admitPending = new Map();
@@ -578,6 +585,19 @@ export function createCesiumImagery(
   const globeCollection = () =>
     scene.imageryLayers ?? scene.globe?.imageryLayers;
   const usable = (collection) => collection && !collection.isDestroyed?.();
+
+  function syncLoadingShade() {
+    const tiles = capabilities.has('imageryOnTiles') ? objects() : null;
+    let opacity = 0;
+    for (const record of layers)
+      if (
+        record.loadingShade === 'night' &&
+        record.show &&
+        record.host === tiles?.imageryLayers
+      )
+        opacity = Math.max(opacity, record.alpha);
+    loadingShade.sync(tiles, opacity);
+  }
 
   /** The collection a layer should be in now. */
   function hostFor(record) {
@@ -735,6 +755,7 @@ export function createCesiumImagery(
       show: true,
       split: 'none',
       drapeOn: 'all',
+      loadingShade: null,
       lit: true,
       host: null,
       removed: false,
@@ -805,6 +826,7 @@ export function createCesiumImagery(
       set alpha(value) {
         record.alpha = Number(value);
         record.cesium.alpha = record.alpha;
+        syncLoadingShade();
         requestRender('imagery');
       },
       get show() {
@@ -814,6 +836,7 @@ export function createCesiumImagery(
         record.show = Boolean(value);
         updatePreloading();
         record.cesium.show = record.show && !record.timed;
+        syncLoadingShade();
         requestRender('imagery');
       },
       get split() {
@@ -840,6 +863,16 @@ export function createCesiumImagery(
       // and drawn as the surface draws it.
       set lit(value) {
         record.lit = Boolean(value);
+      },
+      get loadingShade() {
+        return record.loadingShade;
+      },
+      set loadingShade(value) {
+        if (value !== null && value !== 'night')
+          throw new TypeError(`Unknown loading shade: ${value}`);
+        record.loadingShade = value;
+        syncLoadingShade();
+        requestRender('imagery');
       },
       on(event, cb) {
         return listeners[event]?.on(cb) ?? (() => {});
@@ -879,6 +912,7 @@ export function createCesiumImagery(
           record.host.remove(record.cesium, true);
         else if (!record.cesium.isDestroyed()) record.cesium.destroy();
         record.host = null;
+        syncLoadingShade();
         requestRender('imagery');
       },
     };
@@ -1016,6 +1050,7 @@ export function createCesiumImagery(
    */
   function stepFrames(time) {
     if (disposed) return;
+    syncLoadingShade();
     const sceneMs = time ? Cesium.JulianDate.toDate(time).getTime() : NaN;
     for (const record of layers) {
       const timed = record.timed;
@@ -1132,6 +1167,8 @@ export function createCesiumImagery(
      */
     dispose() {
       disposed = true;
+      releaseAntimeridianFix();
+      loadingShade.destroy();
       for (const off of frameOffs.splice(0)) off?.();
       clearTimeout(retryTimer);
       retryTimer = null;

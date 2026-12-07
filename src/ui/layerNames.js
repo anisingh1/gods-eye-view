@@ -15,6 +15,8 @@ import { msg, t, translateKnown } from '../i18n/index.js';
 export const LAYER_NAME_KEYS = Object.freeze({
   earthquakes: msg('Earthquakes (24h)'),
   traffic: msg('Street Traffic'),
+  road: msg('Road'),
+  terrain: msg('Terrain'),
   radio: msg('Radio'),
 
   'local-datacenters': msg('Datacenters'),

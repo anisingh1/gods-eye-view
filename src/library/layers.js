@@ -468,22 +468,27 @@ export function libraryImagerySpec(entry, url, fetchTile = null) {
 /**
  * A tiles entry as a manager layer. It drapes through the viewer's globe
  * port, on whichever surface the map stack draws (`resolveImageryHost`).
+ * `configureImagery` configures a new handle synchronously, before it draws.
+ * `onChange` reports native readiness and tile errors to non-manager owners.
  * @param {object} entry Validated tiles entry.
- * @param {{ source: object, getTileset?: () => object|null, mapStackController?: object, requestRender?: (reason: string) => void, onZoom?: Function|null, onRemove?: Function|null, host?: typeof resolveImageryHost }} options
+ * @param {{ source: object, coreId?: string|null, getTileset?: () => object|null, mapStackController?: object, requestRender?: (reason: string) => void, onZoom?: Function|null, onRemove?: Function|null, host?: typeof resolveImageryHost, configureImagery?: Function|null, onChange?: Function }} options
  */
 export function createLibraryTileLayer(
   entry,
   {
     source,
+    coreId = null,
     getTileset = () => null,
     mapStackController = null,
     requestRender = () => {},
     onZoom = null,
     onRemove = null,
     host: resolveHost = resolveImageryHost,
+    configureImagery = null,
+    onChange = () => {},
   },
 ) {
-  const id = libraryLayerId(entry.id);
+  const id = coreId ?? libraryLayerId(entry.id);
   const extent = coverageExtent(entry);
   const outlineMode = entry.display.outline || null;
   /** The coverage outline's set, and how many rings it draws. */
@@ -562,6 +567,45 @@ export function createLibraryTileLayer(
   let lastUpdate = null;
   let unsubscribeMap = null;
   let removeErrorListener = null;
+  const native = entry.source.format === 'black-marble';
+  let nativeStatus = null;
+  let statusTimer = null;
+  let statusController = null;
+
+  function stopStatus() {
+    clearTimeout(statusTimer);
+    statusTimer = null;
+    statusController?.abort();
+    statusController = null;
+  }
+
+  async function refreshStatus(controller) {
+    try {
+      const next = await source.tileStatus(entry, {
+        signal: controller.signal,
+      });
+      if (!enabled || controller.signal.aborted) return;
+      nativeStatus = next;
+      if (next.mapReady && next.state === 'complete') {
+        if (!imagery) attach();
+      } else {
+        detach();
+      }
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      nativeStatus = { state: 'status-unavailable' };
+      console.warn(`[Library] ${entry.id} status unavailable:`, error);
+    } finally {
+      if (enabled && !controller.signal.aborted) {
+        requestRender(`library-tiles:${entry.id}`);
+        onChange();
+        statusTimer = setTimeout(
+          () => void refreshStatus(controller),
+          nativeStatus?.mapReady ? 30_000 : 2000,
+        );
+      }
+    }
+  }
 
   function detach() {
     removeErrorListener?.();
@@ -573,6 +617,11 @@ export function createLibraryTileLayer(
   function attach() {
     detach();
     refused = false;
+    if (
+      native &&
+      (!nativeStatus?.mapReady || nativeStatus.state !== 'complete')
+    )
+      return false;
     const tileset = getTileset();
     const host = resolveHost({ viewer, tileset });
     const globe = findGlobe(viewer);
@@ -587,10 +636,12 @@ export function createLibraryTileLayer(
           source.tileFetch?.(entry) ?? null,
         ),
       );
+      configureImagery?.(imagery);
     } catch (error) {
       // A renderer without tile hooks cannot draw relief or clear the
       // no-data fill: no drape, not a wrong one.
       console.warn(`[Library] ${entry.id} tiles refused:`, error);
+      detach();
       refused = true;
       return false;
     }
@@ -599,10 +650,11 @@ export function createLibraryTileLayer(
       // A 4xx is the provider saying "no imagery here" (outside its
       // coverage), not a failure.
       const status = error?.status;
-      if (status >= 400 && status < 500) return;
+      if (!native && status >= 400 && status < 500) return;
       tileErrors += 1;
+      onChange();
     });
-    lastUpdate = Date.now();
+    if (!native) lastUpdate = Date.now();
     return true;
   }
 
@@ -617,7 +669,7 @@ export function createLibraryTileLayer(
     name: entry.title,
     icon: entry.icon,
     source: entry.provider,
-    libraryEntryId: entry.id,
+    ...(coreId ? {} : { libraryEntryId: entry.id }),
     updateInterval: 0,
     async init(nextViewer) {
       viewer = nextViewer;
@@ -628,7 +680,13 @@ export function createLibraryTileLayer(
       enabled = true;
       tileErrors = 0;
       registerDynamicCredit(viewer, libraryCredit(entry));
-      attach();
+      if (native) {
+        stopStatus();
+        const controller = new AbortController();
+        statusController = controller;
+        await refreshStatus(controller);
+        if (!enabled || statusController !== controller) return;
+      } else attach();
       unsubscribeMap?.();
       const off = mapStackController?.subscribe?.(followMap);
       unsubscribeMap = typeof off === 'function' ? off : null;
@@ -637,6 +695,7 @@ export function createLibraryTileLayer(
     },
     async disable() {
       enabled = false;
+      stopStatus();
       unsubscribeMap?.();
       unsubscribeMap = null;
       detach();
@@ -645,6 +704,7 @@ export function createLibraryTileLayer(
     },
     async destroy() {
       enabled = false;
+      stopStatus();
       unsubscribeMap?.();
       unsubscribeMap = null;
       detach();
@@ -653,6 +713,27 @@ export function createLibraryTileLayer(
     },
     getStats() {
       if (!enabled) return { count: 0, lastUpdate };
+      if (
+        native &&
+        (!nativeStatus?.mapReady || nativeStatus.state !== 'complete')
+      ) {
+        const keyRequired = nativeStatus?.state === 'key-required';
+        const failed = ['failed', 'paused', 'status-unavailable'].includes(
+          nativeStatus?.state,
+        );
+        return {
+          count: 0,
+          lastUpdate: null,
+          status: 'idle',
+          statusMessage: keyRequired
+            ? t('NASA Earthdata token required in POWER UP.')
+            : t('Preparing Black Marble map: {count}/{total} files.', {
+                count: nativeStatus?.completedFiles ?? 0,
+                total: nativeStatus?.totalFiles ?? 0,
+              }),
+          error: failed ? TILES_UNAVAILABLE : null,
+        };
+      }
       if (refused) return { count: 0, lastUpdate, error: TILES_UNAVAILABLE };
       if (!imagery)
         return {
@@ -666,13 +747,50 @@ export function createLibraryTileLayer(
         // A drape has no feature count; say what the row's ON means.
         countLabel: t('DRAPED'),
         lastUpdate,
-        error: tileErrors >= TILE_ERROR_LIMIT ? TILES_UNAVAILABLE : null,
+        error: nativeStatus?.hdIssue
+          ? t('HD unavailable; showing global ~500 m imagery.')
+          : tileErrors >= TILE_ERROR_LIMIT
+            ? TILES_UNAVAILABLE
+            : null,
       };
     },
     /** The manifest's declared coverage (the world when global). */
     getExtent: () => extent,
     getRowControls: () => ({
-      ...libraryRowControls(() => extent, onZoom, onRemove, legend),
+      ...libraryRowControls(
+        () => extent,
+        onZoom,
+        onRemove,
+        native && nativeStatus?.dateRange
+          ? [
+              {
+                label: t(
+                  'Global ~500 m · products {start}–{end}; gap-filled pixels may be older',
+                  {
+                    start: nativeStatus.dateRange[0],
+                    end: nativeStatus.dateRange[1],
+                  },
+                ),
+                color: '#fcffa4',
+              },
+              ...(nativeStatus.hdDateRange
+                ? [
+                    {
+                      label: t(
+                        'Black Marble HD · {date} · modelled 30 m where available',
+                        {
+                          date: nativeStatus.hdDateRange
+                            .map((date) => date.slice(0, 7))
+                            .join('–'),
+                        },
+                      ),
+                      color: '#dd513a',
+                    },
+                  ]
+                : []),
+            ]
+          : legend,
+      ),
       ...(entry.source.encoding === 'terrarium'
         ? {
             mapLegend: {

@@ -10,6 +10,8 @@ import { layerPlacement } from '../data/placementProvider.js';
 import { LAYER_STATE_REGISTRY } from '../data/layerState.js';
 import { createApplicationRadio } from './layers/radio.js';
 import { createApplicationTraffic } from './layers/traffic.js';
+import { createRoadLayer } from '../maps/roadLayer.js';
+import { createApplicationTerrain } from './layers/terrain.js';
 import { createApplicationDirections } from './layers/directions.js';
 import { createApplicationRecentImagery } from './layers/recentImagery.js';
 import { createOsmPlacesLayer } from '../layers/osmPlaces/index.js';
@@ -105,6 +107,8 @@ export function createApplicationCatalog({
           providers: streetLevelProviders,
         }),
         createApplicationTraffic({ source: sources.traffic, surface }),
+        createRoadLayer(),
+        createApplicationTerrain(),
         createApplicationRadio({ surface, source: sources.radio }),
         createApplicationTransit({
           surface,

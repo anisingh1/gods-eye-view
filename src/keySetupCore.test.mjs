@@ -24,6 +24,24 @@ test('provider requirements name the registry env vars and next step', () => {
   assert.equal(keySetupRequirement('unknown'), '');
 });
 
+test('Earthdata accepts a long server-only JWT without loosening other key limits or exposing it', () => {
+  const token = 'fixture-'.padEnd(2048, 'x');
+  assert.equal(validateKeySetupUpdates({ EARTHDATA_TOKEN: token }).ok, true);
+  assert.equal(
+    validateKeySetupUpdates({ EARTHDATA_TOKEN: 'x'.repeat(4097) }).code,
+    'too-long',
+  );
+  assert.equal(
+    validateKeySetupUpdates({ OPENAI_API_KEY: token }).code,
+    'too-long',
+  );
+  const status = keySetupStatus({ EARTHDATA_TOKEN: token });
+  const row = status.keys.find(({ id }) => id === 'earthdata');
+  assert.equal(row.set, true);
+  assert.equal(row.clientExposed, false);
+  assert.equal(JSON.stringify(status).includes(token), false);
+});
+
 test('travel credentials save through the local provider registry without exposure or automatic Cirium opt-in', () => {
   const updates = {
     AIRLABS_API_KEY: 'fixture-travel-key',

@@ -15,8 +15,7 @@ import ProviderSettingsView from './views/ProviderSettingsView.vue';
 import { keySetupStatus } from '../keySetupCore.mjs';
 import { setLocale } from '../i18n/index.js';
 import { createAirQualityLayer } from '../layers/airQuality/index.js';
-import { createLibraryTileLayer } from '../library/layers.js';
-import { LIBRARY_ENTRIES } from '../library/catalog.js';
+import { createApplicationTerrain } from '../app/layers/terrain.js';
 
 const STATUS = Object.freeze({
   total: 3,
@@ -99,16 +98,13 @@ async function fixture(t, { status = STATUS, respond = null } = {}) {
   return { $, text, store, setup, requests, toolbar, pinia };
 }
 
-test('terrain shows one colour bar with regular elevation ticks and disappears when removed', async (t) => {
+test('terrain shows one colour bar with regular elevation ticks and disappears when disabled', async (t) => {
   const { $, pinia } = await fixture(t, { status: null });
   const elevation = useMapLegendsStore(pinia);
-  const entry = LIBRARY_ENTRIES.find(({ id }) => id === 'mapterhorn-terrain');
-  const layer = createLibraryTileLayer(entry, {
-    source: { tileTemplate: (entry) => entry.source.url },
-  });
+  const layer = createApplicationTerrain();
   elevation.publish([
     {
-      id: 'library:mapterhorn-terrain',
+      id: 'terrain',
       ...layer.getRowControls().mapLegend,
     },
   ]);
@@ -131,6 +127,37 @@ test('terrain shows one colour bar with regular elevation ticks and disappears w
   elevation.publish([]);
   await nextTick();
   assert.equal($('.elevation-legend'), null);
+});
+
+test('Earthdata shows acquisition progress and distinguishes a completed download from map readiness', async (t) => {
+  const status = keySetupStatus({ EARTHDATA_TOKEN: 'fixture-only' });
+  const row = status.keys.find(({ id }) => id === 'earthdata');
+  row.setup = {
+    state: 'downloading',
+    completedFiles: 54,
+    totalFiles: 540,
+    completedBytes: 1e9,
+    totalBytes: 8.5e9,
+  };
+  const { $, setup } = await fixture(t, { status });
+  const text = () =>
+    $('[data-key-id="earthdata"] [data-provider-setup]').textContent;
+  assert.match(text(), /54\/540 files \(1.00\/8.50 GB\)/);
+  assert.ok($('[data-env-var="EARTHDATA_TOKEN"]'));
+  assert.equal(document.body.textContent.includes('fixture-only'), false);
+  row.setup.completedFiles = 55;
+  await wait(2100);
+  await nextTick();
+  assert.match(text(), /55\/540 files/);
+  row.setup = { state: 'failed', issue: 'authentication_failed' };
+  setup.render(status);
+  await nextTick();
+  assert.match(text(), /authentication_failed/);
+  row.setup = { state: 'complete' };
+  setup.render(status);
+  await nextTick();
+  assert.match(text(), /download complete/);
+  assert.match(text(), /processing is separate/);
 });
 
 test('corner legends retain quantitative units, categorical counts, tooltips and the temperature zero marker', async (t) => {

@@ -6,11 +6,35 @@ import {
   stripKeylessBasemapFromHash,
   waitForChatGptOAuth,
   initKeySetup,
+  providerSetupText,
 } from './keySetup.js';
 import { createPinia } from 'pinia';
 import { useProviderSettingsStore } from './ui/stores/providerSettings.js';
 
 const freshStore = () => useProviderSettingsStore(createPinia());
+
+test('POWER UP distinguishes raster processing, actual map readiness and degraded HD', () => {
+  assert.match(
+    providerSetupText({
+      state: 'preparing',
+      completedFiles: 12,
+      totalFiles: 540,
+    }),
+    /map: 12\/540/,
+  );
+  assert.match(
+    providerSetupText({ state: 'complete', mapReady: true }),
+    /map ready/,
+  );
+  assert.match(
+    providerSetupText({
+      state: 'complete',
+      mapReady: true,
+      hdIssue: 'hd_tiles_unavailable',
+    }),
+    /HD unavailable.*global/,
+  );
+});
 
 test('the chip counts what is missing, and retires the count at zero', () => {
   assert.equal(

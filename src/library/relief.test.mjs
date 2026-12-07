@@ -6,7 +6,7 @@ import {
   terrariumHeight,
   terrariumToRelief,
 } from './relief.js';
-import { libraryEntry } from './catalog.js';
+import { TERRAIN_ENTRY } from './terrainEntry.js';
 import { validateLibraryManifest } from './manifest.js';
 
 /** Terrarium RGB for a height in metres. */
@@ -83,7 +83,7 @@ test('pixel size shrinks with zoom and latitude', () => {
 });
 
 test('only xyz tiles may declare an encoding and a 512 px tile size', () => {
-  const mapterhorn = libraryEntry('mapterhorn-terrain');
+  const mapterhorn = TERRAIN_ENTRY;
   assert.equal(mapterhorn.source.encoding, 'terrarium');
   assert.equal(mapterhorn.source.tileSize, 512);
   const raw = structuredClone(mapterhorn);

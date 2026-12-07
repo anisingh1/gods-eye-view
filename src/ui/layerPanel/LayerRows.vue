@@ -7,6 +7,7 @@ import RowSwitch from './RowSwitch.vue';
 import RowText from './RowText.vue';
 import UiButton from '../kit/UiButton.vue';
 import { vClassToggle } from '../rail/classToggle.js';
+import DayNightRow from './DayNightRow.vue';
 
 // The data layer rows under their group headings. LayerPanel presents every
 // value; clicks reach it with the layer id, and it re-reads the live
@@ -24,12 +25,11 @@ defineProps({
 
 <template>
   <template v-for="item in items" :key="item.key"
-    ><h3
-      v-if="item.heading"
+    ><template v-if="item.heading"><h3
       class="data-layer-group-heading"
-      v-class-toggle="{ 'is-filtered': filtered?.has(item.key) }"
+      v-class-toggle="{ 'is-filtered': !item.dayNight && filtered?.has(item.key) }"
       :data-group="item.key"
-      >{{ item.heading }}</h3
+      >{{ item.heading }}</h3><DayNightRow v-if="item.dayNight" /></template
     ><div
       v-else
       class="data-toggle-row"

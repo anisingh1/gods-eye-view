@@ -157,7 +157,9 @@ current map rather than requesting a retired OSM basemap.
 
 ## Satellite and Google 3D labels, and zoom-dependent traffic
 
-Roads and place names are always enabled; there is no Visual dropdown.
+Place names are always enabled; there is no Visual dropdown.
+Roads, street names and shields are independently controlled by **Movement →
+Road**, initially off. Its selection is included in saved/shared layer state.
 This uses keyless OpenFreeMap vector data over satellite imagery and Google
 Photorealistic 3D Tiles without switching basemaps. Roads follow the visible
 globe or base tileset through the same draped vector-line draw set on both maps,
@@ -589,10 +591,19 @@ helpers the view renders, so every label follows the locale. Only the modal
 open/close and focus moves are imperative.
 
 The retained global offerings are NASA EONET events, Smithsonian GVP volcanoes,
-NASA Black Marble night lights, WRI global power plants, IMF PortWatch
+WRI global power plants, IMF PortWatch
 chokepoints and disruptions, GDACS disaster alerts, Macrostrat geology, GBIF
 biodiversity density, BKG TopPlusOpen, JRC surface water and Mapterhorn terrain.
-Country-only and subnational sources are no longer offered.
+Country-only and subnational sources are no longer offered. Black Marble is now
+internal imagery for Google's Day & Night switch, not a selectable library
+layer. The switch uses 90%-opacity, 65%-brightness night imagery with a black no-data
+backdrop and a feathered twilight boundary; daylight remains clear. Only setup
+and errors are displayed under the switch, not a ready caption.
+While Google geometry waits for its night imagery, a GPU night-only loading
+shade prevents a bright basemap flash without changing ready imagery. Only the
+current minute is staged, avoiding invisible next-minute textures blocking the
+imagery pass. Overlapping HD sources load concurrently under the existing
+four-request upstream cap, with unchanged composition order and error fallback.
 `npm run library:check` validates manifests,
 the ledger (append-only with `--base-ref`, run in CI on pull requests) and the
 generated DATA_SOURCES.md section; `npm run library:probe` hits every upstream
@@ -1945,6 +1956,71 @@ Credential editing (`/api/setup/*` and Provider Settings) is development-only;
 preview returns JSON 404 for those endpoints. Server credentials come from the
 local environment; browser keys are captured at build time. Rebuild after changing
 a browser key. Preview is for local build verification, not a production server.
+
+## Black Marble first-time acquisition
+
+POWER UP now registers the server-only NASA Earthdata token, separately from
+FIRMS. Earthdata JWTs may be up to 4096 characters; other providers retain their
+512-character limit. Saving a token follows the usual atomic credential-store
+write and Vite restart. The Black Marble setup plugin starts acquisition when
+development or preview installs its server hooks, never during a browser build
+or merely by constructing the provider plugins.
+
+With a token and no cache, it discovers the latest VJ146A2 Collection 2 granule
+for every 10-degree global grid cell, then downloads two files concurrently.
+POWER UP polls the server's sanitized setup status for discovery, downloaded
+file/byte totals, verification, completion and failures. The initial snapshot
+currently contains 540 files (8.475 GB); 108 cells have no published granule.
+The download requires the remaining transfer size plus 1 GiB of free space.
+Neither tokens nor signed CDN URLs are written into the inventory or progress
+files. Only NASA's product host receives the token; the explicitly allowed
+signed CloudFront redirect receives no Authorization header.
+
+The ignored `.gev-cache/black-marble/` folder holds the inventory, raw HDF5
+files and resumable progress. Atomic file publication, length/signature checks
+and SHA-256 verification guard completed downloads. Shutdown cancels active
+requests; persisted discovery and completed files are reused after restart.
+An unchanged verified snapshot starts without network access; missing or changed
+files are repaired. A filesystem lock prevents overlapping acquisitions.
+Failures remain explicit in POWER UP; restart the app (or save a corrected token)
+to resume. This is first-time snapshot acquisition, not daily synchronization.
+
+Acquisition is followed automatically by a bounded HDF5 worker that preserves
+the native 2400×2400 samples per 10-degree cell, writes reusable RGBA rasters,
+and builds a low-zoom global overview. Raster preparation needs 2 GiB free;
+allow at least 13 GB for first-time acquisition plus processing. The current
+prepared cache occupies about 1.6 GB. Atomic publication and per-source SHA-256
+identities allow interrupted processing to resume. A separate lock prevents
+overlapping preparations; worker cancellation, preparation/tile timeouts,
+bounded tile concurrency and a four-cell decoded LRU bound runtime work.
+
+The permanent `nasa-black-marble` layer now uses the native proxied
+`black-marble` format, not GIBS 2016. Portable library handlers accept an
+injected native tile/status adapter and report the entry unavailable when none
+is supplied; Node-only HDF5, filesystem and image processing remain server-side.
+`/api/library/status/nasa-black-marble` exposes readiness and dates. The browser
+waits for actual preparation, polls only while enabled, follows map changes,
+and does not mislabel attachment time as an observation timestamp.
+
+NASA VEDA's `nightlights-hd-monthly` catalog is fully paginated and indexed by
+latest item in each regional series (34 series at present, including both
+NASA naming conventions). At z8–14 the server alpha-composites intersecting
+public HD tiles over global imagery, with newer HD pixels composited last.
+Zero/no-data remains transparent. Below z8 the global product provides the
+overview; overzooming uses native parent tiles. The legend identifies modelled
+30 m HD (latest regional dates March 2021–March 2022), the global ~500 m grid
+(current product dates 2026-11-12–2026-12-06), and potentially older gap-filled
+retrievals. HD is not a global or recently measured 30 m observation product;
+Nepal/Delhi use the latest acquired global data. HD catalog/tile failures are
+visible, fallback responses are not cached as successful HD, and failed HD
+requests/catalog discovery retry after a cooldown.
+
+Collection 2 files were inspected directly: corrected radiance is float32 with
+scale 1 and negative fill, only mandatory quality code 0 is high quality, and
+retrieval age 255 is fill. Older high-quality gap-filled values are retained
+without applying today's cloud/poor-quality flag to them. Missing observations
+remain transparent. Both source dates and the HD modelling limitation stay
+visible; acquisition completion alone is not reported as map readiness.
 
 ## Radio provider modules
 

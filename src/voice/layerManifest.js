@@ -99,6 +99,19 @@ const layers = [
       'CAMS forecast raster; sample with read_data_source, not counted stations',
   },
   {
+    id: 'road',
+    aliases: ['roads', 'road network', 'highways', 'streets'],
+    context: false,
+    noQuery: 'OpenFreeMap road geometry overlay; no countable analyst records',
+  },
+  {
+    id: 'terrain',
+    aliases: ['terrain', 'terrain relief', 'shaded relief', 'hillshade'],
+    context: false,
+    noQuery:
+      'Mapterhorn elevation relief overlay; no countable analyst records',
+  },
+  {
     id: 'traffic',
     aliases: ['street traffic', 'road traffic', 'congestion'],
     context: false,

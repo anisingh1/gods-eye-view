@@ -49,6 +49,7 @@ export function createMapLabels({
   let signature = null;
   let metadataJob = null;
   let lastMapId = null;
+  let roadsEnabled = false;
   const painter = createMapLabelPainter(query, {
     surface: () => maps.getState().activeId === 'photoreal',
     ground,
@@ -63,7 +64,7 @@ export function createMapLabels({
   function publish() {
     if (destroyed) return;
     store.publishMapLayer('map-labels', {
-      label: t('Roads and place names'),
+      label: t('Place names'),
       value: 'hybrid',
       note:
         error ||
@@ -93,7 +94,12 @@ export function createMapLabels({
   function updateLabels() {
     clearTimeout(labelTimer);
     labelTimer = null;
-    painter.setLabels(roadTiles.labels());
+    const labels = roadTiles.labels();
+    painter.setLabels(
+      roadsEnabled || maps.getState().activeId === 'maptiler-streets'
+        ? labels
+        : labels.filter(({ kind }) => kind !== 'road' && kind !== 'shield'),
+    );
     lane.requestPaint();
   }
   function queueLabels() {
@@ -238,7 +244,7 @@ export function createMapLabels({
     }
     if (active()) {
       error = null;
-      const showRoads = mapId !== 'maptiler-streets';
+      const showRoads = roadsEnabled && mapId !== 'maptiler-streets';
       try {
         roadTiles.showRoads(showRoads);
       } catch (failure) {
@@ -246,6 +252,7 @@ export function createMapLabels({
         console.warn('[Map labels]', failure);
       }
       lane.setActive(true);
+      updateLabels();
       if (mapChanged) lane.requestPaint();
       credits.show(OPENFREEMAP_LABEL_CREDITS);
       acquire();
@@ -268,6 +275,18 @@ export function createMapLabels({
   sync();
   return {
     getStats: () => painter.getStats(),
+    setRoadsEnabled(on) {
+      roadsEnabled = on === true;
+      sync();
+    },
+    getRoadStats: () => ({
+      count: roadTiles.stats().visibleRoads,
+      lastUpdate: null,
+      error: error || [...tileErrors.values()][0] || null,
+      ...(!available
+        ? { status: 'idle', statusMessage: t('Loading OpenFreeMap labels') }
+        : {}),
+    }),
     destroy() {
       if (destroyed) return;
       destroyed = true;

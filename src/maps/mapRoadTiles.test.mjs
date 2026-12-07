@@ -91,7 +91,11 @@ test('cache pressure preserves complete active coverage and trims geometry when 
       'a large active tile still renders completely',
     );
     cache.select([]);
-    assert.deepEqual(cache.stats(), { tiles: 0, cacheBytes: 0 });
+    assert.deepEqual(cache.stats(), {
+      tiles: 0,
+      cacheBytes: 0,
+      visibleRoads: 0,
+    });
     assert.equal(renderer.testing.sets().length, 0);
   } finally {
     cache.clear();

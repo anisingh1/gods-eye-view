@@ -1,4 +1,5 @@
 import { LIBRARY_ENTRIES } from '../../src/library/catalog.js';
+import { BLACK_MARBLE_ENTRY } from '../../src/library/blackMarbleEntry.js';
 import { createLibraryHandler } from '../../src/library/proxy.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
 import { admitSameSite, admitSameSiteKeyless } from './common/same-site.js';
@@ -26,9 +27,20 @@ export function libraryProxy({
   env = process.env,
   fetchImpl = (...args) => globalThis.fetch(...args),
   now = () => Date.now(),
+  blackMarble = null,
 } = {}) {
-  const byId = new Map(entries.map((entry) => [entry.id, entry]));
-  const handle = createLibraryHandler({ entries, env, fetchImpl, now });
+  const internalEntries = blackMarble ? [BLACK_MARBLE_ENTRY] : [];
+  const byId = new Map(
+    [...entries, ...internalEntries].map((entry) => [entry.id, entry]),
+  );
+  const handle = createLibraryHandler({
+    entries,
+    env,
+    fetchImpl,
+    now,
+    nativeTiles: blackMarble ? { 'black-marble': blackMarble } : {},
+    internalEntries,
+  });
   const allowData = makeRateLimiter({
     windowMs: 60_000,
     max: 30,

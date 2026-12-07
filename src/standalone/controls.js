@@ -6,8 +6,9 @@ import { createMapLabels } from '../maps/mapLabels.js';
 import { useDisplayStore } from '../ui/stores/display.js';
 import { applicationPinia } from '../ui/vueRuntime.js';
 export function createStandaloneControls(options) {
+  const catalog = options?.catalog ?? getStandaloneCatalog();
   const controls = createApplicationControls({
-    catalog: options?.catalog ?? getStandaloneCatalog(),
+    catalog,
     // The planet over the visitor's country; the title's logo goes back here.
     startView: homeCountryView(),
     spotWeatherService: applicationServices.weather,
@@ -19,6 +20,7 @@ export function createStandaloneControls(options) {
     store: useDisplayStore(applicationPinia()),
     ground: options.scene.operations.surface.groundFloor,
   });
+  catalog.get('road').attachMapLabels(labels);
   options.defer(() => labels.destroy());
   return controls;
 }

@@ -127,6 +127,36 @@ test('every private field the app reaches is still declared by the installed Ces
     );
 });
 
+test('model imagery dateline hooks remain on the installed Cesium mapping path', () => {
+  for (const [file, method] of [
+    ['ModelImageryMapping', 'computeCartographicBoundingRectangle'],
+    ['ModelImageryMapping', 'createTextureCoordinatesForMappedPositions'],
+    ['ImageryCoverage', 'createImageryCoverages'],
+    ['ImageryPipelineStage', '_createImageryInput'],
+  ]) {
+    const source = fs.readFileSync(
+      path.join(ENGINE, 'Scene/Model', `${file}.js`),
+      'utf8',
+    );
+    assert.match(
+      source,
+      new RegExp(`static ${method}\\(`),
+      `${file}.${method}`,
+    );
+    const caller =
+      file === 'ImageryCoverage' ||
+      method === 'computeCartographicBoundingRectangle'
+        ? 'ModelPrimitiveImagery'
+        : file;
+    assert.ok(
+      fs
+        .readFileSync(path.join(ENGINE, 'Scene/Model', `${caller}.js`), 'utf8')
+        .includes(`${file}.${method}(`),
+      `${caller} still calls the patched method`,
+    );
+  }
+});
+
 test('the helpers read and write exactly those fields', () => {
   const view = { _commandExtents: [{ command: {} }] };
   assert.equal(defaultView({ _defaultView: view }), view);

@@ -223,6 +223,42 @@ export function stripKeylessBasemapFromHash(hash) {
 
 const TIER_DOTS = Object.freeze({ metered: '🔴', paid: '🔴', free: '🟡' });
 
+export function providerSetupText(setup) {
+  if (!setup || setup.state === 'key-required') return null;
+  if (setup.state === 'preparing')
+    return t('Preparing Black Marble map: {count}/{total} files.', {
+      count: setup.completedFiles ?? 0,
+      total: setup.totalFiles ?? 0,
+    });
+  if (setup.mapReady)
+    return setup.hdIssue
+      ? t('HD unavailable; showing global ~500 m imagery.')
+      : t('Black Marble map ready: global ~500 m + regional modelled 30 m HD.');
+  if (setup.state === 'complete')
+    return t('Black Marble download complete. Map processing is separate.');
+  if (['failed', 'paused'].includes(setup.state))
+    return t(
+      'Black Marble download paused ({issue}). Restart the app to resume.',
+      { issue: setup.issue },
+    );
+  if (setup.state === 'status-unavailable')
+    return t('Black Marble progress unavailable. Retrying…');
+  if (setup.state === 'verifying') return t('Verifying Black Marble files…');
+  if (['idle', 'starting', 'discovering'].includes(setup.state))
+    return t('Discovering latest Black Marble tiles: {count}/648.', {
+      count: setup.discoveredCells ?? 0,
+    });
+  return t(
+    'Black Marble download: {count}/{total} files ({downloaded}/{size} GB).',
+    {
+      count: setup.completedFiles ?? 0,
+      total: setup.totalFiles ?? 0,
+      downloaded: ((setup.completedBytes ?? 0) / 1e9).toFixed(2),
+      size: ((setup.totalBytes ?? 0) / 1e9).toFixed(2),
+    },
+  );
+}
+
 /** One key row as the view renders it, from the status payload's own text. */
 function presentRow(key) {
   return {
@@ -241,6 +277,7 @@ function presentRow(key) {
     clientExposed: Boolean(key.clientExposed),
     getUrl: key.getUrl,
     unlocks: t(key.unlocks),
+    setupText: providerSetupText(key.setup),
     envVars: [...(key.envVars || [])],
   };
 }
@@ -257,6 +294,7 @@ export async function initKeySetup({
   const lifetime = new AbortController();
   const doFetch = fetchImpl || globalThis.fetch?.bind(globalThis);
   let disposed = false;
+  let setupTimer = null;
   // Pasted keys live only here until Save.
   const fields = {};
   const state = {
@@ -287,6 +325,7 @@ export async function initKeySetup({
   const destroy = () => {
     if (disposed) return;
     disposed = true;
+    clearTimeout(setupTimer);
     offLocale();
     lifetime.abort();
     signal?.removeEventListener('abort', destroy);
@@ -316,7 +355,48 @@ export async function initKeySetup({
     state.rows = (status.keys || []).map(presentRow);
     state.auth = { ...state.auth, mode: readStoredCloudVoiceAuthMode() };
     publish();
+    scheduleSetupPoll();
   };
+
+  function scheduleSetupPoll() {
+    clearTimeout(setupTimer);
+    if (
+      disposed ||
+      !status?.keys?.some(
+        (key) =>
+          key.setup &&
+          !['complete', 'failed', 'paused', 'key-required'].includes(
+            key.setup.state,
+          ),
+      )
+    )
+      return;
+    setupTimer = setTimeout(async () => {
+      try {
+        const response = await doFetch('/api/setup/status', {
+          cache: 'no-store',
+          signal: lifetime.signal,
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const next = await response.json();
+        if (!disposed) render(next);
+      } catch {
+        if (disposed) return;
+        render({
+          ...status,
+          keys: status.keys.map((key) =>
+            key.setup
+              ? {
+                  ...key,
+                  setup: { ...key.setup, state: 'status-unavailable' },
+                }
+              : key,
+          ),
+        });
+      }
+    }, 2000);
+    setupTimer?.unref?.();
+  }
 
   // The chip and rows are translated here; show them again in a new locale.
   const offLocale = onLocaleChange(() => {
