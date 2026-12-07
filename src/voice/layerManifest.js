@@ -205,8 +205,6 @@ const layers = [
 export const VOICE_OFF_LAYERS = Object.freeze({
   'bhote-koshi-2026': 'internal event visualization; query evidence via MCP',
   'bhote-koshi-locator': 'internal event locator; query evidence via MCP',
-  // A historical wreck archive waits for room in the Realtime prompt budget.
-  shipwrecks: 'historical shipwreck archive; no room in the prompt budget',
   news: 'browsed in the News panel; voice tools are a later step',
   rail: 'train layer; no room in the prompt budget, and "trains" still names transit',
 });

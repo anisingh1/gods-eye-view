@@ -351,9 +351,28 @@ export function libraryTileTransform(entry) {
   };
 }
 
-/** The relief legend: elevation classes in metres. */
-const reliefLegend = () =>
-  RELIEF_CLASSES.map(({ label, color }) => ({ label: t(label), color }));
+/** Keep the colour bands proportional to elevation, with regular metre ticks. */
+function reliefLegend() {
+  const maxMetres = 4000;
+  return {
+    categorical: false,
+    units: 'm',
+    stops: RELIEF_CLASSES.flatMap(({ below, label, color }, index) =>
+      [
+        index ? RELIEF_CLASSES[index - 1].below : 0,
+        Math.min(below, maxMetres),
+      ].map((metres) => ({
+        label: t(label),
+        color,
+        at: metres / maxMetres,
+      })),
+    ),
+    ticks: Array.from({ length: 5 }, (_, index) => ({
+      label: `${index * 1000}${index === 4 ? '+' : ''}`,
+      at: index / 4,
+    })),
+  };
+}
 
 /** colorToAlpha threshold (max channel distance, 0–1) for `noDataColor`. */
 const NO_DATA_THRESHOLD = 0.02;
@@ -659,7 +678,7 @@ export function createLibraryTileLayer(
             mapLegend: {
               kind: 'elevation',
               title: entry.title,
-              stops: reliefLegend(),
+              ...reliefLegend(),
             },
           }
         : {}),

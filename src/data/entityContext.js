@@ -72,7 +72,6 @@ const KINDS = Object.freeze({
   'bhote-koshi-2026': { kind: msg('evidence'), icon: 'photo_camera' },
   'bhote-koshi-locator': { kind: msg('place'), icon: 'location_on' },
   news: { kind: msg('news report'), icon: 'newspaper' },
-  shipwrecks: { kind: msg('shipwreck'), icon: 'directions_boat' },
 });
 
 /** Fields a record may name itself by, best first. */

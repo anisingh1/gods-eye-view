@@ -104,11 +104,6 @@ function writeCodecFixture(cwd, rows, entries) {
       /  Object\.freeze\(\{\s*id: 'news',[\s\S]*?\}\),\n/,
       '',
     );
-  if (!rows.some(([id]) => id === 'shipwrecks'))
-    source = source.replace(
-      /  Object\.freeze\(\{\s*id: 'shipwrecks',[\s\S]*?\}\),\n/,
-      '',
-    );
   if (!rows.some(([id]) => id === 'rail'))
     source = source.replace(
       /  Object\.freeze\(\{\s*id: 'rail',[\s\S]*?\}\),\n/,

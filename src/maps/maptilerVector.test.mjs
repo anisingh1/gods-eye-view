@@ -4,6 +4,7 @@ import {
   createMaptilerVectorRenderer,
   withoutMapLabels,
 } from './maptilerVector.js';
+import { maptilerImagerySpec } from './streetMaps.js';
 
 const style = {
   version: 8,
@@ -150,6 +151,36 @@ test('neighbouring tiles share one render and crop distinct quadrants at the cor
   }
   assert.ok(f.maps.every((map) => map.removed));
   assert.ok(f.containers.every((container) => container.removed));
+});
+
+test('street-map detail is rerendered through XYZ zoom 22 without clamping its view', async () => {
+  const f = fixture();
+  const spec = maptilerImagerySpec('fixture-key');
+  const renderer = await createMaptilerVectorRenderer(
+    'https://maps.invalid/style.json',
+    f.options,
+  );
+  try {
+    for (const level of [20, 22]) {
+      assert.ok(spec.maxLevel >= level, 'the globe can request this detail');
+      const middle = 2 ** (level - 1);
+      await renderer.draw({ x: middle, y: middle, level }, f.canvas);
+      const view = f.map().moves.at(-1);
+      assert.equal(view.zoom, level - 1);
+      assert.ok(
+        view.zoom <= f.map().options.maxZoom,
+        'MapLibre must not clamp the tile view and paint the wrong bounds',
+      );
+    }
+    assert.equal(
+      f.map().moves.length,
+      2,
+      'fine detail is not a stretched coarse tile',
+    );
+  } finally {
+    renderer.destroy();
+    spec.destroy();
+  }
 });
 
 test('duplicate requests share rendering and revisits copy an owned cached tile without redrawing', async () => {

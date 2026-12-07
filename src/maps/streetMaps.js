@@ -69,7 +69,7 @@ export function maptilerImagerySpec(apiKey) {
     tiling: 'webMercator',
     tileSize: 256,
     minLevel: 0,
-    maxLevel: 20,
+    maxLevel: 22,
     maxConcurrentRequests: 16,
     preloadAncestors: false,
     overview: {

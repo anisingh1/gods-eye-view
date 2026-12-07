@@ -429,6 +429,27 @@ test('smooth trackpad scrolling relays once at 4.5 times the native speed withou
   assert.equal(f.relayed.length, 4);
 });
 
+test('near-ground scroll and pinch zoom in gently without slowing escape or space zoom', () => {
+  const f = pinchFixture();
+  const position = { height: 40_000 };
+  f.viewer.camera = { positionCartographic: position };
+  installTrackpadPinchRelay(f.viewer, {
+    createWheelEvent: (_type, init) => f.createEvent(init),
+  });
+  for (const ctrlKey of [false, true]) {
+    f.container.emit(f.createEvent({ deltaY: -200, ctrlKey }));
+    assert.equal(f.relayed.at(-1).deltaY, -40);
+    f.container.emit(f.createEvent({ deltaY: 200, ctrlKey }));
+    assert.equal(f.relayed.at(-1).deltaY, 540);
+  }
+  position.height = 1_000_000;
+  f.container.emit(f.createEvent({ deltaY: -200 }));
+  assert.equal(f.relayed.at(-1).deltaY, -540);
+  position.height = 2_000;
+  f.container.emit(f.createEvent({ deltaY: -0.5 }));
+  assert.equal(f.relayed.at(-1).deltaY, -2.25);
+});
+
 test('trackpad pinch logs and keeps the original event when relay construction fails', (t) => {
   const warning = t.mock.method(console, 'warn', () => {});
   const f = pinchFixture({ zoomEventTypes: [1, 2, 3] });

@@ -262,7 +262,7 @@ the initial browser request.
 query tools. Pass `source` for the exact operation parameter schemas.
 `read_data_source` exposes the previously map-only acquisition feeds:
 CAMS air-quality forecast grids and samples, GNSS integrity,
-GhostMaps product catalog, shipwrecks, drone airspace, news, rail,
+GhostMaps product catalog, drone airspace, news, rail,
 NOAA/EUMETSAT weather history and images, street-photo discovery, Data Library
 datasets, basemap metadata and raster overlays. The other domain tools
 continue using their existing source adapters. No layer must be enabled.

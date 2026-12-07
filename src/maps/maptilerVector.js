@@ -91,7 +91,7 @@ export async function createMaptilerVectorRenderer(
         renderWorldCopies: false,
         fadeDuration: 0,
         minZoom: -1,
-        maxZoom: 20,
+        maxZoom: 21,
         pixelRatio: 1,
         maxTileCacheSize: 96,
         canvasContextAttributes: {

@@ -30,7 +30,6 @@ export const CATALOG_SOURCE_CONTRACTS = Object.freeze({
   'air-quality-field': contract(['air-quality'], ['getManifest', 'getStep']),
   'gnss-integrity': contract(['gnss-integrity'], ['getSnapshot']),
   's2-ghostmaps': contract(['s2-ghostmaps'], ['getCatalog', 'getFile']),
-  shipwrecks: contract(['shipwrecks'], ['getSnapshot']),
   news: contract(['news'], ['getHotspots', 'getFeed', 'getOutline']),
   transit: contract(['transit'], ['requestSnapshot', 'getHistory']),
   rail: contract(['rail'], ['requestSnapshot', 'getFeeds']),

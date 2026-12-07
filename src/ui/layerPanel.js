@@ -60,7 +60,6 @@ const PANEL_GROUPS = [
       'local-firms',
       'gnss-integrity',
       's2-ghostmaps',
-      'shipwrecks',
       'news',
     ],
   },

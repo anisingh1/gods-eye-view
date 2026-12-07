@@ -46,6 +46,20 @@ export function browserMemoryClass() {
 
 const browserBudget = () => photorealCacheBudget(browserMemoryClass());
 
+function photorealOptions(budget) {
+  return {
+    ...budget,
+    maximumScreenSpaceError: 8,
+    cullRequestsWhileMoving: false,
+    foveatedTimeDelay: 0,
+    // Keep parent coverage while finer geometry or draped imagery loads.
+    skipLevelOfDetail: false,
+    asynchronouslyLoadImagery: true,
+    enableCollision: true,
+    showCreditsOnScreen: true,
+  };
+}
+
 /**
  * Load Google Photorealistic 3D Tiles through direct Google access when
  * configured, otherwise through Cesium ion's hosted Google asset. Direct
@@ -107,16 +121,9 @@ export function createGoogleDirectTileset(
 ) {
   key = clean(key);
   if (!key) throw new Error('Google 3D requires an explicit browser key');
-  // Tiles keep drawing their own texture while draped weather loads, and
-  // clamped marks land on them, as on the token routes' tiles.
   return Cesium.createGooglePhotorealistic3DTileset(
     { key, onlyUsingWithGoogleGeocoder: true },
-    {
-      ...budget,
-      asynchronouslyLoadImagery: true,
-      enableCollision: true,
-      showCreditsOnScreen: true,
-    },
+    photorealOptions(budget),
   );
 }
 
@@ -147,14 +154,7 @@ export async function createGoogleTokenTileset(
       return true;
     },
   });
-  // The settings the key route gives Cesium's Google helper.
-  return Cesium.Cesium3DTileset.fromUrl(resource, {
-    ...budget,
-    enableCollision: true,
-    // Tiles keep drawing their own texture while draped weather loads.
-    asynchronouslyLoadImagery: true,
-    showCreditsOnScreen: true,
-  });
+  return Cesium.Cesium3DTileset.fromUrl(resource, photorealOptions(budget));
 }
 
 export async function createGoogleIonTileset(
@@ -170,12 +170,5 @@ export async function createGoogleIonTileset(
     accessToken,
   });
   signal?.throwIfAborted();
-  // The settings the key route gives Cesium's Google helper.
-  return Cesium.Cesium3DTileset.fromUrl(resource, {
-    ...budget,
-    enableCollision: true,
-    // Tiles keep drawing their own texture while draped weather loads.
-    asynchronouslyLoadImagery: true,
-    showCreditsOnScreen: true,
-  });
+  return Cesium.Cesium3DTileset.fromUrl(resource, photorealOptions(budget));
 }

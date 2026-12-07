@@ -503,7 +503,7 @@ In the app, **Data Layers** groups them as Movement, Cameras, Infrastructure, Ev
 not inside Data Layers or Weather readouts. This covers Wind (speed, pressure and
 temperature), Rain, Air Quality, selected cyclone geometry, Active Fires'
 FRP thresholds, GNSS Integrity, Rail, prohibited/restricted
-airspace, Shipwrecks, terrain. Library colour scales,
+airspace, terrain. Library colour scales,
 category counts and coverage-outline keys use the same stack; see the
 [library legend inventory](docs/DATA-LIBRARY.md#map-legends). The stack scrolls
 when several layers are active. Filters, sliders, settings and data lists remain

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSourceDataService } from './sourceData.js';
 
-test('retired infrastructure acquisitions are rejected without fetching', async () => {
+test('retired source acquisitions are rejected without fetching', async () => {
   const service = createSourceDataService({
     fetchImpl: async () => assert.fail('retired sources must not fetch'),
   });
@@ -13,6 +13,7 @@ test('retired infrastructure acquisitions are rejected without fetching', async 
     ['drone-airspace', 'snapshot', {}],
     ['installations', 'snapshot', {}],
     ['cables', 'snapshot', {}],
+    ['shipwrecks', 'snapshot', {}],
   ]) {
     await assert.rejects(
       service.read({ source, operation, parameters, limit: 25 }),
@@ -26,15 +27,15 @@ test('remaining fixed-route source acquisitions retain their route and data', as
   const service = createSourceDataService({
     fetchImpl: async (url) => {
       requests.push(String(url));
-      return Response.json({ records: [{ id: 'wreck' }] });
+      return Response.json({ records: [{ id: 'report' }] });
     },
   });
   const result = await service.read({
-    source: 'shipwrecks',
-    operation: 'snapshot',
+    source: 'news',
+    operation: 'hotspots',
     parameters: {},
     limit: 25,
   });
-  assert.deepEqual(requests, ['/api/shipwrecks']);
-  assert.deepEqual(result.data.payload.records, [{ id: 'wreck' }]);
+  assert.deepEqual(requests, ['/api/news/hotspots']);
+  assert.deepEqual(result.data.payload.records, [{ id: 'report' }]);
 });

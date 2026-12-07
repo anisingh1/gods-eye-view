@@ -43,8 +43,6 @@ const settle = async (frames = 4) => {
 /** Offline answers: every feed is up and empty. */
 function offlineFetch(url) {
   const text = String(url);
-  if (/\/api\/(shipwrecks|drone-airspace|fire-perimeters)/.test(text))
-    return Response.json({ rows: [], records: [], fetchedAt: Date.now() });
   if (/usgs/.test(text))
     return Response.json({ type: 'FeatureCollection', features: [] });
   return Response.json([]);
@@ -304,7 +302,7 @@ test(
     // ── Hidden: nothing paints, whatever changes ────────────────────────────
     show(0, 0);
     // A row that certainly changes while hidden.
-    assert.equal(await lifecycle.setEnabled('shipwrecks', false), true);
+    assert.equal(await lifecycle.setEnabled('traffic', false), true);
     const base = Date.parse('2026-09-21T12:00:00.000Z');
     for (let step = 0; step < TIME_STEPS; step++) {
       worldClock.seek(base - step * 10 * 60_000);
@@ -346,7 +344,7 @@ test(
     );
     assert.equal(
       el.rows
-        .querySelector('[data-layer-id="shipwrecks"] .data-toggle-btn')
+        .querySelector('[data-layer-id="traffic"] .data-toggle-btn')
         .classList.contains('active'),
       false,
       'the catch-up shows what changed while hidden',

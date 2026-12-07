@@ -129,8 +129,8 @@ test('source results filter before pagination, retain coordinates and report tru
   const result = await rpc('tools/call', {
     name: 'read_data_source',
     arguments: {
-      source: 'shipwrecks',
-      operation: 'snapshot',
+      source: 'news',
+      operation: 'hotspots',
       limit: 1,
       offset: 1,
       area: { bbox: [1, 0, 4, 20] },

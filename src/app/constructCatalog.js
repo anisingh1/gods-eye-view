@@ -20,7 +20,6 @@ import { createApplicationEarthquakes } from './layers/earthquakes.js';
 import { createApplicationAirQuality } from './layers/airQuality.js';
 import { createGnssIntegrityLayer } from '../layers/gnss/index.js';
 import { createApplicationGhostMaps } from './layers/ghostMaps.js';
-import { createApplicationShipwrecks } from './layers/shipwrecks.js';
 import { createNewsLayer } from '../layers/news/index.js';
 import * as context from '../data/contextStore.js';
 import { overlayHost } from './layers/overlayHost.js';
@@ -92,7 +91,6 @@ export function createApplicationCatalog({
           windowMs: sources['gnss-integrity'].windowMs,
         }),
         createApplicationGhostMaps({ source: sources['s2-ghostmaps'] }),
-        createApplicationShipwrecks({ source: sources.shipwrecks }),
         // Ages, the window and the counts read the world clock: a host that
         // follows it for the layer shows the news at the time on the timeline.
         createNewsLayer({

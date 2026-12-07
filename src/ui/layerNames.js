@@ -28,7 +28,6 @@ export const LAYER_NAME_KEYS = Object.freeze({
 
   's2-ghostmaps': msg('S2 GhostMaps'),
   news: msg('News'),
-  shipwrecks: msg('Shipwrecks'),
   wind: msg('Wind'),
   'weather-radar': msg('Rain'),
   'weather-satellite': msg('Satellite clouds'),

@@ -166,8 +166,8 @@ test('a row range renders start and end pickers and reports which end moved', ()
   const picks = [];
   const item = {
     ...row(false),
-    key: 'shipwrecks',
-    id: 'shipwrecks',
+    key: 'archive-fixture',
+    id: 'archive-fixture',
     controls: {
       hidden: false,
       chips: [],
@@ -215,7 +215,7 @@ test('a row range renders start and end pickers and reports which end moved', ()
   );
   to.value = '2007';
   to.dispatchEvent(new Event('change', { bubbles: true }));
-  assert.deepEqual(picks, [['shipwrecks', 'period', 'to', '2007']]);
+  assert.deepEqual(picks, [['archive-fixture', 'period', 'to', '2007']]);
   render(null, container);
 });
 

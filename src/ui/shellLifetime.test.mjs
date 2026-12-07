@@ -433,7 +433,7 @@ test('all descriptor palettes reach the map corner and per-layer changes preserv
     'gnss-integrity',
     'rail',
     'drone-airspace',
-    'shipwrecks',
+    'archive-fixture',
     'lib-palette',
     'future-colour-layer',
   ];

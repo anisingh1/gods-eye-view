@@ -18,7 +18,6 @@ import { keySetupEndpoint } from '../standalone/key-setup.js';
 import { weatherProxy } from './weather.js';
 import { gnssIntegrityProxy } from './gnssIntegrity.js';
 import { ghostMapsProxy } from './ghostMaps.js';
-import { shipwrecksProxy } from './shipwrecks.js';
 import { newsProxy } from './news.js';
 import { cycloneProxy } from './cyclones.js';
 import { windProxy } from './wind.js';
@@ -63,7 +62,6 @@ function localProviderPlugins({
     gnssIntegrityProxy(),
     libraryProxy(),
     ghostMapsProxy(),
-    shipwrecksProxy(),
     newsProxy(),
     layerCountsEndpoint(countReaders),
     keySetupEndpoint(),

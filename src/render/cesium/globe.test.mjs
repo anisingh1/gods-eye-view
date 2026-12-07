@@ -644,6 +644,205 @@ test('fetchTile fetches in place of the provider, with the URL it would fetch', 
   );
 });
 
+function parentImageryFixture(t) {
+  const originals = new Map(
+    ['document', 'ImageBitmap', 'createImageBitmap'].map((key) => [
+      key,
+      Object.getOwnPropertyDescriptor(globalThis, key),
+    ]),
+  );
+  const bitmaps = [];
+  const crops = [];
+  class Bitmap {
+    width = 512;
+    height = 512;
+    closed = false;
+    constructor() {
+      bitmaps.push(this);
+    }
+    close() {
+      this.closed = true;
+    }
+  }
+  globalThis.ImageBitmap = Bitmap;
+  globalThis.createImageBitmap = async () => new Bitmap();
+  globalThis.document = {
+    createElement: () => ({
+      getContext: () => ({
+        drawImage: (...args) => crops.push(args.slice(1)),
+      }),
+    }),
+  };
+  t.after(() => {
+    for (const [key, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  });
+  const fixture = setup();
+  t.after(fixture.dispose);
+  const tileset = fakeTileset();
+  markBaseTileset(tileset);
+  fixture.scene.primitives.add(tileset);
+  fixture.scene.globe.show = false;
+  return { ...fixture, tileset, bitmaps, crops, Bitmap };
+}
+
+test('missing Google 3D overlay tiles crop a transformed native parent; the globe keeps its own fallback', async (t) => {
+  const { port, tileset, scene, tick, bitmaps, crops, Bitmap } =
+    parentImageryFixture(t);
+  const asked = [];
+  const transformed = [];
+  const layer = port.imagery.add({
+    kind: 'xyz',
+    url: url('relief'),
+    tileSize: 512,
+    maxLevel: 15,
+    fetchTile: async ({ tile }) => {
+      asked.push({ ...tile });
+      return tile.level > 12
+        ? { missing: true }
+        : { bytes: new ArrayBuffer(0) };
+    },
+    tileTransform: async (tile) => {
+      transformed.push({ ...tile });
+      return new Bitmap();
+    },
+  });
+  t.after(() => layer.remove());
+  const provider = tileset.imageryLayers.get(0).imageryProvider;
+  const image = await provider.requestImage(12083, 6889, 14);
+  assert.deepEqual(asked, [
+    { x: 12083, y: 6889, level: 14 },
+    { x: 6041, y: 3444, level: 13 },
+    { x: 3020, y: 1722, level: 12 },
+  ]);
+  assert.deepEqual(transformed, [{ x: 3020, y: 1722, level: 12 }]);
+  assert.deepEqual(crops, [[384, 128, 128, 128, 0, 0, 512, 512]]);
+  assert.equal(image.closed, false, 'the renderer owns the returned tile');
+  assert.ok(
+    bitmaps
+      .filter((bitmap) => bitmap !== image)
+      .every((bitmap) => bitmap.closed),
+    'temporary parent and transformation bitmaps are released',
+  );
+
+  asked.length = 0;
+  crops.length = 0;
+  const native = await provider.requestImage(3020, 1722, 12);
+  assert.equal(native.closed, false);
+  assert.equal(asked.length, 1, 'available native imagery is used directly');
+  assert.equal(crops.length, 0);
+
+  scene.globe.show = true;
+  tick();
+  asked.length = 0;
+  await assert.rejects(provider.requestImage(12083, 6889, 14), {
+    name: 'MissingTile',
+  });
+  assert.deepEqual(asked, [{ x: 12083, y: 6889, level: 14 }]);
+});
+
+test('Google 3D overlay fallback handles HTTP absence but preserves service and transform errors', async (t) => {
+  const { port, tileset, Bitmap } = parentImageryFixture(t);
+  const layer = port.imagery.add({
+    kind: 'xyz',
+    url: url('relief'),
+    minLevel: 1,
+  });
+  t.after(() => layer.remove());
+  const provider = tileset.imageryLayers.get(0).imageryProvider;
+  const asked = [];
+  const statuses = [404, 'defer', 410, null];
+  t.mock.method(
+    Object.getPrototypeOf(provider),
+    'requestImage',
+    (x, y, level) => {
+      asked.push(level);
+      const statusCode = statuses.shift();
+      if (statusCode === 'defer') return undefined;
+      return statusCode
+        ? Promise.reject(new Cesium.RequestErrorEvent(statusCode))
+        : Promise.resolve(new Bitmap());
+    },
+  );
+  await provider.requestImage(7, 5, 3);
+  assert.deepEqual(asked, [3, 2, 2, 1], 'deferred ancestors are asked again');
+  asked.length = 0;
+  statuses.push(404, 404, 404);
+  await assert.rejects(provider.requestImage(7, 5, 3), { statusCode: 404 });
+  assert.deepEqual(
+    asked,
+    [3, 2, 1],
+    'never fetches below the provider minimum',
+  );
+  for (const statusCode of [401, 403, 429, 503]) {
+    asked.length = 0;
+    statuses.length = 0;
+    statuses.push(statusCode);
+    await assert.rejects(provider.requestImage(7, 5, 3), { statusCode });
+    assert.deepEqual(asked, [3], 'service failures are not missing imagery');
+  }
+  statuses.length = 0;
+  statuses.push(404, 503);
+  asked.length = 0;
+  await assert.rejects(provider.requestImage(7, 5, 3), { statusCode: 503 });
+  assert.deepEqual(
+    asked,
+    [3, 2],
+    'an ancestor service failure also propagates',
+  );
+
+  const transformError = new Error('Relief decoding failed');
+  const broken = port.imagery.add({
+    kind: 'xyz',
+    url: url('broken'),
+    fetchTile: async ({ tile }) =>
+      tile.level === 3 ? { missing: true } : { bytes: new ArrayBuffer(0) },
+    tileTransform: () => {
+      throw transformError;
+    },
+  });
+  t.after(() => broken.remove());
+  await assert.rejects(
+    tileset.imageryLayers.get(1).imageryProvider.requestImage(7, 5, 3),
+    (error) => error === transformError,
+  );
+});
+
+test('removing a Google 3D overlay aborts parent fallback and releases its request budget', async (t) => {
+  const { port, tileset } = parentImageryFixture(t);
+  let parentSignal;
+  let parentStarted;
+  const started = new Promise((resolve) => (parentStarted = resolve));
+  const layer = port.imagery.add({
+    kind: 'xyz',
+    url: url('relief'),
+    maxConcurrentRequests: 1,
+    fetchTile: async ({ tile, signal }) => {
+      if (tile.level === 14) return { missing: true };
+      parentSignal = signal;
+      parentStarted();
+      return new Promise((_resolve, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason), {
+          once: true,
+        }),
+      );
+    },
+  });
+  const provider = tileset.imageryLayers.get(0).imageryProvider;
+  const request = new Cesium.Request();
+  const pending = provider.requestImage(12083, 6889, 14, request);
+  const rejected = assert.rejects(pending, { name: 'AbortError' });
+  await started;
+  assert.equal(provider.requestImage(12084, 6889, 14), undefined);
+  layer.remove();
+  await rejected;
+  assert.equal(parentSignal.aborted, true);
+  assert.equal(request.cancelled, true);
+  assert.equal(request.state, Cesium.RequestState.CANCELLED);
+});
+
 test('the sky reads the scene and writes through, keeping the rest', () => {
   const { scene, port } = setup();
   const before = port.sky.get();

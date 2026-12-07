@@ -36,7 +36,7 @@ test('catalogs construct distinct retained layers and weather clocks', async (t)
     signal: b.signal,
     surface: fixtureSurface(b.signal),
   });
-  assert.equal(first.layers.length, 22);
+  assert.equal(first.layers.length, 21);
   for (const id of [
     'flights',
     'military',
@@ -77,6 +77,7 @@ test('catalogs construct distinct retained layers and weather clocks', async (t)
       '2026-09-21T12:00:00.000Z',
     );
   assert.equal(first.get('fire-perimeters'), undefined);
+  assert.equal(first.get('shipwrecks'), undefined);
   assert.equal(first.get('weather-lightning'), undefined);
   assert.ok(first.get('gnss-integrity'));
   assert.ok(first.get('s2-ghostmaps'));
@@ -172,7 +173,7 @@ test('Mapillary can be omitted or replaced without changing catalog membership',
     surface: fixtureSurface(lifetime.signal),
   };
   const catalog = createApplicationCatalog(options);
-  assert.equal(catalog.layers.length, 22);
+  assert.equal(catalog.layers.length, 21);
   assert.deepEqual(catalog.get('street-level').providerIds, []);
   assert.equal(
     catalogControlServices(catalog).streetLevelLayer,

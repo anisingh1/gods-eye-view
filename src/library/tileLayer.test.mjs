@@ -38,7 +38,7 @@ const xyz = (url, zOrder) => ({
   ...(zOrder ? { zOrder } : {}),
 });
 
-test('terrain relief exposes its exact elevation colours as a map legend, not a layer-panel legend', async (t) => {
+test('terrain relief uses proportional colour bands and regular metre ticks, not a layer-panel legend', async (t) => {
   const { viewer, globe } = globeViewer(t);
   const layer = createLibraryTileLayer(
     entryWithoutOutline('mapterhorn-terrain'),
@@ -49,15 +49,33 @@ test('terrain relief exposes its exact elevation colours as a map legend, not a 
   const controls = layer.getRowControls();
   assert.equal(controls.legend, undefined);
   assert.equal(controls.mapLegend.kind, 'elevation');
-  assert.equal(controls.mapLegend.stops.length, 6);
-  assert.deepEqual(controls.mapLegend.stops[0], {
-    label: 'Below 250 m',
-    color: '#fee1d6',
-  });
-  assert.deepEqual(controls.mapLegend.stops.at(-1), {
-    label: '3,000 m and above',
-    color: '#983709',
-  });
+  const { stops, ticks } = controls.mapLegend;
+  assert.equal(controls.mapLegend.categorical, false);
+  assert.equal(controls.mapLegend.units, 'm');
+  const colorAt = (metres) =>
+    stops.findLast((stop) => stop.at <= metres / 4000).color;
+  for (const [metres, color] of [
+    [0, '#fee1d6'],
+    [249, '#fee1d6'],
+    [250, '#ffbca3'],
+    [499, '#ffbca3'],
+    [500, '#f6936f'],
+    [999, '#f6936f'],
+    [1000, '#e46d40'],
+    [1999, '#e46d40'],
+    [2000, '#c24e1d'],
+    [2999, '#c24e1d'],
+    [3000, '#983709'],
+    [4000, '#983709'],
+  ])
+    assert.equal(colorAt(metres), color, `colour at ${metres} m`);
+  assert.deepEqual(ticks, [
+    { label: '0', at: 0 },
+    { label: '1000', at: 0.25 },
+    { label: '2000', at: 0.5 },
+    { label: '3000', at: 0.75 },
+    { label: '4000+', at: 1 },
+  ]);
   assert.equal(typeof globe.layers[0].spec.tileTransform, 'function');
   await layer.destroy();
   const entry = libraryEntry('mapterhorn-terrain');
@@ -73,7 +91,7 @@ test('terrain relief exposes its exact elevation colours as a map legend, not a 
     outlined.getRowControls().legend.map((stop) => stop.label),
     ['Coverage outline'],
   );
-  assert.equal(outlined.getRowControls().mapLegend.stops.length, 6);
+  assert.deepEqual(outlined.getRowControls().mapLegend.stops, stops);
 });
 
 test('aerial imagery drapes above every other imagery layer', async (t) => {

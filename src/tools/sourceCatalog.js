@@ -194,7 +194,6 @@ export const SOURCE_READS = Object.freeze({
   's2-ghostmaps': {
     catalog: operation('/api/ghostmaps/catalog'),
   },
-  shipwrecks: { snapshot: operation('/api/shipwrecks') },
   news: {
     hotspots: operation('/api/news/hotspots', { hours: integer(1, 24) }),
     feed: operation('/api/news/feed', {
@@ -228,11 +227,7 @@ export const SOURCE_READS = Object.freeze({
       {
         product: {
           type: 'string',
-          enum: [
-            'radar',
-            'clouds',
-            'clouds-eumetsat',
-          ],
+          enum: ['radar', 'clouds', 'clouds-eumetsat'],
         },
       },
       ['product'],
@@ -242,11 +237,7 @@ export const SOURCE_READS = Object.freeze({
       {
         product: {
           type: 'string',
-          enum: [
-            'radar',
-            'clouds',
-            'clouds-eumetsat',
-          ],
+          enum: ['radar', 'clouds', 'clouds-eumetsat'],
         },
         time: { type: 'string', minLength: 24, maxLength: 24 },
       },
@@ -319,7 +310,6 @@ export const DATA_SOURCE_CATALOG = Object.freeze(
     ['wildlife-sightings', [], ['read_data_source']],
     ['gnss-integrity', ['gnss-integrity'], ['read_data_source']],
     ['s2-ghostmaps', ['s2-ghostmaps'], ['read_data_source']],
-    ['shipwrecks', ['shipwrecks'], ['read_data_source']],
     ['news', ['news'], ['read_data_source']],
     ['transit', ['transit'], ['get_transit_vehicles']],
     ['rail', ['rail'], ['read_data_source']],

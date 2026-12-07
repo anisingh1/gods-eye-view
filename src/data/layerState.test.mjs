@@ -130,8 +130,8 @@ function encode(state) {
 
 test('production registry is exact, canonical, and rejects incomplete contracts', async () => {
   assert.equal(validateLayerStateRegistry(), true);
-  assert.equal(REGISTERED_LAYER_IDS.length, 21);
-  assert.equal(new Set(REGISTERED_LAYER_IDS).size, 21);
+  assert.equal(REGISTERED_LAYER_IDS.length, 20);
+  assert.equal(new Set(REGISTERED_LAYER_IDS).size, 20);
   assert.ok(REGISTERED_LAYER_IDS.includes('transit'));
   assert.deepEqual(REGISTERED_LAYER_IDS, [...REGISTERED_LAYER_IDS].sort());
   assert.deepEqual(LEGACY_LAYER_STATE_TOKENS, {
@@ -912,6 +912,18 @@ test('the recent-imagery split is share-link only: never stored locally, and a s
     parseStoredLayerState(previous).options['recent-imagery'].split,
     50,
   );
+});
+
+test('retired shipwreck state is discarded without reusing its published token', () => {
+  const state = normalizeLayerState({
+    enabledLayerIds: ['shipwrecks', 'air-quality'],
+    options: { shipwrecks: { period: [1900, 1945] } },
+  });
+  assert.deepEqual(state.enabledLayerIds, ['air-quality']);
+  assert.equal(state.options.shipwrecks, undefined);
+  assert.equal(LAYER_STATE_TOKEN_RESERVATIONS.shipwrecks, '01');
+  assert.equal(REGISTERED_LAYER_IDS.includes('shipwrecks'), false);
+  assert.equal(decodeLayerStateParams(new URLSearchParams('v=2&l=01')), null);
 });
 
 test('retired wildlife state is discarded without reusing its published token', () => {

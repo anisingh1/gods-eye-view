@@ -544,8 +544,6 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     disposition: 'enabled-only',
   }),
 
-  Object.freeze({ id: 'shipwrecks', token: '01', disposition: 'enabled-only' }),
-
   Object.freeze({
     id: 'street-level',
     token: '0',

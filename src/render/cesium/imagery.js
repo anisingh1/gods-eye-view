@@ -280,6 +280,49 @@ function guarded(run) {
   }
 }
 
+const missingImage = (error) =>
+  error instanceof MissingTile ||
+  [404, 410].includes(error?.statusCode ?? error?.status);
+
+/** Crop an ancestor's finished imagery, not its encoded elevation pixels. */
+async function cropParentImage(image, parent, tile) {
+  const upright = isBitmap(image)
+    ? await createImageBitmap(image, {
+        ...FLIPPED,
+        premultiplyAlpha: 'none',
+        colorSpaceConversion: 'default',
+      })
+    : image;
+  try {
+    const scale = 2 ** (tile.level - parent.level);
+    const width = image.width / scale;
+    const height = image.height / scale;
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    canvas
+      .getContext('2d')
+      .drawImage(
+        upright,
+        (tile.x - parent.x * scale) * width,
+        (tile.y - parent.y * scale) * height,
+        width,
+        height,
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+      );
+    return await createImageBitmap(canvas, {
+      ...FLIPPED,
+      premultiplyAlpha: 'none',
+      colorSpaceConversion: 'default',
+    });
+  } finally {
+    if (upright !== image) upright.close();
+  }
+}
+
 /**
  * The provider with the spec's hooks and the port's accounting on its tile
  * requests: `admit` decides first, an issued request goes through
@@ -360,6 +403,90 @@ export function hookProvider(provider, spec, ctx) {
     }
   }
 
+  // The globe retains parent imagery itself; Cesium's model draping does not.
+  async function parentImage(tile, request, error) {
+    if (!missingImage(error) || tile.level <= (provider.minimumLevel ?? 0))
+      throw error;
+    const controller = new AbortController();
+    ctx.signals.add(controller);
+    const previousCancel = request?.cancel;
+    let parentRequest;
+    const abort = () => {
+      parentRequest?.cancel();
+    };
+    controller.signal.addEventListener('abort', abort);
+    const cancel = () => {
+      previousCancel.call(request);
+      request.state = Cesium.RequestState.CANCELLED;
+      controller.abort();
+    };
+    if (previousCancel) request.cancel = cancel;
+    const parent = { ...tile };
+    try {
+      if (request?.cancelled) controller.abort();
+      while (parent.level > (provider.minimumLevel ?? 0)) {
+        controller.signal.throwIfAborted();
+        parent.x = Math.floor(parent.x / 2);
+        parent.y = Math.floor(parent.y / 2);
+        parent.level -= 1;
+        parentRequest = new Cesium.Request({
+          throttle: false,
+          throttleByServer: true,
+          type: Cesium.RequestType.IMAGERY,
+          priority: request?.priority,
+        });
+        let image;
+        try {
+          let answer;
+          do {
+            controller.signal.throwIfAborted();
+            answer = spec.fetchTile
+              ? fetchVia(parent, parentRequest)
+              : guarded(() =>
+                  provider.requestImage(
+                    parent.x,
+                    parent.y,
+                    parent.level,
+                    parentRequest,
+                  ),
+                );
+            if (!answer) await ctx.laterFrame();
+          } while (!answer);
+          try {
+            image = await answer;
+          } catch (parentError) {
+            if (!missingImage(parentError)) throw parentError;
+            continue;
+          }
+          controller.signal.throwIfAborted();
+          if (spec.tileTransform) {
+            const raw = image;
+            image = undefined;
+            try {
+              image = await transformTile(spec, parent, raw);
+            } finally {
+              if (isBitmap(raw)) raw.close();
+            }
+          }
+          controller.signal.throwIfAborted();
+          const cropped = await cropParentImage(image, parent, tile);
+          if (controller.signal.aborted) {
+            cropped.close();
+            controller.signal.throwIfAborted();
+          }
+          return cropped;
+        } finally {
+          if (isBitmap(image)) image.close();
+        }
+      }
+      throw error;
+    } finally {
+      if (request?.cancel === cancel) request.cancel = previousCancel;
+      controller.signal.removeEventListener('abort', abort);
+      ctx.signals.delete(controller);
+    }
+  }
+
   return withTileRequestHook(provider, {
     requestImage({ x, y, level, request }, ask) {
       const tile = { x, y, level };
@@ -387,9 +514,14 @@ export function hookProvider(provider, spec, ctx) {
         inFlight += 1;
         ctx.started();
         if (request) ctx.requests?.add(request);
-        let result = Promise.resolve(started);
-        if (spec.tileTransform)
-          result = result.then((image) => transformTile(spec, tile, image));
+        const transform = (image) =>
+          spec.tileTransform ? transformTile(spec, tile, image) : image;
+        const result = Promise.resolve(started).then(
+          transform,
+          spec.kind === 'xyz' && ctx.useParentFallback?.()
+            ? (error) => parentImage(tile, request, error)
+            : undefined,
+        );
         return result.finally(() => {
           inFlight -= 1;
           if (request) ctx.requests?.delete(request);
@@ -591,6 +723,10 @@ export function createCesiumImagery(
       retrySoon,
       laterFrame,
       signals,
+      useParentFallback: () =>
+        !record.removed &&
+        record.host !== null &&
+        record.host !== globeCollection(),
     };
     const record = {
       spec: { ...spec },

@@ -15,6 +15,8 @@ import ProviderSettingsView from './views/ProviderSettingsView.vue';
 import { keySetupStatus } from '../keySetupCore.mjs';
 import { setLocale } from '../i18n/index.js';
 import { createAirQualityLayer } from '../layers/airQuality/index.js';
+import { createLibraryTileLayer } from '../library/layers.js';
+import { LIBRARY_ENTRIES } from '../library/catalog.js';
 
 const STATUS = Object.freeze({
   total: 3,
@@ -97,24 +99,35 @@ async function fixture(t, { status = STATUS, respond = null } = {}) {
   return { $, text, store, setup, requests, toolbar, pinia };
 }
 
-test('elevation legends occupy the corner stack and disappear when their layer is removed', async (t) => {
+test('terrain shows one colour bar with regular elevation ticks and disappears when removed', async (t) => {
   const { $, pinia } = await fixture(t, { status: null });
   const elevation = useMapLegendsStore(pinia);
+  const entry = LIBRARY_ENTRIES.find(({ id }) => id === 'mapterhorn-terrain');
+  const layer = createLibraryTileLayer(entry, {
+    source: { tileTemplate: (entry) => entry.source.url },
+  });
   elevation.publish([
     {
       id: 'library:mapterhorn-terrain',
-      kind: 'elevation',
-      title: 'Global terrain shaded relief (Mapterhorn)',
-      stops: [
-        { label: 'Below 250 m', color: '#fee1d6' },
-        { label: '3,000 m and above', color: '#983709' },
-      ],
+      ...layer.getRowControls().mapLegend,
     },
   ]);
   await nextTick();
   assert.equal($('.elevation-legend').parentElement, $('#map-legends'));
-  assert.match($('.elevation-legend').textContent, /Below 250 m/);
-  assert.equal($('.elevation-legend-color').style.background, '#fee1d6');
+  const legend = $('.elevation-legend');
+  assert.equal(legend.querySelectorAll('.map-legend-ramp').length, 1);
+  assert.equal(legend.querySelector('.map-legend-step'), null);
+  assert.match($('.map-legend-ramp').style.background, /linear-gradient/);
+  const ticks = [...legend.querySelectorAll('.map-legend-tick')];
+  assert.deepEqual(
+    ticks.map((tick) => tick.textContent),
+    ['0', '1000', '2000', '3000', '4000+'],
+  );
+  assert.deepEqual(
+    ticks.map((tick) => tick.style.left),
+    ['0%', '25%', '50%', '75%', '100%'],
+  );
+  assert.equal($('.map-legend-units').textContent, 'm');
   elevation.publish([]);
   await nextTick();
   assert.equal($('.elevation-legend'), null);

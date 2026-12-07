@@ -69,7 +69,7 @@ not basemaps or labels.
 
 MapTiler Streets loads the Streets v4 vector style and tiles, with MapTiler's
 text, POI symbols and road shields removed in the app. A lazy MapLibre renderer
-paints the remaining cartography into 256px globe tiles through zoom 20, so it
+paints the remaining cartography into 256px globe tiles through zoom 22, so it
 still follows terrain and tilted views. One offscreen WebGL map paints aligned
 4x4 groups in a single 1024px render, then crops each 256px tile without changing
 its zoom/style scale (world levels 0/1 stay 256/512px). Up to sixteen globe requests
@@ -110,6 +110,23 @@ sources. Old TomTom basemap selections use the existing unavailable-source
 fallback; compact share code 6 remains reserved and is never reassigned.
 
 ## Tilted basemap detail
+
+Globe basemaps target one-pixel screen-space error and retain up to 256 terrain
+tiles in their reuse cache (visible tiles can exceed this target). Google 3D
+uses an eight-pixel geometry error target, requests detail during camera
+movement rather than culling those requests, and does not defer peripheral
+requests until movement stops. All Google acquisition routes share these
+settings and retain their existing device-specific memory budgets. Parent
+tiles remain eligible while detail loads; this improves refinement and reuse,
+but cannot add detail beyond the source imagery's resolution or prevent an
+upstream outage. MapTiler rerenders its vectors through XYZ zoom 22 (MapLibre
+zoom 21), rather than stretching its old zoom-20 raster tiles at close range.
+
+Inward pixel-mode scroll and trackpad-pinch gestures below 100 km are capped
+at 40 relayed pixels instead of 540, so a large amplified step is less likely
+to outrun terrain loading and put the camera briefly below newly arriving
+ground. Small gestures, fast zoom-out and zooming from space retain their
+existing behavior. Cesium's terrain/building collision detection stays enabled.
 
 The application requests finer globe detail as the camera tilts away from
 straight down, including while panning and zooming. The globe's screen-space
@@ -453,49 +470,6 @@ across the antimeridian, so they cannot use the strict ±180 check as-is, and
 `src/sources/adsbRecords.js` and `server/providers/common/geo.js` keep their own
 implementations.
 
-## Shipwrecks — EMODnet and Wikidata
-
-The Events group includes **Shipwrecks** (`shipwrecks`, share-link token `01`),
-off by default. `/api/shipwrecks` downloads EMODnet Human Activities'
-`emodnet:heritageshipwrecks` WFS layer (about 7,000 wrecks in European waters
-compiled from SHOM, Ireland's National Monuments Service, Historic England and
-the Oxford Roman Economy Project; CC BY 4.0) and a Wikidata SPARQL query for
-shipwreck items with a coordinate and at least one Wikipedia article (about
-1,450 worldwide; CC0). A source that answered well is asked again after 24 hours;
-one that failed is asked again after 15 minutes. Each source keeps its own last
-good records: a source that fails, answers with nothing usable, or answers with
-less than half of its last good set keeps serving its earlier records as stale
-for up to seven days, and never removes the other source's wrecks. When the
-page cannot refresh, the wrecks it shows are marked stale, and it removes them
-once even the newest source is past seven days, counted from the ages the
-proxy reported (so the page and server clocks are never compared; a wreck
-both sources list is one record, so nothing is removed per source). EMODnet rows the portal took from
-wrecksite.eu are skipped (that site is not openly licensed). A Wikidata wreck
-with the same name within 3 km of an EMODnet wreck is merged into one record
-that keeps the article link and takes EMODnet's year, sinking text, depth and
-position accuracy. Only ship columns are read: EMODnet's long histories
-(`ship_char`, `obj_desc`) are not. Sinking, cargo and description text that
-refers to a person by a title or role (Mr, captain, master, owner, crew,
-"reported by", …) is dropped whole by a keyword filter; a bare name with no
-such word can still pass. Deaths appear only as a Wikidata count.
-
-The globe draws a round marker with a hull and mast per wreck, all in one
-billboard collection, ground-clamped with the depth test off and the horizon
-cull GhostMaps uses, sized by deaths (a bigger toll draws on top) and coloured
-by era (a legend in the map's corner stack): before 1900 (ancient wrecks dated only by
-period count here), 1900–1945, after 1945, and date unknown. A period filter
-under the row picks a start year and an end year side by side (two pickers
-over the years that have a wreck; a reversed pair is stored swapped); undated
-wrecks show only when every year is selected. The filter is session-only (not
-in the share link). Clicking a marker opens a `stateless` card: deaths and
-survivors first, then the sinking date or year (or the archaeological dating)
-and waters, vessel type, what happened, least depth and its quality, how well
-the position is known, period notes or the Wikidata description, cargo or
-finds, protected status and source.
-Clicking the card opens the Wikipedia article (else the Wikidata item), the
-wreck's own web page when EMODnet lists one, else EMODnet's portal. Voice does
-not toggle this layer yet (prompt budget).
-
 ## Data Library
 
 DATA LAYERS keeps its curated core layers; everything else lives in the Data
@@ -516,7 +490,16 @@ formats no longer represented by a shipped offering. Sources may use browser-dir
 or proxied delivery, bounded acquisition, provider attribution and optional
 categorical palettes. Dataset cards retain labels, details and per-feature colours.
 Mapterhorn's global Terrarium tiles decode to shaded relief with an elevation
-legend in metres; tile entries drape on the globe or photorealistic 3D tiles.
+legend in metres: one horizontal colour bar with proportional elevation bands
+and ticks every 1,000 m from 0 to 4,000+ m. The existing terrain colours and
+elevation classes are unchanged. Tile entries drape on the globe or photorealistic
+3D tiles.
+When an XYZ overlay draped on Google 3D has no finer tile (HTTP 404/410 or an
+explicit missing-tile answer), the renderer crops the nearest available parent
+tile instead of dropping the overlay. Elevation decoding and hillshading happen
+at the parent's native resolution before cropping. This retains coverage when
+zoomed in without inventing finer elevation detail; access, network and service
+errors still propagate. Globe overlays keep Cesium's existing parent fallback.
 
 Entries register their layer only when a viewer adds them, after the core
 catalog is sealed: `LayerLifecycle.registerLibraryLayer` accepts only ids in
@@ -1109,7 +1092,7 @@ are independent of the shared Cesium clock.
 
 Weather also offers default-off global cyclone advisories. Layer colour indexes
 share the scrollable corner legend stack: Wind, Rain, Air Quality, cyclone
-geometry, Active Fires, GNSS Integrity, Rail, Shipwrecks and library palettes.
+geometry, Active Fires, GNSS Integrity, Rail and library palettes.
 Descriptors own colours, labels, counts and units. Settings and data lists stay
 in their panels. Legends remain visible for retained partial, stale, fallback
 or degraded data and hide for unavailable or initial-loading layers.
@@ -2950,7 +2933,6 @@ its criteria cannot be silently ignored.
 | Wind 🌬                               | NOAA GFS 10 m wind (keyless, 0.25°→1° grid; animated particles)                                                                                                                                                                                                                  | `src/data/wind.js`                                                                                                           | `/api/wind`                                                                                                                  | 1 h (forecast cycle)                                                                                               |
 | GNSS Integrity 📡 (`gnss-integrity`) | adsb.lol point snapshot, low navigation accuracy binned per H3 res-4 hexagon (GEV NIC/NACp threshold + gpsjam.org grid, formula and bands, keyless, ODbL)                                                                                                                        | `src/layers/gnss/`                                                                                                           | `/api/gnss-integrity`                                                                                                        | camera-driven (600 ms debounce, minimum 2.5 s between reads) + 60s poll (server cache 60 s; 30 min rolling window) |
 | S2 GhostMaps 👻 (`s2-ghostmaps`)     | S2 Underground's public GhostMaps repository on GitHub (KMZ intel products, keyless, CC BY-NC-SA 4.0)                                                                                                                                                                            | `src/layers/ghostMaps/` via `src/app/layers/ghostMaps.js`                                                                    | `/api/ghostmaps/catalog`, `/api/ghostmaps/events` (server-sent events), `/api/ghostmaps/file/{product}`                      | branch head checked every 15 s; new commits pushed to the page; 5 min catalog backstop                             |
-| Shipwrecks ⚓ (`shipwrecks`)         | EMODnet Human Activities heritage shipwrecks (European waters, keyless WFS, CC BY 4.0) and Wikidata (notable wrecks worldwide, keyless, CC0)                                                                                                                                     | `src/layers/shipwrecks/` via `src/app/layers/shipwrecks.js`                                                                  | `/api/shipwrecks`                                                                                                            | 6 h page check; server refresh once a day (stale-on-error up to 7 days)                                            |
 | News ◆ (`news`)                      | The last 24 h of reports in two sections, Conflicts and Local, with hotspots, outlines and disputed areas: from a news server (`GEV_NEWS_ORIGIN`), else Core's own reading of GDELT 2.0 events (no key), Liveuamap (`LIVEUAMAP_API_KEY`) and World News API (`WORLDNEWSAPI_KEY`) | `src/layers/news/`; panel `src/ui/newsPanel.js`, `src/ui/news/`; server `server/providers/news.js`, `server/providers/news/` | `/api/news/hotspots`, `/api/news/feed`, `/api/news/outline` (forwarded to `GEV_NEWS_ORIGIN` when set, else answered by Core) | 2 min map refresh; Local re-read when the camera settles 0.8 s in a new half-degree cell below 3,000 km            |
 
 GNSS Integrity samples a 250 nm circle around the Earth point under the screen
@@ -5449,7 +5431,7 @@ the credits line is not shown or its list is empty, if Cesium's code is
 requested (the one stylesheet `vite-plugin-cesium` links
 into every page is reported), on any page or console error, or if a data
 layer (transit, traffic,
-weather radar and satellite imagery, wind, FIRMS, shipwrecks,
+weather radar and satellite imagery, wind, FIRMS,
 news) fails to turn on or off. A
 feed's failed response (no key, no network) is reported, not failed;
 `--strict` also fails a layer that drew nothing, and `--all-capabilities`

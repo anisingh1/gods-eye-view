@@ -1,7 +1,7 @@
 <script setup>
 import UiSelect from '../kit/UiSelect.js';
 
-// A row's start and end pickers on one line (e.g. the Shipwrecks period).
+// A row's start and end pickers on one line.
 // Both ends share one option list; `onSelect` reports which end moved
 // ('from' or 'to') and the chosen option value. The owner repaints the row
 // on a later frame and may reorder the ends (a start picked after the end

@@ -1793,16 +1793,14 @@ test('sprite layers stack rail on top, all under a set at the default order', ()
   // Made before every sprite set, and again after them.
   const highlight = draw.points({ id: 'highlight' });
   highlight.set([dot]);
-  const sets = ['rail', 'shipwrecks', 'transit-motion', 'transit'].map(
-    (layerId) => {
-      const set = draw.points({
-        id: layerId,
-        drawOrder: spriteDrawOrder(layerId),
-      });
-      set.set([dot]);
-      return set;
-    },
-  );
+  const sets = ['rail', 'firms', 'transit-motion', 'transit'].map((layerId) => {
+    const set = draw.points({
+      id: layerId,
+      drawOrder: spriteDrawOrder(layerId),
+    });
+    set.set([dot]);
+    return set;
+  });
   const endpoint = draw.points({ id: 'endpoint' });
   endpoint.set([dot]);
   const order = [];
@@ -1816,9 +1814,9 @@ test('sprite layers stack rail on top, all under a set at the default order', ()
     'rail',
     'transit-motion',
     'transit',
-    'shipwrecks',
+    'firms',
   ]);
-  // Raised above rail in place, Shipwrecks keeps every other set's slot.
+  // Raised above rail in place, FIRMS keeps every other set's slot.
   sets[1].setOptions({ drawOrder: spriteDrawOrder('rail') + 0.5 });
   const after = [];
   for (let i = 0; i < scene.primitives.length; i++) {
@@ -1827,7 +1825,7 @@ test('sprite layers stack rail on top, all under a set at the default order', ()
   assert.deepEqual(after, [
     'highlight',
     'endpoint',
-    'shipwrecks',
+    'firms',
     'rail',
     'transit-motion',
     'transit',

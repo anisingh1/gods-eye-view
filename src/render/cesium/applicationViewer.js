@@ -128,6 +128,8 @@ export function createApplicationViewer({
     // render loop. See app/atmosphereCompat.js.
     applyModelAtmosphereWorkaround(viewer.scene);
     viewer.scene.globe.show = false;
+    viewer.scene.globe.maximumScreenSpaceError = 1;
+    viewer.scene.globe.tileCacheSize = 256;
     viewer.scene.skyAtmosphere.show = true;
     viewer.scene.skyAtmosphere.atmosphereLightIntensity = 18;
     viewer.scene.skyAtmosphere.saturationShift = -0.12;
