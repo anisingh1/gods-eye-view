@@ -113,15 +113,6 @@ const PANEL_ALIASES = new Map([
   ['drawing', 'utilities-panel'],
   ['import', 'utilities-panel'],
   ['import files', 'utilities-panel'],
-  ['authoring', 'scene-panel'],
-  ['scenes', 'scene-panel'],
-  ['scene', 'scene-panel'],
-
-  ['map stack', 'pp-toggles'],
-  ['stack', 'pp-toggles'],
-  ['basemap', 'pp-toggles'],
-  ['map sources', 'pp-toggles'],
-  ['sources', 'pp-toggles'],
   ['weather', 'weather-panel'],
   ['weather panel', 'weather-panel'],
   ['recent imagery', 'recent-imagery-panel'],
@@ -130,15 +121,13 @@ const PANEL_ALIASES = new Map([
 
 const PANEL_IDS = new Set([
   'data-panel',
-
   'radio-panel',
-  'global-context-panel',
-
   'utilities-panel',
-  'scene-panel',
-  'pp-toggles',
+  'global-context-panel',
   'weather-panel',
   'recent-imagery-panel',
+  'voice-settings',
+  'voice-preview',
   'provider-settings',
 ]);
 
@@ -156,9 +145,9 @@ const CITY_ALIASES = new Map([
 ]);
 
 // Basemap stack vocabulary. Switching requires an explicit stack name
-// ("Bing aerial", "road map", "OSM", "Google 3D").
+// ("Esri satellite", "road map", "Google 3D").
 //
-// Road phrasings resolve to OSM, the one shipped road basemap. Every alias
+// Generic road phrasings select MapTiler; named street providers select their maps. Every alias
 // must name a live `MAP_STACKS` id: an alias for a retired stack would resolve
 // cleanly and then fail at the controller with "Unknown map stack", which reads
 // to the operator as a broken command rather than a retired source.
@@ -168,22 +157,16 @@ const STACK_ALIASES = new Map([
   ['google', 'photoreal'],
   ['3d', 'photoreal'],
   ['photorealistic', 'photoreal'],
-  ['bing-aerial', 'bing-aerial'],
-  ['bing aerial', 'bing-aerial'],
-  ['bing-labels', 'bing-labels'],
-  ['bing labels', 'bing-labels'],
-  ['labels', 'bing-labels'],
-  ['aerial with labels', 'bing-labels'],
   ['esri-imagery', 'esri-imagery'],
   ['esri', 'esri-imagery'],
   ['esri imagery', 'esri-imagery'],
   ['esri satellite', 'esri-imagery'],
-  ['osm', 'osm'],
-  ['openstreetmap', 'osm'],
-  ['open street map', 'osm'],
-  ['road', 'osm'],
-  ['roads', 'osm'],
-  ['road map', 'osm'],
+  ['maptiler-streets', 'maptiler-streets'],
+  ['maptiler', 'maptiler-streets'],
+  ['maptiler streets', 'maptiler-streets'],
+  ['road', 'maptiler-streets'],
+  ['roads', 'maptiler-streets'],
+  ['road map', 'maptiler-streets'],
 ]);
 
 /** Change one layer's visibility as a tracked intent; resolves with the manager's result and the settled intent. */
@@ -227,7 +210,6 @@ export function createGevActionRunner({
   viewer,
   styleManager,
   dataManager,
-  sceneDirector = null,
   annotations = null,
   placeSearch = unavailablePlaceSearch,
   floorServices = defaultFloorServices,
@@ -571,7 +553,7 @@ export function createGevActionRunner({
         const settings = useProviderSettingsStore(applicationPinia());
         const concealed =
           open &&
-          ['recording-mode', 'scene-playback-mode'].some((mode) =>
+          ['recording-mode'].some((mode) =>
             doc?.body?.classList?.contains(mode),
           );
         if (concealed || settings.view?.ready !== true || !settings.controls) {
@@ -977,27 +959,7 @@ export function createGevActionRunner({
     }
 
     if (name === 'get_current_view_state') {
-      return getCurrentViewState(
-        viewer,
-        styleManager,
-        dataManager,
-        sceneDirector,
-      );
-    }
-
-    if (name === 'set_detection') {
-      const result = styleManager.setDetection({
-        enabled: typeof args.enabled === 'boolean' ? args.enabled : undefined,
-        mode: typeof args.mode === 'string' ? args.mode : undefined,
-        densityPct: Number.isFinite(Number(args.densityPct))
-          ? Number(args.densityPct)
-          : undefined,
-        allocationStrategy:
-          typeof args.allocationStrategy === 'string'
-            ? args.allocationStrategy
-            : undefined,
-      });
-      return { action: 'set_detection', ...result };
+      return getCurrentViewState(viewer, styleManager, dataManager);
     }
 
     if (name === 'set_map_stack') {
@@ -1006,10 +968,6 @@ export function createGevActionRunner({
         throw new Error(`Unknown map stack: ${args.stack || 'missing'}`);
       const result = await styleManager.setMapStack(stackId);
       return { action: 'set_map_stack', requested: stackId, ...result };
-    }
-
-    if (name === 'control_scene') {
-      return controlScene(sceneDirector, args);
     }
 
     if (name === 'control_radio') {
@@ -1322,73 +1280,6 @@ export function normalizeStackId(value) {
     .toLowerCase();
   if (!raw) return null;
   return STACK_ALIASES.get(raw) || null;
-}
-
-/**
- * Voice scene playback control. Playback is fire-and-forget: startScene
- * sequences shots for minutes and must not block the realtime tool loop.
- */
-function controlScene(sceneDirector, args = {}) {
-  if (!sceneDirector) {
-    return {
-      ok: false,
-      action: 'control_scene',
-      error: 'Scene director unavailable',
-    };
-  }
-  const sceneAction = String(args.action || '').toLowerCase();
-
-  if (sceneAction === 'list') {
-    return {
-      ok: true,
-      action: 'control_scene',
-      scenes: sceneDirector.listScenes(),
-      ...sceneDirector.getPlaybackStatus(),
-    };
-  }
-  if (sceneAction === 'status') {
-    return {
-      ok: true,
-      action: 'control_scene',
-      ...sceneDirector.getPlaybackStatus(),
-    };
-  }
-  if (sceneAction === 'stop') {
-    sceneDirector.stopScene(msg('Stopped by voice'));
-    return { ok: true, action: 'control_scene', running: false };
-  }
-  if (sceneAction === 'next') {
-    sceneDirector.runNextScene();
-    return { ok: true, action: 'control_scene', advanced: true };
-  }
-  if (sceneAction === 'play') {
-    if (sceneDirector.running) {
-      return {
-        ok: false,
-        action: 'control_scene',
-        error: 'A scene is already running — stop it first',
-      };
-    }
-    const scene = args.sceneId
-      ? sceneDirector.findSceneByQuery(args.sceneId)
-      : sceneDirector.listScenes()[0] || null;
-    if (!scene) {
-      return {
-        ok: false,
-        action: 'control_scene',
-        error: `No scene matched "${args.sceneId || ''}"`,
-        scenes: sceneDirector.listScenes(),
-      };
-    }
-    void sceneDirector.startScene(scene.id, { single: true });
-    return {
-      ok: true,
-      action: 'control_scene',
-      playing: scene.title,
-      shots: scene.shots,
-    };
-  }
-  throw new Error(`Unknown scene action: ${args.action || 'missing'}`);
 }
 
 const RADIO_COUNTRY_CENTERS = new Map([
@@ -2768,6 +2659,7 @@ async function flyToRequestedLocation(
     onFlightEnd = null,
   } = {},
 ) {
+  const pitch = toDegrees(cameraOf(viewer).pose().pitch);
   const requestedRangeM = Number(args.rangeM);
   const rangeM = Number.isFinite(requestedRangeM)
     ? clampNumber(requestedRangeM, 100, 20000000, 900)
@@ -2789,19 +2681,28 @@ async function flyToRequestedLocation(
           settleArrival = resolve;
         })
       : null;
-  const arrivalHooks =
-    arrival || onFlightEnd
-      ? {
-          onComplete: () => {
-            settleArrival?.('arrived');
-            onFlightEnd?.('arrived');
+  const arrivalHooks = {
+    onComplete: () => {
+      const camera = cameraOf(viewer);
+      const pose = camera.pose();
+      const desiredPitch = toRadians(pitch);
+      // Target-relative orbit pitch differs slightly from the eye's local tilt.
+      if (Math.abs(pose.pitch - desiredPitch) > 1e-10)
+        camera.setView({
+          orientation: {
+            heading: pose.heading,
+            pitch: desiredPitch,
+            roll: pose.roll,
           },
-          onCancel: () => {
-            settleArrival?.('cancelled');
-            onFlightEnd?.('cancelled');
-          },
-        }
-      : {};
+        });
+      settleArrival?.('arrived');
+      onFlightEnd?.('arrived');
+    },
+    onCancel: () => {
+      settleArrival?.('cancelled');
+      onFlightEnd?.('cancelled');
+    },
+  };
   const afterArrival = async (result, label) => {
     if (!arrival || result?.ok !== true) return result;
     onProgress('fly', label);
@@ -2815,6 +2716,7 @@ async function flyToRequestedLocation(
   if (locationId) {
     const result = immediate(() =>
       flyToPresetLocation(viewer, locationId, {
+        pitch,
         ...(rangeM || args.viewMode === 'close'
           ? { range: rangeM || 250 }
           : { viewMode: 'overview' }),
@@ -2869,7 +2771,7 @@ async function flyToRequestedLocation(
       flyToPickedPlace(
         viewer,
         { lat: latitude, lon: longitude, ...picked },
-        { duration: 2.2, onStart: immediateOnStart, ...arrivalHooks },
+        { pitch, duration: 2.2, onStart: immediateOnStart, ...arrivalHooks },
       ),
     );
     if (result === false) return cancelled(label);
@@ -2888,7 +2790,7 @@ async function flyToRequestedLocation(
     const result = immediate(() =>
       flyToLandmark(viewer, latitude, longitude, {
         range: rangeM || 250,
-        pitch: -35,
+        pitch,
         heading: 0,
         buildingHeight: 0,
         duration: 2.2,
@@ -2919,6 +2821,7 @@ async function flyToRequestedLocation(
     if (poiMatch) {
       const result = immediate(() =>
         flyToPOI(viewer, poiMatch.cityId, poiMatch.index, {
+          pitch,
           duration: 2.2,
           onStart: immediateOnStart,
           ...arrivalHooks,
@@ -2945,6 +2848,7 @@ async function flyToRequestedLocation(
     onProgress('search', query);
     const managedDeferred = typeof reassertDeferred === 'function';
     const destination = await searchNavigation(viewer, query, {
+      pitch,
       placeSearch,
       signal,
       ...(rangeM ? { range: rangeM } : {}),
@@ -2988,17 +2892,11 @@ function normalizeLocationId(value) {
   return null;
 }
 
-function getCurrentViewState(
-  viewer,
-  styleManager,
-  dataManager,
-  sceneDirector = null,
-) {
+function getCurrentViewState(viewer, styleManager, dataManager) {
   return getWorldPacket({
     viewer,
     styleManager,
     dataManager,
-    sceneDirector,
   });
 }
 
@@ -3904,8 +3802,6 @@ function cleanText(value) {
 
 function layerTitle(layerId) {
   if (layerId === 'local-datacenters') return 'Datacenter';
-  if (layerId === 'local-dams') return 'Dam';
-  if (layerId === 'telegeography-submarine-cables') return 'Submarine Cable';
   if (layerId === 'local-firms') return 'Active Fire';
   return layerId || 'Entity';
 }

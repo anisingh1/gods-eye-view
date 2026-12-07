@@ -79,8 +79,8 @@ test('en: layer switch, distance and plan labels in English', () => {
   assert.equal(fly.display.lines[0].replace(/\s/g, ' '), 'Camera range 2.5 km');
   assert.equal(planStepLabel('get_entity_context', {}), 'Read the view');
   assert.equal(
-    planStepLabel('set_detection', { enabled: true }),
-    'Adjust detection overlay',
+    planStepLabel('set_map_stack', { stack: 'esri-imagery' }),
+    'Change map stack',
   );
   // The plan names the layer as its result card does, not by its id.
   assert.equal(

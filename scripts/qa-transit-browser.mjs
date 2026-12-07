@@ -197,10 +197,7 @@ export async function sampleTransitPixels(page, palette) {
             a.x + a.w > b.x &&
             a.y < b.y + b.h &&
             a.y + a.h > b.y;
-          const plates =
-            app.styleManager
-              ?.getDetectionDiagnostics?.()
-              ?.calloutRects?.filter((r) => r.alpha > 0.01) || [];
+          const plates = [];
           if (state._selectedKey) {
             const card = overlay?.getOverlayPaintRect(
               'transit-selected',

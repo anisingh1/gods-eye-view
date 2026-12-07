@@ -6,27 +6,19 @@ import { useWorldTimeStore } from '../../stores/worldTime.js';
 import UiButton from '../../kit/UiButton.vue';
 import UiIcon from '../../kit/UiIcon.vue';
 import { vRootClass } from '../../rail/rootClass.js';
-import UiSelect from '../../kit/UiSelect.js';
 
-// The world timeline: play and pause and the speed on the left, a track
+// The world timeline: play and pause on the left, a track
 // across the stretch the layers on can show (each mark, a launch or a strong
 // earthquake, a tick, its label shown over it on hover) with a handle to
-// scrub and the time in a bubble over it, and the way back to live on the
-// right, lit while live. Scrolling or pinching the track zooms it around the
+// scrub and the time in a bubble over it. Seeking to the end returns to
+// live. Scrolling or pinching the track zooms it around the
 // handle, dragging it moves along it, a tap on or by a tick goes to its
 // mark's time exactly, and a double-click shows it all again. It shows
 // while a layer with a time of its own (weather, satellites, launches,
 // or one a host follows) is on with time to show; with only live feeds such
 // as flights on, the bar stays hidden.
 const store = useWorldTimeStore();
-const { time, speed } = storeToRefs(store);
-const speeds = computed(() => [
-  { value: 'real', label: t('Real-time') },
-  { value: 'minute', label: t('1 min/s') },
-  { value: 'hour', label: t('1 h/s') },
-  { value: 'day', label: t('1 d/s') },
-  { value: 'week', label: t('1 wk/s') },
-]);
+const { time, preparing, playbackError } = storeToRefs(store);
 
 const DATE_TIME = Object.freeze({
   dateStyle: 'medium',
@@ -405,10 +397,11 @@ const onKey = (event) => {
 
 <template>
   <div v-if="visible" id="world-timeline" v-root-class="{ 'has-world-timeline': true }" role="group" :aria-label="t('World time')"
-    ><UiButton class="world-timeline-play" :label="time.playing ? t('Pause') : t('Play')" @click="store.togglePlay()"
-      ><UiIcon :name="time.playing ? 'pause' : 'play_arrow'" :size="20" /></UiButton
-    ><UiSelect class="gev-field gev-field--compact world-timeline-speed" :aria-label="t('Play speed')" :title="t('Play speed')" :options="speeds" :model-value="speed" @update:model-value="store.setSpeed($event)"
-    /><div class="world-timeline-track" :class="{ 'is-zoomed': zoomed }" :title="markTip?.hover ? undefined : t('Scroll or pinch to zoom, drag to move along · double-click to see it all')" @wheel="onWheel" @dblclick="showAll" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp" @pointerleave="hovered = null"
+    ><UiButton class="world-timeline-play" :label="preparing ? t('Cancel') : time.playing ? t('Pause') : t('Play')" @click="store.togglePlay()"
+      ><UiIcon :name="preparing ? 'close' : time.playing ? 'pause' : 'play_arrow'" :size="20" /></UiButton
+    ><span v-if="preparing" class="world-timeline-status" role="status">{{ t('Loading historical data…') }}</span
+    ><span v-else-if="playbackError" class="world-timeline-status" role="alert">{{ playbackError }}</span
+    ><div class="world-timeline-track" :class="{ 'is-zoomed': zoomed }" :title="markTip?.hover ? undefined : t('Scroll or pinch to zoom, drag to move along · double-click to see it all')" @wheel="onWheel" @dblclick="showAll" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp" @pointerleave="hovered = null"
       ><time class="world-timeline-time" :class="{ 'is-waiting': waiting }" :style="{ '--at': place(shown) / 100 }" :datetime="new Date(time.timeMs).toISOString()" aria-live="off"
         ><span v-if="waiting" class="world-timeline-spinner" aria-hidden="true"></span>{{ bubble }}</time
       ><span v-if="markTip" class="world-timeline-mark-label" :style="{ '--at': markTip.share }" aria-hidden="true">{{ markTip.text }}</span
@@ -430,6 +423,5 @@ const onKey = (event) => {
         @focus="focused = true"
         @blur="focused = false"
     /></div
-    ><UiButton class="world-timeline-live" :label="time.live ? t('Live') : t('Back to live')" :pressed="time.live" pressed-class="is-live" :disabled="time.live" @click="store.goLive()">{{ t('Live') }}</UiButton
   ></div>
 </template>

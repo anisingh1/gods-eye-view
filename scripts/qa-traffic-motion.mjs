@@ -96,7 +96,6 @@ try {
     await page.keyboard.press('Escape');
     await page.evaluate(() => {
       const g = window.__godsEyeView;
-      g.styleManager.setDetection({ enabled: false });
       for (const [id] of g.dataManager.layers)
         g.dataManager.setEnabled(id, false);
       g.viewer.scene.screenSpaceCameraController.enableCollisionDetection = false;

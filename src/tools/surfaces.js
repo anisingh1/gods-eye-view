@@ -11,9 +11,20 @@ import { ToolError } from './catalog.js';
 export const SURFACES = Object.freeze(['mcp', 'voice']);
 
 const voiceOff = Object.freeze({ voice: false });
-const mcpOff = Object.freeze({ mcp: false });
 
 export const TOOL_SURFACES = Object.freeze({
+  list_data_sources: voiceOff,
+  read_data_source: voiceOff,
+  draw_map: voiceOff,
+  get_transport_details: voiceOff,
+  read_transport_publication: voiceOff,
+  search_flight_offers: voiceOff,
+  search_ground_journeys: voiceOff,
+  plan_transit_journey: voiceOff,
+  get_destination_forecast: voiceOff,
+  get_travel_alerts: voiceOff,
+  get_flight_status: voiceOff,
+  get_travel_provider_status: voiceOff,
   // Voice runs inside the app, so a link to it adds nothing.
   show_in_gods_eye_view: voiceOff,
   // Only the Locus panel calls this, to load the app.
@@ -24,16 +35,6 @@ export const TOOL_SURFACES = Object.freeze({
   get_earthquakes: voiceOff,
   get_active_fires: voiceOff,
   find_infrastructure: voiceOff,
-  // MCP leads with what the globe shows; assistants already search places,
-  // plan routes and report weather, and these layers add little in a chat.
-  search_places: mcpOff,
-  places_nearby: mcpOff,
-  plan_route: mcpOff,
-  get_weather: mcpOff,
-  get_wind: mcpOff,
-  get_regional_brief: mcpOff,
-  find_radio_stations: mcpOff,
-  get_transit_vehicles: mcpOff,
 });
 
 /**

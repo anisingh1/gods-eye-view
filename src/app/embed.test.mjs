@@ -55,7 +55,7 @@ test('a view is applied through the app actions in order', async () => {
   const view = createView({
     camera: { lat: 25, lon: 121, altitude_m: 300000, pitch_deg: -40 },
     layers: ['radio'],
-    map: 'osm',
+    map: 'maptiler-streets',
     annotations: [{ type: 'pin', target: 'Taipei 101' }],
   });
   const steps = await applyView(view, {
@@ -70,7 +70,7 @@ test('a view is applied through the app actions in order', async () => {
       args.enabled ?? null,
     ]),
     [
-      ['set_map_stack', 'osm', null],
+      ['set_map_stack', 'maptiler-streets', null],
       ['set_layer_visibility', 'earthquakes', false],
       ['set_layer_visibility', 'radio', true],
 
@@ -199,7 +199,7 @@ test('an embedded page takes views only from its parent and answers it', async (
   send(parent, {
     type: 'gev:view',
     id: 4,
-    view: { camera: { lat: 1, lon: 2 }, map: 'osm' },
+    view: { camera: { lat: 1, lon: 2 }, map: 'maptiler-streets' },
   });
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.deepEqual(posted[1], {
@@ -220,7 +220,8 @@ test('an embedded page takes views only from its parent and answers it', async (
   assert.equal(posted[3].ok, true);
   assert.ok(
     calls.some(
-      ([name, args]) => name === 'set_map_stack' && args.stack === 'osm',
+      ([name, args]) =>
+        name === 'set_map_stack' && args.stack === 'maptiler-streets',
     ),
   );
   assert.equal(posted.filter((message) => message.id === 1).length, 0);

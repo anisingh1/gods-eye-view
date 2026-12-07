@@ -9,7 +9,13 @@ import { createApp, defineComponent, h, nextTick } from 'vue';
 import { initKeySetup } from '../keySetup.js';
 import { CLOUD_VOICE_AUTH_STORAGE_KEY } from '../voice/cloudVoiceAuth.js';
 import { useProviderSettingsStore } from './stores/providerSettings.js';
+import { useLightningLegendStore } from './stores/lightningLegend.js';
+import { useMapLegendsStore } from './stores/mapLegends.js';
+import { useLocaleStore } from './stores/locale.js';
 import ProviderSettingsView from './views/ProviderSettingsView.vue';
+import { keySetupStatus } from '../keySetupCore.mjs';
+import { setLocale } from '../i18n/index.js';
+import { createAirQualityLayer } from '../layers/airQuality/index.js';
 
 const STATUS = Object.freeze({
   total: 3,
@@ -89,14 +95,247 @@ async function fixture(t, { status = STATUS, respond = null } = {}) {
   });
   const $ = (selector) => document.querySelector(selector);
   const text = (selector) => $(selector)?.textContent.trim();
-  return { $, text, store, setup, requests, toolbar };
+  return { $, text, store, setup, requests, toolbar, pinia };
 }
+
+test('the lightning scale appears above corner controls independently of provider setup', async (t) => {
+  const { $, text, pinia } = await fixture(t, { status: null });
+  const legend = useLightningLegendStore(pinia);
+  useLocaleStore(pinia).publishPicker({ current: 'en', onSelect() {} });
+  assert.equal($('#lightning-legend'), null);
+  legend.publish({
+    units: 'source flashes/km²/min',
+    unitsVerbatim: true,
+    stops: [
+      { label: '0.1', color: '#FFFFCC' },
+      { label: '300+', color: '#00FF00' },
+    ],
+  });
+  await nextTick();
+  assert.equal($('#lightning-legend').parentElement, $('#map-legends'));
+  assert.equal($('#map-legends').parentElement, $('#corner-actions'));
+  assert.ok($('#locale-picker'));
+  assert.equal(text('.lightning-legend-units'), 'source flashes/km²/min');
+  assert.deepEqual(
+    [...document.querySelectorAll('.lightning-legend-step')].map((step) =>
+      step.textContent.trim(),
+    ),
+    ['0.1', '300+'],
+  );
+  assert.equal($('.lightning-legend-color').style.background, '#FFFFCC');
+  legend.publish(null);
+  await nextTick();
+  assert.equal($('#lightning-legend'), null);
+  assert.ok($('#locale-picker'));
+});
+
+test('elevation legends share the corner stack with lightning and disappear when their layer is removed', async (t) => {
+  const { $, pinia } = await fixture(t, { status: null });
+  const elevation = useMapLegendsStore(pinia);
+  const lightning = useLightningLegendStore(pinia);
+  lightning.publish({ stops: [{ label: '1', color: '#ffffff' }], units: 'u' });
+  elevation.publish([
+    {
+      id: 'library:mapterhorn-terrain',
+      kind: 'elevation',
+      title: 'Global terrain shaded relief (Mapterhorn)',
+      stops: [
+        { label: 'Below 250 m', color: '#fee1d6' },
+        { label: '3,000 m and above', color: '#983709' },
+      ],
+    },
+  ]);
+  await nextTick();
+  assert.equal($('.elevation-legend').parentElement, $('#map-legends'));
+  assert.match($('.elevation-legend').textContent, /Below 250 m/);
+  assert.equal($('.elevation-legend-color').style.background, '#fee1d6');
+  assert.equal($('#lightning-legend').parentElement, $('#map-legends'));
+  elevation.publish([]);
+  await nextTick();
+  assert.equal($('.elevation-legend'), null);
+  assert.ok($('#lightning-legend'));
+});
+
+test('corner legends retain quantitative units, categorical counts, tooltips and the temperature zero marker', async (t) => {
+  const { $, text, pinia } = await fixture(t, { status: null });
+  const store = useMapLegendsStore(pinia);
+  const quantitative = {
+    id: 'wind',
+    title: 'Wind speed',
+    categorical: false,
+    units: 'km/h',
+    stops: [
+      { label: '1', color: '#000000' },
+      { label: '2', color: '#ffffff' },
+    ],
+  };
+  const categorical = {
+    id: 'rail',
+    title: 'Rail',
+    categorical: true,
+    feedState: 'partial',
+    stops: [
+      {
+        label: 'Regional',
+        color: '#abcdef',
+        count: 1200,
+        blurb: 'Regional services',
+      },
+    ],
+  };
+  setLocale('ru');
+  try {
+    store.publish([quantitative, categorical]);
+    await nextTick();
+    assert.equal(text('.map-legend-units'), 'км/ч');
+    assert.deepEqual(
+      [...$('[data-layer="wind"]').querySelectorAll('.map-legend-tick')].map(
+        (tick) => tick.textContent,
+      ),
+      ['1', '2'],
+    );
+    assert.match($('[data-layer="rail"]').textContent, /Regional 1,2K/);
+    assert.equal($('.map-legend-step').title, 'Regional services');
+    assert.ok($('.map-legend-status'));
+    assert.match($('.map-legend-ramp').style.background, /linear-gradient/);
+    store.publish([{ ...quantitative, unitsVerbatim: true }, categorical]);
+    await nextTick();
+    assert.equal(text('.map-legend-units'), 'km/h');
+    setLocale('en');
+    store.publish([
+      {
+        ...quantitative,
+        title: 'Air temperature',
+        units: '°C',
+        stops: [
+          { label: '-10', color: '#000000' },
+          { label: '0', color: '#abcdef' },
+          { label: '10', color: '#ffffff' },
+        ],
+      },
+    ]);
+    await nextTick();
+    assert.equal($('.map-legend-zero').style.left, '50%');
+    assert.equal(text('.map-legend-units'), '°C');
+    assert.deepEqual(
+      [...$('[data-layer="wind"]').querySelectorAll('.map-legend-tick')].map(
+        (tick) => tick.textContent,
+      ),
+      ['-10', '0', '10'],
+    );
+    store.publish([
+      {
+        ...quantitative,
+        units: '',
+        stops: [
+          { label: '0', color: '#000000' },
+          { label: '300+', color: '#ffffff' },
+        ],
+      },
+    ]);
+    await nextTick();
+    assert.deepEqual(
+      [...$('[data-layer="wind"]').querySelectorAll('.map-legend-tick')].map(
+        (tick) => tick.textContent,
+      ),
+      ['0', '300+'],
+    );
+    assert.equal($('.map-legend-units'), null);
+    store.publish([]);
+    await nextTick();
+    assert.equal($('#map-legends'), null);
+  } finally {
+    setLocale('en');
+  }
+});
+
+test('the Air Quality corner ramp retains its explicit AQI ticks and labels pollutant color positions', async (t) => {
+  const { $, pinia } = await fixture(t, { status: null });
+  const layer = createAirQualityLayer();
+  const store = useMapLegendsStore(pinia);
+  const controls = layer.getRowControls();
+  store.publish([
+    { id: 'air-quality', title: 'Air quality', ...controls.mapLegend },
+  ]);
+  await nextTick();
+  const ticks = [
+    ...$('[data-layer="air-quality"]').querySelectorAll('.map-legend-tick'),
+  ];
+  assert.deepEqual(
+    ticks.map((tick) => tick.textContent),
+    ['0', '50', '100', '150', '200', '250', '300+'],
+  );
+  for (let i = 0; i < ticks.length; i++)
+    assert.ok(
+      Math.abs(parseFloat(ticks[i].style.left) - (i / 6) * 100) < 1e-10,
+    );
+  assert.equal($('.map-legend-range'), null);
+  assert.match($('.map-legend-ramp').style.background, /#8f3f97 66\.666/);
+  assert.match($('.map-legend-ramp').style.background, /#7e0023 100%/);
+  layer.setParams({ view: 'PM2.5' });
+  const pollutant = layer.getRowControls();
+  assert.equal(pollutant.mapLegend, undefined);
+  store.publish([
+    {
+      id: 'air-quality',
+      title: 'Air quality',
+      categorical: false,
+      stops: pollutant.legend,
+      units: pollutant.summary.units,
+    },
+  ]);
+  await nextTick();
+  assert.deepEqual(
+    [
+      ...$('[data-layer="air-quality"]').querySelectorAll('.map-legend-tick'),
+    ].map((tick) => tick.textContent),
+    ['0', '5', '15', '50', '90', '140+'],
+  );
+  assert.ok($('.map-legend-units'));
+});
 
 test('an unavailable setup endpoint removes the chip and the dialog', async (t) => {
   const { $ } = await fixture(t, { status: null });
   assert.equal($('#key-setup-chip'), null);
   assert.equal($('#key-setup'), null);
   assert.ok($('#corner-actions'));
+});
+
+test('Power Up renders an editable MapTiler field and saves it through the existing key endpoint', async (t) => {
+  const key = 'fixture-maptiler-key';
+  const { $, requests } = await fixture(t, {
+    status: keySetupStatus({}),
+    respond: async () => ({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        saved: ['MAPTILER_API_KEY'],
+        status: keySetupStatus({ MAPTILER_API_KEY: key }),
+      }),
+    }),
+  });
+  const row = $('[data-key-id="maptiler"]');
+  assert.equal(
+    row.querySelector('.key-setup-exposed').textContent,
+    'browser-side',
+  );
+  assert.equal(
+    row.querySelector('.key-setup-get').href,
+    'https://cloud.maptiler.com/account/keys/',
+  );
+  const field = row.querySelector('input');
+  assert.equal(field.type, 'password');
+  field.value = ` ${key} `;
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  $('[data-key-setup-apply]').click();
+  await wait();
+  await nextTick();
+  assert.deepEqual(
+    requests.find((request) => request.url === '/api/setup/keys').body,
+    { MAPTILER_API_KEY: key },
+  );
+  assert.equal($('input[data-env-var="MAPTILER_API_KEY"]').value, '');
+  assert.equal($('[data-key-id="maptiler"]').dataset.set, 'true');
 });
 
 test('the chip counts what is missing and the rows render from the status', async (t) => {
@@ -160,6 +399,47 @@ test('the chip counts what is missing and the rows render from the status', asyn
     'configured externally',
   );
   assert.equal(firms.querySelector('.key-setup-fields') === null, true);
+});
+
+test('Azure configuration saves its three fields and clears their values after saving', async (t) => {
+  const environment = {
+    AZURE_OPENAI_API_KEY: 'azure-fixture-key',
+    AZURE_OPENAI_ENDPOINT: 'https://fixture.openai.azure.com',
+    AZURE_OPENAI_DEPLOYMENT: 'agent-deployment',
+  };
+  const { $, requests } = await fixture(t, {
+    status: keySetupStatus({}),
+    respond: async () => ({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        saved: Object.keys(environment),
+        status: keySetupStatus(environment),
+      }),
+    }),
+  });
+  const row = $('[data-key-id="azure-openai"]');
+  assert.equal(row.dataset.set, 'false');
+  assert.equal(row.querySelectorAll('input').length, 3);
+  assert.equal(row.querySelector('.key-setup-exposed'), null);
+  for (const [name, value] of Object.entries(environment)) {
+    const field = row.querySelector(`[data-env-var="${name}"]`);
+    field.value = value;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  $('[data-key-setup-apply]').click();
+  await wait();
+  await nextTick();
+  assert.deepEqual(
+    requests.find(({ url }) => url === '/api/setup/keys').body,
+    environment,
+  );
+  assert.equal($('[data-key-id="azure-openai"]').dataset.set, 'true');
+  for (const name of Object.keys(environment))
+    assert.equal(
+      $(`[data-key-id="azure-openai"] [data-env-var="${name}"]`).value,
+      '',
+    );
 });
 
 test('the chip opens the dialog onto its first field; closing fades it and restores the status line', async (t) => {

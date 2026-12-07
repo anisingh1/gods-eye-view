@@ -11,9 +11,25 @@
  * with the tile's URL as Cesium resolved it.
  */
 import * as Cesium from 'cesium';
+import { limitTileRequests } from './tileRequests.js';
 
 /** Delay before a deferred terrain tile is asked for again. */
 const TERRAIN_RETRY_DELAY_MS = 250;
+
+/** Terrain height queries and visible tiles share one bounded provider budget. */
+export function limitTerrainRequests(provider) {
+  const own = provider.requestTileGeometry;
+  const admit = limitTileRequests();
+  provider.requestTileGeometry = (x, y, level, request) => {
+    request ??= new Cesium.Request({
+      throttle: false,
+      throttleByServer: true,
+      type: Cesium.RequestType.TERRAIN,
+    });
+    return admit({ request }, () => own.call(provider, x, y, level, request));
+  };
+  return provider;
+}
 
 /** A tile `fetchTile` says is not there; Cesium draws the parent's instead. */
 export class MissingTerrainTile extends Error {

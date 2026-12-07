@@ -65,8 +65,9 @@ const FIRES = [
 function makeEngine() {
   return createAnalystEngine({
     getRecords: (key) =>
-      ({ transit: TRANSIT, 'local-dams': DAMS, 'local-firms': FIRES })[key] ||
-      [],
+      ({ transit: TRANSIT, 'local-datacenters': DAMS, 'local-firms': FIRES })[
+        key
+      ] || [],
     resolveRegionRing: async (name) => (/texland/i.test(name) ? TEXLAND : null),
     getViewContext: () => ({ lat: 30.27, lon: -97.74, viewRadiusKm: 150 }),
   });
@@ -76,8 +77,9 @@ function makeEngine() {
 function makeSubjectEngine(subject) {
   return createAnalystEngine({
     getRecords: (key) =>
-      ({ transit: TRANSIT, 'local-dams': DAMS, 'local-firms': FIRES })[key] ||
-      [],
+      ({ transit: TRANSIT, 'local-datacenters': DAMS, 'local-firms': FIRES })[
+        key
+      ] || [],
     resolveRegionRing: async (name) => (/texland/i.test(name) ? TEXLAND : null),
     // Parked far away, as a high-altitude camera often is.
     getViewContext: () => ({ lat: 45.0, lon: -122.0, viewRadiusKm: 150 }),
@@ -452,9 +454,9 @@ test('analyst: transit mode + region compose', async () => {
   assert.equal(r.items[0].id, 'BUS2');
 });
 
-test('analyst: dam operator contains Oakland', async () => {
+test('analyst: Data Center operator contains Oakland', async () => {
   const r = await makeEngine().query({
-    layers: ['local-dams'],
+    layers: ['local-datacenters'],
     scope: { kind: 'anywhere' },
     filters: [{ field: 'operator', op: 'contains', value: 'oakland' }],
   });
@@ -918,26 +920,6 @@ test('analyst: route IDs are queryable without another provider request', async 
 });
 
 test('analyst: local infrastructure is queryable', async () => {
-  const DAMS = [
-    {
-      id: 'Austin Dam',
-      name: 'Austin Dam',
-      lat: 30.27,
-      lon: -97.74,
-      operator: 'LCRA',
-      river: 'Colorado',
-      output: '2 MW',
-    },
-    {
-      id: 'Far Dam',
-      name: 'Far Dam',
-      lat: 45.0,
-      lon: -122.0,
-      operator: 'USACE',
-      river: 'Columbia',
-      output: '1000 MW',
-    },
-  ];
   const DCS = [
     {
       id: 'AUS-1',
@@ -949,21 +931,20 @@ test('analyst: local infrastructure is queryable', async () => {
     },
   ];
   const eng = createAnalystEngine({
-    getRecords: (key) =>
-      ({ 'local-dams': DAMS, 'local-datacenters': DCS })[key] || [],
+    getRecords: (key) => ({ 'local-datacenters': DCS })[key] || [],
     resolveRegionRing: async (name) => (/texland/i.test(name) ? TEXLAND : null),
     getViewContext: () => ({ lat: 30.27, lon: -97.74, viewRadiusKm: 150 }),
   });
 
-  const dams = await eng.query({
-    layers: ['local-dams'],
+  const centers = await eng.query({
+    layers: ['local-datacenters'],
     scope: { kind: 'view' },
     sortBy: 'distance',
     limit: 5,
   });
-  assert.equal(dams.count, 1);
-  assert.equal(dams.items[0].id, 'Austin Dam');
-  assert.equal(dams.items[0].river, 'Colorado');
+  assert.equal(centers.count, 1);
+  assert.equal(centers.items[0].id, 'AUS-1');
+  assert.equal(centers.items[0].capacity, '27 MW');
 
   const dcs = await eng.query({
     layers: ['local-datacenters'],
@@ -981,7 +962,7 @@ test('capped cohorts report returned/total/truncated and keep it on follow-up', 
     getViewContext: () => ({ lat: 0, lon: 0, viewRadiusKm: 25 }),
   });
   const result = await engine.query({
-    layers: ['local-dams'],
+    layers: ['local-datacenters'],
     scope: { kind: 'anywhere' },
     sortBy: 'distance',
   });
@@ -1116,7 +1097,8 @@ test('follow-ups never rewrite the remembered rows', async () => {
 test('a superseded slow region query cannot overwrite the newer follow-up memory', async () => {
   let releaseSlow;
   const engine = createAnalystEngine({
-    getRecords: (key) => ({ transit: TRANSIT, 'local-dams': DAMS })[key] || [],
+    getRecords: (key) =>
+      ({ transit: TRANSIT, 'local-datacenters': DAMS })[key] || [],
     resolveRegionRing: () =>
       new Promise((resolve) => {
         releaseSlow = () => resolve(TEXLAND);
@@ -1131,7 +1113,7 @@ test('a superseded slow region query cannot overwrite the newer follow-up memory
   );
   const newGeneration = ++generation;
   const fresh = await engine.query(
-    { layers: ['local-dams'], scope: { kind: 'anywhere' } },
+    { layers: ['local-datacenters'], scope: { kind: 'anywhere' } },
     { isCurrent: () => generation === newGeneration },
   );
   assert.equal(fresh.ok, true);
@@ -1141,7 +1123,7 @@ test('a superseded slow region query cannot overwrite the newer follow-up memory
   const followUp = await engine.query({ followUp: true });
   assert.deepEqual(
     followUp.items.map((i) => i.layerKey),
-    ['local-dams', 'local-dams'],
+    ['local-datacenters', 'local-datacenters'],
   );
 });
 
@@ -1278,7 +1260,8 @@ test('follow-up provenance stays attached to old rows after a feed recovers', as
   engine.reset();
   assert.equal(engine.hasMemory(), false);
   assert.equal(
-    (await engine.query({ layers: ['transit'] })).coverage.feedProvenance.overall,
+    (await engine.query({ layers: ['transit'] })).coverage.feedProvenance
+      .overall,
     'nominal',
   );
 });
@@ -1321,13 +1304,13 @@ test('an enabled but empty layer says why on screen', async () => {
 
 test('a radius around a named place without a centre is refused, not measured around the camera', async () => {
   const r = await makeEngine().query({
-    layers: ['local-dams'],
+    layers: ['local-datacenters'],
     scope: { kind: 'radius', name: 'Singapore', km: 200 },
   });
   assert.equal(r.ok, false);
   assert.equal(r.code, 'BAD_SCOPE');
   const ok = await makeEngine().query({
-    layers: ['local-dams'],
+    layers: ['local-datacenters'],
     scope: {
       kind: 'radius',
       name: 'Houston',
@@ -1463,7 +1446,7 @@ test('mixed off/loading/unavailable layers refuse; a partly answerable query say
     transit: { enabled: false, feedState: 'off' },
   };
   const engine = createAnalystEngine({
-    getRecords: (key) => (key === 'local-dams' ? DAMS : []),
+    getRecords: (key) => (key === 'local-datacenters' ? DAMS : []),
     getLayerSnapshot: (key) =>
       snapshots[key] || { enabled: true, feedState: 'nominal' },
     getViewContext: () => ({ lat: 0, lon: 0, viewRadiusKm: 25 }),
@@ -1485,7 +1468,7 @@ test('mixed off/loading/unavailable layers refuse; a partly answerable query say
   const down = await engine.query({ layers: ['earthquakes', 'transit'] });
   assert.equal(down.code, 'FEED_UNAVAILABLE');
   const partial = await engine.query({
-    layers: ['local-dams', 'earthquakes'],
+    layers: ['local-datacenters', 'earthquakes'],
     scope: { kind: 'anywhere' },
   });
   assert.equal(partial.ok, true);

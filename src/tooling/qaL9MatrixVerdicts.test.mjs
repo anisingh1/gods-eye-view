@@ -308,15 +308,11 @@ function fail(detail) {
 
 // ── finding 4: attribution coverage fails closed ──────────────────────────
 test('every layer the matrix can enable has an attribution expectation', () => {
-  // C11 enables military-installations, which the old check filtered out.
   for (const id of [
     'earthquakes',
     'traffic',
-    'military-installations',
     'local-datacenters',
-    'local-dams',
     'local-firms',
-    'telegeography-submarine-cables',
   ]) {
     const expectation = requiredCreditFor(id);
     assert.ok(expectation?.regex, `${id} needs a credit expectation`);

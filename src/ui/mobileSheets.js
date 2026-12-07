@@ -3,13 +3,12 @@ export const MOBILE_SHEET_ATTR = 'data-mobile-sheet';
 
 /**
  * Panels each sheet expands. A sheet also shows its rail's other panels
- * collapsed (Scenes under Layers), per styles/mobile-shell.css.
+ * collapsed, per styles/mobile-shell.css.
  */
 export const MOBILE_SHEET_PANELS = Object.freeze({
   layers: Object.freeze(['data-panel']),
   cameras: Object.freeze(['street-level-panel']),
   context: Object.freeze(['global-context-panel']),
-  more: Object.freeze(['pp-toggles']),
 });
 
 /**

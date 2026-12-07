@@ -1,8 +1,6 @@
 import { getWeatherMap, getWind } from './queries/atmosphere.js';
-import { findSubmarineCables } from './queries/cables.js';
 import { situationBrief } from './queries/brief.js';
 import {
-  findMilitaryInstallations,
   getCyclones,
   getFirePerimeters,
   getMapFeatures,
@@ -19,6 +17,21 @@ import { placesNearby, planRoute, searchPlaces } from './queries/places.js';
 import { panelRequest } from './queries/panelRequest.js';
 import { showInGodsEyeView } from './queries/share.js';
 import { findRadioStations } from './queries/media.js';
+import { listDataSources, readDataSource } from './queries/sources.js';
+import { drawMap } from './queries/drawing.js';
+import {
+  planTransitJourney,
+  getDestinationForecast,
+  getTravelAlerts,
+  getFlightStatus,
+  getTravelProviderStatus,
+} from './queries/travelPlanning.js';
+import {
+  getTransportDetails,
+  readTransportPublication,
+  searchFlightOffers,
+  searchGroundJourneys,
+} from './queries/transport.js';
 
 export {
   defineTool,
@@ -50,6 +63,18 @@ export {
 
 /** Every query Core defines, in a stable order. */
 export const coreTools = Object.freeze([
+  listDataSources,
+  readDataSource,
+  drawMap,
+  getTransportDetails,
+  readTransportPublication,
+  searchFlightOffers,
+  searchGroundJourneys,
+  planTransitJourney,
+  getDestinationForecast,
+  getTravelAlerts,
+  getFlightStatus,
+  getTravelProviderStatus,
   getEarthquakes,
   getActiveFires,
   findRadioStations,
@@ -62,14 +87,12 @@ export const coreTools = Object.freeze([
   getWeatherMap,
   getWind,
   getRecentImagery,
-  findSubmarineCables,
   findInfrastructure,
   getBhoteKoshiFlood,
   getRegionalBrief,
   getCyclones,
   getFirePerimeters,
   getTerrainHeight,
-  findMilitaryInstallations,
   getMapFeatures,
   situationBrief,
   showInGodsEyeView,

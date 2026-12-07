@@ -5,6 +5,7 @@ import {
   layerFinderFor,
 } from './layerFinderFilter.js';
 import LayerRows from './layerPanel/LayerRows.vue';
+import { formatCount } from './unitLabels.js';
 import { layerFeedState } from '../data/feedState.js';
 import { FEED_STATE_LABEL_KEYS } from './layerRowState.js';
 export { layerFeedState } from '../data/feedState.js';
@@ -50,15 +51,7 @@ const PANEL_GROUPS = [
   },
   {
     label: msg('Infrastructure'),
-    ids: [
-      'military-installations',
-      'drone-airspace',
-      'local-datacenters',
-      'telegeography-submarine-cables',
-      'local-dams',
-      'sea-marks',
-      'ski-pistes',
-    ],
+    ids: ['local-datacenters'],
   },
   {
     label: msg('Events'),
@@ -71,10 +64,6 @@ const PANEL_GROUPS = [
       'shipwrecks',
       'news',
     ],
-  },
-  {
-    label: msg('Wildlife'),
-    ids: ['wildlife-sightings'],
   },
   {
     label: msg('Weather'),
@@ -119,16 +108,6 @@ function panelLabel(layer) {
   if (PANEL_LABELS[layer.id]) return t(PANEL_LABELS[layer.id]);
   const key = LAYER_NAME_KEYS[layer.id];
   return key ? t(key) : layer.name;
-}
-
-function formatCount(n) {
-  if (n >= 1000)
-    return `${formatNumber(n / 1000, {
-      minimumFractionDigits: 1,
-      maximumFractionDigits: 1,
-      useGrouping: false,
-    })}K`;
-  return String(n);
 }
 
 /** Qualify a loaded count when it does not mean items currently on screen. */
@@ -560,7 +539,8 @@ export class LayerPanel {
       if (!container && group && group !== previousGroup)
         this._rows.push({ key: `group:${group}`, heading: group });
       previousGroup = container ? '' : group;
-      const readout = Boolean(this._rowControlsFor(layer.id)?.readout);
+      const descriptor = this._rowControlsFor(layer.id);
+      const readout = Boolean(descriptor?.readout);
       const controls = this.hasRowControls(layer.id);
       if (layer.followsTime) this._timeFollowers.push(layer.id);
       this._rows.push({
@@ -568,7 +548,7 @@ export class LayerPanel {
         id: layer.id,
         container,
         count: !readout,
-        controls: controls && !readout,
+        controls: controls && !this._hasHostedReadout(layer.id, descriptor),
         info: false,
       });
     }
@@ -731,13 +711,20 @@ export class LayerPanel {
     };
   }
 
+  _hasHostedReadout(id, controls) {
+    return Boolean(
+      controls?.readout &&
+      (!WEATHER_PANEL_LAYER_IDS.includes(id) || this._weatherPanel),
+    );
+  }
+
   /**
-   * A layer's row chips, one-of-many switch, slider, start/end pickers, color legend, info line
+   * A layer's row chips, one-of-many switch, slider, start/end pickers and info line
    * and ordered list. The block
    * is hidden while the layer is off (or while a dependency owner has
    * surrendered it), so a quiet row stays quiet. Chips and list items are
    * keyed, so the refresh a chip's own click triggers keeps keyboard focus.
-   * It records on `row` what persists across paints: a readout drops the
+   * It records on `row` what persists across paints: a hosted readout drops the
    * controls for good, and a shown info line stays.
    */
   _presentControls(row, layer) {
@@ -747,7 +734,7 @@ export class LayerPanel {
       layer.enabled || layer.libraryEntryId
         ? this._rowControlsFor(layer.id)
         : null;
-    if (controls?.readout) {
+    if (this._hasHostedReadout(layer.id, controls)) {
       // The row became a rail readout: its controls go for good.
       row.controls = false;
       return null;
@@ -758,14 +745,6 @@ export class LayerPanel {
         ? { ...chip, countText: formatCount(chip.count) }
         : chip,
     );
-    const legend = (controls?.legend || []).map((item) => ({
-      color: item.color,
-      blurb: item.blurb,
-      text:
-        item.count == null
-          ? String(item.label)
-          : `${item.label} ${formatCount(item.count)}`,
-    }));
     const infoText = controls?.info ? String(controls.info) : '';
     const segmented = controls?.segmented || null;
     const slider = controls?.slider || null;
@@ -774,17 +753,11 @@ export class LayerPanel {
     if (infoText) row.info = true;
     return {
       hidden:
-        chips.length === 0 &&
-        legend.length === 0 &&
-        !infoText &&
-        !segmented &&
-        !slider &&
-        !range,
+        chips.length === 0 && !infoText && !segmented && !slider && !range,
       chips,
       segmented,
       slider,
       range,
-      legend,
       info: row.info
         ? { text: infoText, title: controls?.infoTitle || '' }
         : null,

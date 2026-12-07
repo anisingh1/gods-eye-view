@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createOmnibar, readLine } from './omnibarRows.js';
-import { normalizeLine } from './omnibarIntent.js';
+import { normalizeLine, parseOmnibar } from './omnibarIntent.js';
 
 const LAYERS = [
   { id: 'flights', name: 'Live Flights', enabled: false },
@@ -17,6 +17,18 @@ const LAYERS = [
 ];
 const layers = (on = []) =>
   LAYERS.map((layer) => ({ ...layer, enabled: on.includes(layer.id) }));
+
+test('map commands no longer offer the retired OSM basemap', () => {
+  const { rows } = createOmnibar({ layers: layers() }).rows('map');
+  assert.equal(
+    rows.some((row) => row.id === 'map-osm' || row.stack === 'osm'),
+    false,
+  );
+  assert.equal(
+    parseOmnibar('OSM', () => []).steps.some((step) => step.kind === 'stack'),
+    false,
+  );
+});
 
 /** One step of a plan, as the table writes it. */
 function stepOutcome(step) {
@@ -63,7 +75,7 @@ function outcome(text, { on = [], places = [] } = {}) {
 const OUTCOMES = [
   // A switch after what it switches is a switch, never a place.
   ['orbit off', 'camera(stop)'],
-  ['osm off', 'nothing'],
+  ['maptiler off', 'nothing'],
   ['radio off', 'radio(disable)'],
   ['cctv off', 'layer(cctv,off)'],
   ['Bath on', 'search(Bath on)'],
@@ -358,7 +370,7 @@ const GUIDE_PHRASES = [
   ['how do i clear all layers', 'clear'],
   ['how to turn off all layers', 'clear'],
   ['how do i change the map', 'map-source'],
-  ['how do i switch to openstreetmap', 'map-source'],
+  ['how do i switch to maptiler', 'map-source'],
   ['how to measure distance', 'draw'],
   ['how do i draw', 'draw'],
   ['how do i draw a line', 'draw'],

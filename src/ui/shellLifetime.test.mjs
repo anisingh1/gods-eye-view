@@ -4,6 +4,9 @@ import { LocationNavigation } from './locationNavigation.js';
 import { LayerBindings } from './layerBindings.js';
 import { bindRenderer } from '../render/rendererOf.js';
 import { worldClock } from '../time/worldClock.js';
+import { applicationPinia } from './vueRuntime.js';
+import { useLightningLegendStore } from './stores/lightningLegend.js';
+import { useMapLegendsStore } from './stores/mapLegends.js';
 
 function replaceWindow(t, value) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -65,12 +68,6 @@ function location(t, { homeView = null, geolocation = null } = {}) {
         endWorldJump() {
           calls.push('end');
         },
-      },
-      suspendDetection() {
-        calls.push('suspend');
-      },
-      resumeDetection() {
-        calls.push('resume');
       },
     },
     elements: {},
@@ -219,7 +216,7 @@ test('shell disposal settles a pending globe reset once and revokes its timeout'
   t.mock.timers.tick(10000);
   owner.destroy();
   assert.deepEqual(calls, after);
-  assert.equal(calls.filter((c) => c === 'resume').length, 1);
+  assert.equal(calls.filter((c) => c === 'end').length, 1);
   assert.equal((await owner.resetToGlobeView()).cancelled, true);
 });
 
@@ -256,7 +253,7 @@ test('world jump completion cannot revive navigation after shell disposal', (t) 
   complete();
   t.mock.timers.tick(10000);
   assert.deepEqual(calls, after);
-  assert.equal(calls.filter((c) => c === 'resume').length, 1);
+  assert.equal(calls.filter((c) => c === 'end').length, 1);
 });
 
 function bindings(t) {
@@ -340,6 +337,300 @@ test('attaching the manager reconnects Street Level, so its switch-on requests r
   assert.equal(controls._streetLevelControls.connects, 1);
   owner.stop();
   owner.disconnect();
+});
+
+test('elevation map legends follow library-layer visibility, feed errors and manager replacement', (t) => {
+  const { owner, manager } = bindings(t);
+  const store = useMapLegendsStore(applicationPinia());
+  const id = 'library:mapterhorn-terrain';
+  const mapLegend = {
+    kind: 'elevation',
+    title: 'Terrain relief',
+    stops: [{ label: 'Below 250 m', color: '#fee1d6' }],
+  };
+  const row = {
+    id,
+    name: 'Terrain relief',
+    enabled: true,
+    lifecycleState: 'enabled',
+    stats: { count: 1 },
+  };
+  let notify, activity;
+  const live = {
+    layers: new Map([
+      [
+        id,
+        {
+          module: {
+            libraryEntryId: 'mapterhorn-terrain',
+            getRowControls: () => ({ mapLegend }),
+          },
+        },
+      ],
+    ]),
+    getAll: () => (live.layers.has(id) ? [row] : []),
+    subscribe(callback) {
+      notify = callback;
+      return () => {
+        notify = null;
+      };
+    },
+    subscribeActivity(callback) {
+      activity = callback;
+      return () => {
+        activity = null;
+      };
+    },
+  };
+  t.after(() => {
+    owner.stop();
+    owner.disconnect();
+  });
+  owner.attachDataManager(live);
+  assert.deepEqual(store.legends, [
+    {
+      ...mapLegend,
+      id,
+      categorical: true,
+      units: '',
+      unitsVerbatim: false,
+      feedState: 'nominal',
+    },
+  ]);
+  row.enabled = false;
+  notify({ type: 'visibility', layerId: id });
+  assert.deepEqual(store.legends, []);
+  row.enabled = true;
+  row.stats = { count: 0, error: 'tiles unavailable' };
+  activity({ type: 'panel', layerId: id });
+  assert.deepEqual(store.legends, []);
+  row.stats = { count: 1 };
+  activity({ type: 'panel', layerId: id });
+  assert.equal(store.legends.length, 1);
+  const removedLayer = live.layers.get(id);
+  live.layers.delete(id);
+  activity({ type: 'registrations', layerId: id });
+  assert.deepEqual(store.legends, []);
+  live.layers.set(id, removedLayer);
+  notify({});
+  assert.equal(store.legends.length, 1);
+  owner.attachDataManager(manager('replacement'));
+  assert.deepEqual(store.legends, []);
+  assert.equal(notify, null);
+  assert.equal(activity, null);
+  owner.disconnect();
+  assert.equal(store.legends, null);
+});
+
+test('all descriptor palettes reach the map corner and per-layer changes preserve other legends and ordering', (t) => {
+  const { owner } = bindings(t);
+  const store = useMapLegendsStore(applicationPinia());
+  const ids = [
+    'wind',
+    'weather-radar',
+    'air-quality',
+    'weather-cyclones',
+    'local-firms',
+    'fire-perimeters',
+    'gnss-integrity',
+    'rail',
+    'drone-airspace',
+    'shipwrecks',
+    'lib-palette',
+    'future-colour-layer',
+  ];
+  const rows = ids.map((id) => ({
+    id,
+    name: id,
+    enabled: true,
+    lifecycleState: 'enabled',
+    stats: { count: 1 },
+  }));
+  const controls = new Map(
+    ids.map((id) => [
+      id,
+      {
+        legend: [
+          {
+            label: 'Low',
+            color: '#abcdef',
+            count: 1,
+            blurb: 'Source description',
+          },
+        ],
+      },
+    ]),
+  );
+  controls.set('wind', {
+    summary: { label: 'Wind speed', units: 'km/h' },
+    legend: [
+      { label: '0', color: '#000000' },
+      { label: '108+', color: '#ffffff' },
+    ],
+  });
+  const calls = new Map();
+  let activity;
+  const live = {
+    layers: new Map(
+      ids.map((id) => [
+        id,
+        {
+          module: {
+            getRowControls() {
+              calls.set(id, (calls.get(id) ?? 0) + 1);
+              return controls.get(id);
+            },
+          },
+        },
+      ]),
+    ),
+    getAll: () => rows,
+    subscribe: () => () => {},
+    subscribeActivity(callback) {
+      activity = callback;
+      return () => {
+        activity = null;
+      };
+    },
+  };
+  t.after(() => {
+    owner.stop();
+    owner.disconnect();
+  });
+  rows.find((row) => row.id === 'gnss-integrity').stats.fallback = true;
+  owner.attachDataManager(live);
+  assert.deepEqual(
+    store.legends.map((legend) => legend.id),
+    ids,
+  );
+  assert.equal(store.legends[0].categorical, false);
+  assert.equal(store.legends[0].units, 'km/h');
+  assert.equal(
+    store.legends.find((legend) => legend.id === 'gnss-integrity').feedState,
+    'fallback',
+  );
+  assert.deepEqual(
+    store.legends[1].stops,
+    controls.get('weather-radar').legend,
+  );
+  controls.set('wind', {
+    summary: { label: 'Air temperature · 2 m', units: '°C' },
+    legend: [
+      { label: '-40', color: '#000000' },
+      { label: '50+', color: '#ffffff' },
+    ],
+  });
+  activity({ type: 'params-settled', layerId: 'wind' });
+  assert.equal(store.legends[0].title, 'Air temperature · 2 m');
+  assert.equal(store.legends[0].units, '°C');
+  assert.deepEqual(
+    store.legends.map((legend) => legend.id),
+    ids,
+  );
+  assert.equal(calls.get('wind'), 2);
+  for (const id of ids.slice(1)) assert.equal(calls.get(id), 1);
+  const future = rows.at(-1);
+  future.stats = { count: 1, stale: true };
+  activity({ type: 'panel', layerId: future.id });
+  assert.equal(store.legends.at(-1).feedState, 'stale');
+  future.stats = { sourceUnavailable: true };
+  activity({ type: 'panel', layerId: future.id });
+  assert.equal(
+    store.legends.some((legend) => legend.id === future.id),
+    false,
+  );
+  controls.set('wind', { legend: [] });
+  activity({ type: 'panel', layerId: 'wind' });
+  assert.equal(
+    store.legends.some((legend) => legend.id === 'wind'),
+    false,
+  );
+});
+
+test('lightning map legend follows enable, metadata, manager replacement and disconnect', (t) => {
+  const { owner, manager } = bindings(t);
+  const store = useLightningLegendStore(applicationPinia());
+  let enabled = false;
+  let notify;
+  let activity;
+  let stats = {};
+  let lifecycleState = 'disabled';
+  let mapLegend = { stops: [{ label: '1', color: '#ffffff' }], units: 'u' };
+  const live = {
+    layers: new Map([
+      [
+        'weather-lightning',
+        { module: { getRowControls: () => ({ mapLegend }) } },
+      ],
+    ]),
+    isEnabled: (id) => id === 'weather-lightning' && enabled,
+    getAll: () => [
+      {
+        id: 'weather-lightning',
+        name: 'Lightning density',
+        enabled,
+        lifecycleState,
+        stats,
+      },
+    ],
+    subscribeActivity(callback) {
+      activity = callback;
+      return () => {
+        activity = null;
+      };
+    },
+    subscribe(callback) {
+      notify = callback;
+      return () => {
+        notify = null;
+      };
+    },
+  };
+  t.after(() => {
+    owner.stop();
+    owner.disconnect();
+  });
+  owner.attachDataManager(live);
+  assert.equal(store.legend, null);
+  enabled = true;
+  lifecycleState = 'enabled';
+  notify({});
+  assert.deepEqual(store.legend, mapLegend);
+  for (const unavailable of [
+    { sourceUnavailable: true },
+    { error: 'Feed unavailable', count: 0 },
+    { status: 'unavailable' },
+    { loading: true },
+  ]) {
+    stats = unavailable;
+    activity({ type: 'panel', layerId: 'weather-lightning' });
+    assert.equal(store.legend, null);
+    stats = {};
+    activity({ type: 'panel', layerId: 'weather-lightning' });
+    assert.deepEqual(store.legend, mapLegend);
+  }
+  lifecycleState = 'disabling';
+  notify({});
+  assert.equal(store.legend, null);
+  lifecycleState = 'enabled';
+  notify({});
+  mapLegend = { ...mapLegend, units: 'source units' };
+  notify({});
+  assert.equal(store.legend.units, 'source units');
+  enabled = false;
+  notify({});
+  assert.equal(store.legend, null);
+  enabled = true;
+  notify({});
+  owner.attachDataManager(manager('replacement', false));
+  assert.equal(store.legend, null);
+  assert.equal(notify, null);
+  assert.equal(activity, null);
+  owner.attachDataManager(live);
+  assert.deepEqual(store.legend, mapLegend);
+  owner.disconnect();
+  assert.equal(store.legend, null);
+  assert.equal(activity, null);
 });
 
 test('camera-entry listeners are removed before any asynchronous layer cleanup', (t) => {

@@ -1395,31 +1395,28 @@ test('the world annotation renderer draws, fades, hides and lets go of every kin
   );
 });
 
-test('the air quality layer draws its stations as ground dots on a viewer of its own', async () => {
+test('the air quality forecast layer never acquires or draws legacy station dots on a viewer of its own', async () => {
   const { createAirQualityLayer } =
     await import('../../layers/airQuality/index.js');
   const scene = fakeScene();
   const viewer = { scene };
-  /** A PM2.5 concentration at a station; the layer computes its US AQI. */
-  const reading = (id, lon) => ({
-    id: `regional:${id}:PM2.5`,
-    provider: 'regional',
-    stationId: id,
-    name: id,
-    lat: 45,
-    lon,
-    parameter: 'PM2.5',
-    scale: 'PM2.5',
-    units: 'µg/m³',
-    value: 12,
-    kind: 'observation',
-    averagingMinutes: 60,
-    // Recent: a reading older than six hours is not drawn.
-    observedMs: Date.now() - 10 * 60_000,
-  });
+  let stationRequests = 0;
   const layer = createAirQualityLayer({
-    source: { getSnapshot: async () => [reading('a', -75), reading('b', -60)] },
-    overlayHost: { setEntries() {}, setVisible() {}, clearSource() {} },
+    source: {
+      getSnapshot: async () => {
+        stationRequests++;
+        return [];
+      },
+    },
+    fieldSource: {
+      getManifest: async () => {
+        throw Object.assign(new Error('CAMS token needed'), {
+          provider: 'cams',
+          code: 'key_required',
+        });
+      },
+      getStep: async () => assert.fail('No grids before CAMS setup'),
+    },
   });
   layer.init(viewer);
   layer.enable(viewer);
@@ -1432,15 +1429,9 @@ test('the air quality layer draws its stations as ground dots on a viewer of its
       for (let i = 0; i < primitive.length; i++) collect(primitive.get(i));
   };
   for (const primitive of scene.added) collect(primitive);
-  assert.deepEqual(dots.map((dot) => dot.id.id).sort(), [
-    'air-quality:regional:a:aqi',
-    'air-quality:regional:b:aqi',
-  ]);
-  assert.ok(
-    dots.every(
-      (dot) => dot.heightReference === Cesium.HeightReference.CLAMP_TO_GROUND,
-    ),
-  );
+  assert.deepEqual(dots, []);
+  assert.equal(stationRequests, 0);
+  assert.equal(layer.getStats().keyRequired, true);
   layer.destroy();
   assert.equal(scene.added.length, 0);
 });
@@ -2458,200 +2449,6 @@ test('the GNSS layer draws its cells as an overlay over the 3D tiles, out of the
   assert.equal(instance.id.id, 'gnss-integrity:841e631ffffffff');
   layer.destroy();
   assert.equal(scene.added.length, 0);
-});
-
-test('the installations layer draws its named markers as outlined point primitives on a viewer of its own', async () => {
-  const { createNamedMarkers, namedPointId } =
-    await import('../../layers/installations/namedMarkers.js');
-  const { colorFor } = await import('../../layers/installations/model.js');
-  const scene = fakeScene();
-  scene.canvas = { clientWidth: 800, clientHeight: 600 };
-  const viewer = { scene };
-  const state = { viewer, enabled: false, selectedId: null };
-  const markers = createNamedMarkers({
-    state,
-    services: { render: { governorRequestRender() {} } },
-    parts: {
-      rendering: { installationSurfaceHeightM: () => 40 },
-    },
-    overlayHost: { setEntries() {}, clearSource() {}, setVisible() {} },
-  });
-  const records = [
-    {
-      id: 'a',
-      name: 'A',
-      namedArea: true,
-      areaM2: 2,
-      latitude: 30,
-      longitude: -97,
-      pointOnly: false,
-    },
-    {
-      id: 'b',
-      name: 'B',
-      namedArea: true,
-      areaM2: 1,
-      latitude: 31,
-      longitude: -98,
-      pointOnly: true,
-    },
-  ];
-  markers.sync(records);
-  const host = scene.added.find((h) => h.get?.(0)?.id?.set === markers.setId);
-  assert.ok(host instanceof Cesium.PointPrimitiveCollection);
-  assert.equal(host.show, false, 'hidden while the layer is off');
-  assert.equal(host.length, 2);
-  const a = host.get(0);
-  assert.equal(a.id.id, namedPointId('a'));
-  assert.deepEqual(a.id.meta, { installationId: 'a' });
-  assert.equal(a.pixelSize, 7);
-  assert.equal(a.outlineWidth, 1);
-  assert.ok(Cesium.Color.equals(a.outlineColor, Cesium.Color.BLACK));
-  assert.ok(
-    Cesium.Color.equals(a.color, new Cesium.Color(...colorFor(records[0]))),
-  );
-  assert.equal(a.disableDepthTestDistance, Infinity);
-  assert.ok(
-    Cesium.Cartesian3.equalsEpsilon(
-      a.position,
-      Cesium.Cartesian3.fromDegrees(-97, 30, 40),
-      0,
-      1e-6,
-    ),
-  );
-  assert.ok(
-    Cesium.Cartesian3.equalsEpsilon(
-      host.get(1).position,
-      Cesium.Cartesian3.fromDegrees(-98, 31, 0),
-      0,
-      1e-6,
-    ),
-    'a point-only site sits on the ellipsoid',
-  );
-  // Selecting a drawn site restyles nothing that moves: the points stay.
-  state.selectedId = 'b';
-  markers.sync(records);
-  assert.equal(scene.added.includes(host), true);
-  assert.equal(host.get(0), a);
-  // A selected site that is not a named area draws no point.
-  state.selectedId = 'c';
-  markers.sync([
-    ...records,
-    {
-      id: 'c',
-      name: 'C',
-      areaM2: 3,
-      latitude: 32,
-      longitude: -99,
-      pointOnly: true,
-    },
-  ]);
-  const rebuilt = scene.added.find(
-    (h) => h.get?.(0)?.id?.set === markers.setId,
-  );
-  const c = [0, 1, 2]
-    .map((i) => rebuilt.get(i))
-    .find((p) => p.id.id === namedPointId('c'));
-  assert.equal(c.show, false);
-  markers.destroy();
-  assert.equal(scene.added.includes(host), false);
-});
-
-test('the installations layer draws its site dots, outlines and selected dot on a viewer of its own', async () => {
-  const { createRendering } =
-    await import('../../layers/installations/rendering.js');
-  const scene = fakeScene();
-  const viewer = { scene };
-  const record = (id, lon) => ({
-    id,
-    name: `Site ${id}`,
-    class: 'base',
-    latitude: 30,
-    longitude: lon,
-    namedArea: false,
-    outlineLines: [
-      [
-        [lon, 30],
-        [lon + 0.01, 30],
-      ],
-    ],
-  });
-  const records = [record('a', -97), record('b', -98)];
-  const state = {
-    viewer,
-    enabled: true,
-    selectedId: null,
-    records,
-    recordById: new Map(records.map((r) => [r.id, r])),
-    renderedKeys: new Map(),
-  };
-  const noop = () => {};
-  const rendering = createRendering({
-    state,
-    services: {
-      ground: { floorAltitudeM: () => 0, cachedGroundFloor: () => 0 },
-      anchors: {},
-      render: { governorRequestRender: noop },
-      context: {
-        registerEntityContext: noop,
-        removeEntityContextsForLayer: noop,
-        selectEntityContext: noop,
-        getSelectedEntityContext: () =>
-          state.selectedId ? { id: state.selectedId } : null,
-        clearSelectedEntityContextForLayer: noop,
-      },
-    },
-    parts: {
-      model: {
-        colorFor: (r, alpha = 1) => [1, 165 / 255, 0, alpha],
-        installationSourceLabel: () => 'OpenStreetMap',
-      },
-    },
-  });
-  rendering.attach(viewer);
-  rendering.renderRecords();
-  const billboards = (setId) => {
-    const out = [];
-    const visit = (node) => {
-      for (let i = 0; i < (node?.length ?? 0); i += 1) {
-        const child = node.get(i);
-        if (child?.id?.set === setId) out.push(child);
-        else if (typeof child?.get === 'function') visit(child);
-      }
-    };
-    for (const host of scene.added)
-      if (host.id?.set === setId) out.push(host);
-      else visit(host);
-    return out;
-  };
-  const dotsId = state.sets.dots.id;
-  const dots = billboards(dotsId);
-  assert.equal(dots.length, 2);
-  assert.ok(dots.every((dot) => dot instanceof Cesium.Billboard));
-  assert.ok(
-    dots.every(
-      (dot) => dot.heightReference === Cesium.HeightReference.CLAMP_TO_GROUND,
-    ),
-  );
-  assert.ok(dots.every((dot) => dot.id.meta?.installationId));
-  // Selecting a site hides its dot where it is and draws the selected one
-  // in its own set: no other dot is drawn again.
-  state.selectedId = 'b';
-  rendering.renderRecords();
-  const after = billboards(dotsId);
-  assert.equal(after.length, 2);
-  assert.ok(
-    after.every((dot, i) => dot === dots[i]),
-    'the same billboards',
-  );
-  assert.equal(after.find((dot) => dot.id.id === 'b').show, false);
-  assert.equal(after.find((dot) => dot.id.id === 'a').show, true);
-  const [selected] = billboards(state.sets.selected.id);
-  assert.ok(selected instanceof Cesium.Billboard);
-  assert.equal(selected.id.id, 'b');
-  assert.equal(selected.id.meta, dots.find((dot) => dot.id.id === 'b').id.meta);
-  rendering.detach();
-  assert.equal(scene.added.length, 0, 'gone with the layer');
 });
 
 /** Run `fn` with the image classes Cesium's materials test uniforms against. */
@@ -4280,103 +4077,6 @@ test('a draped rectangle turns, its image fill with it, on a ground primitive th
     assert.ok(scene.added.length > made, 'drawn from the slot');
     slotted.dispose();
   }));
-
-test('scene data packs draw their geometry and media marker through the Cesium draw port on a viewer of its own', async (t) => {
-  const names = [
-    'HTMLCanvasElement',
-    'HTMLImageElement',
-    'ImageBitmap',
-    'OffscreenCanvas',
-  ];
-  const real = names.map((name) => globalThis[name]);
-  for (const name of names) globalThis[name] ??= class {};
-  t.after(() => names.forEach((name, i) => (globalThis[name] = real[i])));
-  const { createPackPresentations } =
-    await import('../../scenes/dataPacks/presentation.js');
-  const scene = fakeScene();
-  const viewer = { scene, container: {} };
-  const targets = new Map();
-  const presentations = createPackPresentations(viewer, targets, {
-    store: { publish() {} },
-    overlayHost: { setEntries() {}, clearSource() {} },
-  });
-  const bytes = new TextEncoder().encode(
-    JSON.stringify({
-      type: 'FeatureCollection',
-      features: [
-        {
-          type: 'Feature',
-          id: 'point',
-          geometry: { type: 'Point', coordinates: [2, 1, 10] },
-        },
-        {
-          type: 'Feature',
-          id: 'line',
-          geometry: {
-            type: 'LineString',
-            coordinates: [
-              [2, 1, 5],
-              [2.1, 1.1, 5],
-            ],
-          },
-        },
-        {
-          type: 'Feature',
-          id: 'area',
-          geometry: {
-            type: 'Polygon',
-            coordinates: [
-              [
-                [2, 1, 50],
-                [2.1, 1, 50],
-                [2.1, 1.1, 50],
-                [2, 1, 50],
-              ],
-            ],
-          },
-        },
-      ],
-    }),
-  );
-  const pack = { id: 'data', attribution: { text: 'Example', license: 'CC0' } };
-  const geometry = await presentations.geojson({
-    pack,
-    asset: { bytes, mimeType: 'application/geo+json' },
-    signal: new AbortController().signal,
-  });
-  const [points, lines, shapes] = scene.added;
-  assert.ok(points instanceof Cesium.PointPrimitiveCollection);
-  assert.equal(points.get(0).pixelSize, 12);
-  assert.equal(points.get(0).outlineWidth, 2);
-  assert.ok(Cesium.Color.CYAN.equals(points.get(0).color));
-  // The collection, beside where its static batch goes.
-  assert.ok(lines.get(0) instanceof Cesium.PolylineCollection);
-  assert.equal(lines.get(0).get(0).width, 4);
-  const fill = shapes.get(0);
-  assert.ok(fill.geometryInstances.geometry instanceof Cesium.PolygonGeometry);
-  assert.equal(fill.appearance.translucent, true);
-  assert.equal(fill.appearance.flat, true);
-  // A click names the feature's set and item, which the targets hold.
-  const line = lines.get(0).get(0);
-  const hit = drawHitOf({ primitive: line, id: line.id });
-  assert.deepEqual(targets.get(JSON.stringify(['data', 'line'])), {
-    set: hit.set,
-    id: hit.id,
-  });
-  const media = await presentations.media({
-    pack: { ...pack, id: 'sound', placement: { anchorId: 'here' } },
-    anchors: [{ id: 'here', lon: 2, lat: 1, alt: 5 }],
-    asset: { bytes: new Uint8Array(4), mimeType: 'audio/mpeg' },
-    signal: new AbortController().signal,
-  });
-  const marker = scene.added[3].get(0);
-  assert.equal(marker.pixelSize, 16);
-  assert.ok(Cesium.Color.fromCssColorString('#ffff00').equals(marker.color));
-  geometry.dispose();
-  media.dispose();
-  assert.equal(scene.added.length, 0);
-  assert.equal(targets.size, 0);
-});
 
 test('flow lines run their dashes toward the end, draped or not, on the frame clock', () =>
   withImageClasses(() => {

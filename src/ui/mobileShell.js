@@ -42,17 +42,9 @@ export const MOBILE_TABS = Object.freeze([
   Object.freeze({ sheet: 'layers', label: msg('Layers'), icon: 'layers' }),
   Object.freeze({ sheet: 'cameras', label: msg('Cameras'), icon: 'videocam' }),
   Object.freeze({ sheet: 'context', label: msg('Context'), icon: 'radar' }),
-  Object.freeze({ sheet: 'more', label: msg('More'), icon: 'more_horiz' }),
 ]);
 
-/**
- * Surfaces that own the screen close the open sheet and keep sheets closed.
- * Scene playback is the exception: its STOP control lives in the Scenes panel
- * (Layers sheet), and a phone has no Escape key to stop it otherwise.
- */
-const SHEET_BLOCKING_CLASSES = Object.freeze(
-  EXCLUSIVE_SURFACE_CLASSES.filter((name) => name !== 'scene-playback-mode'),
-);
+const SHEET_BLOCKING_CLASSES = EXCLUSIVE_SURFACE_CLASSES;
 
 /** Every panel any sheet borrows. */
 const BORROWED_PANELS = Object.freeze([
@@ -130,6 +122,9 @@ export function initMobileShell({
     removers.push(() => target.removeEventListener(type, handler, options));
   };
   const element = (id) => documentRef.getElementById(id);
+  const tabs = MOBILE_TABS.filter((tab) =>
+    MOBILE_SHEET_PANELS[tab.sheet].some((id) => element(id)),
+  );
   const rails = ['left-panel-stack', 'right-context-rail']
     .map(element)
     .filter(Boolean);
@@ -246,7 +241,7 @@ export function initMobileShell({
     publish({
       enabled: body.classList.contains(MOBILE_SHELL_CLASS),
       sheet: currentSheetOf(body),
-      tabs: MOBILE_TABS,
+      tabs,
     });
 
   const present = (sheet) => {
@@ -288,7 +283,8 @@ export function initMobileShell({
   const setSheet = (requested) => {
     swipe = null;
     if (!body.classList.contains(MOBILE_SHELL_CLASS)) return;
-    const sheet = sheetBlocked(body) ? null : requested;
+    const available = tabs.some((tab) => tab.sheet === requested);
+    const sheet = sheetBlocked(body) || !available ? null : requested;
     const previous = currentSheetOf(body);
     if (previous === sheet) return;
     if (!previous) {
@@ -395,11 +391,11 @@ export function initMobileShell({
   // top is intentional. Pointer capture/touch-action:none would also seize
   // ordinary vertical scrolling inside the borrowed panels.
   const sheetRoot = (target, sheet) => {
-    // Visual lives in the left stack, as Layers does.
+    // Street Level and Visual share the left stack with Layers.
     const root =
-      sheet === 'layers' || sheet === 'more'
-        ? element('left-panel-stack')
-        : element('right-context-rail');
+      sheet === 'context'
+        ? element('right-context-rail')
+        : element('left-panel-stack');
     return root?.contains(target) ? root : undefined;
   };
   const scrolled = (target, root) => {

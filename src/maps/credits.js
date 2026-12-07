@@ -3,23 +3,25 @@ import { findCredits } from '../render/rendererOf.js';
 
 /**
  * The credit of the map source actually on screen, including fallback,
- * through the renderer's credits port: listed in "Data attribution" while
- * the source is shown, never on the map's credit line. A source's credit
- * is markup with one link, read as the port's plain data.
+ * through the renderer's credits port. Legacy markup is listed in "Data
+ * attribution"; plain credit arrays preserve required inline logos and links.
  */
 export function createMapCredits(viewer) {
-  let off = null;
-  let markup = null;
+  let offs = [];
+  let current = null;
   return {
-    show(html) {
-      if (html === markup) return;
+    show(value) {
+      if (value === current) return;
       const credits = findCredits(viewer);
       if (!credits) return;
-      off?.();
-      off = html
-        ? credits.addStatic({ ...creditFromMarkup(html), inline: false })
-        : null;
-      markup = html;
+      for (const off of offs) off();
+      const entries = Array.isArray(value)
+        ? value
+        : value
+          ? [{ ...creditFromMarkup(value), inline: false }]
+          : [];
+      offs = entries.map((entry) => credits.addStatic(entry));
+      current = value;
     },
     destroy() {
       this.show(null);

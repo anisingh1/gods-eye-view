@@ -14,7 +14,7 @@ function canvas() {
       output.image = image;
     },
     getImageData: () => {
-      const data = new Uint8ClampedArray([194, 0, 0, 200]);
+      const data = new Uint8ClampedArray([122, 0, 0, 200]);
       Object.defineProperty(data, 'set', {
         value: () => {
           throw new Error('the canvas pixels were overwritten from a copy');
@@ -35,16 +35,31 @@ test('decoded pixels are processed once on a same-sized canvas', () => {
   assert.equal(output.width, 1);
   assert.equal(output.height, 1);
   assert.equal(output.image, image);
-  assert.deepEqual([...output.pixels], [194, 0, 0, 98]);
+  assert.deepEqual([...output.pixels], [122, 0, 0, 98]);
   assert.deepEqual(
     [...processInfraredImage(image, 50, canvas).pixels],
-    [194, 0, 0, 149],
+    [122, 0, 0, 149],
     'half-strength filter retains a midpoint haze',
   );
   assert.deepEqual(
     [...processInfraredImage(image, 0, canvas).pixels],
-    [194, 0, 0, 200],
+    [122, 0, 0, 200],
   );
+});
+
+test('EUMETSAT mosaics use the selected source and the same tuned Clouds only filter', async () => {
+  const result = await acquireInfraredMosaic('2026-09-15T00:00:00.000Z', {
+    product: 'clouds-eumetsat',
+    signal: new AbortController().signal,
+    mode: 100,
+    createCanvas: canvas,
+    fetchImpl: async (url) => {
+      assert.match(url, /^\/api\/weather\/image\?product=clouds-eumetsat&/);
+      return new Response(new Uint8Array([1]));
+    },
+    decodeImage: async () => ({ width: 2048, height: 1024 }),
+  });
+  assert.deepEqual([...result.texture.pixels], [122, 0, 0, 98]);
 });
 
 test('mosaic fetch is capped at 4 MiB, forwards cancellation, and releases decoded images', async () => {
@@ -172,7 +187,7 @@ test('a frame source supplies the image: nothing is fetched or decoded and the p
   assert.equal(result.texture.image, bitmap);
   assert.deepEqual(
     [...result.texture.pixels],
-    [194, 0, 0, 98],
+    [122, 0, 0, 98],
     'infrared frames get the display transfer',
   );
   assert.equal(bitmap.closes, 1);

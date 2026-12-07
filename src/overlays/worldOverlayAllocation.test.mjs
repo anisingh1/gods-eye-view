@@ -8,8 +8,7 @@ import { FIRMS_AMBIENT_COHORT_LIMIT } from '../data/firmsLabels.js';
 import { AMBIENT_CARD_COLLISION_CAPACITY } from './worldOverlay.js';
 
 import { RADIO_OVERLAY_COHORT_LIMIT } from '../data/radio.js';
-import { CABLE_REFERENCE_LABEL_WINNER_CAP } from '../layers/submarineCables/index.js';
-import { AIR_QUALITY_OVERLAY_COHORT_LIMIT } from '../layers/airQuality/model.js';
+
 import { isCalibratedAllocationRuntime } from '../../scripts/run-unit-tests.mjs';
 
 /** GC-bracketed steady-frame budgets for retained overlay sources and detection. */
@@ -29,28 +28,26 @@ const WORKLOADS = [
     saturated: true,
   },
   {
-    name: 'with both local infrastructure sources live',
+    name: 'with Data Centers live',
     profile: 'local-infrastructure',
-    entries: LOCAL_OVERLAY_COHORT_LIMIT * 2,
-    candidates: LOCAL_OVERLAY_COHORT_LIMIT * 2,
+    entries: LOCAL_OVERLAY_COHORT_LIMIT,
+    candidates: LOCAL_OVERLAY_COHORT_LIMIT,
     maxBytesPerFrame: 49_000,
     saturated: true,
   },
   {
-    name: 'with infrastructure, FIRMS, cable labels and radio live',
+    name: 'with Data Centers, FIRMS and radio live',
     profile: 'all-live-radio',
     entries:
-      LOCAL_OVERLAY_COHORT_LIMIT * 2 +
+      LOCAL_OVERLAY_COHORT_LIMIT +
       FIRMS_AMBIENT_COHORT_LIMIT +
       RADIO_OVERLAY_COHORT_LIMIT +
-      1 +
-      CABLE_REFERENCE_LABEL_WINNER_CAP,
+      1,
     candidates:
-      LOCAL_OVERLAY_COHORT_LIMIT * 2 +
+      LOCAL_OVERLAY_COHORT_LIMIT +
       FIRMS_AMBIENT_COHORT_LIMIT +
       RADIO_OVERLAY_COHORT_LIMIT +
-      1 +
-      CABLE_REFERENCE_LABEL_WINNER_CAP,
+      1,
     maxBytesPerFrame: 182_000,
     maxBytesPerCandidatePerFrame: 225,
     saturated: true,
@@ -59,50 +56,11 @@ const WORKLOADS = [
   {
     name: 'with infrastructure and FIRMS live',
     profile: 'phase3-firms',
-    entries: LOCAL_OVERLAY_COHORT_LIMIT * 2 + FIRMS_AMBIENT_COHORT_LIMIT,
-    candidates: LOCAL_OVERLAY_COHORT_LIMIT * 2 + FIRMS_AMBIENT_COHORT_LIMIT,
+    entries: LOCAL_OVERLAY_COHORT_LIMIT + FIRMS_AMBIENT_COHORT_LIMIT,
+    candidates: LOCAL_OVERLAY_COHORT_LIMIT + FIRMS_AMBIENT_COHORT_LIMIT,
     maxBytesPerFrame: 53_600,
     saturated: true,
     ambientCardCapacity: AMBIENT_CARD_COLLISION_CAPACITY,
-  },
-
-  {
-    // Cables publish up to 160 ambient labels, saturating the 96 collision slots.
-    // This row isolates their cost. The all-live aggregate covers their interactions.
-    // Node 24.19 measures a median of 17,015 B/frame (106.3 B/candidate). The 19,000
-    // budget gives ~11.7% headroom and the shared 154 B/candidate ceiling applies.
-    name: 'with the bounded submarine-cable reference cohort',
-    profile: 'submarine-cables',
-    entries: CABLE_REFERENCE_LABEL_WINNER_CAP,
-    candidates: CABLE_REFERENCE_LABEL_WINNER_CAP,
-    maxBytesPerFrame: 19_000,
-    saturated: true,
-  },
-  {
-    // The air-quality station cohort on its own. Measured standalone rather
-    // than stacked on the Phase-5 host (the submarine-cable precedent): these
-    // stations are sparse and, with the single registered provider,
-    // continental, so what matters is its own cohort cost.
-    //
-    // Re-measured against the current worker: median 3,900 B/frame, max 4,114,
-    // and 85.7 B/candidate at the ceiling — inside the shared 154 B/candidate
-    // bound, so no per-source exception is taken. The 5,200 frame budget
-    // carries 26.4% headroom over the measured maximum.
-    name: 'with the air-quality station cohort live',
-    profile: 'air-quality',
-    entries: AIR_QUALITY_OVERLAY_COHORT_LIMIT,
-    candidates: AIR_QUALITY_OVERLAY_COHORT_LIMIT,
-    maxBytesPerFrame: 5_200,
-    saturated: true,
-  },
-  {
-    name: 'with the Dense detection lane active over 5,000 observations',
-    profile: 'phase6-detection',
-    entries: 5_000,
-    candidates: 5_000,
-    maxBytesPerFrame: 700_000,
-    detectionLabelBudget: 56,
-    saturated: false,
   },
 ];
 
@@ -174,16 +132,6 @@ for (const workload of WORKLOADS) {
     assert.equal(payload.profile, workload.profile || 'generic');
     if (workload.ambientCardCapacity != null) {
       assert.equal(payload.ambientCardCapacity, workload.ambientCardCapacity);
-    }
-    if (workload.detectionLabelBudget != null) {
-      assert.equal(
-        payload.detectionCollectiveLabelBudget,
-        workload.detectionLabelBudget,
-      );
-      assert.equal(
-        payload.detectionSelectedCount,
-        workload.detectionLabelBudget,
-      );
     }
     assert.ok(payload.paintedCount > 0, 'probe painted nothing');
     assert.ok(payload.solveCount > 0, 'probe never exercised an arbiter solve');

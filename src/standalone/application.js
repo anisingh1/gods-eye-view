@@ -23,6 +23,7 @@ export function createStandaloneApplication({
   renderer,
   googleApiKey,
   cesiumToken,
+  mapOptions = {},
   geospatial = {},
   voice = {},
   sources = {},
@@ -71,6 +72,7 @@ export function createStandaloneApplication({
         // app's server when it offers them.
         googleTokens: googleApiKey ? null : createGoogleTokenSource(),
         cesiumToken,
+        mapOptions,
         loaderStatus,
       });
       catalog = createStandaloneCatalog({

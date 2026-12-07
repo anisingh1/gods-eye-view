@@ -16,9 +16,7 @@ const SHARE_PANEL_STATE_SPECS = Object.freeze([
   { id: 'recent-imagery-panel' },
   { id: 'street-level-panel' },
   { id: 'radio-panel' },
-  { id: 'scene-panel' },
   { id: 'global-context-panel' },
-  { id: 'pp-toggles' },
 ]);
 
 /** Own panel disclosure, docking and persistence. */
@@ -51,7 +49,6 @@ export class PanelChrome {
     });
     this._panelLayout = new PanelLayoutController({
       presentPanel: (panel, patch) => this._presentPanel(panel, patch),
-      readDisplayScrollTop: () => this._ppToggles?.scrollTop || 0,
     });
   }
   get shareLinkManager() {
@@ -335,9 +332,6 @@ export class PanelChrome {
     this._presentPanel(panelEl, { collapsed: nextCollapsed, auto: null });
     if (persist !== false)
       this._savePanelCollapsedState(panelId, nextCollapsed);
-    if (panelId === 'pp-toggles') {
-      this._layoutRightPanels();
-    }
     if (this._rightPanelStack?.contains(panelEl)) {
       this._scheduleRightPanelLayout({ reconsiderAutoCollapse: true });
     }

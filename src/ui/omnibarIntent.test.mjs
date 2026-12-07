@@ -5,6 +5,20 @@ import { isPanelText, magnitudeFloor, parseOmnibar } from './omnibarIntent.js';
 const matchLayers = (term) =>
   ['flights', 'ships'].includes(term) ? [{ id: term, score: 2 }] : [];
 
+test('street map commands select retained providers', () => {
+  for (const [text, stack] of [
+    ['MapTiler Streets', 'maptiler-streets'],
+    ['MapTiler street map', 'maptiler-streets'],
+    ['street map', 'maptiler-streets'],
+  ])
+    assert.ok(
+      parseOmnibar(text, matchLayers).steps.some(
+        (step) => step.kind === 'stack' && step.stack === stack,
+      ),
+      text,
+    );
+});
+
 test('place lookup retains comma qualifiers in standalone and combined requests', () => {
   assert.deepEqual(
     [...parseOmnibar('  Paris, Texas  ', matchLayers).steps],

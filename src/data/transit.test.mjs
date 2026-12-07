@@ -46,8 +46,8 @@ test('the layer is registered for share links and sprite stacking', () => {
   );
   const index = SPRITE_LAYER_ORDER.indexOf('transit');
   assert.ok(
-    index > SPRITE_LAYER_ORDER.indexOf('wildlife-sightings'),
-    'vehicles draw above wildlife sightings',
+    index > SPRITE_LAYER_ORDER.indexOf('firms'),
+    'vehicles draw above fire markers',
   );
   assert.ok(index < SPRITE_LAYER_ORDER.indexOf('rail'), 'rail stays on top');
 });

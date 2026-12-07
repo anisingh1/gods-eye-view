@@ -172,7 +172,7 @@ source defaults, credentials, quotas, data interpretation or visual behavior.
 
 ## Local search, regional context, voice and setup
 
-Node-only exports `server/providers/overpass`, `server/providers/military-installations`,
+Node-only exports `server/providers/overpass`,
 `server/providers/regional` and `server/providers/openai` own request handling
 without importing the standalone configuration or browser rendering. Overpass
 separates query admission, geometry simplification, cache and transport; military
@@ -242,8 +242,7 @@ server, storage or network modules; package checks build this entry independentl
 
 Callers supply rail/obstacle DOM nodes, the viewport, HUD state, the preferred
 panel, disclosure/retry callbacks and the left measurement cache. Right layout
-reads the caller's Display scroll value at measurement time and restores it
-within the resulting scroll range. The left pass notifies its caller after
+preserves rail-scroller offsets across measurement. The left pass notifies its caller after
 alignment so the right pass can follow. Neither pass installs listeners, timers
 or observers; construction/import does no work. Scheduling, preference writes,
 share restoration and movement of controls between containers remain caller-owned.
@@ -342,12 +341,12 @@ The scene panels view draws its action buttons with the shared
 controllers own action dispatch, state, persistence and cleanup, and the views
 preserve IDs and layout hooks.
 
-## Display controls
+## Application shortcuts
 
-`ui/display` owns Display button, selector and slider subscriptions. It receives
-DOM elements and explicit actions, imports no application or effect singleton,
-and releases every listener on destruction. Settings and rendering remain with
-the caller.
+`ui/input` owns the retained Orbit and Data Layers shortcuts. Visual and
+detection controls, the D shortcut, and the `ui/display` and
+`ui/visual-settings` entry points have been removed. The shared display store
+still owns map-picker status, phone-sheet presentation, Draw and file import.
 
 ## Visual effects
 
@@ -403,13 +402,6 @@ card, and hear when the map selection changes
 nothing: the app's Context connects the card and the selection to it when it
 starts, and until then nothing opens and nothing is heard.
 
-## Scene controls
-
-`ui/scenes` owns Scene prompts, panel input, project/shot rows, playback button and runtime
-presentation. It receives project reads and explicit actions, with no imports of
-the director, source modules, camera engine or storage. Replacement and disposal
-release listeners; pending action feedback is limited to its current owner.
-
 ## UI assembly and styles
 
 `ui/shell` assembles controls from supplied existing layer, navigation, terrain,
@@ -420,27 +412,19 @@ The shell reaches the renderer through its ports alone, and loads no
 renderer: given a viewer with no renderer bound, load
 `./render/cesium/unbound` once first.
 Panel layout, position/drag, notices, recording and deferred UI work have separate
-owners with synchronous cleanup. Existing scene, share and HUD engines retain
+owners with synchronous cleanup. Existing share and HUD engines retain
 their entry points. `ui/styles` loads the ordered stylesheet entry; component
 files retain the original cascade, including responsive and dock refinements.
 
-## UI state and Scene actions
+## UI state and actions
 
 `StyleManager.subscribeShareState(listener)` supplies the current shareable
-detection/map preferences and subsequent settings changes. The built-in share manager
+map preferences and subsequent settings changes. The built-in share manager
 consumes the same updates. `subscribeLocationSearch(listener)` follows the
 current lookup owner across control replacement. `LocationSearch.subscribe`
 provides the corresponding per-owner contract. Changes identify `started`,
 `found`, `missing`, `failed`, `settled`, and the shell's `reset`; request IDs
 belong to their lookup owner. Only current requests publish accepted results.
-
-`gods-eye-view/scenes` exports `SceneDirector`. Its `subscribe(listener)` supplies
-small playback snapshots plus editing outcomes. Scene controls consume these
-updates to render the affected presentation; progress does not copy the project
-or rebuild shot rows. Project import/export outcomes include the project;
-shot editing outcomes include the affected shot and its index before deletion.
-Camera, layer sequencing, storage and run-file download retain their existing
-owners. Cesium remains an external dependency supplied by the application.
 
 Each listener receives `{ state, change, revision, initial }` and subscriptions
 return an unsubscribe function. Initial state is emitted by default; pass
@@ -544,7 +528,7 @@ imports. Adding a panel, renderer or application dependency fails the boundary
 build, including unused imports.
 
 `app/layerPresentation` mounts the toggle panel and turns lifecycle activity into
-render requests and detection invalidation. It owns hidden-panel refresh and
+render requests. It owns hidden-panel refresh and
 listener cleanup. Application data assembly constructs both owners explicitly
 (`src/app/data.js`): a `LayerLifecycle` from `data/lifecycle`, and a
 `LayerPresentation` attached to it for the panel. Tests build the same pair
@@ -561,8 +545,8 @@ subscriptions retain their existing event contract.
   `encodeShareView`). It is pure (no DOM, no Cesium), so a host's server can
   read a `/share/<code>` link, for example to describe it in link previews.
   `share/link-path` reads and builds the `/share/<code>` address itself.
-- `ui/visual-settings` owns detection overrides, fixed display policy, display inputs
-  and IR cleanup. Its engine services and panel operations are explicit.
+- `ui/effects` keeps the fixed bloom/sharpen policy; map-source controls own
+  selection and sharing independently of any settings panel.
 - `ui/panel-chrome` owns disclosure, docking, collapse preferences and temporary
   panel snapshots, composing the existing positioning/layout controllers.
 

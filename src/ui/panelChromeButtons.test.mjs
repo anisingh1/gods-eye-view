@@ -301,18 +301,19 @@ test('PanelChrome takes clicks only once initialized and detaches on destroy', (
 });
 
 test('a remounted chrome starts from its own states, not one left behind', () => {
-  document.body.innerHTML = '<div id="scene-panel"></div>';
+  document.body.innerHTML = '<div id="utilities-panel"></div>';
   const store = usePanelChromeStore(createPinia());
   const first = panelChrome(store);
-  first._disclosurePanelIds = new Set(['scene-panel']);
-  first._presentPanel('scene-panel', { collapsed: false });
-  assert.equal(store.panels['scene-panel'].collapsed, false);
+  first._disclosurePanelIds = new Set(['utilities-panel']);
+  first._presentPanel('utilities-panel', { collapsed: false });
+  assert.equal(store.panels['utilities-panel'].collapsed, false);
   first.destroy();
-  document.body.innerHTML = '<div id="scene-panel" class="collapsed"></div>';
+  document.body.innerHTML =
+    '<div id="utilities-panel" class="collapsed"></div>';
   const second = panelChrome(store);
-  assert.equal(store.panels['scene-panel'], undefined);
-  second._presentPanel('scene-panel');
-  assert.deepEqual(store.panels['scene-panel'], {
+  assert.equal(store.panels['utilities-panel'], undefined);
+  second._presentPanel('utilities-panel');
+  assert.deepEqual(store.panels['utilities-panel'], {
     collapsed: true,
     auto: null,
   });
@@ -323,18 +324,24 @@ test('a panel root draws its state at once, keeping classes others own', async (
   const store = mount(t, {
     render: () =>
       withDirectives(
-        h('div', { id: 'scene-panel', class: 'panel-collapsible collapsed' }),
-        [[vPanelState, 'scene-panel']],
+        h('div', {
+          id: 'utilities-panel',
+          class: 'panel-collapsible collapsed',
+        }),
+        [[vPanelState, 'utilities-panel']],
       ),
   });
-  const panel = document.getElementById('scene-panel');
+  const panel = document.getElementById('utilities-panel');
   panel.classList.add('running');
   assert.equal(panel.classList.contains('collapsed'), true, 'markup stands');
   const token = store.connect({});
-  store.publish(token, 'scene-panel', { collapsed: true, auto: 'accordion' });
+  store.publish(token, 'utilities-panel', {
+    collapsed: true,
+    auto: 'accordion',
+  });
   // No tick: a layout measures in the same task.
   assert.equal(panel.classList.contains('accordion-collapsed'), true);
-  store.publish(token, 'scene-panel', { collapsed: false, auto: null });
+  store.publish(token, 'utilities-panel', { collapsed: false, auto: null });
   assert.equal(panel.classList.contains('collapsed'), false);
   assert.equal(panel.classList.contains('accordion-collapsed'), false);
   assert.equal(panel.classList.contains('running'), true);
@@ -344,10 +351,10 @@ test('a panel root draws its state at once, keeping classes others own', async (
 test('the accordion closes peers through the real store, and opens them again', () => {
   document.body.innerHTML = `
     <div id="data-panel" data-panel-id="data-panel"></div>
-    <div id="scene-panel" data-panel-id="scene-panel"></div>`;
+    <div id="utilities-panel" data-panel-id="utilities-panel"></div>`;
   const store = usePanelChromeStore(createPinia());
   const chrome = panelChrome(store);
-  const panels = ['data-panel', 'scene-panel'].map((id) => {
+  const panels = ['data-panel', 'utilities-panel'].map((id) => {
     const panel = document.getElementById(id);
     followPanelState(store, id, panel);
     return panel;
@@ -356,7 +363,7 @@ test('the accordion closes peers through the real store, and opens them again', 
   settleSideAccordion({
     panels,
     enabled: true,
-    preferredPanelId: 'scene-panel',
+    preferredPanelId: 'utilities-panel',
     documentRef: document,
     onCollapse,
   });
@@ -366,7 +373,7 @@ test('the accordion closes peers through the real store, and opens them again', 
   });
   assert.equal(panels[0].className, 'collapsed accordion-collapsed');
   assert.equal(
-    store.panels['scene-panel'],
+    store.panels['utilities-panel'],
     undefined,
     'the owner is untouched',
   );

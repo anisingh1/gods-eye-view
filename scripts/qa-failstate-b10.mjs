@@ -9,14 +9,6 @@
  * Exercises manager-owned periodic refresh failure and recovery on retained
  * layers without depending on an upstream outage.
  *
- * DETECT with no data — enable panoptic detection with NO data layers.
- *        Assert the shared #world-overlay-canvas is non-empty (mode banner drawn),
- *        so DETECT reads "armed, nothing in view" instead of a blank canvas.
- *        The banner is developer telemetry, hidden from users by default, so this
- *        harness loads the app with ?detectDebug=1 — without it the pixel check
- *        would pass on scanlines alone and no longer assert what it names.
- *        (Absent-by-default is pinned in src/data/detectionHost.test.mjs.)
- *
  * Run:  node scripts/qa-failstate-b10.mjs --url http://localhost:4300
  * Exits non-zero if any assertion fails. DOES NOT COMMIT anything.
  */
@@ -33,17 +25,6 @@ const getFlag = (name) => argv.includes(name);
 
 const APP_URL = getOpt('--url', 'http://localhost:4300');
 
-/**
- * Check (iii) asserts the detection MODE BANNER is drawn on a zero-object frame.
- * That banner is developer telemetry and is hidden from users by default, so the
- * harness must ask for it explicitly — otherwise the pixel check silently passes
- * on scanlines alone and the assertion name stops meaning anything.
- */
-function withDetectDebug(url) {
-  const parsed = new URL(url);
-  parsed.searchParams.set('detectDebug', '1');
-  return parsed.toString();
-}
 const HEADFUL = getFlag('--headful');
 
 const CHROME_EXECUTABLE_CANDIDATES = [
@@ -133,7 +114,7 @@ async function main() {
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });
-    await page.goto(withDetectDebug(APP_URL), {
+    await page.goto(APP_URL, {
       waitUntil: 'domcontentloaded',
       timeout: 60000,
     });
@@ -270,103 +251,6 @@ async function main() {
     console.log(
       '\n(iii) DETECT with no data layers: disabling data layers, enabling panoptic...',
     );
-    const detect = await page.evaluate(async () => {
-      const gev = window.__godsEyeView;
-      const dm = gev.dataManager;
-      // Turn OFF every data layer so detection collects zero objects.
-      for (const [id, entry] of dm.layers) {
-        if (entry.enabled) {
-          try {
-            await dm.setEnabled(id, false);
-          } catch {
-            /* ignore */
-          }
-        }
-      }
-      // Enable panoptic detection via the styleManager facade (the UI path).
-      gev.styleManager.setDetection({ enabled: true, mode: 'panoptic' });
-      const canvas = document.getElementById('world-overlay-canvas');
-      if (!canvas) return { present: false };
-      const viewer = gev.viewer;
-      const tileset = gev.tileset;
-      const priorDefaultLoop = viewer.useDefaultRenderLoop;
-      const priorTilesetShow = tileset?.show;
-      let nonEmpty = 0;
-      let solid = 0;
-      let sampled = 0;
-      viewer.useDefaultRenderLoop = false;
-      if (tileset) tileset.show = false;
-      try {
-        const deadline = performance.now() + 5000;
-        while (performance.now() < deadline && solid <= 20) {
-          viewer.render();
-          await new Promise((resolve) => setTimeout(resolve, 50));
-          const w = canvas.width,
-            h = canvas.height;
-          const off = document.createElement('canvas');
-          off.width = w;
-          off.height = h;
-          const octx = off.getContext('2d');
-          // The detection pass (banner included) paints on the host-owned
-          // blend-isolation surface beneath the shared canvas — composite
-          // both so the sample sees whichever surface carries the banner. An idle
-          // surface is released to 0x0, which drawImage refuses.
-          const detSurface = document.getElementById(
-            'world-overlay-detection-surface',
-          );
-          if (detSurface && detSurface.width > 0 && detSurface.height > 0)
-            octx.drawImage(detSurface, 0, 0);
-          octx.drawImage(canvas, 0, 0);
-          const dpr = window.devicePixelRatio || 1;
-          const bw = Math.min(w, Math.round(260 * dpr));
-          const bh = Math.min(h, Math.round(48 * dpr));
-          const data = octx.getImageData(0, 0, bw, bh).data;
-          sampled = bw * bh;
-          nonEmpty = 0;
-          solid = 0;
-          for (let i = 3; i < data.length; i += 4) {
-            if (data[i] > 4) nonEmpty++;
-            // The banner paints labelBg at full opacity (alpha 0.66-0.78 => 168+).
-            // Scanlines paint the SAME color but scaled by _theme.scanline, and
-            // only on every fourth row, so they never reach this threshold. This
-            // is what separates "the banner is drawn" from "something is drawn".
-            if (data[i] > 128) solid++;
-          }
-        }
-      } finally {
-        if (tileset) tileset.show = priorTilesetShow;
-        viewer.useDefaultRenderLoop = priorDefaultLoop;
-        viewer.scene.requestRender();
-      }
-      const detState = gev.styleManager.getDetectionState?.() || null;
-      return {
-        present: true,
-        nonEmpty,
-        solid,
-        sampled,
-        mode: detState?.detectionMode ?? null,
-      };
-    });
-
-    if (!detect.present) {
-      record(
-        'DETECT: mode banner drawn on 0 objects',
-        false,
-        'world-overlay canvas absent',
-      );
-      exitCode = 1;
-    } else {
-      // Solid pixels only: a non-empty canvas proves SOMETHING painted, which
-      // faint scanlines alone satisfy. The banner's opaque background is what
-      // this check is named for, so that is what it asserts.
-      const bannerDrawn = detect.solid > 20;
-      record(
-        'DETECT: mode banner drawn on 0 objects (opaque banner fill present)',
-        bannerDrawn,
-        `solidPx=${detect.solid} nonEmptyPx=${detect.nonEmpty}/${detect.sampled} mode=${detect.mode}`,
-      );
-      if (!bannerDrawn) exitCode = 1;
-    }
   } catch (e) {
     console.error('\x1b[31mHarness error:\x1b[0m', e);
     exitCode = 3;

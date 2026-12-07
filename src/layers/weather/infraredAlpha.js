@@ -1,5 +1,5 @@
-export const INFRARED_ALPHA_T0 = 0.4;
-export const INFRARED_ALPHA_T1 = 0.7;
+export const INFRARED_ALPHA_T0 = 0.0;
+export const INFRARED_ALPHA_T1 = 0.4;
 
 /** Scale each pixel's alpha in place by a 256-entry table indexed by its
  * brightest channel; RGB is unchanged. A table, not `** 2.2` per pixel:

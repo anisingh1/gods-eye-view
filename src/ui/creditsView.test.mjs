@@ -28,8 +28,8 @@ test("the renderer's credits show on the line, and the rest in the list it opens
   const expand = document.querySelector('.gev-credits-expand');
   assert.equal(expand.hidden, true, 'nothing to list yet');
 
-  const remove = renderer.credits.addStatic({ text: 'Wildlife: iNaturalist' });
-  renderer.credits.addStatic({ text: 'Wildlife: iNaturalist' });
+  const remove = renderer.credits.addStatic({ text: 'Weather: NOAA' });
+  renderer.credits.addStatic({ text: 'Weather: NOAA' });
   renderer.credits.addStatic({ text: 'OSM', href: 'javascript:alert(1)' });
   assert.equal(expand.hidden, false);
   assert.equal(expand.textContent, 'Data attribution');
@@ -39,7 +39,7 @@ test("the renderer's credits show on the line, and the rest in the list it opens
   assert.equal(panel.hidden, false);
   assert.equal(expand.getAttribute('aria-expanded'), 'true');
   const items = [...panel.querySelectorAll('li')].map((li) => li.textContent);
-  assert.deepEqual(items, ['Wildlife: iNaturalist', 'OSM'], 'once each');
+  assert.deepEqual(items, ['Weather: NOAA', 'OSM'], 'once each');
   assert.equal(panel.querySelector('li:last-child a'), null, 'unsafe link');
 
   panel.dispatchEvent(

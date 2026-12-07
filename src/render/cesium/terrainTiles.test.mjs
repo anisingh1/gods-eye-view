@@ -3,6 +3,7 @@ import test from 'node:test';
 import * as Cesium from 'cesium';
 import {
   MissingTerrainTile,
+  limitTerrainRequests,
   tileFetchResource,
   trackTileRequests,
 } from './terrainTiles.js';
@@ -168,4 +169,46 @@ test('terrain fetchTile: resources that are not tiles fetch as before', async (t
   assert.equal(derived.constructor, resource.constructor);
   assert.equal(await derived.fetchArrayBuffer(), LAYER);
   assert.equal(fetched.length, 1);
+});
+
+test('bounded terrain keeps native cancellation and retries deferred geometry', async (t) => {
+  serveLayer(t);
+  const fetches = [];
+  const provider = limitTerrainRequests(
+    await terrain(
+      ({ signal }) =>
+        new Promise((resolve, reject) => {
+          fetches.push({ signal, resolve });
+          signal.addEventListener('abort', () => reject(signal.reason), {
+            once: true,
+          });
+        }),
+    ),
+  );
+  const requests = Array.from(
+    { length: 16 },
+    () =>
+      new Cesium.Request({
+        throttle: false,
+        throttleByServer: true,
+      }),
+  );
+  const jobs = requests.map((request, x) =>
+    provider.requestTileGeometry(x % 8, Math.floor(x / 8), 2, request),
+  );
+  assert.equal(fetches.length, 8);
+  assert.equal(jobs.filter(Boolean).length, 8);
+  const cancelled = assert.rejects(jobs[0]);
+  requests[0].cancel();
+  Cesium.RequestScheduler.update();
+  await cancelled;
+  assert.equal(fetches[0].signal.aborted, true);
+  const retry = provider.requestTileGeometry(0, 1, 2, requests[8]);
+  assert.ok(retry);
+  assert.equal(fetches.length, 9);
+  fetches.slice(1).forEach(({ resolve }) => resolve({ bytes: meshBytes() }));
+  const meshes = await Promise.all([...jobs.slice(1).filter(Boolean), retry]);
+  assert(
+    meshes.every((mesh) => mesh instanceof Cesium.QuantizedMeshTerrainData),
+  );
 });

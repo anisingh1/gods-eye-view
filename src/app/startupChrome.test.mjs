@@ -9,6 +9,7 @@ function fixture({
   hasShareState = false,
   shareLink,
   navigationGeneration,
+  welcome = true,
 } = {}) {
   const timers = new Map();
   const listeners = new Map();
@@ -34,10 +35,12 @@ function fixture({
     }),
   };
   const stop = startApplicationChrome({
-    initializeWelcome() {
-      events.push('welcome');
-      return { destroy: () => events.push('welcome:destroy') };
-    },
+    initializeWelcome: welcome
+      ? () => {
+          events.push('welcome');
+          return { destroy: () => events.push('welcome:destroy') };
+        }
+      : undefined,
     async initializeSettings() {
       return { destroy: () => events.push('settings:destroy') };
     },
@@ -72,6 +75,18 @@ function fixture({
 async function flush() {
   for (let i = 0; i < 12; i++) await Promise.resolve();
 }
+
+test('a fresh default startup opens the map without welcome or question dialogs', async () => {
+  const f = fixture({ welcome: false });
+  f.restored();
+  f.fire(1000);
+  await flush();
+  assert.deepEqual(f.events, ['hidden']);
+  assert.equal(f.listeners.size, 0);
+  assert.equal(f.timers.size, 0);
+  await f.stop();
+  assert.deepEqual(f.events, ['hidden', 'settings:destroy']);
+});
 
 test('welcome waits for restoration, minimum delay, and the cover transition', async () => {
   const f = fixture();

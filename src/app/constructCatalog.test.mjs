@@ -36,7 +36,7 @@ test('catalogs construct distinct retained layers and weather clocks', async (t)
     signal: b.signal,
     surface: fixtureSurface(b.signal),
   });
-  assert.equal(first.layers.length, 31);
+  assert.equal(first.layers.length, 24);
   for (const id of [
     'flights',
     'military',
@@ -48,6 +48,12 @@ test('catalogs construct distinct retained layers and weather clocks', async (t)
     'alpr-cameras',
     'bikeshare',
     'military-awareness',
+    'military-installations',
+    'drone-airspace',
+    'local-dams',
+    'telegeography-submarine-cables',
+    'sea-marks',
+    'ski-pistes',
   ])
     assert.equal(first.get(id), undefined, id);
   assert.deepEqual(
@@ -73,7 +79,7 @@ test('catalogs construct distinct retained layers and weather clocks', async (t)
   assert.ok(first.get('fire-perimeters'));
   assert.ok(first.get('gnss-integrity'));
   assert.ok(first.get('s2-ghostmaps'));
-  assert.ok(first.get('drone-airspace'));
+  assert.equal(first.get('drone-airspace'), undefined);
   assert.ok(first.get('news'));
   assert.ok(first.get('transit'));
   const order = first.layers.map(({ id }) => id);
@@ -165,7 +171,7 @@ test('Mapillary can be omitted or replaced without changing catalog membership',
     surface: fixtureSurface(lifetime.signal),
   };
   const catalog = createApplicationCatalog(options);
-  assert.equal(catalog.layers.length, 31);
+  assert.equal(catalog.layers.length, 24);
   assert.deepEqual(catalog.get('street-level').providerIds, []);
   assert.equal(
     catalogControlServices(catalog).streetLevelLayer,
@@ -247,7 +253,6 @@ test("a host's air-quality field source reaches the layer; standalone asks its o
   t.after(() => lifetime.abort());
   const airQuality = (field) => {
     const sources = fixtureSources([], []);
-    sources['air-quality'] = { getSnapshot: async () => [] };
     if (field !== undefined) sources['air-quality-field'] = field;
     const layer = createApplicationCatalog({
       sources,
@@ -289,7 +294,7 @@ test("a host's air-quality field source reaches the layer; standalone asks its o
   assert.equal(typeof standalone.getStep, 'function');
   assert.throws(
     () => airQuality({ getManifest: async () => ({}) }),
-    /getManifest and getStep/,
+    /Invalid catalog source: air-quality-field/,
   );
 });
 

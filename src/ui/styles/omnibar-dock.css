@@ -3,9 +3,7 @@
    layout. It applies while the Omnibar is on the page and the voice control
    is in the dock; that state, and the states its rules select on below, are
    the page-root classes of src/ui/rail/rootClass.js. */
-body:not(.scene-playback-mode):not(.recording-mode):where(
-    .has-omnibar.dock-has-voice *
-  ) {
+body:not(.recording-mode):where(.has-omnibar.dock-has-voice *) {
   --omnibar-dock-width: clamp(400px, 32vw, 460px);
   /* Clear of the attribution line under it, however many lines it wraps
      onto (--credit-line-height, src/ui/creditLineHeight.js). */
@@ -304,7 +302,7 @@ body:not(.scene-playback-mode):not(.recording-mode):where(
 
 /* Desktop places the corners, the HUD and the credits around the dock;
    phones place them in mobile-shell.css. */
-body:not(.mobile-shell):not(.scene-playback-mode):not(.recording-mode):where(
+body:not(.mobile-shell):not(.recording-mode):where(
     .has-omnibar.dock-has-voice *
   ) {
   --omnibar-coordinates-bottom: max(4.25rem, var(--omnibar-credits-clear));

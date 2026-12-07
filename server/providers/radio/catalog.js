@@ -31,8 +31,19 @@ import {
 const PRIORITY_COUNTRY_LIMIT = 8;
 const COUNTRY_QUERY_LIMIT = 200;
 const COUNTRY_RESERVED_STATIONS = 40;
+const BROAD_QUERY_PAGE_LIMIT = 1000;
+const BROAD_QUERY_CANDIDATE_LIMIT = RADIO_DIRECTORY_LIMIT * 2;
 const REFRESH_RETRY_MS = 60_000;
 const MAX_MIRROR_ATTEMPTS = 3;
+
+function compareStationRatings(a, b) {
+  return (
+    b.votes - a.votes ||
+    b.clickCount - a.clickCount ||
+    a.name.localeCompare(b.name) ||
+    a.id.localeCompare(b.id)
+  );
+}
 
 /** Validate an operator-owned list; malformed configuration must not silently widen queries. */
 export function parseRadioPriorityCountries(value = '') {
@@ -201,47 +212,70 @@ export function createRadioProxyMiddleware({
       queries,
       3,
       async ({ tag, country }, index) => {
+        const broad = index === 0;
+        const pageLimit = country
+          ? COUNTRY_QUERY_LIMIT
+          : broad
+            ? BROAD_QUERY_PAGE_LIMIT
+            : 220;
         const params = new URLSearchParams({
           has_geo_info: 'true',
           is_https: 'true',
           hidebroken: 'true',
-          order: 'clickcount',
+          order: 'votes',
           reverse: 'true',
-          limit: country
-            ? String(COUNTRY_QUERY_LIMIT)
-            : index === 0
-              ? '1800'
-              : '220',
+          limit: String(pageLimit),
         });
         if (tag) params.set('tag', tag);
         if (country) params.set('countrycode', country);
         try {
-          const rows = await fetchPath(`/json/stations/search?${params}`);
-          if (!Array.isArray(rows))
-            throw new Error('Radio Browser catalog payload was not an array');
-          const structuralRows = rows.filter(
-            (row) =>
-              row &&
-              typeof row === 'object' &&
-              !Array.isArray(row) &&
-              typeof row.stationuuid === 'string' &&
-              typeof row.name === 'string' &&
-              (typeof row.url_resolved === 'string' ||
-                typeof row.url === 'string'),
-          );
-          // Malformed rows are skipped individually, but counted so the
-          // catalog keeps a diagnostic for upstream schema drift. Policy
-          // rejections in normalization (offline, non-HTTPS, codec) are normal
-          // filtering and are not counted.
-          const rejectedRows = rows.length - structuralRows.length;
-          const stations = structuralRows
-            .map(normalizeRadioBrowserStation)
-            .filter(
-              (station) =>
-                station && (!country || station.countryCode === country),
+          const stations = [];
+          const stationIds = new Set();
+          let rejectedRows = 0;
+          let rawRowCount = 0;
+          let structuralRowCount = 0;
+          const candidateLimit = broad
+            ? BROAD_QUERY_CANDIDATE_LIMIT
+            : pageLimit;
+          for (let offset = 0; offset < candidateLimit; offset += pageLimit) {
+            if (offset) params.set('offset', String(offset));
+            const rows = await fetchPath(`/json/stations/search?${params}`);
+            if (!Array.isArray(rows))
+              throw new Error('Radio Browser catalog payload was not an array');
+            if ((broad || country) && rows.length > pageLimit)
+              throw new Error('Radio Browser exceeded the query limit');
+            rawRowCount += rows.length;
+            const structuralRows = rows.filter(
+              (row) =>
+                row &&
+                typeof row === 'object' &&
+                !Array.isArray(row) &&
+                typeof row.stationuuid === 'string' &&
+                typeof row.name === 'string' &&
+                (typeof row.url_resolved === 'string' ||
+                  typeof row.url === 'string'),
             );
-          if (country && rows.length > COUNTRY_QUERY_LIMIT)
-            throw new Error('Radio Browser exceeded the country query limit');
+            // Malformed rows are skipped individually, but counted so the
+            // catalog keeps a diagnostic for upstream schema drift. Policy
+            // rejections in normalization (offline, non-HTTPS, codec) are normal
+            // filtering and are not counted.
+            rejectedRows += rows.length - structuralRows.length;
+            structuralRowCount += structuralRows.length;
+            const accepted = structuralRows
+              .map(normalizeRadioBrowserStation)
+              .filter(
+                (station) =>
+                  station && (!country || station.countryCode === country),
+              );
+            stations.push(...accepted);
+            for (const station of accepted) stationIds.add(station.id);
+            if (
+              !broad ||
+              rows.length < pageLimit ||
+              stationIds.size >= RADIO_DIRECTORY_LIMIT
+            )
+              break;
+          }
           const requestedTag = normalizeRadioTag(tag);
           const requestedTagCovered =
             !requestedTag ||
@@ -257,7 +291,7 @@ export function createRadioProxyMiddleware({
             // coverage is advisory; only broad/specialist queries gate health.
             // Specialist responses need an accepted station with matching tags.
             succeeded: country
-              ? rows.length === 0 || structuralRows.length > 0
+              ? rawRowCount === 0 || structuralRowCount > 0
               : stations.length > 0 && requestedTagCovered,
             stations,
             rejectedRows,
@@ -281,13 +315,11 @@ export function createRadioProxyMiddleware({
       seen.add(station.id);
       selected.push(station);
     };
-    // Reserve country slots first; low-click regional stations cannot lose all
+    // Reserve country slots first; lower-vote regional stations cannot lose all
     // representation to the global charts. Keep room for all eight specialist
     // seeds (8 * 45) and global fill even at the eight-country limit (8 * 40).
     for (const rows of resultSets.slice(baseQueryCount)) {
-      const ranked = [...rows].sort(
-        (a, b) => b.clickCount - a.clickCount || a.id.localeCompare(b.id),
-      );
+      const ranked = [...rows].sort(compareStationRatings);
       let added = 0;
       for (const station of ranked) {
         if (seen.has(station.id)) continue;
@@ -295,16 +327,11 @@ export function createRadioProxyMiddleware({
         if (++added >= COUNTRY_RESERVED_STATIONS) break;
       }
     }
-    // Seed specialist station-tag queries before popularity fill so operational
-    // categories remain represented even when global click charts skew musical.
+    // Seed specialist station-tag queries before rating fill so operational
+    // categories remain represented even when global vote charts skew musical.
     for (const rows of resultSets.slice(1, baseQueryCount))
-      rows.slice(0, 45).forEach(take);
-    resultSets
-      .flat()
-      .sort(
-        (a, b) => b.clickCount - a.clickCount || a.name.localeCompare(b.name),
-      )
-      .forEach(take);
+      [...rows].sort(compareStationRatings).slice(0, 45).forEach(take);
+    resultSets.flat().sort(compareStationRatings).forEach(take);
     const timestamp = now();
     const successfulQueries = outcomes
       .slice(0, baseQueryCount)

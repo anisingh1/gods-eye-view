@@ -15,6 +15,9 @@
  *   at 0. While tile detail is lowered, a tileset added later is brought
  *   to it on the next drawn frame; an error is written only when it
  *   changes, since each write resets the tileset's memory-adjusted error.
+ *   The application opts into bounded tilted-globe refinement: up to half
+ *   the globe's error in oblique 3D views, including during camera movement.
+ *   This composes with terrain detail and leaves photoreal tilesets alone.
  * - `targetFps`: a cap on the loop's frame rate, 0 for none (`fpsCap`: by
  *   default the frame port's own `setTargetFps`; the renderer's ports keep
  *   it apart from the rate the application sets there, and draw at the
@@ -141,6 +144,7 @@ function tilesetsIn(collection, isTileset, isCollection, out = []) {
  *   limits?: {maximumTextureSize: number, maximumSamples: number},
  *   tickStarted?: () => number,
  *   gl?: object,
+ *   refineTiltedGlobe?: boolean,
  * }} options `gl` is the WebGL context GPU timing reads (the scene's by
  *   default). `tickStarted` is when the tick under way started, on the
  *   `performance.now()` clock; without it the port times from its own
@@ -159,6 +163,7 @@ export function createCesiumQuality(
     limits = Cesium.ContextLimits,
     tickStarted = null,
     gl = webglContext(widget.scene),
+    refineTiltedGlobe = false,
     fpsCap = {
       get: () => frame.diagnostics?.().targetFps ?? 0,
       set: (fps) => frame.setTargetFps(fps),
@@ -192,6 +197,7 @@ export function createCesiumQuality(
 
   // Each detail and the errors it was applied over.
   const detail = { tiles: 1, terrain: 1 };
+  let tiltedErrorFactor = 1;
   /** Tileset (or the globe) → {own, applied}. */
   const errors = new Map();
   let offWatch = null;
@@ -246,8 +252,24 @@ export function createCesiumQuality(
 
   function applyTerrain() {
     if (gone() || !scene.globe) return;
-    if (detail.terrain === 1) restoreError(scene.globe);
-    else applyError(scene.globe, errorFactor(detail.terrain));
+    const factor = errorFactor(detail.terrain) * tiltedErrorFactor;
+    if (factor === 1) restoreError(scene.globe);
+    else applyError(scene.globe, factor);
+  }
+
+  function updateTiltedGlobe() {
+    if (gone()) return;
+    const pitch = scene.camera?.pitch;
+    const factor =
+      scene.mode === Cesium.SceneMode.SCENE3D &&
+      scene.globe &&
+      scene.globe.show !== false &&
+      Number.isFinite(pitch)
+        ? clamp(Math.sin(Math.max(0, -pitch)), 0.5, 1)
+        : 1;
+    if (factor === tiltedErrorFactor) return;
+    tiltedErrorFactor = factor;
+    applyTerrain();
   }
 
   function knobs() {
@@ -374,6 +396,9 @@ export function createCesiumQuality(
   let requested = false;
   let mode = 'demand';
   const removers = [
+    ...(refineTiltedGlobe
+      ? [scene.preUpdate.addEventListener(updateTiltedGlobe)]
+      : []),
     ...(tickStarted
       ? []
       : [

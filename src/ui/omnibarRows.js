@@ -40,7 +40,6 @@ const GUIDE_LABELS = {
   preferences: msg('Keys and language'),
   edge: msg('Panels at the screen edge'),
   context: msg('The Context panel'),
-  properties: msg('Layer properties'),
   draw: msg('Drawing and measuring'),
 };
 
@@ -72,17 +71,13 @@ const GUIDE_TOPICS = [
       /\b(edge|dock|align|move|slide)\b.*\bpanels?\b|\bpanels?\b.*\b(edge|align|over the rail)\b/,
   },
   {
-    id: 'properties',
-    words: /\bproperties\b|\blabels?\b|\b3d (models?|aircraft)\b|\bdensity\b/,
-  },
-  {
     id: 'context',
     words: /\bcontext\b|\binspector\b|\bwhat'?s (in view|here)\b/,
   },
   {
     id: 'map-source',
     words:
-      /\bmap (source|imagery|layer)|\b(base ?map|imagery)\b|\b(google 3d|bing|esri|osm|openstreetmap)\b/,
+      /\bmap (source|imagery|layer)|\b(base ?map|imagery)\b|\b(google 3d|esri|maptiler)\b/,
   },
 ];
 // The words people use for the features that have their own walk
@@ -93,7 +88,7 @@ const FEATURE_TOPICS = [
   {
     id: 'map-source',
     words:
-      /^(?:base ?)?maps?$|\b(?:base ?map|map (?:type|view|provider)|satellite (?:view|imagery)|google 3d|bing|esri|osm|openstreetmap|photoreal)\b/,
+      /^(?:base ?)?maps?$|\b(?:base ?map|map (?:type|view|provider)|satellite (?:view|imagery)|google 3d|esri|maptiler|photoreal)\b/,
   },
   { id: 'north', words: /\bnorth\b|\bcompass\b|\bheading\b/ },
   {
@@ -166,7 +161,6 @@ export const ALIASES = Object.freeze({
   lightning: ['weather-lightning'],
   storms: ['weather-cyclones'],
   hurricanes: ['weather-cyclones'],
-  cables: ['telegeography-submarine-cables'],
   trains: ['rail'],
   buses: ['transit'],
   'radio stations': ['radio'],
@@ -384,10 +378,9 @@ export const titleCase = (text) =>
       );
 
 const STACK_LABELS = {
-  osm: msg('Map: OpenStreetMap'),
-  'bing-aerial': msg('Map: Bing aerial'),
   photoreal: msg('Map: Photoreal 3D'),
   'esri-imagery': msg('Map: Esri imagery'),
+  'maptiler-streets': msg('Map: MapTiler Streets'),
 };
 const CAMERA_LABELS = {
   clear: msg('Clear all layers'),
@@ -450,32 +443,6 @@ const COMMANDS = Object.freeze([
       side: 'left',
       item: 'utilities-panel',
       name: 'Utilities',
-    },
-  ),
-  cmd(
-    'open-authoring',
-    msg('Open Authoring'),
-    'authoring scenes panel open',
-    'movie',
-    {
-      kind: 'panel',
-      action: 'open',
-      side: 'left',
-      item: 'scene-panel',
-      name: 'Authoring',
-    },
-  ),
-  cmd(
-    'open-display',
-    msg('Open Visual'),
-    'visual display settings presets panel open',
-    'palette',
-    {
-      kind: 'panel',
-      action: 'open',
-      side: 'left',
-      item: 'pp-toggles',
-      name: 'Visual',
     },
   ),
   cmd('open-context', msg('Open Context'), 'context panel open', 'radar', {
@@ -542,16 +509,12 @@ const COMMANDS = Object.freeze([
     'satellite_alt',
     { kind: 'stack', stack: 'esri-imagery' },
   ),
-  cmd('map-bing', msg('Map: Bing aerial'), 'bing aerial map', 'satellite_alt', {
-    kind: 'stack',
-    stack: 'bing-aerial',
-  }),
   cmd(
-    'map-osm',
-    msg('Map: OpenStreetMap'),
-    'osm openstreetmap street map',
+    'map-maptiler',
+    msg('Map: MapTiler Streets'),
+    'maptiler streets street map',
     'location_on',
-    { kind: 'stack', stack: 'osm' },
+    { kind: 'stack', stack: 'maptiler-streets' },
   ),
   cmd('radio', msg('Enable Radio'), 'radio music news listen', 'radio', {
     kind: 'radio',
@@ -893,7 +856,7 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
     const rest = (switching[2] || '')
       .replace(/^((me|the|all|my)\s+)+/, '')
       .trim();
-    // "show osm", "turn on orbit": a map or camera
+    // "show maptiler", "turn on orbit": a map or camera
     // move is read by the parser, not listed as a layer switch.
     if (
       rest &&

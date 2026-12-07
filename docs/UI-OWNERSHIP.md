@@ -12,14 +12,12 @@ belongs with its owner. There is one application per page.
 | --- | --- |
 | `navigationController.js` | Navigation generation, tracking release and camera authority |
 | `locationNavigation.js` | Destination lookup/selection, orbit, world jumps and globe-reset completion |
-| `visualSettings.js` | Detection overrides, fixed visual policy, restoration and render-loop lifetime |
 | `panelChrome.js` | Disclosure, docking and layout |
 | `panelNavigation.js` | Desktop panel rails: each side's offered panels and the open one |
 | `layerBindings.js` | Data-manager attachment, selected-record adoption and camera-entry listeners |
 | `displayBindings.js` | Keyboard/display subscriptions |
 | `shareRestoration.js` | Initial share/layer restoration and cancellation |
 | `shellFeedback.js` | Loading feedback, notices and toast lifetime |
-| `sceneControls.js` | Scene prompts, panel listeners, shot rows, playback and recording presentation, keyboard cancellation |
 | `contextControls.js` | Nearby installation search and Clear Selected Layers |
 | `radioControls.js` | Radio panel, compact controls and tuner; tuner calculations are pure (`radioTunerModel.js`) |
 | `locationControls.js` | City/POI rows, search and reset bindings, location readouts and the orbit indicator |

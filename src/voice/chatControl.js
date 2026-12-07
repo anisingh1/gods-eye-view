@@ -130,7 +130,9 @@ export function bindChatControl({ ui, session, onOpen, dataManager }) {
     publishMessages();
     return entry;
   }
-  const preview = (text) => ui.update('chat', { miniReply: text });
+  let showingPlaces = false;
+  const preview = (text) =>
+    ui.update('chat', { miniReply: showingPlaces ? '' : text });
   // The reveal writes only the message list each frame. The minimized bar's
   // reply and the log's busy state change once, as the reveal starts and
   // ends, so the frames do not republish the whole control.
@@ -142,7 +144,9 @@ export function bindChatControl({ ui, session, onOpen, dataManager }) {
   function endReveal() {
     ui.update('chat', {
       revealing: false,
-      ...(latestReply && { miniReply: latestReply.entry.text }),
+      ...(latestReply && {
+        miniReply: showingPlaces ? '' : latestReply.entry.text,
+      }),
     });
   }
   function animateReply(time) {
@@ -180,6 +184,11 @@ export function bindChatControl({ ui, session, onOpen, dataManager }) {
     if (disposed) return;
     const typed = isTyped();
     if (event.type === 'state') sync();
+    if (typed && event.type === 'map-results' && event.count > 0) {
+      showingPlaces = true;
+      minimize({ focus: false });
+      preview('');
+    }
     if (
       event.type === 'transcript' &&
       event.role === 'assistant' &&
@@ -297,6 +306,7 @@ export function bindChatControl({ ui, session, onOpen, dataManager }) {
     if (session.isActive() && !isTyped()) session.stop();
     const attempt = ++revision;
     busy = true;
+    showingPlaces = false;
     connecting = true;
     stopping = false;
     finishTyping();

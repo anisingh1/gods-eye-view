@@ -26,8 +26,18 @@ test('the complete Realtime tool payload pins the retained layer release', () =>
     .digest('hex');
   assert.equal(
     digest,
-    'cce423ef1114a210b5f1751a6265a32f4f31232c26fe26bd09ad5dc7a109539e',
+    'c2a27f26cc9951794794d83049f26a1035d290248f648cab89e772244936ff2e',
   );
+});
+
+test('map-stack tools reject retired sources while accepting retained maps', () => {
+  const tool = createActionTools().find(
+    (tool) => tool.name === 'set_map_stack',
+  );
+  for (const stack of ['bing-aerial', 'bing-labels', 'osm', 'tomtom-map'])
+    assert.ok(validateArgs(tool.parameters, { stack }).length > 0);
+  for (const stack of ['photoreal', 'esri-imagery', 'maptiler-streets'])
+    assert.deepEqual(validateArgs(tool.parameters, { stack }), []);
 });
 
 test('descriptions customize wording without changing immutable shared arguments', () => {
@@ -127,9 +137,7 @@ test('retained action arguments and panel targets stay explicit after retirement
   assert.deepEqual(property('set_panel_open').panelId.enum, [
     'data-panel',
     'radio-panel',
-    'scene-panel',
     'utilities-panel',
-    'pp-toggles',
     'global-context-panel',
     'weather-panel',
     'recent-imagery-panel',
@@ -137,6 +145,13 @@ test('retained action arguments and panel targets stay explicit after retirement
     'voice-preview',
     'provider-settings',
   ]);
+  assert.ok(
+    validateArgs(
+      createActionTools().find((tool) => tool.name === 'set_panel_open')
+        .parameters,
+      { panelId: 'pp-toggles', open: true },
+    ).length > 0,
+  );
   for (const name of ['fly_to_location', 'get_entity_context'])
     assert.equal(property(name).referent.type, 'integer');
   for (const name of [
@@ -150,6 +165,7 @@ test('retained action arguments and panel targets stay explicit after retirement
     'set_visual_style',
     'set_hud',
     'set_cyber_sonar',
+    'set_detection',
   ]) {
     assert.equal(
       GEV_ACTION_SCHEMAS.some((tool) => tool.name === name),

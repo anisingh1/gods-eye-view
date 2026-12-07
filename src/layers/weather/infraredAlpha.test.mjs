@@ -6,9 +6,9 @@ import {
   INFRARED_ALPHA_T1,
 } from './infraredAlpha.js';
 
-test('filtered infrared preserves RGB, scales existing alpha, and crosses half opacity at the 0.55 linear cut', () => {
+test('filtered infrared preserves RGB, scales existing alpha, and crosses half opacity at the 0.20 linear cut', () => {
   const bytes = new Uint8ClampedArray([
-    0, 0, 0, 255, 168, 12, 50, 255, 12, 194, 50, 200, 12, 50, 217, 128, 255,
+    0, 0, 0, 255, 168, 12, 50, 255, 12, 122, 50, 200, 12, 50, 217, 128, 255,
     255, 255, 0,
   ]);
   const result = applyInfraredAlpha(bytes.slice());
@@ -16,31 +16,30 @@ test('filtered infrared preserves RGB, scales existing alpha, and crosses half o
     assert.deepEqual(result.slice(i, i + 3), bytes.slice(i, i + 3));
   assert.deepEqual(
     [result[3], result[7], result[11], result[15], result[19]],
-    [0, 0, 98, 128, 0],
+    [0, 255, 98, 128, 0],
   );
-  // The 0.55 linear cut falls between byte values 194 and 195.
-  assert.ok((194 / 255) ** 2.2 < 0.55);
-  assert.ok((195 / 255) ** 2.2 > 0.55);
+  // The 0.20 linear cut falls between byte values 122 and 123.
+  assert.ok((122 / 255) ** 2.2 < 0.2);
+  assert.ok((123 / 255) ** 2.2 > 0.2);
   const ramp = [];
   for (let value = 0; value < 256; value++) {
     ramp.push(
       applyInfraredAlpha(new Uint8ClampedArray([value, value, value, 255]))[3],
     );
   }
-  assert.ok(ramp[194] < 127.5 && ramp[195] > 127.5);
+  assert.ok(ramp[122] < 127.5 && ramp[123] > 127.5);
   assert.ok(ramp.every((value, i) => !i || value >= ramp[i - 1]));
   assert.ok(Math.max(...ramp.slice(1).map((v, i) => v - ramp[i])) <= 8);
   assert.ok(
     Math.abs(
-      (0.55 - INFRARED_ALPHA_T0) / (INFRARED_ALPHA_T1 - INFRARED_ALPHA_T0) -
-        0.5,
+      (0.2 - INFRARED_ALPHA_T0) / (INFRARED_ALPHA_T1 - INFRARED_ALPHA_T0) - 0.5,
     ) < 1e-12,
   );
 });
 
 test('filter strength interpolates between the full infrared image and the cloud key', () => {
   const pixels = new Uint8ClampedArray([
-    0, 0, 0, 255, 194, 0, 0, 200, 12, 50, 217, 128,
+    0, 0, 0, 255, 122, 0, 0, 200, 12, 50, 217, 128,
   ]);
   assert.deepEqual([...applyInfraredAlpha(pixels.slice(), 0)], [...pixels]);
   assert.deepEqual(
@@ -49,7 +48,7 @@ test('filter strength interpolates between the full infrared image and the cloud
   );
   assert.deepEqual(
     [...applyInfraredAlpha(pixels.slice(), 50)],
-    [0, 0, 0, 128, 194, 0, 0, 149, 12, 50, 217, 128],
+    [0, 0, 0, 128, 122, 0, 0, 149, 12, 50, 217, 128],
   );
 });
 

@@ -60,10 +60,6 @@ test('UiButton variants wear Core’s action and icon skins', () => {
     '.gev-action-button--danger:hover:not(:disabled)',
   );
   shares(
-    '.ui-button--primary:where(:not(:disabled))',
-    '#scene-panel .scene-btn-primary:not(:disabled)',
-  );
-  shares(
     '.ui-button--compact:where(.ui-button--action)',
     '.gev-action-button--compact',
   );
@@ -246,7 +242,6 @@ test('the kit’s skins load before the feature stylesheets that restyle them', 
   const at = (selector) => css.indexOf(selector);
   for (const [kit, feature] of [
     ['.ui-chip,', '.gev-voice-card-chip {'],
-    ['.ui-empty,', '.scene-shot-empty {'],
     ['.ui-empty,', '.recent-imagery-readout .ri-strip-empty {'],
     ['.ui-close-button,', '.data-toggle-chip {'],
     ['.ui-close-button,', '.geo-import-action {'],
@@ -279,7 +274,6 @@ test('feature rules over a kit skin keep the type they inherit', () => {
   // inherit theirs from the card or strip around them.
   for (const [selector, property] of [
     ['.gev-voice-card-chip', /font:\s*inherit/],
-    ['.scene-shot-empty', /font:\s*inherit/],
     ['.recent-imagery-readout .ri-strip-empty', /font:\s*inherit/],
     ['.recent-imagery-readout .ri-strip-empty', /color:\s*inherit/],
   ])

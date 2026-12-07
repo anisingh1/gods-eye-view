@@ -15,7 +15,6 @@ import { createApplicationRecentImagery } from './layers/recentImagery.js';
 import { createOsmPlacesLayer } from '../layers/osmPlaces/index.js';
 import { createApplicationTransit } from './layers/transit.js';
 import { createApplicationRail } from './layers/rail.js';
-import { createApplicationInstallations } from './layers/militaryInstallations.js';
 import { createApplicationFirms } from './layers/firms.js';
 import { createApplicationEarthquakes } from './layers/earthquakes.js';
 import { createApplicationAirQuality } from './layers/airQuality.js';
@@ -23,13 +22,9 @@ import { createApplicationFirePerimeters } from './layers/perimeters.js';
 import { createGnssIntegrityLayer } from '../layers/gnss/index.js';
 import { createApplicationGhostMaps } from './layers/ghostMaps.js';
 import { createApplicationShipwrecks } from './layers/shipwrecks.js';
-import { createApplicationDroneAirspace } from './layers/droneAirspace.js';
 import { createNewsLayer } from '../layers/news/index.js';
 import * as context from '../data/contextStore.js';
 import { overlayHost } from './layers/overlayHost.js';
-import { createApplicationWildlifeSightings } from './layers/wildlifeSightings.js';
-import { createApplicationCables } from './layers/submarineCables.js';
-import { createOsmOverlayLayers } from '../data/osmOverlays.js';
 import { createApplicationStreetLevel } from './layers/streetLevel.js';
 import { createInfrastructureLayers } from '../data/infrastructure.js';
 import { localGeoJsonServices } from './localGeojsonServices.js';
@@ -85,10 +80,6 @@ export function createApplicationCatalog({
   };
   signal.addEventListener('abort', dispose, { once: true });
   try {
-    const installations = createApplicationInstallations({
-      surface,
-      source: sources.installations,
-    });
     const catalog = createLayerCatalog(
       [
         createBhoteKoshiEventLayer(),
@@ -97,8 +88,6 @@ export function createApplicationCatalog({
         }),
         createApplicationEarthquakes({ source: sources.earthquakes }),
         createApplicationAirQuality({
-          source: sources['air-quality'],
-          // Optional: a host's model field (src/layers/airQuality/field.js).
           fieldSource: sources['air-quality-field'] ?? null,
         }),
         createApplicationFirePerimeters({
@@ -112,9 +101,6 @@ export function createApplicationCatalog({
         }),
         createApplicationGhostMaps({ source: sources['s2-ghostmaps'] }),
         createApplicationShipwrecks({ source: sources.shipwrecks }),
-        createApplicationDroneAirspace({
-          source: sources['drone-airspace'],
-        }),
         // Ages, the window and the counts read the world clock: a host that
         // follows it for the layer shows the news at the time on the timeline.
         createNewsLayer({
@@ -122,10 +108,6 @@ export function createApplicationCatalog({
           now: worldClock.timeFor(NEWS_LAYER_ID),
           ...newsOptions,
           source: sources.news,
-        }),
-        createApplicationWildlifeSightings({
-          source: sources['wildlife-sightings'],
-          groundFloor: surface.groundFloor,
         }),
         createApplicationStreetLevel({
           surface,
@@ -143,7 +125,6 @@ export function createApplicationCatalog({
         createApplicationDirections({ source: sources.directions }),
         createApplicationRecentImagery({ source: sources['recent-imagery'] }),
         createOsmPlacesLayer({ overlayHost }),
-        installations,
         createWindLayer({ feed: sources.wind, clock: weatherClock }),
         createWeatherLayer({
           feed: sources.weather,
@@ -164,9 +145,7 @@ export function createApplicationCatalog({
           context: typeof window !== 'undefined' ? context : null,
           feed: sources.cyclones,
         }),
-        ...createOsmOverlayLayers(),
         ...createInfrastructureLayers(localGeoJsonServices),
-        createApplicationCables({ source: sources.cables }),
         createApplicationRail({
           surface,
           source: sources.rail,

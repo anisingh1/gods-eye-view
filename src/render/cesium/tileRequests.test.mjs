@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withTileRequestHook } from './tileRequests.js';
+import { limitTileRequests, withTileRequestHook } from './tileRequests.js';
 
 class Provider {
   constructor() {
@@ -65,4 +65,50 @@ test('without hooks the provider answers as it is', () => {
   hooked.requestImage(0, 0, 0);
   assert.equal(provider.calls.length, 1);
   assert.equal(hooked.credit, 'stock');
+});
+
+test('look-ahead admission leaves capacity for visible tiles and no queued work', async () => {
+  const admit = limitTileRequests();
+  const pending = [];
+  const issue = () => new Promise((resolve) => pending.push(resolve));
+  const speculative = Array.from({ length: 10 }, () =>
+    admit({ request: { priority: Number.MAX_VALUE } }, issue),
+  ).filter(Boolean);
+  assert.equal(speculative.length, 4);
+  const visible = Array.from({ length: 10 }, () =>
+    admit({ request: {} }, issue),
+  ).filter(Boolean);
+  assert.equal(visible.length, 4);
+  assert.equal(pending.length, 8);
+  pending.forEach((resolve) => resolve());
+  await Promise.all([...speculative, ...visible]);
+  assert.equal(pending.length, 8, 'deferred work was not secretly queued');
+  assert.equal(
+    await admit({ request: {} }, () => Promise.resolve('ready')),
+    'ready',
+  );
+});
+
+test('availability recursion reuses its slot and synchronous deferral does not consume one', async () => {
+  const admit = limitTileRequests();
+  for (let i = 0; i < 10; i++)
+    assert.equal(
+      admit({ request: {} }, () => undefined),
+      undefined,
+    );
+  const resolvers = [];
+  const jobs = Array.from({ length: 7 }, () =>
+    admit(
+      { request: {} },
+      () => new Promise((resolve) => resolvers.push(resolve)),
+    ),
+  );
+  const request = {};
+  const recursive = admit({ request }, async () => {
+    await Promise.resolve();
+    return admit({ request }, () => Promise.resolve('available'));
+  });
+  assert.equal(await recursive, 'available');
+  resolvers.forEach((resolve) => resolve());
+  await Promise.all(jobs);
 });

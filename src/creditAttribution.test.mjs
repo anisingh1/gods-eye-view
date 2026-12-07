@@ -262,9 +262,9 @@ const DOCKED_RAIL = 'body.context-docked #right-context-rail';
 // it, applies on the desktop shell (above the 720px phone breakpoint).
 // Outside them the legacy layout below governs.
 const OMNIBAR_DOCK_SCOPE =
-  'body:not(.scene-playback-mode):not(.recording-mode):where(.has-omnibar.dock-has-voice *)';
+  'body:not(.recording-mode):where(.has-omnibar.dock-has-voice *)';
 const OMNIBAR_SCOPE =
-  'body:not(.mobile-shell):not(.scene-playback-mode):not(.recording-mode):where(.has-omnibar.dock-has-voice *)';
+  'body:not(.mobile-shell):not(.recording-mode):where(.has-omnibar.dock-has-voice *)';
 const OMNIBAR = Object.freeze({
   dock: `${OMNIBAR_DOCK_SCOPE} #command-dock`,
   credit: `${OMNIBAR_SCOPE} :is(#cesium-credits, #gev-credits)`,

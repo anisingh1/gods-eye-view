@@ -89,8 +89,8 @@ async function shownLayer(id, manifest, params, view = {}) {
 const PRODUCTS = [
   ['weather-radar', 'radar', undefined],
   ['weather-lightning', 'lightning', undefined],
-  ['weather-satellite', 'clouds-regional', undefined],
   ['weather-satellite', 'clouds', { product: 'clouds' }],
+  ['weather-satellite', 'clouds-eumetsat', { product: 'clouds-eumetsat' }],
 ];
 const INVALID = {
   source: 42,
@@ -106,7 +106,7 @@ const INVALID = {
 };
 
 const SATELLITE_TITLE =
-  'GOES-19/18 longwave infrared Band 14 regional; NESDIS global longwave mosaic. Clouds only dims everything but bright, cold cloud tops; a brightness filter, not a cloud mask. Coverage and freshness differ by region.';
+  'NESDIS global longwave infrared mosaic. Clouds only dims everything but bright, cold cloud tops; a brightness filter, not a cloud mask. Coverage 60°S–60°N; typically 2–3 hours delayed.';
 // Today's built-in description of each product, written out rather than
 // derived from the code under test.
 const BUILT_IN = {
@@ -159,14 +159,13 @@ const BUILT_IN = {
     chip: 'View Americas & Pacific',
     focus: [110, -25, 0, 80],
   },
-  'clouds-regional': {
+  'clouds-eumetsat': {
     units: '',
-    coverage: 'North America',
+    coverage: 'Global · polar gaps',
     legend: [],
-    heading: 'GOES INFRARED · ~5 min',
-    infoCoverage: 'North America · infrared imagery',
-    infoTitle: SATELLITE_TITLE,
-    chip: 'View coverage',
+    heading: 'GLOBAL INFRARED · every 3 hours',
+    infoCoverage: 'Global · polar gaps · 72 h history',
+    infoTitle: 'EUMETSAT multimission global infrared composite, including India. Observations every 3 hours with 72 hours of history; polar gaps. Clouds only is a brightness filter, not a cloud mask.',
     focus: [-180, -60, 180, 80],
   },
   clouds: {
@@ -176,7 +175,6 @@ const BUILT_IN = {
     heading: 'GLOBAL INFRARED · hourly',
     infoCoverage: '60°S–60°N · typically 2–3 h delayed',
     infoTitle: SATELLITE_TITLE,
-    chip: 'View coverage',
     focus: [-180, -60, 180, 80],
   },
 };
@@ -188,22 +186,36 @@ function assertBuiltIn(layer, product) {
   assert.equal(controls.summary.units, expected.units);
   assert.equal(controls.summary.unitsVerbatim, undefined);
   assert.equal(controls.summary.coverage, expected.coverage);
-  assert.deepEqual(controls.legend, expected.legend);
-  assert.ok(
-    controls.info.startsWith(`${expected.heading}\n`),
-    `${product} heading: ${controls.info}`,
+  assert.deepEqual(
+    product === 'lightning' ? controls.mapLegend.stops : controls.legend,
+    expected.legend,
   );
-  assert.ok(
-    controls.info.endsWith(`\n${expected.infoCoverage}`),
-    `${product} coverage: ${controls.info}`,
-  );
+  if (product.startsWith('clouds'))
+    assert.equal(controls.info, expected.heading);
+  else {
+    assert.ok(
+      controls.info.startsWith(`${expected.heading}\n`),
+      `${product} heading: ${controls.info}`,
+    );
+    assert.ok(
+      controls.info.endsWith(`\n${expected.infoCoverage}`),
+      `${product} coverage: ${controls.info}`,
+    );
+  }
   assert.equal(controls.infoTitle, expected.infoTitle);
-  assert.equal(
-    controls.chips.find(({ id }) => id === 'coverage').label,
-    expected.chip,
-  );
+  if (product.startsWith('clouds'))
+    assert.deepEqual(controls.chips.map(({ label }) => label), ['NOAA', 'EUMETSAT']);
+  else if (product === 'lightning') {
+    assert.deepEqual(controls.chips, []);
+    assert.deepEqual(controls.legend, []);
+  }
+  else
+    assert.equal(
+      controls.chips.find(({ id }) => id === 'coverage').label,
+      expected.chip,
+    );
   const stats = layer.getStats();
-  assert.equal(stats.source, 'NOAA nowCOAST');
+  assert.equal(stats.source, product === 'clouds-eumetsat' ? 'EUMETSAT EUMETView' : 'NOAA nowCOAST');
   assert.equal(stats.sourceVerbatim, undefined);
 }
 
@@ -274,7 +286,7 @@ test('valid display metadata describes the product in the row, legend and stats'
   assert.equal(controls.summary.units, 'flashes/km²/min');
   assert.equal(controls.summary.unitsVerbatim, true);
   assert.equal(controls.summary.coverage, '52°S–52°N');
-  assert.deepEqual(controls.legend, [
+  assert.deepEqual(controls.mapLegend.stops, [
     { label: '0.5', color: '#112233', blurb: '0.5 flashes/km²/min' },
     { label: '2', color: '#445566', blurb: '2 flashes/km²/min' },
     { label: '8+', color: '#AABBCC', blurb: '8+ flashes/km²/min' },
@@ -282,10 +294,7 @@ test('valid display metadata describes the product in the row, legend and stats'
   assert.match(controls.info, /^LIGHTNING DENSITY · 15 min accumulation\n/);
   assert.match(controls.info, /\n52°S–52°N\nColor: flashes\/km²\/min$/);
   assert.equal(controls.infoTitle, EXAMPLE.info);
-  assert.equal(
-    controls.chips.find(({ id }) => id === 'coverage').label,
-    'View coverage',
-  );
+  assert.deepEqual(controls.chips, []);
   const stats = layer.getStats();
   assert.equal(stats.source, 'Example network');
   assert.equal(stats.sourceVerbatim, true);
@@ -335,7 +344,7 @@ test('units and legend apply only as a valid pair', async (t) => {
   radar.layer.destroy();
   const clouds = await shownLayer('weather-satellite', {
     ...base,
-    product: 'clouds-regional',
+    product: 'clouds',
     display: {
       units: 'K',
       legend: [
@@ -362,7 +371,7 @@ test('other display fields fall back on their own', async (t) => {
   const controls = layer.getRowControls();
   assert.equal(controls.summary.coverage, 'Example coverage');
   assert.equal(controls.summary.units, BUILT_IN.lightning.units);
-  assert.deepEqual(controls.legend, BUILT_IN.lightning.legend);
+  assert.deepEqual(controls.mapLegend.stops, BUILT_IN.lightning.legend);
   assert.equal(controls.infoTitle, BUILT_IN.lightning.infoTitle);
   assert.equal(layer.getStats().source, 'Example');
   layer.destroy();
@@ -433,15 +442,15 @@ test('switching to a product without display metadata restores its built-ins', a
   t.mock.method(Date, 'now', () => Date.parse(times[1]));
   const h = await shownLayer('weather-satellite', {
     ...base,
-    product: 'clouds-regional',
+    product: 'clouds-eumetsat',
     display: EXAMPLE,
-  });
+  }, { product: 'clouds-eumetsat' });
   h.manifests.clouds = { ...base, product: 'clouds' };
   assert.equal(h.layer.getStats().source, 'Example network');
   h.layer.setParams({ product: 'clouds' });
   await flush();
   assertBuiltIn(h.layer, 'clouds');
-  h.layer.setParams({ product: 'clouds-regional' });
+  h.layer.setParams({ product: 'clouds-eumetsat' });
   await flush();
   assert.equal(h.layer.getStats().source, 'Example network');
   assert.equal(h.layer.getRowControls().summary.coverage, '52°S–52°N');

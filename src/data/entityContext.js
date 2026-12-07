@@ -42,8 +42,7 @@ const KINDS = Object.freeze({
     icon: 'air',
     headline: ['value', 'band'],
   },
-  'military-installations': { kind: msg('installation'), icon: 'factory' },
-  'local-dams': { kind: msg('dam'), icon: 'factory', headline: ['capacity'] },
+
   'local-datacenters': {
     kind: msg('data centre'),
     icon: 'factory',
@@ -62,12 +61,7 @@ const KINDS = Object.freeze({
     icon: 'streetview',
     name: msg('Street-level photo'),
   },
-  'drone-airspace': {
-    kind: msg('airspace'),
-    icon: 'pentagon',
-    headline: ['lowerAltitude', 'upperAltitude'],
-  },
-  'wildlife-sightings': { kind: msg('sighting'), icon: 'pets' },
+
   rail: {
     kind: msg('train'),
     icon: 'train',
@@ -79,10 +73,7 @@ const KINDS = Object.freeze({
     icon: 'traffic',
     headline: ['flow', 'flowPct'],
   },
-  'telegeography-submarine-cables': {
-    kind: msg('submarine cable'),
-    icon: 'timeline',
-  },
+
   'bhote-koshi-2026': { kind: msg('evidence'), icon: 'photo_camera' },
   'bhote-koshi-locator': { kind: msg('place'), icon: 'location_on' },
   news: { kind: msg('news report'), icon: 'newspaper' },
@@ -121,8 +112,6 @@ const SEARCH_FIELDS = [
 
 /** Fields that the card uses separately or does not show. */
 const HIDDEN_FACTS = new Set([
-  // Used for a wildlife sighting's viewing guidance.
-  'cetacean',
   // Locator pin placement guides the camera.
   'pinHeightM',
   // Shown as the card's route line instead.
@@ -158,7 +147,7 @@ const HIDDEN_FACTS = new Set([
   'description',
   // Repeats of what another fact already says, and feed bookkeeping.
   'parts',
-  // Controls whether a sighting's position can be shared.
+  // Controls whether a position can be shared.
   'positionUnconfirmed',
   'roads',
   'link',
@@ -174,6 +163,13 @@ const HIDDEN_FACTS = new Set([
 
 /** Facts that lead the list when a record has them, in this order. */
 const FACT_ORDER = [
+  'schedule_date',
+  'scheduled_departures',
+  'scheduled_arrivals',
+  'flight_service',
+  'operating_carriers',
+  'served_destinations',
+  'travel_data_status',
   'callsign',
   'registration',
   'operator',
@@ -325,17 +321,10 @@ const finite = (value) =>
  * The record field that tells a layer's kinds of item apart; the card names
  * the kind, so the field is not listed as a fact too.
  */
-const RECORD_KIND_FIELDS = Object.freeze({
-  'telegeography-submarine-cables': 'feature',
-});
+const RECORD_KIND_FIELDS = Object.freeze({});
 
 /** Items a layer lists beside its main kind, told apart by a record field. */
-const RECORD_KINDS = Object.freeze({
-  'telegeography-submarine-cables': (record) =>
-    record?.feature === 'landing point'
-      ? { kind: msg('cable landing point'), icon: 'location_on' }
-      : null,
-});
+const RECORD_KINDS = Object.freeze({});
 
 /**
  * What a layer's items are, and the glyph that stands for them. A record,
@@ -1110,9 +1099,6 @@ export function describeEntity(
       Number.isFinite(record?.pinHeightM) && {
         pinHeightM: record.pinHeightM,
       }),
-    obscured:
-      layerId === 'wildlife-sightings' &&
-      (record?.obscured ?? stored?.properties?.obscured) === true,
     positionUnconfirmed: record?.positionUnconfirmed === true,
     facts: facts.filter((fact) => fact.value !== title),
     warnings: warnings.map((entry) => entry.value),
@@ -1149,22 +1135,8 @@ export function describeEntity(
     // What the item's data says it is, as a paragraph; null when it says
     // nothing.
     description: recordDescription(record, stored?.properties),
+    transportContext: stored?.properties?.transport_context || null,
     links: recordLinks(record, stored?.properties),
-    observationHref:
-      layerId === 'wildlife-sightings' &&
-      record?.source === 'iNaturalist' &&
-      /^https:\/\/www\.inaturalist\.org\/observations\/\d+$(?![\s\S])/.test(
-        record.link,
-      )
-        ? record.link
-        : null,
-    acartiaProvider:
-      layerId === 'wildlife-sightings'
-        ? (record?.acartiaProvider ?? null)
-        : null,
-    wildlifeViewingGuidance:
-      layerId === 'wildlife-sightings' &&
-      (record?.source === 'Acartia' || record?.cetacean === true),
     source: text(stored?.source) || text(record?.source) || null,
     // What the card was built from: the layer's own record, the store's
     // properties, or only the click's identity.

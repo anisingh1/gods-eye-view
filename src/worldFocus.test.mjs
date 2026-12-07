@@ -255,8 +255,6 @@ test('every framing is a real oblique standoff, not a nadir or an inside-out sph
   assert.deepEqual(kinds.sort(), [
     'earthquake',
     'fire',
-    'sighting',
-    'sighting-area',
     'train',
     'vessel',
   ]);
@@ -277,10 +275,8 @@ test('every framing is a real oblique standoff, not a nadir or an inside-out sph
       framing.rangeM > framing.radiusM,
       `${kind}: range ${framing.rangeM} must stand off outside radius ${framing.radiusM}`,
     );
-    // An obscured sighting frames its entire 0.2° privacy cell, and a quake
-    // its disc, up to 128 km across at M6.
-    const maximumRange =
-      { 'sighting-area': 60000, earthquake: 250000 }[kind] ?? 10000;
+    // A quake frames its disc, up to 128 km across at M6.
+    const maximumRange = kind === 'earthquake' ? 250000 : 10000;
     assert.ok(
       framing.rangeM <= maximumRange,
       `${kind}: range must fit its surface extent, got ${framing.rangeM}`,
@@ -298,14 +294,6 @@ test('every framing is a real oblique standoff, not a nadir or an inside-out sph
   assert.deepEqual(
     { ...WORLD_FOCUS_FRAMING.train },
     { radiusM: 200, rangeM: 2500, pitchDeg: -35 },
-  );
-  assert.deepEqual(
-    { ...WORLD_FOCUS_FRAMING.sighting },
-    { radiusM: 250, rangeM: 2500, pitchDeg: -40 },
-  );
-  assert.deepEqual(
-    { ...WORLD_FOCUS_FRAMING['sighting-area'] },
-    { radiusM: 11000, rangeM: 60000, pitchDeg: -55 },
   );
 });
 

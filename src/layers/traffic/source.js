@@ -13,7 +13,7 @@ import { tileToBBox, tilesForBounds } from '../../data/tomtomTiles.js';
 import { clipTileLine } from '../../sources/openFreeMap.js';
 import { createOpenFreeMapSource } from '../../sources/openFreeMap.js';
 import { validTileBounds } from '../../sources/vectorTiles.js';
-import { tomtomImagerySpec } from '../../maps/tomtomImagery.js';
+import { tomtomTrafficImagerySpec } from '../../maps/tomtomImagery.js';
 export { normalizeOverpassRoads } from '../../sources/overpassRoads.js';
 
 /** Shrink only the detail footprint, centered on the look-at fetch box, to fit 16 tiles. */
@@ -113,7 +113,7 @@ export function createTrafficSource({
   const api = {
     ...flow,
     flowImagery: (options) =>
-      tomtomImagerySpec('traffic', { fetchImpl, ...options }),
+      tomtomTrafficImagerySpec({ fetchImpl, ...options }),
     roadModes: modes,
     ...(label === undefined ? {} : { label }),
     prefetch: () => mapTiles.getMetadata().catch(() => {}),

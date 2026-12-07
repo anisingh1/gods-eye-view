@@ -1,26 +1,19 @@
-const ORDER = { hybrid: 100, traffic: 101, labels: 102 };
-
-/** Transparent raster overlays; the provider selects road and label detail per zoom. */
-export function tomtomImagerySpec(
-  kind,
-  {
-    fetchImpl = (...args) => globalThis.fetch(...args),
-    onTile = () => {},
-    onError = (error) => console.warn('[TomTom imagery]', error),
-    at = 0,
-  } = {},
-) {
-  if (!Object.hasOwn(ORDER, kind))
-    throw new TypeError(`Unknown TomTom overlay: ${kind}`);
+/** Transparent live traffic imagery; credentials remain on the server. */
+export function tomtomTrafficImagerySpec({
+  fetchImpl = (...args) => globalThis.fetch(...args),
+  onTile = () => {},
+  onError = (error) => console.warn('[TomTom imagery]', error),
+  at = 0,
+} = {}) {
   return {
     kind: 'xyz',
-    url: `/api/tomtom/${kind}/{z}/{x}/{y}.png?at=${at}`,
+    url: `/api/tomtom/traffic/{z}/{x}/{y}.png?at=${at}`,
     tiling: 'webMercator',
     minLevel: 0,
     maxLevel: 22,
     tileSize: 256,
-    zOrder: ORDER[kind],
-    shows: kind === 'traffic' ? 'traffic' : 'labels',
+    zOrder: 101,
+    shows: 'traffic',
     credit: { text: '© TomTom', inline: true },
     maxConcurrentRequests: 4,
     async fetchTile({ tile, url, signal }) {
@@ -30,7 +23,7 @@ export function tomtomImagerySpec(
         if (!response.ok)
           throw Object.assign(
             new Error(
-              `TomTom ${kind} tiles unavailable (HTTP ${response.status})`,
+              `TomTom traffic tiles unavailable (HTTP ${response.status})`,
             ),
             {
               status: response.status,

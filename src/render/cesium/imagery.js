@@ -39,14 +39,35 @@ import {
   videoProvider,
 } from './imageryFrames.js';
 import { withTileRequestHook } from './tileRequests.js';
-import { createIonImagery } from './mapImagery.js';
 
 const SPLITS = { none: 'NONE', left: 'LEFT', right: 'RIGHT' };
 const DRAPES = new Set(['surface', 'objects', 'all']);
 /** Delay before the one frame that asks again for deferred tiles. */
 export const TILE_RETRY_DELAY_MS = 250;
-/** Ion's world imagery assets, by contract style. */
-const WORLD_ASSETS = { aerial: 2, aerialLabels: 3 };
+
+const ancestorPreloads = new WeakMap();
+
+/** Share a temporary opt-out without overwriting the host's original policy. */
+export function suppressAncestorPreloading(globe) {
+  if (!globe) return () => {};
+  let state = ancestorPreloads.get(globe);
+  if (!state) {
+    state = { previous: globe.preloadAncestors, holds: 0 };
+    ancestorPreloads.set(globe, state);
+  }
+  state.holds += 1;
+  globe.preloadAncestors = false;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    state.holds -= 1;
+    if (state.holds === 0) {
+      globe.preloadAncestors = state.previous;
+      ancestorPreloads.delete(globe);
+    }
+  };
+}
 
 const rectangleOf = (rect) =>
   rect &&
@@ -78,6 +99,14 @@ function resourceOf(spec) {
  * A provider that draws each tile on a canvas (`canvas` imagery), with the
  * members Cesium's imagery layer reads.
  */
+async function drawCanvas(spec, tile, signal = new AbortController().signal) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = spec.tileSize ?? 256;
+  await spec.drawTile(tile, canvas, signal);
+  signal.throwIfAborted();
+  return canvas;
+}
+
 function canvasProvider(spec) {
   const tilingScheme = tilingOf(spec.tiling ?? 'geographic');
   const size = spec.tileSize ?? 256;
@@ -86,6 +115,7 @@ function canvasProvider(spec) {
     tilingScheme,
     tileWidth: size,
     tileHeight: size,
+    shows: spec.shows,
     minimumLevel: spec.minLevel ?? 0,
     maximumLevel: spec.maxLevel,
     rectangle: rectangleOf(spec.rectangle) ?? tilingScheme.rectangle,
@@ -97,13 +127,7 @@ function canvasProvider(spec) {
     getTileCredits: () => undefined,
     pickFeatures: () => undefined,
     requestImage(x, y, level) {
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      return guarded(() => {
-        spec.drawTile({ x, y, level }, canvas);
-        return Promise.resolve(canvas);
-      });
+      return drawCanvas(spec, { x, y, level });
     },
   };
 }
@@ -154,9 +178,8 @@ export function layerOptions(spec) {
  * The Cesium provider a spec describes; a promise for the kinds Cesium
  * builds from metadata it fetches first.
  * @param {import('../contract/globe').ImagerySpec} spec
- * @param {{worldDataToken?: string}} options
  */
-export function providerFor(spec, { worldDataToken } = {}) {
+export function providerFor(spec) {
   const common = {
     rectangle: rectangleOf(spec.rectangle),
     minimumLevel: spec.minLevel,
@@ -179,19 +202,6 @@ export function providerFor(spec, { worldDataToken } = {}) {
     case 'single-image':
       if (spec.image && !spec.url) return imageProvider(spec);
       return Cesium.SingleTileImageryProvider.fromUrl(resourceOf(spec), common);
-    case 'world': {
-      const accessToken = String(worldDataToken || '').trim();
-      if (!accessToken)
-        throw new TypeError(
-          'World imagery needs the renderer’s world data token',
-        );
-      // Bing through ion, its tiles over HTTPS on any page, with ion's
-      // credits, as the map stacks have always drawn it.
-      return createIonImagery(
-        WORLD_ASSETS[spec.worldStyle ?? 'aerial'] ?? WORLD_ASSETS.aerial,
-        accessToken,
-      );
-    }
     case 'canvas':
       if (typeof spec.drawTile !== 'function')
         throw new TypeError('Canvas imagery needs drawTile');
@@ -292,11 +302,22 @@ export function hookProvider(provider, spec, ctx) {
   const limit =
     spec.maxConcurrentRequests > 0 ? spec.maxConcurrentRequests : Infinity;
   let inFlight = 0;
-  async function fetchVia(tile) {
-    const url = xyzTileUrl(spec, provider.tilingScheme, tile);
+  async function fetchVia(tile, request) {
     const controller = new AbortController();
     ctx.signals.add(controller);
+    const previousCancel = request?.cancel;
+    const cancel = () => {
+      previousCancel.call(request);
+      request.state = Cesium.RequestState.CANCELLED;
+      controller.abort();
+    };
+    if (previousCancel) request.cancel = cancel;
     try {
+      if (request?.cancelled) cancel();
+      controller.signal.throwIfAborted();
+      if (spec.kind === 'canvas' && !spec.fetchTile)
+        return await drawCanvas(spec, tile, controller.signal);
+      const url = xyzTileUrl(spec, provider.tilingScheme, tile);
       for (;;) {
         const answer = await spec.fetchTile({
           tile,
@@ -326,9 +347,15 @@ export function hookProvider(provider, spec, ctx) {
           [answer.bytes],
           answer.contentType ? { type: answer.contentType } : undefined,
         );
-        return await decodeTile(blob);
+        const image = await decodeTile(blob);
+        if (controller.signal.aborted) {
+          image.close?.();
+          controller.signal.throwIfAborted();
+        }
+        return image;
       }
     } finally {
+      if (request?.cancel === cancel) request.cancel = previousCancel;
       ctx.signals.delete(controller);
     }
   }
@@ -340,12 +367,17 @@ export function hookProvider(provider, spec, ctx) {
       // it settles, so none is asked for here.
       let waitsOnBudget = false;
       const issue = () => {
-        if (inFlight >= limit) {
+        const requestLimit =
+          request?.priority === Number.MAX_VALUE ? Math.ceil(limit / 2) : limit;
+        if (inFlight >= requestLimit) {
           waitsOnBudget = true;
           return undefined;
         }
         waitsOnBudget = false;
-        const started = spec.fetchTile ? fetchVia(tile) : guarded(ask);
+        const started =
+          spec.fetchTile || spec.kind === 'canvas'
+            ? fetchVia(tile, request)
+            : guarded(ask);
         if (!started) {
           // Cesium's own request limits deferred it: one later frame asks
           // again.
@@ -377,19 +409,12 @@ export function hookProvider(provider, spec, ctx) {
  * The imagery layers of one globe port.
  * @param {object} scene Cesium Scene.
  * @param {{capabilities: ReadonlySet<string>, requestRender: (reason: string) => void,
- *   report: (error: unknown) => void, objects: () => object|null,
- *   worldDataToken?: () => string|undefined}} options
+ *   report: (error: unknown) => void, objects: () => object|null}} options
  *   `objects`: the drawn base tileset imagery drapes onto, or null.
  */
 export function createCesiumImagery(
   scene,
-  {
-    capabilities,
-    requestRender,
-    report,
-    objects,
-    worldDataToken = () => undefined,
-  },
+  { capabilities, requestRender, report, objects },
 ) {
   /** Port layers, bottom to top. */
   const layers = [];
@@ -585,18 +610,32 @@ export function createCesiumImagery(
     };
     const watchErrors = (provider) =>
       provider.errorEvent?.addEventListener?.((error) => {
-        if (error?.error instanceof MissingTile) return;
+        if (
+          error?.error instanceof MissingTile ||
+          error?.error?.name === 'AbortError'
+        )
+          return;
         if (listeners.tileError.size === 0) return;
-        const status = error?.error?.statusCode;
+        const status = error?.error?.statusCode ?? error?.error?.status;
+        const message = error?.error?.message ?? error?.message;
         listeners.tileError.fire({
           tile: { x: error?.x, y: error?.y, level: error?.level },
           ...(Number.isFinite(status) ? { status } : {}),
+          ...(typeof message === 'string' ? { message } : {}),
         });
       });
     record.listeners = listeners;
+    const updatePreloading = () => {
+      if (!record.removed && record.show && spec.preloadAncestors === false)
+        record.releasePreloading ??= suppressAncestorPreloading(scene.globe);
+      else {
+        record.releasePreloading?.();
+        record.releasePreloading = null;
+      }
+    };
     record.ctx = ctx;
     record.watchErrors = watchErrors;
-    const made = providerFor(spec, { worldDataToken: worldDataToken() });
+    const made = providerFor(spec);
     if (typeof made?.then === 'function') {
       record.providerPromise = Promise.resolve(made).then((provider) => {
         const hooked = hookProvider(provider, spec, ctx);
@@ -612,6 +651,9 @@ export function createCesiumImagery(
         listeners.tileError.fire({
           tile: { x: 0, y: 0, level: 0 },
           ...(Number.isFinite(status) ? { status } : {}),
+          ...(typeof error?.message === 'string'
+            ? { message: error.message }
+            : {}),
         });
       });
     } else {
@@ -634,6 +676,7 @@ export function createCesiumImagery(
       },
       set show(value) {
         record.show = Boolean(value);
+        updatePreloading();
         record.cesium.show = record.show && !record.timed;
         requestRender('imagery');
       },
@@ -684,6 +727,7 @@ export function createCesiumImagery(
       remove() {
         if (record.removed) return;
         record.removed = true;
+        updatePreloading();
         const i = layers.indexOf(record);
         if (i >= 0) layers.splice(i, 1);
         record.offError?.();
@@ -750,6 +794,7 @@ export function createCesiumImagery(
     }
     if (at === undefined || at > layers.length) at = layers.length;
     layers.splice(Math.max(0, at), 0, record);
+    updatePreloading();
     sync();
     requestRender('imagery');
     return handle;
@@ -778,7 +823,7 @@ export function createCesiumImagery(
           })
         : timed.video
           ? videoProvider(record.spec, frame, timed.videos)
-          : providerFor(spec, { worldDataToken: worldDataToken() });
+          : providerFor(spec);
     } catch (error) {
       report(error);
       made = Promise.reject(error);

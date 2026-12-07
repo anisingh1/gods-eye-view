@@ -20,8 +20,7 @@ body.ui-embed .sl-viewer-wrap-embed {
   inset: 12px;
   z-index: 1000;
 }
-body.ui-embed.recording-mode .sl-viewer-wrap-embed,
-body.ui-embed.scene-playback-mode .sl-viewer-wrap-embed {
+body.ui-embed.recording-mode .sl-viewer-wrap-embed {
   display: none;
 }
 

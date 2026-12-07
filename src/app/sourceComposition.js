@@ -22,10 +22,6 @@ export const CATALOG_SOURCE_CONTRACTS = Object.freeze({
       'resetFlowTileCache',
     ],
   ),
-  installations: contract(
-    ['military-installations'],
-    ['getMappedSites', 'searchNearby'],
-  ),
   firms: contract(['local-firms'], ['getSnapshot']),
   wind: contract(['wind'], ['getSnapshot']),
   weather: contract(
@@ -35,14 +31,11 @@ export const CATALOG_SOURCE_CONTRACTS = Object.freeze({
   cyclones: contract(['weather-cyclones'], ['getSnapshot']),
   earthquakes: contract(['earthquakes'], ['getSnapshot']),
   'fire-perimeters': contract(['fire-perimeters'], ['getSnapshot']),
-  'air-quality': contract(['air-quality'], ['getSnapshot']),
+  'air-quality-field': contract(['air-quality'], ['getManifest', 'getStep']),
   'gnss-integrity': contract(['gnss-integrity'], ['getSnapshot']),
   's2-ghostmaps': contract(['s2-ghostmaps'], ['getCatalog', 'getFile']),
   shipwrecks: contract(['shipwrecks'], ['getSnapshot']),
-  'drone-airspace': contract(['drone-airspace'], ['getSnapshot']),
   news: contract(['news'], ['getHotspots', 'getFeed', 'getOutline']),
-  'wildlife-sightings': contract(['wildlife-sightings'], ['getSnapshot']),
-  cables: contract(['telegeography-submarine-cables'], ['fetch']),
   transit: contract(['transit'], ['requestSnapshot', 'getHistory']),
   rail: contract(['rail'], ['requestSnapshot', 'getFeeds']),
 });

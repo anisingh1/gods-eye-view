@@ -13,7 +13,7 @@ test('enabled layers show missing-key setup guidance inline, not only in a toolt
     name: 'Air quality',
     enabled: true,
     showInTogglePanel: true,
-    requiresKeyId: ['openaq'],
+    requiresKeyId: ['cams'],
     stats: { keyRequired: true },
   };
   const panel = new LayerPanel({
@@ -25,7 +25,7 @@ test('enabled layers show missing-key setup guidance inline, not only in a toolt
     panel.mount(container);
     const message = container.querySelector('[role="status"]');
     assert.ok(message);
-    assert.match(message.textContent, /OPENAQ_API_KEY/);
+    assert.match(message.textContent, /CAMS_ADS_API_KEY/);
     assert.match(message.textContent, /Provider Settings/);
     assert.equal(
       LayerPanel.prototype._presentRow.call(
@@ -124,6 +124,8 @@ test('readout rows contain only toggles and metadata; ordinary rows retain contr
   const { LayerPanel } = await import('./layerPanel.js');
   document.body.replaceChildren();
   const container = document.body.appendChild(document.createElement('div'));
+  const weather = document.body.appendChild(document.createElement('div'));
+  weather.id = 'weather-panel-body';
   const find = (id) => container.querySelector(`[data-layer-id="${id}"]`);
   const ids = [
     'wind',
@@ -186,12 +188,52 @@ test('readout rows contain only toggles and metadata; ordinary rows retain contr
       ordinary.querySelector('.data-toggle-controls-info').textContent,
       'Detailed time',
     );
-    assert.ok(ordinary.querySelector('.data-toggle-legend-item'));
+    assert.equal(ordinary.querySelector('.data-toggle-legend-item'), null);
     ordinary.querySelector('.data-toggle-chip').click();
     assert.deepEqual(calls.at(-1), [
       'other',
       { opacity: 'light' },
       { origin: 'user' },
+    ]);
+  } finally {
+    panel.destroy();
+    document.body.replaceChildren();
+  }
+});
+
+test('weather controls remain usable inline when the Weather readout is omitted', async () => {
+  const { LayerPanel } = await import('./layerPanel.js');
+  document.body.replaceChildren();
+  const container = document.body.appendChild(document.createElement('div'));
+  const layer = {
+    id: 'weather-radar',
+    name: 'Rain radar',
+    enabled: true,
+    showInTogglePanel: true,
+    stats: {},
+  };
+  const calls = [];
+  const panel = new LayerPanel({
+    getLayers: () => [layer],
+    hasRowControls: () => true,
+    isEnabled: () => layer.enabled,
+    getRowControls: () => ({
+      readout: true,
+      info: 'Map center is outside source coverage',
+      chips: [
+        { id: 'opacity-light', label: 'Soft', params: { opacity: 'light' } },
+      ],
+    }),
+    setLayerParams: (...args) => calls.push(args),
+  });
+  try {
+    panel.mount(container);
+    const row = container.querySelector('[data-layer-id="weather-radar"]');
+    assert.equal(row.querySelector('.data-count'), null);
+    assert.match(row.textContent, /Map center is outside source coverage/);
+    row.querySelector('.data-toggle-chip').click();
+    assert.deepEqual(calls, [
+      ['weather-radar', { opacity: 'light' }, { origin: 'user' }],
     ]);
   } finally {
     panel.destroy();
@@ -431,14 +473,13 @@ test('a refresh updates the Directions row in the Utilities list', async () => {
   }
 });
 
-test('the panel lists Transit and Rail between Street Traffic and Bike Share, and Wildlife between Events and Weather, once each', async () => {
+test('the panel lists Transit and Rail between Street Traffic and Bike Share, and Weather after Events, once each', async () => {
   // Deliberately shuffled.
   const { container, headings, rowIds, restore } = await utilitiesFixture({
     ids: [
       'air-quality',
       'news',
       'rail',
-      'wildlife-sightings',
       'traffic',
       'transit',
       'earthquakes',
@@ -452,16 +493,10 @@ test('the panel lists Transit and Rail between Street Traffic and Bike Share, an
       'rail',
       'earthquakes',
       'news',
-      'wildlife-sightings',
       'air-quality',
       'wind',
     ]);
-    assert.deepEqual(headings(container), [
-      'Movement',
-      'Events',
-      'Wildlife',
-      'Weather',
-    ]);
+    assert.deepEqual(headings(container), ['Movement', 'Events', 'Weather']);
   } finally {
     restore();
   }
@@ -591,8 +626,8 @@ test('a row read right after its panel is presented open sees current rows', asy
 });
 
 test('a mode that shows the panels again repaints owed rows before anything reads them', async () => {
+  const { flushAllPanelContent } = await import('./rail/panelContent.js');
   const sizes = installFakeResizeObserver();
-  const { SceneControls } = await import('./sceneControls.js');
   const panelEl = document.createElement('div');
   panelEl.id = 'data-panel';
   panelEl.dataset.panelId = 'data-panel';
@@ -608,22 +643,21 @@ test('a mode that shows the panels again repaints owed rows before anything read
       .querySelector(`[data-layer-id="${id}"] .data-toggle-btn`)
       .classList.contains('active');
   try {
-    // Scene playback hides the panels; a refresh meanwhile is owed.
-    SceneControls.prototype.setPlaybackActive.call({ destroyed: false }, true);
+    // A hidden panel owes a refresh.
+
     sizes.report(container, 0, 0);
     sizes.report(utilities, 0, 0);
     layers.find(({ id }) => id === 'transit').enabled = true;
     panel._refreshTogglePanel();
     assert.equal(active('transit'), false);
-    // Leaving playback shows them again: the rows are current at once.
-    SceneControls.prototype.setPlaybackActive.call({ destroyed: false }, false);
+    // Revealing the panels flushes their pending rows.
+    flushAllPanelContent();
     assert.equal(active('transit'), true);
     // A refresh before the observer's next report paints rather than owes.
     layers.find(({ id }) => id === 'radio').enabled = true;
     panel._refreshTogglePanel();
     assert.equal(active('radio'), true);
   } finally {
-    document.body.classList.remove('scene-playback-mode');
     restore();
     sizes.restore();
   }

@@ -16,17 +16,15 @@ import { t } from './i18n/index.js';
 
 export const PRESENTED_MAP_STACK_IDS = Object.freeze([
   'photoreal',
-  'bing-aerial',
-  'bing-labels',
   'esri-imagery',
-  'osm',
+  'maptiler-streets',
 ]);
 
 /**
  * Presentation model for one map-stack chip.
  *
  * Unavailable is NOT the same as needs-an-ion-token: `photoreal` is unavailable
- * whenever the Google tileset failed to load (the startup fallback-to-OSM
+ * whenever the Google tileset failed to load (the startup fallback-to-Esri
  * case), and a future stack may have its own reason. The ION badge is therefore
  * gated on the stack's own `requiresIon` flag, and the tooltip quotes the
  * controller's `unavailableReason` rather than assuming one.

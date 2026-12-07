@@ -2,20 +2,31 @@
 import { storeToRefs } from 'pinia';
 import { t } from '../../../i18n/index.js';
 import { useGlobeActionsStore } from '../../stores/globeActions.js';
+import { useDisplayStore } from '../../stores/display.js';
 import GlobeCompass from './GlobeCompass.vue';
+import MapViewSwitcher from './MapViewSwitcher.vue';
 import UiButton from '../../kit/UiButton.vue';
 import UiIcon from '../../kit/UiIcon.vue';
 
-// The shell publishes a clear under way, keeping its button focusable and
-// marking it busy. Only the compass reads the per-frame camera heading.
+// Only the compass reads the per-frame camera heading.
 const globe = useGlobeActionsStore();
-const { clearBusy, locateBusy } = storeToRefs(globe);
+const { locateBusy } = storeToRefs(globe);
 const { act } = globe;
+const display = useDisplayStore();
+const { mapDrawings } = storeToRefs(display);
+function clearDrawings() {
+  try {
+    display.act('clearMapDrawings');
+  } catch (error) {
+    display.publishMapDrawings({ ...mapDrawings.value, error: error.message });
+  }
+}
 </script>
 
 <template>
 <nav id="top-center-actions" :aria-label="t('Globe actions')">
-  <UiButton id="clear-selected-layers" :aria-label="clearBusy ? t('Clearing selected data layers') : t('Clear selected data layers')" :aria-disabled="clearBusy == null ? undefined : String(clearBusy)" :aria-busy="clearBusy == null ? undefined : String(clearBusy)" :title="t('Turn off all selected data layers')" @click="act('clear')">
+  <MapViewSwitcher />
+  <UiButton id="clear-map-drawings" :label="t('Clear all drawings')" :disabled="!mapDrawings?.count" @click="clearDrawings">
     <UiIcon name="layers_clear" :size="null" />
   </UiButton>
   <GlobeCompass @click="act('northUp')" />
@@ -23,4 +34,5 @@ const { act } = globe;
     <UiIcon name="my_location" :size="null" />
   </UiButton>
 </nav>
+<p v-if="mapDrawings?.error" id="map-drawing-error" role="alert">{{ mapDrawings.error }}</p>
 </template>

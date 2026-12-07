@@ -24,14 +24,6 @@ export const OPENMAPTILES_CREDIT = {
   html: 'Vector tiles: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a>',
 };
 
-/** Conditional Salish Sea coverage; registered when its sightings first render. */
-export const ACARTIA_CREDIT = Object.freeze({
-  key: 'acartia',
-  html:
-    'Wildlife sightings: <a href="https://acartia.io" target="_blank" rel="noopener">Acartia</a> (CC BY 4.0; each provider credited per sighting) · ' +
-    '<a href="https://www.bewhalewise.org" target="_blank" rel="noopener">Be Whale Wise</a>',
-});
-
 /**
  * Attribution entries. `html` is the credit markup; keep it minimal and
  * link out where DATA_SOURCES.md provides a canonical URL. Order roughly
@@ -88,16 +80,8 @@ export const DATA_CREDITS = [
       '<a href="https://adds-faa.opendata.arcgis.com/" target="_blank" rel="noopener">FAA Special Use Airspace</a>' +
       ' (prohibited and restricted zones; informational only)',
   },
-  {
-    key: 'inaturalist',
-    html: 'Wildlife sightings: <a href="https://www.inaturalist.org" target="_blank" rel="noopener">iNaturalist</a> contributors (licences per record; photos credited on each card)',
-  },
   OSM_CREDIT,
   OPENMAPTILES_CREDIT,
-  {
-    key: 'openaq',
-    html: 'Air-quality observations: <a href="https://openaq.org/" target="_blank" rel="noopener">OpenAQ</a> and originating networks. The originating network and its licence are named in each station’s details.',
-  },
   {
     key: 'eea-aqi-bands',
     html:
@@ -109,10 +93,7 @@ export const DATA_CREDITS = [
     key: 'us-aqi',
     html: "US AQI: computed by GEV from station readings with the US EPA's breakpoints and colours; not an official reading.",
   },
-  {
-    key: 'overture-military-names',
-    html: 'Military area names: <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> (ODbL)',
-  },
+
   {
     key: 'photon-geocoder',
     html: 'Keyless place search: <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a> (komoot)',
@@ -221,10 +202,7 @@ export const DATA_CREDITS = [
       '(Hoffleit &amp; Warren, via CDS). Milky Way: <a href="https://www.eso.org/public/images/eso0932a/" target="_blank" rel="noopener">ESO/S. Brunier</a> ' +
       '(<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; stars removed, blurred and reprojected)',
   },
-  {
-    key: 'dams',
-    html: 'Dams: Open Infrastructure Map',
-  },
+
   {
     key: 'firms',
     html:
@@ -272,13 +250,6 @@ export const DATA_CREDITS = [
       '(data originator AND-International, compiled from SHOM, Ireland&rsquo;s National Monuments Service, Historic England and the Oxford Roman Economy Project), ' +
       'licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>' +
       ' · Shipwrecks (worldwide): <a href="https://www.wikidata.org/" target="_blank" rel="noopener">Wikidata</a> (CC0)',
-  },
-  {
-    key: 'telegeography',
-    html:
-      'Submarine cables: © TeleGeography — ' +
-      '<a href="https://www.submarinecablemap.com" target="_blank" rel="noopener">submarinecablemap.com</a> ' +
-      '(CC BY-NC-SA 3.0 — NonCommercial)',
   },
 ];
 

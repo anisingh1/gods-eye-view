@@ -145,7 +145,7 @@ test('links can open street-level photos at the area, on the map the source need
   await assert.rejects(
     catalog.call('show_in_gods_eye_view', {
       area: { lat: 0, lon: 0, radius_km: 1 },
-      map: 'osm',
+      map: 'maptiler-streets',
       street_level: { provider: 'google' },
     }),
     /photoreal/,

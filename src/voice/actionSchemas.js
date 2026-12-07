@@ -164,9 +164,7 @@ const schemas = [
             'data-panel',
 
             'radio-panel',
-            'scene-panel',
             'utilities-panel',
-            'pp-toggles',
             'global-context-panel',
 
             'weather-panel',
@@ -226,29 +224,6 @@ const schemas = [
     },
   },
   {
-    name: 'set_detection',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        enabled: {
-          type: 'boolean',
-        },
-        mode: {
-          type: 'string',
-          enum: ['sparse', 'balanced', 'dense'],
-        },
-        densityPct: {
-          type: 'number',
-        },
-        allocationStrategy: {
-          type: 'string',
-          enum: ['elastic', 'weighted'],
-        },
-      },
-    },
-  },
-  {
     name: 'set_map_stack',
     parameters: {
       type: 'object',
@@ -256,33 +231,10 @@ const schemas = [
       properties: {
         stack: {
           type: 'string',
-          enum: [
-            'photoreal',
-            'bing-aerial',
-            'bing-labels',
-            'esri-imagery',
-            'osm',
-          ],
+          enum: ['photoreal', 'esri-imagery', 'maptiler-streets'],
         },
       },
       required: ['stack'],
-    },
-  },
-  {
-    name: 'control_scene',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        action: {
-          type: 'string',
-          enum: ['list', 'play', 'stop', 'next', 'status'],
-        },
-        sceneId: {
-          type: 'string',
-        },
-      },
-      required: ['action'],
     },
   },
   {

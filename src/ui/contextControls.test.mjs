@@ -2,41 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ContextControls } from './contextControls.js';
 
-test('a late installation enable cannot start a search after disposal', async () => {
-  const button = new EventTarget();
-  const views = [];
-  let enabled;
-  const controls = new ContextControls({
-    elements: { _installationsSearchBtn: button },
-    installations: {
-      searchNearby() {
-        assert.fail('search after disposal');
-      },
-    },
-    actions: {
-      showToast() {
-        assert.fail('notice after disposal');
-      },
-    },
-    publish: (view) => views.push(view),
-  });
-  controls.connect({
-    layers: new Map([['military-installations', {}]]),
-    setEnabled: () =>
-      new Promise((resolve) => {
-        enabled = resolve;
-      }),
-  });
-  button.dispatchEvent(new Event('click'));
-  assert.equal(views.at(-1).installationsBusy, true);
-  controls.stop();
-  const count = views.length;
-  enabled(true);
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(views.length, count);
-  controls.disconnect();
-});
-
 test('clearing layers is deduplicated and preserves panel state until completion', async () => {
   let finish;
   let clears = 0;

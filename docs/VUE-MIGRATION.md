@@ -50,21 +50,21 @@ no application state. The kit's own classes wear Core's standard looks, each
 sharing one selector list with the Core skin it comes from, so the rules are
 never copied:
 
-| Kit class | Look | Rules |
-| --- | --- | --- |
-| `UiButton` `variant="ghost"` (default) | none: the caller's classes style it | — |
-| `UiButton` `variant="action"` | the action surface (`gev-action-button`); `tone="danger"` hovers red, `size="compact"` is the shot-row footprint (on this variant only) | `src/ui/styles/action-button.css` |
-| `UiButton` `variant="primary"` | the action surface with a group's main-action accent | `src/ui/styles/action-button.css` |
-| `UiButton` `variant="icon"` | the 22px square glyph button of a panel's collapse toggle | `src/ui/styles/controls.css` |
-| `UiCloseButton` | a close, dismiss or clear button: a bare glyph (× with `glyph="times"`, the Material `close` symbol with `glyph="icon"`) with no padding, border or background of its own and a pointer; the site's feature class sets size, colour, hover and any surface, and `bare` leaves the look off for a skin that sets its own padding and border | `src/ui/styles/close-button.css` |
-| `UiSearchField` | a search field: the Material `search` glyph and a search input in a flex row, the input bare (no border or background, free to shrink); the site's feature classes set the frame's size, surface and focus ring and the input's type and outline, and the browser's own cancel button is left to each skin | `src/ui/styles/search-field.css` |
-| `UiCheckbox` | a checkbox: a label wrapping a native box and its words in a centred flex row; the box keeps each site's size, margin and accent colour, and the site's feature class sets the row's gap, direction and colour | `src/ui/styles/checkbox.css` |
-| `UiSwitch` | an on/off switch: a `role="switch"` button drawn as a 30 by 16 px pill track whose knob slides to the end and takes the accent while it is on (mirrored right to left); a disabled switch dims | `src/ui/styles/switch.css` |
-| `UiDialog` | none: a native modal `<dialog>`; the site's feature class or inline style draws it | — |
-| `UiChip` | the read-only chip (a pill of uppercase mono text); `selected` takes the accent | `src/ui/styles/chip.css` |
-| `UiEmpty` | the one-line empty state (dim mono text), its hint on a line below | `src/ui/styles/empty-state.css` |
-| `UiBadge` | the read-only badge (`gev-status-badge`) | `src/ui/styles/status-badge.css` |
-| `UiSegmented` | the segmented control (`gev-segmented`, `gev-segment`) | `src/ui/styles/segmented-control.css` |
+| Kit class                              | Look                                                                                                                                                                                                                                                                                                                                       | Rules                                 |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
+| `UiButton` `variant="ghost"` (default) | none: the caller's classes style it                                                                                                                                                                                                                                                                                                        | —                                     |
+| `UiButton` `variant="action"`          | the action surface (`gev-action-button`); `tone="danger"` hovers red, `size="compact"` is the shot-row footprint (on this variant only)                                                                                                                                                                                                    | `src/ui/styles/action-button.css`     |
+| `UiButton` `variant="primary"`         | the action surface with a group's main-action accent                                                                                                                                                                                                                                                                                       | `src/ui/styles/action-button.css`     |
+| `UiButton` `variant="icon"`            | the 22px square glyph button of a panel's collapse toggle                                                                                                                                                                                                                                                                                  | `src/ui/styles/controls.css`          |
+| `UiCloseButton`                        | a close, dismiss or clear button: a bare glyph (× with `glyph="times"`, the Material `close` symbol with `glyph="icon"`) with no padding, border or background of its own and a pointer; the site's feature class sets size, colour, hover and any surface, and `bare` leaves the look off for a skin that sets its own padding and border | `src/ui/styles/close-button.css`      |
+| `UiSearchField`                        | a search field: the Material `search` glyph and a search input in a flex row, the input bare (no border or background, free to shrink); the site's feature classes set the frame's size, surface and focus ring and the input's type and outline, and the browser's own cancel button is left to each skin                                 | `src/ui/styles/search-field.css`      |
+| `UiCheckbox`                           | a checkbox: a label wrapping a native box and its words in a centred flex row; the box keeps each site's size, margin and accent colour, and the site's feature class sets the row's gap, direction and colour                                                                                                                             | `src/ui/styles/checkbox.css`          |
+| `UiSwitch`                             | an on/off switch: a `role="switch"` button drawn as a 30 by 16 px pill track whose knob slides to the end and takes the accent while it is on (mirrored right to left); a disabled switch dims                                                                                                                                             | `src/ui/styles/switch.css`            |
+| `UiDialog`                             | none: a native modal `<dialog>`; the site's feature class or inline style draws it                                                                                                                                                                                                                                                         | —                                     |
+| `UiChip`                               | the read-only chip (a pill of uppercase mono text); `selected` takes the accent                                                                                                                                                                                                                                                            | `src/ui/styles/chip.css`              |
+| `UiEmpty`                              | the one-line empty state (dim mono text), its hint on a line below                                                                                                                                                                                                                                                                         | `src/ui/styles/empty-state.css`       |
+| `UiBadge`                              | the read-only badge (`gev-status-badge`)                                                                                                                                                                                                                                                                                                   | `src/ui/styles/status-badge.css`      |
+| `UiSegmented`                          | the segmented control (`gev-segmented`, `gev-segment`)                                                                                                                                                                                                                                                                                     | `src/ui/styles/segmented-control.css` |
 
 A pressed action, primary or icon button looks as a hovered regular one does
 (a compact action's quieter hover is for an unpressed button), and a disabled
@@ -137,9 +137,9 @@ The mic's and the chat
 row's glyphs stay inline SVG, since no Material symbol the page loads
 draws them, and its field is its own combobox rather than a
 `UiSearchField`.
-The Visual panel's map, detection and Reset to default buttons are ghost
-`UiButton`s. Their glyphs use `UiIcon` with `:size="null"` so the
-panel's rules retain sizing. Fixed presentation has no control groups.
+The map-view picker beside North Up uses `UiButton` and `UiIcon`.
+The Visual panel and its detection/Reset controls are removed; fixed
+presentation has no control groups.
 The entity card's Fly to and Ask GEV actions and nearby-list rows are
 ghost `UiButton`s. Their glyphs use `UiIcon` with `:size="null"`, so
 entity-card.css and spot-conditions.css retain sizing.
@@ -418,10 +418,8 @@ slot whenever its view is drawn.
    `t()`, which follows the locale as the view renders; the views carry no
    `data-i18n*` markers, which `npm run i18n` rejects in a template. Shared builders become components first; the rail cards
    and card blocks (`src/ui/rail/`) are components the panels mount
-   directly. Order: Scenes (done: `SceneOptions` and
-   `SceneShotList` over the `gev-scenes` store; the panel's buttons, status
-   line, progress bar and the runtime chip render the panel SceneControls
-   presents there, and the buttons and file chooser call its actions), Weather (done: the owner
+   directly. Scene authoring and its stores have since been removed.
+   Order: Weather (done: the owner
    renders `WeatherReadout` from the view it computes), Recent imagery
    (done: `RecentImageryReadout` and its day cards, the same way),
    Street level (done: `StreetLevelPanel` renders the `gev-street-level`
@@ -541,7 +539,7 @@ slot whenever its view is drawn.
    body, where the page's rules select them; the owner keeps the credits
    shown, the list's open state and its focus, and words the view again
    when the locale changes; the list's close button is a bare
-   `UiCloseButton`),    Layers that write into the right rail directly gain a slot instead.
+   `UiCloseButton`), Layers that write into the right rail directly gain a slot instead.
 
 4. **Cleanup.** The build-time template expansion is retired: `index.html`
    lists the view hosts and the loading screen itself. Every owner that

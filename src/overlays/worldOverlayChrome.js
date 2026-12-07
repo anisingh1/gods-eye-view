@@ -7,7 +7,6 @@ export const WORLD_OVERLAY_OCCLUDER_SELECTORS = Object.freeze([
   '#left-panel-stack',
   '#right-context-rail',
   '.weather-summary',
-  '#pp-toggles',
   '#command-dock',
   '#gev-voice-control',
   '#cesium-credits',

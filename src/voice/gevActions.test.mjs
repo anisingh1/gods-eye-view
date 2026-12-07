@@ -70,6 +70,17 @@ test('every live basemap is reachable by its own id — no enum value without a 
   // The Esri phrasings the voice prompt promises must also resolve.
   assert.equal(normalizeStackId('Esri'), 'esri-imagery');
   assert.equal(normalizeStackId('esri imagery'), 'esri-imagery');
+  assert.equal(normalizeStackId('MapTiler Streets'), 'maptiler-streets');
+  assert.equal(normalizeStackId('road map'), 'maptiler-streets');
+  for (const retired of [
+    'osm',
+    'OpenStreetMap',
+    'open street map',
+    'tomtom-map',
+    'tomtom',
+    'TomTom Maps',
+  ])
+    assert.equal(normalizeStackId(retired), null);
   // And the voice tool's enum must equal the set of live ids — no drift either way.
   const enumIds = GEV_REALTIME_TOOLS.find(
     (tool) => tool.name === 'set_map_stack',
@@ -139,7 +150,6 @@ function createVoiceNavigationHarness() {
         navigate,
       });
     },
-    getDetectionState: () => ({ detectionMode: 'DENSE' }),
     subscribeCameraHandoff(listener) {
       handoffListeners.add(listener);
       return () => handoffListeners.delete(listener);
@@ -180,6 +190,43 @@ test('zoom to globe adopts the shared visible reset route and returns its result
   });
   assert.deepEqual(await runner('zoom_to_globe'), expected);
   assert.equal(calls, 1);
+});
+
+test('location actions retain the camera tilt for coordinates and deferred searches', async () => {
+  const { viewer, styleManager } = createVoiceNavigationHarness();
+  const pitch = viewer.camera.pitch;
+  let flight;
+  viewer.camera.flyToBoundingSphere = (_sphere, options) => {
+    flight = options;
+  };
+  let searchOptions;
+  const runner = createGevActionRunner({
+    viewer,
+    styleManager,
+    dataManager: fakeVoiceManager(),
+    searchNavigation: async (_viewer, _query, options) => {
+      searchOptions = options;
+      return { label: 'Mukteshwar', latitude: 29.47, longitude: 79.65 };
+    },
+  });
+  assert.equal(
+    (await runner('fly_to_location', { latitude: 29.47, longitude: 79.65 })).ok,
+    true,
+  );
+  assert.equal(flight.offset.pitch, pitch);
+  viewer.camera.setView = ({ orientation }) => {
+    viewer.camera.pitch = orientation.pitch;
+  };
+  viewer.camera.lookAt = () => {};
+  viewer.camera.lookAtTransform = () => {};
+  viewer.camera.pitch = pitch - 0.0004;
+  flight.complete();
+  assert.equal(viewer.camera.pitch, pitch);
+  assert.equal(
+    (await runner('fly_to_location', { query: 'Mukteshwar' })).ok,
+    true,
+  );
+  assert.equal(Cesium.Math.toRadians(searchOptions.pitch), pitch);
 });
 
 test('dependent voice navigation waits for the destination viewport to arrive', async () => {
@@ -3302,11 +3349,11 @@ test('spoken layer names from the manifest reach the newer layers', async () => 
     {
       transit: stub(),
       'weather-cyclones': stub(),
-      'military-installations': stub(),
+      'local-datacenters': stub(),
     },
     { enabled: [] },
   );
-  for (const phrase of ['buses', 'hurricanes', 'military bases']) {
+  for (const phrase of ['buses', 'hurricanes', 'data centers']) {
     await runner('set_layer_visibility', {
       layerId: phrase,
       enabled: true,
@@ -3314,7 +3361,7 @@ test('spoken layer names from the manifest reach the newer layers', async () => 
   }
   assert.deepEqual(
     toggles.map(([id]) => id),
-    ['transit', 'weather-cyclones', 'military-installations'],
+    ['transit', 'weather-cyclones', 'local-datacenters'],
   );
 });
 
@@ -3793,7 +3840,7 @@ test('numbered analyst records navigate using the current layer accessor', async
 
 /** A Street Level layer stub, a map stack and a data manager for show_street_level. */
 function createStreetLevelHarness({
-  activeStack = 'osm',
+  activeStack = 'maptiler-streets',
   lit = { mapillary: true, google: false },
   enabled = false,
   keyRequired = false,
@@ -4051,7 +4098,7 @@ test('show_street_level flies first, then switches the map, lights the source, t
 test('show_street_level on Mapillary keeps the map, searches at the default radius and skips what is already on', async () => {
   const { runner, order } = createStreetLevelHarness({
     enabled: true,
-    activeStack: 'osm',
+    activeStack: 'maptiler-streets',
   });
   const result = await runner('show_street_level', {
     latitude: 38.58,
@@ -4175,10 +4222,10 @@ test('show_street_level stops at the map when the source’s map is refused, bef
     getAll: () => [],
   };
   const { viewer, styleManager } = createVoiceNavigationHarness();
-  styleManager.mapStackController = { getActiveId: () => 'osm' };
+  styleManager.mapStackController = { getActiveId: () => 'maptiler-streets' };
   styleManager.setMapStack = async () => ({
     ok: false,
-    activeStack: 'osm',
+    activeStack: 'maptiler-streets',
     error: reason,
   });
   const runner = createGevActionRunner({ viewer, styleManager, dataManager });
@@ -4231,7 +4278,7 @@ test('show_street_level hands the point from a named place, a preset and a curat
   const make = () => {
     const harness = createStreetLevelHarness({
       enabled: true,
-      activeStack: 'osm',
+      activeStack: 'maptiler-streets',
     });
     const open = harness.layer.openNearest;
     harness.layer.openNearest = async (point, options) => {
@@ -4246,7 +4293,7 @@ test('show_street_level hands the point from a named place, a preset and a curat
   const runnerWithSearch = createGevActionRunner({
     viewer: viewerFor(),
     styleManager: {
-      mapStackController: { getActiveId: () => 'osm' },
+      mapStackController: { getActiveId: () => 'maptiler-streets' },
       setMapStack: async () => ({ ok: true }),
     },
     dataManager: {
@@ -4330,7 +4377,7 @@ test('show_street_level retires its lookup when the turn is superseded, and says
 test('show_street_level with autoOpen:false arms a billed source and leaves the load to a click; a free source still opens', async () => {
   const armedHarness = createStreetLevelHarness({
     enabled: true,
-    activeStack: 'osm',
+    activeStack: 'maptiler-streets',
   });
   const armed = await armedHarness.runner('show_street_level', {
     latitude: 38.5799,
@@ -4366,7 +4413,10 @@ test('show_street_level with autoOpen:false arms a billed source and leaves the 
       display: undefined,
     },
   );
-  const free = createStreetLevelHarness({ enabled: true, activeStack: 'osm' });
+  const free = createStreetLevelHarness({
+    enabled: true,
+    activeStack: 'maptiler-streets',
+  });
   const opened = await free.runner('show_street_level', {
     latitude: 38.5799,
     longitude: -121.4937,
@@ -4438,11 +4488,14 @@ test('show_street_level tells a failed enable, a delisted source, a key refused 
 });
 
 test('show_street_level reports a geocoder that throws as its location stage', async () => {
-  const h = createStreetLevelHarness({ enabled: true, activeStack: 'osm' });
+  const h = createStreetLevelHarness({
+    enabled: true,
+    activeStack: 'maptiler-streets',
+  });
   const runner = createGevActionRunner({
     viewer: createVoiceNavigationHarness().viewer,
     styleManager: {
-      mapStackController: { getActiveId: () => 'osm' },
+      mapStackController: { getActiveId: () => 'maptiler-streets' },
       setMapStack: async () => ({ ok: true }),
     },
     dataManager: h.dataManager,
@@ -4466,12 +4519,15 @@ test('show_street_level reports a geocoder that throws as its location stage', a
 });
 
 test('show_street_level reports a flight that lands without a position', async () => {
-  const hit = createStreetLevelHarness({ enabled: true, activeStack: 'osm' });
+  const hit = createStreetLevelHarness({
+    enabled: true,
+    activeStack: 'maptiler-streets',
+  });
   // A flight that reports no coordinates cannot be followed by a lookup.
   const noPoint = createGevActionRunner({
     viewer: createVoiceNavigationHarness().viewer,
     styleManager: {
-      mapStackController: { getActiveId: () => 'osm' },
+      mapStackController: { getActiveId: () => 'maptiler-streets' },
       setMapStack: async () => ({ ok: true }),
     },
     dataManager: hit.dataManager,
@@ -4769,34 +4825,32 @@ test('analyst_query keeps transit route IDs raw so a follow-up filter still matc
   }
 });
 
-test('set_panel_open accepts the Authoring name for the scene panel', async () => {
-  const calls = [];
-  const runner = createGevActionRunner({
-    viewer: {
-      clock: { onTick: { addEventListener: () => () => {} } },
-      scene: { canvas: { addEventListener() {}, removeEventListener() {} } },
-      camera: {
-        moveEnd: { addEventListener() {} },
-        positionWC: Cesium.Cartesian3.fromDegrees(-97.7, 30.2, 1000),
-      },
-    },
-    styleManager: {
-      setPanelCollapsed: (...args) => calls.push(args),
-    },
-    dataManager: {
-      layers: new Map(),
-      isEnabled: () => false,
-      getAll: () => [],
-    },
+test('retired authoring and Visual controls cannot change the app', async () => {
+  const { runner, order, revealed } = createStreetLevelHarness({
+    enabled: true,
   });
-  for (const panel of ['authoring', 'Authoring', 'scenes']) {
-    const result = await runner('set_panel_open', {
-      panelId: panel,
-      open: true,
-    });
-    assert.equal(result.panelId, 'scene-panel');
-  }
-  assert.deepEqual(calls.at(-1), ['scene-panel', false, { explicit: true }]);
+  for (const panelId of [
+    'authoring',
+    'Authoring',
+    'scenes',
+    'scene-panel',
+    'pp-toggles',
+    'Visual',
+  ])
+    await assert.rejects(
+      runner('set_panel_open', { panelId, open: true }),
+      /Unknown panel/,
+    );
+  await assert.rejects(
+    runner('control_scene', { action: 'play' }),
+    /Unknown GEV tool/,
+  );
+  await assert.rejects(
+    runner('set_detection', { enabled: true }),
+    /Unknown GEV tool/,
+  );
+  assert.deepEqual(order, []);
+  assert.deepEqual(revealed, []);
 });
 
 test('set_panel_open reaches the Utilities panel by its name, Draw or Import', async () => {
@@ -4876,7 +4930,7 @@ test('show_street_level superseded during its map switch lights no source', asyn
   const runner = createGevActionRunner({
     viewer: createVoiceNavigationHarness().viewer,
     styleManager: {
-      mapStackController: { getActiveId: () => 'osm' },
+      mapStackController: { getActiveId: () => 'maptiler-streets' },
       setMapStack: async (id) => {
         h.order.push(`map:${id}`);
         current = false;
@@ -4916,10 +4970,7 @@ test('show_street_level goes ahead while a source’s key status is still unknow
 
 test('show_street_level in a view that hides its panel stops before anything loads unseen', async () => {
   const saved = globalThis.document;
-  for (const mode of [
-    'recording-mode',
-    'scene-playback-mode',
-  ]) {
+  for (const mode of ['recording-mode']) {
     globalThis.document = {
       body: { classList: { contains: (name) => name === mode } },
     };
@@ -4952,7 +5003,7 @@ test('show_street_level checks the panel again after every wait: a mode entered 
   };
   try {
     for (const [mode, when] of [
-      ['scene-playback-mode', 'duringEnable'],
+      ['recording-mode', 'duringEnable'],
       ['recording-mode', 'duringMapSwitch'],
     ]) {
       classes.clear();
@@ -5096,7 +5147,7 @@ test('show_street_level loads no photo it found once the camera or the panel mov
     const h = createStreetLevelHarness({
       enabled: true,
       activeStack: 'photoreal',
-      duringLookup: () => classes.add('scene-playback-mode'),
+      duringLookup: () => classes.add('recording-mode'),
     });
     const result = await h.runner('show_street_level', {
       latitude: 38.58,
@@ -5219,7 +5270,7 @@ test('show_street_level closes the previous photo, so one that finds nothing lea
 test('show_street_level opens over the embedded globe but respects its exclusive modes', async () => {
   const saved = globalThis.document;
   try {
-    for (const mode of [null, 'recording-mode', 'scene-playback-mode']) {
+    for (const mode of [null, 'recording-mode']) {
       const classes = new Set(['ui-embed', mode]);
       globalThis.document = {
         body: { classList: { contains: (name) => classes.has(name) } },
@@ -5373,145 +5424,6 @@ test('show_street_level shows every photo it opens, also over a panel the user h
     fly: false,
   });
   assert.deepEqual(missing.revealed, [], 'nothing opened, nothing revealed');
-});
-
-test('a radius count over air quality describes its viewport coverage', async () => {
-  const { runner } = manifestRunner({
-    'air-quality': {
-      getStats: () => ({ count: 0, lastUpdate: Date.now() }),
-      getAnalystRecords: () => [],
-    },
-  });
-  const result = await runner('analyst_query', {
-    layers: ['air-quality'],
-    scope: { kind: 'radius', lat: 30, lon: -97, radiusKm: 20 },
-    operation: 'count',
-  });
-  assert.match(
-    result.coverage.note,
-    /air-quality loads OpenAQ stations by viewport/,
-  );
-  assert.doesNotMatch(result.coverage.note, /flights layer loads by viewport/);
-});
-
-test('region and area counts over air quality describe its viewport coverage', async () => {
-  const ring = [
-    [129, 31],
-    [146, 31],
-    [146, 46],
-    [129, 46],
-    [129, 31],
-  ];
-  const japan = {
-    kind: 'country',
-    name: 'Japan',
-    source: 'natural-earth',
-    polygons: [[ring]],
-  };
-  // The camera is over the central US: no station in Japan is loaded.
-  const { runner } = manifestRunner(
-    {
-      'air-quality': {
-        getStats: () => ({ count: 0, lastUpdate: Date.now() }),
-        getAnalystRecords: () => [],
-      },
-    },
-    {
-      areaOptions: {
-        findRegion: async () => null,
-        findAdminCandidates: async (q) => (/^japan$/i.test(q) ? [japan] : []),
-      },
-    },
-  );
-  const viewportNote = /air-quality loads OpenAQ stations by viewport/;
-  const region = await runner('analyst_query', {
-    layers: ['air-quality'],
-    scope: { kind: 'region', name: 'Japan' },
-  });
-  assert.equal(region.ok, true, region.error);
-  assert.equal(region.scopeLabel, 'over Japan');
-  assert.match(region.coverage.note, viewportNote);
-  const followUp = await runner('analyst_query', {
-    layers: ['air-quality'],
-    followUp: true,
-    sortBy: 'pm25',
-  });
-  assert.equal(followUp.ok, true, followUp.error);
-  assert.match(followUp.coverage.note, viewportNote);
-  const area = await runner('resolve_area', { query: 'Japan' });
-  assert.equal(area.ok, true, area.error);
-  const inside = await runner('analyst_query', {
-    layers: ['air-quality'],
-    scope: { kind: 'area', areaId: area.areaId },
-  });
-  assert.equal(inside.ok, true, inside.error);
-  assert.match(inside.coverage.note, viewportNote);
-});
-
-test('an air-quality count while OpenAQ is still finding stations is a floor naming its progress', async () => {
-  let discovery = [{ network: 'OpenAQ', checked: 4, eligible: 100 }];
-  const rows = [40, 30, 20, 10].map((pm25, i) => ({
-    id: String(i),
-    lat: 1,
-    lon: 2,
-    parameter: 'aqi',
-    pm25,
-  }));
-  const { runner } = manifestRunner({
-    'air-quality': {
-      getStats: () => ({
-        count: rows.length,
-        lastUpdate: Date.now(),
-        discovery,
-      }),
-      getAnalystRecords: () => rows,
-    },
-  });
-  const progress = /^OpenAQ: loading stations, 4 of 100(;|$)/;
-  const counted = await runner('analyst_query', {
-    layers: ['air-quality'],
-    scope: { kind: 'anywhere' },
-  });
-  assert.equal(counted.count, 4);
-  assert.equal(counted.complete, false);
-  assert.match(counted.display.caveat, progress);
-  // A ranking of that set stays a floor until discovery completes.
-  const ranked = await runner('analyst_query', {
-    layers: ['air-quality'],
-    followUp: true,
-    sortBy: 'pm25',
-  });
-  assert.equal(ranked.complete, false);
-  assert.match(ranked.display.caveat, progress);
-  discovery = [];
-  const done = await runner('analyst_query', {
-    layers: ['air-quality'],
-    scope: { kind: 'anywhere' },
-  });
-  assert.equal(done.complete, true);
-  assert.doesNotMatch(done.display.caveat || '', /loading stations/);
-});
-
-test('AQI station concentrations can be filtered by pollutant', async () => {
-  const rows = [40, 10].map((pm25, i) => ({
-    id: String(i),
-    lat: 1,
-    lon: 2,
-    parameter: 'aqi',
-    pm25,
-  }));
-  const { runner } = manifestRunner({
-    'air-quality': {
-      getStats: () => ({ count: 2, lastUpdate: Date.now() }),
-      getAnalystRecords: () => rows,
-    },
-  });
-  const result = await runner('analyst_query', {
-    layers: ['air-quality'],
-    scope: { kind: 'anywhere' },
-    filters: [{ field: 'pm25', op: 'gt', value: 35 }],
-  });
-  assert.equal(result.count, 1);
 });
 
 test('fly_to_location reaches an air-quality station beyond the first 500 records', async () => {

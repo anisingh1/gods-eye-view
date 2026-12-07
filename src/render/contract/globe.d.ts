@@ -83,13 +83,11 @@ export type TileFetch =
 
 export interface ImagerySpec {
   /**
-   * `world`: the renderer's global imagery through
-   * `CreateOptions.worldDataToken` (for the default renderer, Cesium ion's
-   * world imagery), in `worldStyle`. `canvas`: `imageHooks`. `vector`
+   * `canvas`: `imageHooks`. `vector`
    * (`vectorBase`): a MapLibre style's vector map at `styleUrl`, draped as
    * any imagery layer, its labels drawn as text.
    */
-  kind: 'xyz' | 'world' | 'single-image' | 'canvas' | 'vector';
+  kind: 'xyz' | 'single-image' | 'canvas' | 'vector';
   /** `vector`: the MapLibre style document drawn. */
   styleUrl?: string;
   /**
@@ -98,8 +96,6 @@ export interface ImagerySpec {
    * is under it shows.
    */
   overlay?: boolean;
-  /** `world`: aerial (the default), or aerial with labels. */
-  worldStyle?: 'aerial' | 'aerialLabels';
   /** URL or URL template (`{x}`, `{y}`, `{z}`, `{s}`, `{time}`). */
   url?: string;
   /**
@@ -108,8 +104,12 @@ export interface ImagerySpec {
    * with both, or with `image` on another kind, throws a `TypeError`.
    */
   image?: HTMLCanvasElement;
-  /** `'canvas'` (`imageHooks`): draws one tile. */
-  drawTile?: (tile: TileRequest, canvas: HTMLCanvasElement) => void;
+  /** `'canvas'` (`imageHooks`): draws one tile; asynchronous drawing is awaited. */
+  drawTile?: (
+    tile: TileRequest,
+    canvas: HTMLCanvasElement,
+    signal?: AbortSignal,
+  ) => void | Promise<void>;
   subdomains?: string[];
   tiling?: TilingScheme;
   rectangle?: GeoRect;
@@ -125,6 +125,12 @@ export interface ImagerySpec {
   credit?: Credit;
   /** Requests in flight at once for this layer. */
   maxConcurrentRequests?: number;
+  /**
+   * False opts out of speculative ancestor loading while this layer is shown.
+   * This renderer-wide hint does not reduce the detail of visible tiles;
+   * omitting it preserves the host's preloading policy.
+   */
+  preloadAncestors?: boolean;
   /** HTTP statuses retried rather than treated as missing. */
   retryStatuses?: number[];
   /**
@@ -255,7 +261,11 @@ export interface ImageryLayer {
   on(event: 'frameReady', cb: (time: number) => void): Off;
   on(
     event: 'tileError',
-    cb: (error: { tile: TileRequest; status?: number }) => void,
+    cb: (error: {
+      tile: TileRequest;
+      status?: number;
+      message?: string;
+    }) => void,
   ): Off;
   raise(): void;
   lower(): void;

@@ -26,7 +26,6 @@ import { formatUtcDayMonth } from '../../i18n/index.js';
 import { bindFakeDraw } from '../../testSupport/fakeDrawPort.mjs';
 import { WEATHER_IMAGERY_Z } from '../weather/imageryOrder.js';
 import { WEATHER_SHELL_HEIGHTS } from '../weather/shellPlacement.js';
-import { onAqiPeriods } from '../../testSupport/airQualityViewer.mjs';
 import { layerSnapshot } from '../../data/layerSnapshot.js';
 
 const HOUR = 3600_000;
@@ -497,6 +496,10 @@ test('a manifest that is not one is refused', () => {
     { ...good, global: { ...good.global, steps: [3, 0] } },
     { ...good, global: { ...good.global, width: 1e5, height: 1e5 } },
     { ...good, europe: { ...good.global } },
+    { ...good, availableFields: null },
+    { ...good, availableFields: [] },
+    { ...good, availableFields: ['pm25', 'pm25'] },
+    { ...good, availableFields: ['nh3'] },
   ])
     assert.throws(() => readFieldManifest(bad), /Malformed air-quality field/);
 });
@@ -542,39 +545,7 @@ test('a wrapping grid with a float32-derived step is one whole row of the globe'
   );
 });
 
-// ── the layer with a field ─────────────────────────────────────────────────
-
-const ALL = ['PM2.5', 'PM10', 'O3', 'NO2', 'SO2', 'CO'];
-const NATIONAL = {
-  id: 'national',
-  title: 'National',
-  label: 'Air quality · National',
-  network: 'NATIONAL',
-  coverage: 'National',
-  observation: true,
-  direct: true,
-  parameters: ALL,
-};
 const CAPE_TOWN = { lat: -33.92, lon: 18.42 };
-const VALUES = { 'PM2.5': 12, PM10: 30, O3: 80, NO2: 20, SO2: 5, CO: 0.4 };
-const capeTown = () =>
-  Object.entries(VALUES).map(([parameter, value]) => ({
-    id: `national:cape-town:${parameter}`,
-    provider: 'national',
-    stationId: 'cape-town',
-    name: 'Cape Town',
-    zone: 'Western Cape',
-    ...CAPE_TOWN,
-    parameter,
-    scale: parameter,
-    units: parameter === 'CO' ? 'mg/m³' : 'µg/m³',
-    value,
-    label: `${value}`,
-    kind: 'observation',
-    averagingMinutes: 60,
-    observedMs: Date.now() - 10 * 60_000,
-    color: '#8cb4ce',
-  }));
 
 /** The field the fake host gives at each step: the model's values. */
 const NOW_VALUES = {
@@ -689,7 +660,7 @@ function fakeDocument(t) {
 }
 
 /**
- * A layer over Cape Town with a national network's station there and `fieldSource`, a
+ * A forecast layer over Cape Town with `fieldSource`, a
  * globe whose imagery is recorded (`imagery`, `events`), a camera whose
  * height `moveTo` changes.
  */
@@ -697,11 +668,9 @@ function fieldHarness({
   fieldSource = null,
   clock = createWorldClock(),
   renderer = {},
-  definitions = [NATIONAL],
   frames = null,
   registerCredit,
-  getSnapshot = async (request) =>
-    request?.mode === 'aqi' ? onAqiPeriods(capeTown()) : capeTown(),
+  enabled = true,
 } = {}) {
   const viewer = { canvas: { clientWidth: 800, clientHeight: 600 } };
   const imagery = [];
@@ -761,14 +730,12 @@ function fieldHarness({
     ...renderer,
   });
   const layer = createAirQualityLayer({
-    source: { definitions, getSnapshot },
-    overlayHost: { setEntries() {}, setVisible() {}, clearSource() {} },
     fieldSource,
     clock,
     ...(registerCredit ? { registerCredit } : {}),
   });
   layer.init(viewer);
-  layer.enable();
+  if (enabled) layer.enable();
   const points = () => draw.find('air-quality:points:');
   const live = () => imagery.filter((entry) => !entry.removed);
   /** The camera settles at `height` metres. */
@@ -784,6 +751,127 @@ const tileOf = (controls, group, id) =>
   controls.sublists
     .find((entry) => entry.id === group)
     .tiles.find((entry) => entry.id === id);
+
+test('the Air Quality toggle alone starts and removes the forecast raster, never station markers', async (t) => {
+  fakeDocument(t);
+  const host = hostField({
+    manifest: { availableFields: ['pm25', 'pm10', 'aqi'] },
+  });
+  const h = fieldHarness({ fieldSource: host.source, enabled: false });
+  t.after(() => h.layer.destroy());
+  await settle();
+  assert.equal(await h.layer.update(), false);
+  assert.equal(host.calls.manifest.length, 0);
+  assert.equal(host.calls.step.length, 0);
+  assert.equal(h.live().length, 0);
+  h.layer.enable();
+  await h.layer.update();
+  await settle();
+  assert.ok(h.live().length > 0);
+  assert.equal(h.points(), undefined);
+  assert.equal(h.layer.getStats().count, 0);
+  assert.equal(
+    h.layer.getValueAt(CAPE_TOWN.lat, CAPE_TOWN.lon).value,
+    'PM-derived AQI 44',
+  );
+  assert.deepEqual(h.layer.getSceneParams(), { view: 'aqi' });
+  h.layer.disable();
+  await settle();
+  assert.equal(h.live().length, 0);
+  assert.equal(h.layer.getStats().fieldShown, false);
+  assert.equal(h.layer.getValueAt(CAPE_TOWN.lat, CAPE_TOWN.lon), null);
+  const requests = host.calls.manifest.length + host.calls.step.length;
+  await h.layer.update();
+  await settle();
+  assert.equal(host.calls.manifest.length + host.calls.step.length, requests);
+});
+
+test('a PM-only forecast offers only its supported map views, with no station fallback', async (t) => {
+  fakeDocument(t);
+  const host = hostField({
+    manifest: { availableFields: ['pm25', 'pm10', 'aqi'] },
+  });
+  const { layer, live } = fieldHarness({ fieldSource: host.source });
+  t.after(() => layer.destroy());
+  await layer.update();
+  await settle();
+  assert.equal(layer.getStats().fieldShown, true);
+  assert.ok(live().length > 0);
+  assert.equal(layer.setParams({ view: 'NO2' }), false);
+  assert.deepEqual(
+    layer.getRowControls().sublists[1].tiles.map(({ id }) => id),
+    ['PM2.5', 'PM10'],
+  );
+  assert.equal(layer.getStats().count, 0);
+  assert.equal(layer.getRowControls().summary.toggles, undefined);
+  assert.equal(layer.getRowControls().list, undefined);
+  layer.setParams({ view: 'PM2.5' });
+  await settle();
+  assert.equal(layer.getStats().fieldShown, true);
+  assert.ok(live().length > 0);
+});
+
+test('a same-run expansion of supported fields reloads previously missing gas grids', async (t) => {
+  fakeDocument(t);
+  const host = hostField();
+  let availableFields = ['pm25', 'pm10', 'aqi'];
+  const { layer, clock } = fieldHarness({
+    fieldSource: {
+      async getManifest(options) {
+        return { ...(await host.source.getManifest(options)), availableFields };
+      },
+      async getStep(step, options) {
+        const grids = await host.source.getStep(step, options);
+        for (const id of FIELD_IDS)
+          if (!availableFields.includes(id))
+            grids.global[id].fill(FIELD_MISSING);
+        return grids;
+      },
+    },
+  });
+  t.after(() => layer.destroy());
+  await layer.update();
+  await settle();
+  assert.equal(layer.setParams({ view: 'NO2' }), false);
+  availableFields = FIELD_IDS;
+  clock.seek(host.run + 3 * HOUR);
+  await settle();
+  layer.setParams({ view: 'NO2' });
+  await settle();
+  assert.equal(tileOf(layer.getRowControls(), 'pollutants', 'NO2').value, '15');
+});
+
+test('native CAMS queue and token setup are visible before any model manifest has been read', async (t) => {
+  for (const code of [
+    'key_required',
+    'pending',
+    'authentication_failed',
+    'terms_required',
+  ]) {
+    const { layer } = fieldHarness({
+      fieldSource: {
+        async getManifest() {
+          throw Object.assign(new Error('Native forecast is not ready'), {
+            provider: 'cams',
+            code,
+          });
+        },
+        getStep() {
+          assert.fail('A pending forecast must not request grids');
+        },
+      },
+    });
+    await layer.update();
+    await settle();
+    assert.equal(layer.getStats().fieldShown, false);
+    assert.ok(
+      layer
+        .getRowControls()
+        .summary.lines.some((line) => line.id === 'model-cams'),
+    );
+    layer.destroy();
+  }
+});
 /** "MM-DD HH:MM UTC", as the card writes a time in English. */
 const utcText = (ms) =>
   `${formatUtcDayMonth(ms)} ${new Date(ms).toISOString().slice(11, 16)} UTC`;
@@ -802,6 +890,9 @@ test('with a field the layer registers its span with the world clock', async () 
   // The step shown is the one nearest now, from the run the manifest names.
   assert.deepEqual(host.calls.step, [
     { step: 6, run: new Date(host.run).toISOString() },
+    { step: 0, run: new Date(host.run).toISOString() },
+    { step: 3, run: new Date(host.run).toISOString() },
+    { step: 24, run: new Date(host.run).toISOString() },
   ]);
   // Off, the layer lets the clock go; on again, it follows it again.
   layer.disable();
@@ -814,6 +905,86 @@ test('with a field the layer registers its span with the world clock', async () 
   layer.destroy();
   assert.equal(clock.coverage(), null);
   assert.equal(clock.follows('air-quality'), false);
+});
+
+test('all Air Quality steps preload while paused and repeated playback reuses them', async (t) => {
+  const host = hostField();
+  const { layer, clock } = fieldHarness({ fieldSource: host.source });
+  t.after(() => layer.destroy());
+  await layer.update();
+  await settle();
+  assert.equal(clock.isPlaying(), false);
+  assert.deepEqual(
+    host.calls.step.map(({ step }) => step),
+    [6, 0, 3, 24],
+  );
+  clock.play({ rate: 3600, continuous: true });
+  for (let replay = 0; replay < 2; replay++) {
+    for (const step of [0, 3, 6, 24]) {
+      clock.seek(host.run + step * HOUR);
+      await settle();
+      assert.equal(clock.getState().buffering, false);
+    }
+  }
+  assert.equal(
+    host.calls.step.length,
+    4,
+    'cached steps need no additional grid reads',
+  );
+  layer.disable();
+  layer.enable();
+  await layer.update();
+  await settle();
+  assert.equal(host.calls.step.length, 8, 'disable releases the history');
+});
+
+test('model playback preparation checks the manifest before Play and reuses every loaded grid', async (t) => {
+  const host = hostField();
+  const { layer, clock } = fieldHarness({ fieldSource: host.source });
+  t.after(() => layer.destroy());
+  await layer.update();
+  await settle();
+  clock.seek(host.run + 6 * HOUR);
+  await settle();
+  await clock.preparePlayback({ signal: new AbortController().signal });
+  const manifests = host.calls.manifest.length;
+  const grids = host.calls.step.length;
+  clock.play({ rate: 3600, continuous: true });
+  await settle();
+  assert.equal(host.calls.manifest.length, manifests);
+  assert.equal(host.calls.step.length, grids);
+  assert.equal(clock.getState().buffering, false);
+});
+
+test('losing a model run cancels outstanding history acquisitions', async (t) => {
+  const host = hostField();
+  const signals = [];
+  let unavailable = false;
+  const source = {
+    async getManifest(options) {
+      if (unavailable)
+        throw Object.assign(new Error('Model field not configured'), {
+          code: 'not_configured',
+        });
+      return host.source.getManifest(options);
+    },
+    getStep(step, options) {
+      if (step === 6) return host.source.getStep(step, options);
+      signals.push(options.signal);
+      return new Promise(() => {});
+    },
+  };
+  const { layer, clock } = fieldHarness({ fieldSource: source });
+  t.after(() => layer.destroy());
+  await layer.update();
+  await settle();
+  assert.ok(signals.length >= 2);
+  assert.ok(signals.every((signal) => !signal.aborted));
+  unavailable = true;
+  clock.play({ rate: 3600, continuous: true });
+  await settle();
+  assert.ok(signals.every((signal) => signal.aborted));
+  assert.equal(clock.coverage(), null);
 });
 
 test('the manifest credit joins the data credits, as written and escaped', async () => {
@@ -887,50 +1058,16 @@ test('without a field the layer registers nothing', async () => {
     assert.deepEqual(registered, []);
     assert.equal(real.coverage(), null);
     assert.equal(real.follows('air-quality'), false);
-    // The card is the stations' card: the nearest station, no model line.
+    // An unavailable forecast does not draw or fall back to observations.
     const controls = layer.getRowControls();
-    assert.equal(controls.sublists[0].subtitle, 'nearest station · Cape Town');
-    assert.match(controls.summary.detail, /^NATIONAL · updated /);
+    assert.equal(controls.sublists[0].subtitle, '');
+    assert.equal(controls.summary.detail, '');
+    assert.equal(layer.getStats().count, 0);
     assert.equal(
       controls.summary.lines.some((line) => /Model field/.test(line.text)),
       false,
     );
   }
-});
-
-test('away from now stations are hidden', async () => {
-  const host = hostField();
-  const { layer, clock, points } = fieldHarness({ fieldSource: host.source });
-  await layer.update();
-  await settle();
-  assert.equal(points().show, true);
-  assert.equal(layer.getRowControls().summary.status, '1 station');
-  // A forecast time: no station has measured it.
-  clock.seek(host.run + 24 * HOUR);
-  await settle();
-  assert.equal(points().show, false);
-  let controls = layer.getRowControls();
-  assert.equal(controls.summary.status, '');
-  assert.deepEqual(controls.list.items, []);
-  // A past time: neither.
-  clock.seek(host.run);
-  await settle();
-  assert.equal(points().show, false);
-  // A station selected away from now does not head the card.
-  layer.setParams({ station: 'national:cape-town:aqi' });
-  clock.seek(host.run + 24 * HOUR);
-  await settle();
-  controls = layer.getRowControls();
-  assert.equal(controls.summary.result, null);
-  assert.equal(controls.sublists[0].subtitle, 'model at view centre');
-  // Back at now they are shown again, the selection with them.
-  clock.goLive();
-  await settle();
-  assert.equal(points().show, true);
-  assert.equal(
-    layer.getRowControls().sublists[0].subtitle,
-    'calculated from the station',
-  );
 });
 
 test('with a field the tiles read the model at the view centre, and the time line names the model', async () => {
@@ -965,13 +1102,6 @@ test('with a field the tiles read the model at the view centre, and the time lin
   controls = layer.getRowControls();
   assert.equal(controls.summary.detail, `CAMS · ${utcText(host.run)}`);
   assert.equal(tileOf(controls, 'index', 'aqi').value, '44');
-  // A selected station at now: its own measured values.
-  clock.goLive();
-  await settle();
-  layer.setParams({ station: 'national:cape-town:aqi' });
-  controls = layer.getRowControls();
-  assert.equal(controls.sublists[0].subtitle, 'calculated from the station');
-  assert.equal(tileOf(controls, 'pollutants', 'PM2.5').value, '12');
 });
 
 test('the field draws through the imagery host, under wind: images on the globe, raised shells on 3D tiles', async (t) => {
@@ -1153,7 +1283,7 @@ test('the field fades with camera height: full from 600 km, nothing at 60 km', a
   moveTo(190_000);
   assert.ok(Math.abs(image.alpha - fieldStrength(190_000)) < 1e-9);
   assert.ok(image.alpha > 0.4 && image.alpha < 0.45);
-  // Below 60 km, stations only; the card still reads the model.
+  // Below 60 km, the coarse raster hides; the card still reads the model.
   moveTo(40_000);
   assert.equal(image.show, false);
   const controls = layer.getRowControls();
@@ -1227,7 +1357,7 @@ test('replacing a manifest releases the previous run’s painted images', async 
     t.mock.timers.tick(11 * 60_000);
     await layer.update();
     await settle();
-    assert.equal(host.calls.step.at(-1).step, 6);
+    assert.equal(host.calls.step.find(({ step }) => step === 6).step, 6);
     assert.equal(count(), expected);
   }
 });
@@ -1369,13 +1499,13 @@ test('while playing, the next step is fetched and painted ahead', async (t) => {
   await settle();
   assert.deepEqual(
     host.calls.step.map(({ step }) => step),
-    [6],
+    [6, 0, 3, 24],
   );
   moveTo(1_000_000);
   await settle();
   assert.deepEqual(
     host.calls.step.map(({ step }) => step),
-    [6, 24],
+    [6, 0, 3, 24],
   );
   assert.equal(count(), 2);
   const shown = live().map(({ spec }) => spec.image);
@@ -1390,7 +1520,7 @@ test('while playing, the next step is fetched and painted ahead', async (t) => {
   assert.equal(count(), 4);
   assert.deepEqual(
     host.calls.step.map(({ step }) => step),
-    [6, 24],
+    [6, 0, 3, 24],
   );
   assert.ok(live().every(({ spec }) => !shown.includes(spec.image)));
 });
@@ -1414,7 +1544,7 @@ test('while the timeline plays the clock waits for the next step, at most 20 s',
   await settle();
   assert.deepEqual(
     host.calls.step.map(({ step }) => step),
-    [6, 24],
+    [6, 0, 3, 24],
   );
   assert.equal(clock.getState().buffering, true);
   t.mock.timers.tick(19_000);
@@ -1478,7 +1608,7 @@ test('away from the run the layer asks for the run covering each new three hours
   assert.deepEqual(asks.slice(3), [at(72), at(73)]);
 });
 
-test('a short source name heads the time line; an expired or withdrawn run leaves stations only', async () => {
+test('a short source name heads the time line; an expired or withdrawn run leaves no data', async () => {
   const named = hostField({
     manifest: {
       source: 'Copernicus Atmosphere Monitoring Service (CAMS) forecast',
@@ -1499,10 +1629,7 @@ test('a short source name heads the time line; an expired or withdrawn run leave
   await settle();
   assert.equal(second.clock.coverage(), null);
   assert.equal(second.clock.follows('air-quality'), false);
-  assert.equal(
-    second.layer.getRowControls().sublists[0].subtitle,
-    'nearest station · Cape Town',
-  );
+  assert.equal(second.layer.getRowControls().sublists[0].subtitle, '');
   // A host that stops having a field: the run is let go.
   let configured = true;
   const host = hostField();
@@ -1536,7 +1663,7 @@ test('switched off, the layer lets go of the loaded step; on again it loads it a
   await settle();
   assert.deepEqual(
     host.calls.step.map(({ step }) => step),
-    [6, 6],
+    [6, 0, 3, 24, 6, 0, 3, 24],
   );
   assert.equal(
     layer.getRowControls().sublists[0].subtitle,
@@ -1655,13 +1782,13 @@ test('on the globe a new step is drawn in one frame once loaded: never both step
   assert.deepEqual(live(), [next]);
 });
 
-test('"Model field unavailable" only once a manifest has been read', async (t) => {
+test('forecast failures are visible even before the first manifest has been read', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const unavailable = (layer) =>
     layer
       .getRowControls()
       .summary.lines.some((line) => line.text === 'Model field unavailable');
-  // A field that never answered: nobody may have configured one.
+  // A field that never answered still surfaces its failure.
   const never = fieldHarness({
     fieldSource: {
       getStep: async () => ({}),
@@ -1672,7 +1799,7 @@ test('"Model field unavailable" only once a manifest has been read', async (t) =
   });
   await never.layer.update();
   await settle();
-  assert.equal(unavailable(never.layer), false);
+  assert.equal(unavailable(never.layer), true);
   // A field that was read, then fails when asked for a newer run.
   const host = hostField();
   let down = false;
@@ -2006,7 +2133,7 @@ test('a 404 after the field was read is retried, not taken as no field', async (
   assert.ok(calls.length > 2, 'never asked again after the 404');
 });
 
-test('a usable forecast keeps the layer on when its station network fails', async (t) => {
+test('a usable forecast keeps the layer enabled', async (t) => {
   const host = hostField({ run: Date.now() - HOUR, steps: [0, 24] });
   const h = fieldHarness({
     fieldSource: host.source,
@@ -2017,34 +2144,6 @@ test('a usable forecast keeps the layer on when its station network fails', asyn
   t.after(() => h.layer.destroy());
   // The lifecycle manager disables a layer whose first update resolves false.
   assert.equal(await h.layer.update(), true);
-});
-
-test('a forecast on the map keeps the shared snapshot available while station keys are missing', async (t) => {
-  const host = hostField({ run: Date.now() - HOUR, steps: [0, 24] });
-  const h = fieldHarness({
-    fieldSource: host.source,
-    definitions: [
-      { ...NATIONAL, id: 'openaq', network: 'OpenAQ', requiresKeyId: 'openaq' },
-    ],
-    getSnapshot: async () => {
-      throw Object.assign(new Error('no key'), { code: 'no_key' });
-    },
-  });
-  t.after(() => h.layer.destroy());
-  await h.layer.update();
-  await settleLonger();
-  await h.layer.update();
-  await settleLonger();
-  const stats = h.layer.getStats();
-  assert.equal(stats.keyRequired, true);
-  const snapshot = layerSnapshot({
-    id: 'air-quality',
-    enabled: true,
-    stats,
-    requiresKeyId: h.layer.requiresKeyId,
-  });
-  assert.notEqual(snapshot.feedState, 'unavailable');
-  assert.match(snapshot.error, /OPENAQ_API_KEY/);
 });
 
 test('a run whose first step is ahead of now reaches the timeline', async (t) => {
@@ -2061,59 +2160,4 @@ test('a run whose first step is ahead of now reaches the timeline', async (t) =>
       end: host.run + 9 * HOUR,
     },
   );
-});
-
-test('live stations are hidden at a cursor ten hours from now', async (t) => {
-  const host = hostField({ run: Date.now() - HOUR, steps: [0, 24] });
-  const h = fieldHarness({ fieldSource: host.source });
-  t.after(() => h.layer.destroy());
-  await h.layer.update();
-  await settleLonger();
-  assert.equal(h.points().show, true);
-  // Wall time is run + 1 h; run + 11 h rounds to the same step 0.
-  h.clock.seek(host.run + 11 * HOUR);
-  await settleLonger();
-  assert.equal(h.points().show, false);
-  assert.equal(h.layer.getRowControls().summary.status, '');
-});
-
-test('a malformed row from one provider does not stop another being drawn', async (t) => {
-  const OTHER = { ...NATIONAL, id: 'other', network: 'Other', direct: false };
-  const h = fieldHarness({
-    definitions: [NATIONAL, OTHER],
-    getSnapshot: async ({ provider }) =>
-      provider === 'national'
-        ? [
-            {
-              id: 'bad',
-              provider: 'national',
-              stationId: 'bad',
-              name: 'Bad',
-              lat: -33,
-              lon: 18,
-              values: { pm25: 10 },
-              valueTimes: null,
-              observedMs: Date.now(),
-            },
-          ]
-        : [
-            {
-              id: 'other:x:pm25',
-              provider: 'other',
-              stationId: 'x',
-              name: 'X',
-              lat: -34.5,
-              lon: 19.5,
-              parameter: 'PM2.5',
-              units: 'µg/m³',
-              value: 10,
-              kind: 'observation',
-              observedMs: Date.now(),
-            },
-          ],
-  });
-  t.after(() => h.layer.destroy());
-  await h.layer.update();
-  await settleLonger();
-  assert.ok(h.layer.getStats().count >= 1, 'the healthy provider is not drawn');
 });

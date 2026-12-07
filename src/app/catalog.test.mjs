@@ -124,21 +124,13 @@ test('data setup keeps layers polling in an inline panel its host reports hidden
 });
 
 test('controls bind catalog instances rather than similarly named defaults', () => {
-  const ids = [
-    'traffic',
-    'radio',
-    'transit',
-    'military-installations',
-    'street-level',
-    'wildlife-sightings',
-  ];
+  const ids = ['traffic', 'radio', 'transit', 'street-level'];
   const layers = ids.map((id) => ({ id }));
   const catalog = createLayerCatalog(layers, metadata(layers));
   const services = catalogControlServices(catalog);
   assert.equal(services.trafficLayer, layers[0]);
   assert.equal(services.transitLayer, layers[2]);
-  assert.equal(services.militaryInstallationsLayer, layers[3]);
-  assert.equal(services.wildlifeSightingsLayer, layers[5]);
+  assert.equal(services.streetLevelLayer, layers[3]);
   assert.equal(new Set(Object.values(services)).size, layers.length);
   assert.throws(
     () => catalogControlServices(createLayerCatalog([], [])),

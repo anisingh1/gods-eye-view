@@ -167,6 +167,7 @@ test('doctor describes the credential ladder without exposing values', () => {
     OPENAI_API_KEY: { configured: true, source: 'dotenv files' },
     FIRMS_MAP_KEY: { configured: false },
     TOMTOM_API_KEY: { configured: false },
+    MAPTILER_API_KEY: { configured: false },
     MAPILLARY_CLIENT_TOKEN: { configured: false },
   };
   const capabilities = buildCapabilitySummary(credentials);
@@ -174,7 +175,7 @@ test('doctor describes the credential ladder without exposing values', () => {
     capabilities.map,
     /Google Photorealistic 3D Tiles through Cesium ion/,
   );
-  assert.match(capabilities.map, /Bing and world-terrain stacks/);
+  assert.match(capabilities.map, /world terrain available/);
   assert.equal(capabilities.voice, 'available');
   assert.equal(
     buildCapabilitySummary({
@@ -219,6 +220,7 @@ test('doctor sends Keychain-backed reports to dev-fresh', () => {
       'OPENAI_API_KEY',
       'FIRMS_MAP_KEY',
       'TOMTOM_API_KEY',
+      'MAPTILER_API_KEY',
       'MAPILLARY_CLIENT_TOKEN',
     ].map((name) => [name, { configured: false }]),
   );
@@ -248,6 +250,7 @@ test('doctor never calls a dependency-missing setup ready', () => {
       'OPENAI_API_KEY',
       'FIRMS_MAP_KEY',
       'TOMTOM_API_KEY',
+      'MAPTILER_API_KEY',
       'MAPILLARY_CLIENT_TOKEN',
     ].map((name) => [name, { configured: false }]),
   );

@@ -7,6 +7,7 @@
 // imports a copy of the translator of its own (a query on its URL makes a
 // separate module) that has loaded none.
 import { registerHooks } from 'node:module';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LOCALE_STORAGE_KEY } from './locale.js';
@@ -24,6 +25,7 @@ let copies = 0;
 // those that never arrive.
 const failing = new Map();
 const stalled = new Map();
+const browserModules = new Set();
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -43,8 +45,24 @@ registerHooks({
           importAttributes: {},
           shortCircuit: true,
         };
+      if (locale && browserModules.has(query))
+        return {
+          url: `data:text/javascript,${encodeURIComponent(
+            `export default ${readFileSync(new URL(specifier, INDEX), 'utf8')}`,
+          )}`,
+          shortCircuit: true,
+        };
     }
     return nextResolve(specifier, context);
+  },
+  load(url, context, nextLoad) {
+    const result = nextLoad(url, context);
+    if (url.startsWith(`${INDEX}?`) && browserModules.has(url.split('?')[1]))
+      return {
+        ...result,
+        source: `import.meta.env = { DEV: true };\n${result.source}`,
+      };
+    return result;
   },
 });
 
@@ -56,8 +74,10 @@ registerHooks({
 async function freshTranslator({
   failing: fails = false,
   stalled: stalls = [],
+  browser = false,
 } = {}) {
   const query = `catalog-test-${++copies}`;
+  if (browser) browserModules.add(query);
   if (fails) failing.set(query, new Set(fails === true ? ['*'] : fails));
   if (stalls.length) stalled.set(query, new Set(stalls));
   const i18n = await import(`${INDEX}?${query}`);
@@ -100,6 +120,19 @@ test('only the chosen locale loads, and it applies once loaded', async () => {
   assert.equal(i18n.getLocale(), 'en');
   i18n.setLocale('ar');
   assert.equal(i18n.getLocale(), 'ar');
+});
+
+test('Vite JavaScript catalogs load without native JSON import attributes', async () => {
+  const { i18n, page } = await freshTranslator({ browser: true });
+  const options = switchOptions();
+  assert.equal(i18n.getCatalog('fr'), null);
+  assert.equal(await page.switchLocale('fr', options), 'switched');
+  assert.equal(i18n.getLocale(), 'fr');
+  assert.notEqual(i18n.t('Close'), 'Close');
+  assert.equal(options.storage.data.get(LOCALE_STORAGE_KEY), 'fr');
+  assert.equal(i18n.getCatalog('de'), null, 'other catalogs remain lazy');
+  assert.equal(await page.switchLocale('en', options), 'switched');
+  assert.equal(i18n.t('Close'), 'Close');
 });
 
 test('the last choice wins while catalogs load', async () => {

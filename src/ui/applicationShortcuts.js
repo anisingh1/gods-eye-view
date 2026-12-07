@@ -18,7 +18,6 @@ export function bindApplicationShortcuts({ documentRef, actions }) {
     const key = event.key.toLowerCase();
     if (key === 'o') actions.toggleOrbit();
     if (key === 'f') actions.toggleLayers();
-    if (key === 'd') actions.cycleDetection();
   };
   documentRef.addEventListener('keydown', onKeyDown);
   return {

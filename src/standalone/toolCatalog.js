@@ -1,4 +1,6 @@
 /** The standalone tool catalog for voice, loaded the first time voice needs it. */
+import { PHOTON_SETTING } from '../search/photonSetting.js';
+
 let pending = null;
 
 export function loadToolCatalog() {
@@ -16,6 +18,7 @@ export function loadToolCatalog() {
           services: createToolServices({
             fetchImpl: (...args) => globalThis.fetch(...args),
             appUrl: new URL(globalThis.document.baseURI).origin,
+            geocodingEndpoints: { photon: PHOTON_SETTING },
           }),
         }),
         'voice',

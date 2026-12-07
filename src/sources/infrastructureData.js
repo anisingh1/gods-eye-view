@@ -1,5 +1,5 @@
 /**
- * Bundled OpenStreetMap infrastructure layers (datacenters and dams): their
+ * Bundled OpenStreetMap datacenters: their
  * data files, line-delimited GeoJSON parsing and analyst records.
  */
 
@@ -11,10 +11,6 @@ export const INFRASTRUCTURE_DATA_URLS = Object.freeze({
       '../data/local_data/datacenters/datacenters.geojsonl',
       import.meta.url,
     ).href;
-  },
-  get 'local-dams'() {
-    return new URL('../data/local_data/dams/dams.geojsonl', import.meta.url)
-      .href;
   },
 });
 
@@ -29,20 +25,18 @@ export function parseGeojsonLines(text) {
 /** The singular label for a local infrastructure layer. */
 export function layerTitle(layerId) {
   if (layerId === 'local-datacenters') return 'Datacenter';
-  if (layerId === 'local-dams') return 'Dam';
   return 'Feature';
 }
 
 /**
  * Map one local infrastructure feature to a JSON-safe analyst record
  * (analyst query engine seam). Pure — no Cesium types. Missing/unknown
- * fields are null, never NaN/undefined. Layer-specific fields that do not
- * apply (river/output on datacenters, capacity on dams) stay null so a
+ * fields are null, never NaN/undefined. River/output stay null so a
  * shared compact payload can copy them without inventing values.
  * Names are unclamped — overlay cards shorten for paint; queries need the
- * full source string ("Usina Hidrelétrica de Itaipu").
+ * full source string.
  * @param {Object|null|undefined} raw - {id, lat, lon, properties}.
- * @param {string} [layerId] Local layer id (`local-datacenters` / `local-dams`).
+ * @param {string} [layerId] Local layer id (`local-datacenters`).
  * @returns {{id: string, name: string|null, lat: number|null, lon: number|null,
  *   operator: string|null, capacity: string|null, river: string|null,
  *   output: string|null}}
@@ -81,18 +75,6 @@ export function mapAnalystRecord(raw, layerId = '') {
         text(tags.capacity) ||
         text(props.capacity)
       : null;
-  const river =
-    layerId === 'local-dams'
-      ? text(tags.associated_river) ||
-        text(props.associated_river) ||
-        text(tags.river) ||
-        text(props.river) ||
-        text(tags['river:name'])
-      : null;
-  const output =
-    layerId === 'local-dams'
-      ? text(props.output) || text(tags['plant:output:electricity'])
-      : null;
   return {
     id: name || text(raw?.id) || layerTitle(layerId),
     name,
@@ -100,8 +82,8 @@ export function mapAnalystRecord(raw, layerId = '') {
     lon: num(raw?.lon),
     operator,
     capacity,
-    river,
-    output,
+    river: null,
+    output: null,
   };
 }
 

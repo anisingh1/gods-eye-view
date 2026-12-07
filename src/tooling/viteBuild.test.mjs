@@ -74,6 +74,7 @@ test('explicit build inputs preserve browser-only defines, plugin order and loop
     __INTLIFY_DROP_MESSAGE_COMPILER__: 'true',
     'import.meta.env.GOOGLE_MAPS_API_KEY': '"browser-fixture"',
     'import.meta.env.CESIUM_ION_TOKEN': '"ion-fixture"',
+    'import.meta.env.MAPTILER_API_KEY': '""',
     'import.meta.env.MAPILLARY_CLIENT_TOKEN': '""',
   });
   assert.equal(
@@ -101,6 +102,17 @@ test('explicit build inputs preserve browser-only defines, plugin order and loop
       'import.meta.env.MAPILLARY_CLIENT_TOKEN'
     ],
     '"MLY|1|abc"',
+  );
+  const streetMaps = createBrowserViteConfig({
+    maptilerApiKey: 'public-maptiler-fixture',
+  }).define;
+  assert.equal(
+    streetMaps['import.meta.env.MAPTILER_API_KEY'],
+    '"public-maptiler-fixture"',
+  );
+  assert.ok(
+    !Object.hasOwn(streetMaps, 'import.meta.env.TOMTOM_API_KEY'),
+    'TomTom key stays server-side',
   );
   // A wildcard bind keeps the Host-header check; LAN names are explicit.
   for (const host of ['0.0.0.0', '::'])

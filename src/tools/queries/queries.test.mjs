@@ -143,6 +143,9 @@ test('every core tool is a read-only query with a unique name', () => {
   for (const tool of coreTools) {
     assert.equal(tool.kind, 'query', tool.name);
     assert.equal(tool.annotations.readOnlyHint, true, tool.name);
-    assert.ok(tool.requires.length > 0, tool.name);
+    assert.ok(
+      tool.requires.length > 0 || tool.name === 'list_data_sources',
+      tool.name,
+    );
   }
 });

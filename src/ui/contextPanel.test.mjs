@@ -9,6 +9,7 @@ import { createApp, nextTick } from 'vue';
 import ContextView from './views/ContextView.vue';
 import LayerPanelsView from './views/LayerPanelsView.vue';
 import { LayerPanel } from './layerPanel.js';
+import { readShellElements } from './shellElements.js';
 import { useLayerFinderStore } from './stores/layerFinder.js';
 import { INSPECTOR_PULSE_MS, useEntityCardStore } from './stores/entityCard.js';
 import { usePanelChromeStore } from './stores/panelChrome.js';
@@ -30,8 +31,6 @@ import { useBhoteKoshiPanelStore } from './stores/bhoteKoshiPanel.js';
 import { useDisplayStore } from './stores/display.js';
 
 import { ContextControls } from './contextControls.js';
-import { createControls as createWildlifeControls } from '../layers/wildlifeSightings/controls.js';
-import { normalizeInatObservations } from '../layers/wildlifeSightings/records.js';
 
 import { LayerLifecycle } from '../data/lifecycle.js';
 import { searchHls } from '../layers/recentImagery/catalog.js';
@@ -246,10 +245,7 @@ function contactsFixture(t) {
   const $ = (id) => document.getElementById(id);
   const store = useContextStore(pinia);
   const controls = new ContextControls({
-    elements: {
-      _installationsSearchBtn: $('installations-search-btn'),
-    },
-    installations: { getStats: () => ({}) },
+    elements: readShellElements(document),
     actions: {
       claimVisualAuthority() {},
       showToast() {},
@@ -271,37 +267,6 @@ function contactsFixture(t) {
   };
   return { $, controls, sync };
 }
-
-test('the nearby sites search is busy, without native disable, until it settles', async (t) => {
-  const { $, controls } = contactsFixture(t);
-  const button = $('installations-search-btn');
-  let release;
-  let enables = 0;
-  controls._dataManager = {
-    layers: new Map([['military-installations', {}]]),
-    setEnabled: () => {
-      enables += 1;
-      return new Promise((resolve) => (release = resolve));
-    },
-    isEnabled: () => true,
-  };
-  controls.installations.searchNearby = async () => true;
-  button.focus();
-  button.click();
-  await nextTick();
-  assert.equal(button.getAttribute('aria-busy'), 'true');
-  assert.equal(button.getAttribute('aria-disabled'), 'true');
-  assert.equal(button.disabled, false);
-  assert.equal(document.activeElement === button, true);
-  button.click();
-  assert.equal(enables, 1, 'a busy search ignores a second click');
-
-  release(true);
-  await turn();
-  await nextTick();
-  assert.equal(button.getAttribute('aria-busy'), 'false');
-  assert.equal(button.getAttribute('aria-disabled'), 'false');
-});
 
 test('with Context closed, the collapsible sections are already in the page for PanelChrome', (t) => {
   // PanelChrome finds collapsible panels once, at startup, by their collapse
@@ -467,208 +432,6 @@ test('Nearby fire cards localize the last growth fact', async (t) => {
   );
   assert.ok(growthLabel);
   assert.equal(growthLabel.nextElementSibling.textContent, '15 juil. 2026');
-});
-
-test('filtered Nearby keeps Acartia attribution and viewing guidance visible on selection', async (t) => {
-  contextSearchStyles(t);
-  const center = { lat: 48.5, lon: -123.1 };
-  const sighting = {
-    ...center,
-    stableId: 'acartia:9',
-    origin: 'acartia',
-    commonName: 'Harbor seal',
-    cetacean: false,
-    observedAt: Date.now(),
-    provider: { name: 'Synthetic Whale Network', entity: 'Partner' },
-    link: 'https://acartia.io/',
-  };
-  const { methods } = createWildlifeControls({
-    state: { enabled: true, rows: new Map([[sighting.stableId, sighting]]) },
-    services: { now: Date.now },
-    parts: {},
-  });
-  const { $, cards, flown } = fixture(t, [
-    {
-      id: 'wildlife-sightings',
-      name: 'Wildlife Sightings',
-      stats: { source: 'iNaturalist' },
-      enabled: true,
-      module: {
-        getAnalystRecords: (...args) =>
-          methods.getAnalystRecords(...args).map((record) => ({
-            ...record,
-            website: 'https://example.com/',
-          })),
-      },
-    },
-  ]);
-  cards.setView({ center, heightM: 40_000 });
-  contextSearchOpen.value = true;
-  contextSearchText.value = 'seal';
-  await nextTick();
-  assert.ok($('#context-tab-view').classList.contains('context-searching'));
-
-  const button = $('.nearby-lists [data-row-layer="wildlife-sightings"]');
-  assert.match(button.textContent, /Harbor seal/);
-  button.click();
-  await nextTick();
-
-  assert.equal(cards.card.identity.id, sighting.stableId);
-  assert.deepEqual(flown, [cards.card.key]);
-  const card = $('.entity-card');
-  const footer = card.querySelector('p.entity-card__source:has(> span)');
-  assert.match(footer.textContent, /^Source Acartia(?: ·|$)/);
-  const credit = [...card.querySelectorAll('p')].find((paragraph) =>
-    paragraph.textContent.includes(
-      'Reported by Synthetic Whale Network (Partner)',
-    ),
-  );
-  assert.match(credit.textContent, /CC BY 4\.0/);
-  assert.notEqual(getComputedStyle(credit).display, 'none');
-  const source = card.querySelector('a[href="https://acartia.io/"]');
-  const guidance = card.querySelector('a[href="https://www.bewhalewise.org"]');
-  assert.match(source.textContent, /Acartia/);
-  assert.ok(guidance, 'Acartia viewing guidance is linked on a seal card');
-  for (const link of [source, guidance]) {
-    for (let node = link; node !== card; node = node.parentElement) {
-      assert.notEqual(getComputedStyle(node).display, 'none', link.textContent);
-    }
-  }
-  const website = card.querySelector('a[href="https://example.com/"]');
-  assert.equal(getComputedStyle(website.parentElement).display, 'none');
-  card.querySelector('button[aria-label="Close card"]').click();
-  await nextTick();
-  assert.equal(contextSearchText.value, 'seal');
-  assert.ok($('.nearby-lists [data-row-layer="wildlife-sightings"]'));
-});
-
-test('filtered Nearby keeps the iNaturalist observation link visible on selection', async (t) => {
-  contextSearchStyles(t);
-  const link = 'https://www.inaturalist.org/observations/1';
-  const { $, cards } = fixture(t, [
-    {
-      id: 'wildlife-sightings',
-      name: 'Wildlife Sightings',
-      enabled: true,
-      records: [
-        {
-          ...HERE,
-          id: 'inat:1',
-          name: 'Barred Owl',
-          source: 'iNaturalist',
-          obscured: true,
-          link,
-        },
-      ],
-    },
-  ]);
-  cards.setView({ center: HERE, heightM: 40_000 });
-  contextSearchOpen.value = true;
-  contextSearchText.value = 'owl';
-  await nextTick();
-  const row = $('.nearby-lists [data-row-layer="wildlife-sightings"]');
-  assert.match(
-    row.querySelector('.nearby-lists__meta').textContent,
-    /approximate/,
-  );
-  row.click();
-  await nextTick();
-  const where = $('.entity-card__where').textContent;
-  assert.match(where, /Location obscured to a 0\.2° cell/);
-  assert.doesNotMatch(where, /\.\d{3}°/);
-  const source = $(`.entity-card__attribution-links a[href="${link}"]`);
-  assert.ok(source);
-  assert.notEqual(getComputedStyle(source.parentElement).display, 'none');
-  assert.equal($('.entity-card a[href="https://www.bewhalewise.org"]'), null);
-});
-
-test('selected cards qualify nearby distances when either end is an obscured sighting', async (t) => {
-  const { $, cards } = fixture(t, [
-    {
-      id: 'local-dams',
-      enabled: true,
-      records: [{ ...HERE, id: 'dam', name: 'Dam' }],
-    },
-    {
-      id: 'local-datacenters',
-      enabled: true,
-      records: [{ ...HERE, id: 'dc', name: 'Datacenter' }],
-    },
-    {
-      id: 'wildlife-sightings',
-      enabled: true,
-      records: [
-        { ...HERE, id: 'inat:1', name: 'Owl', obscured: true },
-        { ...HERE, id: 'acartia:2', name: 'Whale', source: 'Acartia' },
-      ],
-    },
-  ]);
-  const distances = () => {
-    const block = [
-      ...$('.spot-conditions').querySelectorAll('.spot-conditions__block'),
-    ].find((el) => el.querySelector('h4')?.textContent.includes('Also within'));
-    return Object.fromEntries(
-      [...block.querySelectorAll('li')].map((row) => [
-        row.querySelector('.spot-conditions__row-title').textContent,
-        row.querySelector('.spot-conditions__row-meta').textContent,
-      ]),
-    );
-  };
-  cards.select({ layerId: 'local-dams', id: 'dam' });
-  await nextTick();
-  assert.match(distances().Owl, /approximate/);
-  assert.equal(distances().Datacenter, '0 m');
-  cards.select({ layerId: 'wildlife-sightings', id: 'acartia:2' });
-  await nextTick();
-  assert.match(distances().Dam, /approximate/);
-  cards.select({ layerId: 'wildlife-sightings', id: 'inat:1' });
-  await nextTick();
-  assert.match(distances().Dam, /approximate/);
-});
-
-test('a Nearby iNaturalist whale shows viewing guidance without Acartia credit', async (t) => {
-  const center = { lat: 48.5, lon: -123.1 };
-  const now = Date.now();
-  const [sighting] = normalizeInatObservations([
-    {
-      id: 2,
-      geojson: { coordinates: [center.lon, center.lat] },
-      quality_grade: 'research',
-      time_observed_at: new Date(now).toISOString(),
-      taxon: {
-        id: 41521,
-        ancestor_ids: [40151, 152871],
-        name: 'Orcinus orca',
-        preferred_common_name: 'Orca',
-      },
-    },
-  ]);
-  const { methods } = createWildlifeControls({
-    state: { enabled: true, rows: new Map([[sighting.stableId, sighting]]) },
-    services: { now: () => now },
-    parts: {},
-  });
-  const { $, cards } = fixture(t, [
-    {
-      id: 'wildlife-sightings',
-      name: 'Wildlife Sightings',
-      enabled: true,
-      module: { getAnalystRecords: methods.getAnalystRecords },
-    },
-  ]);
-  cards.setView({ center, heightM: 40_000 });
-  await nextTick();
-  $('.nearby-lists [data-row-layer="wildlife-sightings"]').click();
-  await nextTick();
-  const card = $('.entity-card');
-  assert.equal(cards.card.identity.id, 'inat:2');
-  assert.ok(
-    card.querySelector('a[href="https://www.inaturalist.org/observations/2"]'),
-  );
-  const guidance = card.querySelector('a[href="https://www.bewhalewise.org"]');
-  assert.ok(guidance);
-  assert.equal(guidance.getAttribute('rel'), 'noopener noreferrer');
-  assert.equal(card.querySelector('a[href="https://acartia.io/"]'), null);
 });
 
 test('the radius sits above the counts it sets; a layer with nothing in range shows only its 0', async (t) => {
@@ -897,7 +660,7 @@ test('Air quality missing-key guidance persists in the right-side inspector at l
       id: 'air-quality',
       name: 'Air quality',
       enabled: true,
-      requiresKeyId: ['openaq'],
+      requiresKeyId: ['cams'],
       records: [],
       stats: { count: 0, keyRequired: true, loadingLabel: 'KEY REQUIRED' },
     },
@@ -908,7 +671,7 @@ test('Air quality missing-key guidance persists in the right-side inspector at l
     const message = document.querySelector('.view-context__problem');
     assert.ok(message);
     assert.match(message.textContent, /Air quality/);
-    assert.match(message.textContent, /OPENAQ_API_KEY/);
+    assert.match(message.textContent, /CAMS_ADS_API_KEY/);
     assert.match(message.textContent, /Provider Settings/);
   }
   cards.publishInspectorRows([
@@ -1533,101 +1296,6 @@ test('at a local view, another layer refreshing never reads a moving layer again
   }
   assert.equal(reads, before, `${reads - before} extra satellite reads`);
   assert.match($('.nearby-lists').textContent, /SAT/, 'still listed');
-});
-
-test('the globe wildlife count tracks inspectable sightings independently of grid density', async (t) => {
-  const now = Date.now();
-  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now });
-  const state = {
-    enabled: true,
-    rows: new Map(),
-    gridAvailable: true,
-    gridTotal: 250,
-    lastUpdate: now,
-    loading: true,
-  };
-  const { methods } = createWildlifeControls({
-    state,
-    services: { now: Date.now },
-    parts: {},
-  });
-  const wildlife = {
-    id: 'wildlife-sightings',
-    name: 'Wildlife Sightings',
-    enabled: true,
-    stats: methods.getStats(),
-    module: methods,
-  };
-  const { $, cards, notifyLayers } = fixture(t, [wildlife]);
-  const block = () =>
-    $('.view-context__block[data-layer="wildlife-sightings"]');
-  const total = () => block().querySelector('strong').textContent;
-  const publish = async () => {
-    wildlife.stats = methods.getStats();
-    notifyLayers();
-    await nextTick();
-  };
-
-  cards.setView({ center: HERE, heightM: 20_000_000 });
-  await nextTick();
-  assert.equal(total(), '0', 'only grid density has loaded');
-  assert.equal(block().querySelectorAll('[data-row-key]').length, 0);
-
-  state.loading = false;
-  state.error = 'iNaturalist HTTP 503';
-  await publish();
-  assert.equal(total(), 'Degraded', 'the observation request failed');
-  assert.equal(
-    methods.getStats().count,
-    250,
-    'Data Layers still counts the grid',
-  );
-
-  state.error = null;
-  t.mock.timers.tick(4_000);
-  state.lastUpdate = Date.now();
-  state.rows.set('inat:1', {
-    ...HERE,
-    stableId: 'inat:1',
-    commonName: 'Barred Owl',
-    observedAt: now,
-  });
-  state.rows.set('inat:2', {
-    ...HERE,
-    stableId: 'inat:2',
-    observedAt: now - 3 * 86_400_000,
-  });
-  await publish();
-  assert.equal(total(), '1', 'an expired observation is not inspectable');
-  assert.match(
-    block().querySelector('[data-row-key]').textContent,
-    /Barred Owl/,
-  );
-  assert.equal(methods.getStats().count, 250);
-
-  state.selectedId = 'inat:2';
-  state.selectedRow = state.rows.get(state.selectedId);
-  t.mock.timers.tick(4_000);
-  await publish();
-  assert.equal(
-    total(),
-    '2',
-    'the selected observation survives its age window',
-  );
-  assert.equal(block().querySelectorAll('[data-row-key]').length, 2);
-
-  state.rows.delete(state.selectedId);
-  assert.deepEqual(
-    methods.getAnalystRecords().map((row) => row.id),
-    ['inat:1', 'inat:2'],
-  );
-  assert.equal(methods.getInspectableCount(), 2);
-  state.selectedId = null;
-  state.selectedRow = null;
-  t.mock.timers.tick(4_000);
-  await publish();
-  assert.equal(total(), '1');
-  assert.equal(block().querySelectorAll('[data-row-key]').length, 1);
 });
 
 test('the globe count stays through a refresh and clears for a new enable', async (t) => {

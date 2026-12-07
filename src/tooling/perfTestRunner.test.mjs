@@ -37,7 +37,7 @@ test('test:perf discovers every benchmark and enables timing budgets in a serial
   const expected = [
     'server/providers/example/provider.perf.test.mjs',
     'src/layers/anotherLayer/model.perf.test.mjs',
-    'src/layers/wildlifeSightings/model.perf.test.mjs',
+    'src/layers/example/model.perf.test.mjs',
   ];
   for (const file of [
     ...expected,

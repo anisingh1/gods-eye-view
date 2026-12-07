@@ -1,5 +1,4 @@
 import { onFollowChanged } from '../data/followed.js';
-import { SceneDirector } from '../scenes/director.js';
 import { initAnnotations } from '../annotations/index.js';
 import { initDrawTool } from '../annotations/drawTool.js';
 import {
@@ -31,10 +30,12 @@ import {
   releaseContinuousRender,
 } from '../renderGovernor.js';
 import { entityRecord, readEntityRecord } from '../data/entityRecords.js';
-import { overlayHost } from './layers/overlayHost.js';
+import { createChatPlaces } from '../ui/chatPlaces.js';
+import { loadTransportDetails } from '../ui/transportContext.js';
+import { nextTick } from 'vue';
 
 /**
- * Attach scene tools, rendering listeners and the application debug handle.
+ * Attach map tools, rendering listeners and the application debug handle.
  * `scene` is what `createApplicationScene` returns; its `trimStaleCommands`
  * runs after each layer disable (a scene without one keeps that memory).
  * `library.fetchTile` and `library.fetchData` fetch the Data Library's tiles
@@ -53,9 +54,6 @@ export function createApplicationTools({
   placeSearch,
   voice = {},
   startChrome,
-  onSceneDirector,
-  sceneDataPacks,
-  sceneAvailable,
   drawMarkActions = [],
   library = {},
   signal,
@@ -64,24 +62,11 @@ export function createApplicationTools({
   const { viewer, renderer, tileset, mapStackController, operations } = scene;
   const { styleManager } = controls;
   const { dataManager } = data;
-  const sceneDirector = new SceneDirector(viewer, styleManager, dataManager, {
-    isSceneAvailable: sceneAvailable,
-    dataPacks: { overlayHost, ...sceneDataPacks },
-    isMapStackAvailable: (id) =>
-      mapStackController?.isStackAvailable(id) === true,
-  });
-  dataManager.layers
-    .get('bhote-koshi-2026')
-    ?.module.attachSceneController(sceneDirector);
-  defer(() => sceneDirector.destroy());
   defer(
     installGlobeInViewRecovery(viewer, {
-      // An authored scene frames its own shots, holds included, and the
-      // opening starts with the globe as a speck.
-      paused: () => sceneDirector.running || openingPlaying(),
+      paused: openingPlaying,
     }),
   );
-  onSceneDirector?.(sceneDirector);
   const annotations = initAnnotations({
     viewer,
     tileset,
@@ -277,7 +262,6 @@ export function createApplicationTools({
       styleManager,
       tileset,
       dataManager,
-      sceneDirector,
       mapStackController,
       annotations,
       getRenderGovernorDiagnostics,
@@ -294,6 +278,17 @@ export function createApplicationTools({
   defer(() => {
     if (window.__godsEyeView === debug) delete window.__godsEyeView;
   });
+  const contextCard = createContextCardOpener(applicationPinia());
+  const chatPlaces = createChatPlaces({
+    viewer,
+    contextCard,
+    loadTransportDetails,
+    navigate: (fly) => styleManager.runImmediateNavigation('voice', fly),
+    onDrawingChange: (state) => displayStore.publishMapDrawings(state),
+  });
+  defer(connectDisplay({ clearMapDrawings: () => chatPlaces.clearDrawings() }));
+  defer(() => displayStore.publishMapDrawings(null));
+  defer(() => chatPlaces.destroy());
   const voiceCommands = initGevVoiceCommands({
     ...voice,
     floorServices: operations.surface.groundFloor,
@@ -304,10 +299,17 @@ export function createApplicationTools({
     viewer,
     styleManager,
     dataManager,
-    sceneDirector,
     annotations,
     // A voice or chat selection opens its card in Context, as a click does.
-    contextCard: createContextCardOpener(applicationPinia()),
+    contextCard,
+    presentPlaces: async (result, options) => {
+      await nextTick();
+      // Let the assistant panel's scheduled placement finish before framing.
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+      chatPlaces.show(result, options);
+    },
   });
   defer(() => {
     voiceCommands.stop({ removeUi: true });
@@ -332,8 +334,8 @@ export function createApplicationTools({
   // and its own click handlers yield while a tool holds it, as the layers' do
   // (data/inputOwnership.js).
   return {
-    sceneDirector,
     annotations,
+    userMapLayer: chatPlaces.userLayer,
     voiceCommands,
     pointer: {
       claim: claimPointer,

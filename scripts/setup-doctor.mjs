@@ -41,8 +41,13 @@ export const CREDENTIALS = Object.freeze([
   },
   {
     name: 'TOMTOM_API_KEY',
-    label: 'TomTom traffic',
+    label: 'TomTom maps + traffic',
     keychain: [['tomtom-api', 'api-key']],
+  },
+  {
+    name: 'MAPTILER_API_KEY',
+    label: 'MapTiler Streets',
+    keychain: [],
   },
   {
     name: 'MAPILLARY_CLIENT_TOKEN',
@@ -206,7 +211,7 @@ export function buildCapabilitySummary(credentials) {
       route === 'google-direct'
         ? 'Google Photorealistic 3D Tiles (direct)'
         : route === 'google-ion'
-          ? 'Google Photorealistic 3D Tiles through Cesium ion; Bing and world-terrain stacks available'
+          ? 'Google Photorealistic 3D Tiles through Cesium ion; world terrain available'
           : 'Esri World Imagery (keyless satellite basemap) with keyless terrain',
     voice: configured('OPENAI_API_KEY')
       ? 'available'

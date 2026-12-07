@@ -19,28 +19,12 @@ import { SdrController } from '../sdr/controller.js';
 import { ShareLinkManager } from '../sharelink.js';
 import { OrbitController } from '../orbit.js';
 import {
-  getKeyholeFadeTuning,
-  setKeyholeFadeTuning,
-} from '../data/keyholeFade.js';
-import {
   activateWorldOverlayAction,
   destroyWorldOverlay,
   hitTestWorldOverlay,
   initWorldOverlay,
   subscribeWorldOverlayActions,
 } from '../overlays/worldOverlay.js';
-import {
-  destroyDetection,
-  initDetection,
-  cycleMode as cycleDetectionMode,
-  getDetectionDiagnostics as readDetectionDiagnostics,
-  getDetectionTuning,
-  getMode as getDetectionMode,
-  setMode as setDetectionModeByLabel,
-  suspendDetection,
-  resumeDetection,
-  setDetectionTuning,
-} from '../data/detection.js';
 import {
   holdContinuousRender,
   releaseContinuousRender,
@@ -77,22 +61,10 @@ export class StyleManager extends ApplicationShell {
         SdrController,
         ShareLinkManager,
         OrbitController,
-        getKeyholeFadeTuning,
-        setKeyholeFadeTuning,
         destroyWorldOverlay,
         initWorldOverlay,
         subscribeWorldOverlayActions,
         activateWorldOverlayAction,
-        destroyDetection,
-        initDetection,
-        cycleDetectionMode,
-        readDetectionDiagnostics,
-        getDetectionTuning,
-        getDetectionMode,
-        setDetectionModeByLabel,
-        suspendDetection,
-        resumeDetection,
-        setDetectionTuning,
         holdContinuousRender,
         releaseContinuousRender,
         governorRequestRender,

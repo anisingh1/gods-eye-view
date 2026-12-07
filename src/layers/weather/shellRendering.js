@@ -9,7 +9,12 @@ import {
 import { acquireWeatherImage } from './infraredImage.js';
 import { imageryHostStatus } from '../../maps/imageryHost.js';
 import { WEATHER_IMAGERY_SHOWS } from './imageryOrder.js';
-import { WEATHER_DETAIL_SIZE, WEATHER_IMAGE_SIZES } from './source.js';
+import {
+  WEATHER_DETAIL_SIZE,
+  WEATHER_IMAGE_SIZES,
+  isInfrared,
+  isGlobalInfrared,
+} from './source.js';
 import { msg } from '../../i18n/index.js';
 import { followShellLift, WEATHER_SHELL_HEIGHTS } from './shellPlacement.js';
 
@@ -175,10 +180,10 @@ export function createWeatherShell({
       : maxTextureSize;
   const size = fitTexture(WEATHER_IMAGE_SIZES[product], textureLimit);
   const detailSize = fitTexture(WEATHER_DETAIL_SIZE, textureLimit);
-  const infrared = product === 'clouds' || product === 'clouds-regional';
+  const infrared = isInfrared(product);
   // Global infrared contrast depends on the requested extent, so a window would
   // not match the image around it; the globe host also shows one mosaic.
-  const detailed = product !== 'clouds';
+  const detailed = !isGlobalInfrared(product);
   const requestRender = () => frameOf(viewer)?.requestRender('weather');
   // The shell's field, and what it was last given: the committed frame's
   // bounds and image, and the detail.

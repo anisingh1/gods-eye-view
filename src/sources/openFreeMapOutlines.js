@@ -5,7 +5,7 @@ import {
   createOpenFreeMapSource,
   registerOpenFreeMapProjection,
 } from './openFreeMap.js';
-import { tileToBBox } from '../data/tomtomTiles.js';
+import { tileToBBox, lonLatToTile } from '../data/tomtomTiles.js';
 import {
   approximateDistanceM,
   ringAreaM2,
@@ -292,6 +292,50 @@ export function createOpenFreeMapOutlineSource(options = {}) {
     maxCacheBytes: 8 * 1024 * 1024,
     ...options,
   });
+}
+
+let outlineTiles = null;
+export const sharedOutlineTiles = () =>
+  (outlineTiles ??= createOpenFreeMapOutlineSource());
+
+/** Building footprints at a known point, using the existing bounded tile cache. */
+export function createTileFootprintSource({
+  tiles = sharedOutlineTiles(),
+} = {}) {
+  return {
+    async getFocusFootprints({ lat, lon }, { signal } = {}) {
+      const {
+        tiles: decoded,
+        partial,
+        loadedTiles,
+      } = await tiles.fetchBounds(
+        boxAround(lat, lon, BUILDING_MAX_DISTANCE_M * 2),
+        { zoom: OUTLINE_TILE_ZOOM, signal },
+      );
+      signal?.throwIfAborted();
+      if (partial) {
+        const anchor = lonLatToTile(lon, lat, OUTLINE_TILE_ZOOM);
+        if (
+          !loadedTiles?.some(
+            (tile) => tile.x === anchor.x && tile.y === anchor.y,
+          )
+        )
+          return [];
+      }
+      const building = buildingFromTiles(decoded, { lat, lon });
+      if (!building?.contains) return [];
+      return [
+        {
+          id: `openfreemap:${lat}:${lon}`,
+          names: {},
+          building: true,
+          heightM: building.heightM,
+          coordinates: building.ring.map(([lon, lat]) => ({ lat, lon })),
+          provenance: { source: 'openfreemap' },
+        },
+      ];
+    },
+  };
 }
 
 /** Geographic box of `radiusM` around a point. */

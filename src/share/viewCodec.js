@@ -69,10 +69,12 @@ export const SHARE_VIEW_ENUMS = Object.freeze({
   style: Object.freeze(['normal']),
   mapStack: Object.freeze([
     'photoreal',
-    'bing-aerial',
+    'bing-aerial', // Retired: preserve the frozen wire-code slots.
     'bing-labels',
     'esri-imagery',
-    'osm',
+    'osm', // Retired: preserve wire code 4 for existing links.
+    'maptiler-streets',
+    'tomtom-map', // Retired: preserve wire code 6 for existing links.
   ]),
   detectionMode: Object.freeze(['OFF', 'SPARSE', 'BALANCED', 'DENSE']),
   detectionAllocation: Object.freeze(['ELASTIC', 'WEIGHTED']),
@@ -127,6 +129,7 @@ export const SHARE_VIEW_PANELS = freezeAll([
   },
   {
     number: 7,
+    // Retired Authoring panel: keep its slot frozen for existing share links.
     id: 'scene-panel',
     token: 's',
     pinnable: false,
@@ -139,6 +142,7 @@ export const SHARE_VIEW_PANELS = freezeAll([
     pinnable: false,
     collapsed: true,
   },
+  // Retired Visual panel: keep its slot frozen for existing share links.
   { number: 9, id: 'pp-toggles', token: 'p', pinnable: false, collapsed: true },
 ]);
 const PANEL_BY_NUMBER = new Map(SHARE_VIEW_PANELS.map((p) => [p.number, p]));
@@ -202,6 +206,7 @@ export const SHARE_VIEW_LAYER_OPTION_ABSENT = Object.freeze({
     national: true,
     international: true,
   }),
+  // Retired layer: keep its frozen historical omitted-option meaning.
   'wildlife-sightings': Object.freeze({ confirmed: false, taxa: 'all' }),
 });
 

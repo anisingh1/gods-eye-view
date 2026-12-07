@@ -393,7 +393,7 @@ export class MapSourceController {
 
   /**
    * One timer retries the real provider behind whichever fallback is on
-   * screen: Esri's OSM stand-in, or flat terrain on a shown globe. Fallbacks
+   * screen: a source's stand-in, or flat terrain on a shown globe. Fallbacks
    * stay cached and shown meanwhile, so no switch waits on a retry; a
    * fallback out of use is left alone until an activation shows it again.
    * One retry runs at a time; a request made meanwhile re-arms once it ends.
@@ -575,10 +575,10 @@ export class MapSourceController {
   }
 
   _watchProvider(resolution, gen) {
-    const fallback = this._sources.get(
-      resolution.effectiveStackId,
-    )?.tileFailureFallback;
-    if (!fallback) return;
+    const source = this._sources.get(resolution.effectiveStackId);
+    const fallback = source?.tileFailureFallback;
+    const message = fallback?.message || source?.tileFailureMessage;
+    if (!message) return;
     let failures = 0;
     let pending = false;
     this._removeImageryErrorListener = this._engine.onTileError(
@@ -594,12 +594,14 @@ export class MapSourceController {
           Number.isInteger(retryCount) && retryCount >= 0
             ? Math.max(failures + 1, retryCount + 1)
             : failures + 1;
-        if (failures < fallback.threshold || pending) return;
+        if (failures < (fallback?.threshold ?? 2) || pending) return;
         pending = true;
-        this._onError?.(
-          fallback.message,
-          this.getStack(resolution.effectiveStackId),
-        );
+        this._onError?.(message, this.getStack(resolution.effectiveStackId));
+        if (!fallback) {
+          this._lastError = message;
+          this._emitChange('error');
+          return;
+        }
         const expectedGen = this._switchGen + 1;
         void this.setStack(fallback.id, { silent: true, [AUTOMATIC]: true })
           .then((state) => {

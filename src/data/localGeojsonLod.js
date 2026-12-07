@@ -3,7 +3,7 @@
  * @module localGeojsonLod
  *
  * Pure selection policy for the bundled local-infrastructure layers
- * (`local-datacenters`, `local-dams`, and any future `createLocalGeoJsonLayer`
+ * (`local-datacenters` and any future `createLocalGeoJsonLayer`
  * dataset). Cesium-specific projection, occlusion, and stem geometry stay in
  * `localGeojsonCore.js`; this module turns the resulting in-view records into a
  * bounded "active" set — the only records that layer should spend per-frame
@@ -12,7 +12,7 @@
  * The screen-space label overlay is already decluttered
  * (LOCAL_OVERLAY_COHORT_LIMIT); this also bounds world-space stems and their
  * geometry/ground-sampling work. It does not reduce the number of materialized
- * entities. Submarine cables use their own renderer and are not changed here.
+ * entities.
  * Performance must be measured against the current renderer, not inferred
  * from the number of hidden stems.
  *
@@ -87,8 +87,8 @@ export const INFRA_LOD_FAR_M = 12_000_000;
 /**
  * Maximum priority points subtracted for distance. Capped well below the
  * label-priority name gap on purpose: proximity breaks ties among
- * similarly-important features (show the near named dam before the far named
- * dam) but can never promote an unnamed node over a named one.
+ * similarly-important features (show the near named site before the far named
+ * site) but can never promote an unnamed node over a named one.
  */
 export const INFRA_LOD_MAX_DISTANCE_PENALTY = 200;
 

@@ -31,7 +31,10 @@ function setup() {
   document.body.innerHTML = '';
   const left = document.createElement('div');
   left.id = 'left-panel-stack';
-  left.append(panel('data-panel', { collapsed: false }), panel('scene-panel'));
+  left.append(
+    panel('data-panel', { collapsed: false }),
+    panel('utilities-panel'),
+  );
   const right = document.createElement('div');
   right.id = 'right-context-rail';
   right.append(
@@ -66,7 +69,7 @@ test('each stack gets a rail of its offered panels, marking the open one', async
   );
   assert.deepEqual(railItems(left), [
     ['data-panel', 'true'],
-    ['scene-panel', 'false'],
+    ['utilities-panel', 'false'],
   ]);
   // Hidden panels are not offered; a host's panel gets a generic item.
   assert.deepEqual(railItems(right), [
@@ -91,10 +94,10 @@ test('each stack gets a rail of its offered panels, marking the open one', async
 test('selecting an item toggles its panel explicitly', async () => {
   const { left, calls, ui, navigation } = setup();
   await nextTick();
-  left.querySelector('[data-rail-item="scene-panel"]').click();
+  left.querySelector('[data-rail-item="utilities-panel"]').click();
   left.querySelector('[data-rail-item="data-panel"]').click();
   assert.deepEqual(calls, [
-    ['scene-panel', false, { explicit: true }],
+    ['utilities-panel', false, { explicit: true }],
     ['data-panel', true, { explicit: true }],
   ]);
   navigation.destroy();
@@ -116,13 +119,13 @@ test('selecting right after a same-task collapse reads the panel, not the store'
 test('the rails follow disclosure and availability changes', async () => {
   const { left, right, ui, navigation } = setup();
   document.getElementById('data-panel').classList.add('collapsed');
-  document.getElementById('scene-panel').classList.remove('collapsed');
+  document.getElementById('utilities-panel').classList.remove('collapsed');
   document.getElementById('weather-panel').hidden = false;
   await new Promise((resolve) => setTimeout(resolve, 0));
   await nextTick();
   assert.deepEqual(railItems(left), [
     ['data-panel', 'false'],
-    ['scene-panel', 'true'],
+    ['utilities-panel', 'true'],
   ]);
   assert.deepEqual(railItems(right), [
     ['pp-toggles', 'false'],
@@ -134,7 +137,30 @@ test('the rails follow disclosure and availability changes', async () => {
   document.getElementById('data-panel').hidden = true;
   await new Promise((resolve) => setTimeout(resolve, 0));
   await nextTick();
-  assert.deepEqual(railItems(left), [['scene-panel', 'true']]);
+  assert.deepEqual(railItems(left), [['utilities-panel', 'true']]);
+  navigation.destroy();
+  ui.destroy();
+});
+
+test('the Context right-rail shortcut opens its panel and follows disclosure', async () => {
+  const { right, calls, ui, navigation } = setup();
+  await nextTick();
+  const context = document.getElementById('global-context-panel');
+  assert(context);
+  const shortcut = right.querySelector(
+    '[data-rail-item="global-context-panel"]',
+  );
+  assert(shortcut);
+  shortcut.click();
+  assert.deepEqual(calls, [
+    ['global-context-panel', false, { explicit: true }],
+  ]);
+  context.classList.remove('collapsed');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await nextTick();
+  assert.equal(shortcut.getAttribute('aria-pressed'), 'true');
+  assert.equal(context.classList.contains('collapsed'), false);
+  assert(right.querySelector('[data-rail-item="host-panel"]'));
   navigation.destroy();
   ui.destroy();
 });

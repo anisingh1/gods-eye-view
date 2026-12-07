@@ -18,7 +18,6 @@ function createWeatherPanel(options, ...rest) {
 import { railDocumentFixture as railFixture } from './railTestFixture.mjs';
 import { createAirQualityLayer } from '../layers/airQuality/index.js';
 import { bindFakeDraw } from '../testSupport/fakeDrawPort.mjs';
-import { onAqiPeriods } from '../testSupport/airQualityViewer.mjs';
 import { installFakeResizeObserver } from '../testSupport/fakeResizeObserver.mjs';
 import { flushPanelContent } from './rail/panelContent.js';
 const ticks = ['2026-09-22T01:00:00Z', '2026-09-22T01:05:00Z'];
@@ -187,7 +186,7 @@ test('ordered articles omit Controls and retain history labels, forecast dates a
   );
   view.destroy();
 });
-test('cyclone readout retains advisory, position, intensity, geometry, coverage, legend and source link', () => {
+test('cyclone readout retains advisory details and source link without duplicating its map legend', () => {
   const f = fixture();
   const view = createWeatherPanel(f);
   const cyclone = {
@@ -235,10 +234,11 @@ test('cyclone readout retains advisory, position, intensity, geometry, coverage,
   assert.equal(link.tagName, 'A');
   assert.equal(link.rel, 'noopener');
   const entries = f.find((n) => n.className === 'rail-card-legend-entries');
-  assert.equal(entries.children.length, 2);
-  assert.match(entries.children[0].children[1].textContent, /forecast track/);
-  assert.match(entries.children[1].children[1].textContent, /uncertainty cone/);
-  assert.equal(f.find((n) => n.className === 'rail-card-ramp').hidden, true);
+  assert.equal(entries, null);
+  assert.equal(
+    f.find((n) => n.className === 'rail-card-ramp'),
+    null,
+  );
   view.destroy();
 });
 test('identical updates write nothing and status keeps its line through loading and empty text', (t) => {
@@ -793,47 +793,35 @@ test('history time keeps the hour whatever the length of the localized date', ()
   }
 });
 
-test('air-quality readout renders the US AQI ramp, its coverage, one index tile and a worst-first list', async () => {
-  const observedMs = Date.now() - 10 * 60_000;
-  /** A PM2.5 concentration (µg/m³) at a station. */
-  const reading = (stationId, value, name, lat) => ({
-    id: `regional:${stationId}:PM2.5`,
-    provider: 'regional',
-    stationId,
-    name,
-    zone: 'on',
-    lat,
-    lon: -79.38,
-    parameter: 'PM2.5',
-    scale: 'PM2.5',
-    units: 'µg/m³',
-    value,
-    kind: 'observation',
-    averagingMinutes: 60,
-    observedMs,
-    color: '#8cb4ce',
-    label: String(value),
-    note: null,
-  });
+test('air-quality readout exposes the forecast views without station controls or a duplicate ramp', async (t) => {
   const layer = createAirQualityLayer({
-    source: {
-      definitions: [
-        {
-          id: 'regional',
-          title: 'Ontario',
-          label: 'Air quality · Ontario',
-          network: 'Ontario network',
-          parameters: ['PM2.5'],
+    fieldSource: {
+      getManifest: async () => ({
+        source: 'CAMS',
+        run: new Date().toISOString(),
+        availableFields: ['pm25', 'pm10', 'aqi'],
+        scale: { pm25: 1, pm10: 1, o3: 1, no2: 1, so2: 1, co: 1, aqi: 1 },
+        global: {
+          width: 4,
+          height: 3,
+          lon0: 0,
+          lat0: 90,
+          step: 90,
+          wrap: true,
+          steps: [0, 24],
         },
-      ],
-      getSnapshot: async () =>
-        onAqiPeriods([
-          reading('B', 60, 'Hamilton', 43.25),
-          reading('A', 2, 'Toronto', 43.65),
-        ]),
+      }),
+      getStep: async () => ({
+        global: Object.fromEntries(
+          ['pm25', 'pm10', 'o3', 'no2', 'so2', 'co', 'aqi'].map((id) => [
+            id,
+            new Uint16Array(12).fill(44),
+          ]),
+        ),
+      }),
     },
-    overlayHost: { setEntries() {}, setVisible() {}, clearSource() {} },
   });
+  t.after(() => layer.destroy());
   const viewer = {};
   bindFakeDraw(viewer);
   layer.init(viewer);
@@ -847,46 +835,38 @@ test('air-quality readout renders the US AQI ramp, its coverage, one index tile 
   assert.equal(aq.dataset.open, 'true');
   assert.match(
     f.find((n) => n.classList?.contains?.('rail-card-badge'), aq).textContent,
-    /^Ontario$/,
+    /^Global$/,
   );
-  assert.match(line(f, 'air-quality', 'status').textContent, /2 stations/);
-  // The US AQI as a ramp, never a band list.
+  assert.equal(layer.getRowControls().summary.toggles, undefined);
+  assert.equal(layer.getRowControls().list, undefined);
   assert.equal(
-    f.find((n) => n.className === 'rail-card-ramp', aq).hidden,
-    false,
+    f.find((n) => n.className === 'rail-card-ramp', aq),
+    null,
   );
   assert.equal(
-    f.find((n) => n.className === 'rail-card-legend-entries', aq).hidden,
-    true,
+    f.find((n) => n.className === 'rail-card-legend-entries', aq),
+    null,
   );
-  // The index group holds one tile, the US AQI.
   const index = f.find((n) => n.dataset.blockId === 'tiles-index', aq);
   assert.deepEqual(
     [...index.querySelectorAll('button')].map((tile) => tile.dataset.tileId),
     ['aqi'],
   );
-  const list = f.find((n) => n.dataset.blockId === 'list', aq);
-  assert.equal(list.hidden, false);
-  // PM2.5 60 µg/m³ is a US AQI of 154; 2 µg/m³ of 11.
-  assert.deepEqual(
-    [...list.children].map((item) =>
-      [...item.children[0].children]
-        .map((part) => part.textContent)
-        .filter(Boolean)
-        .join(' '),
-    ),
-    ['154 Hamilton Unhealthy', '11 Toronto Good'],
+  const pollutants = f.find(
+    (n) => n.dataset.blockId === 'tiles-pollutants',
+    aq,
   );
-  // One line a row; the station's details are the tooltip.
-  assert.match(
-    list.children[0].children[0].title,
-    /^Unhealthy · Hamilton · on · Ontario network · NowCast of recent hourly means · /,
+  assert.deepEqual(
+    [...pollutants.querySelectorAll('button')].map(
+      (tile) => tile.dataset.tileId,
+    ),
+    ['PM2.5', 'PM10'],
   );
   view.destroy();
   layer.destroy();
 });
 
-test('a scale without units shows its ramp and range as given', () => {
+test('a scale without units is not duplicated in the Weather panel', () => {
   const f = fixture();
   const view = createWeatherPanel(f);
   view.update([
@@ -916,20 +896,20 @@ test('a scale without units shows its ramp and range as given', () => {
   ]);
   const aq = card(f, 'air-quality');
   assert.equal(
-    f.find((n) => n.className === 'rail-card-ramp', aq).hidden,
-    false,
+    f.find((n) => n.className === 'rail-card-ramp', aq),
+    null,
   );
   assert.equal(
-    f.find((n) => n.className === 'rail-card-scale', aq).textContent,
-    '0 — 300+',
+    f.find((n) => n.className === 'rail-card-scale', aq),
+    null,
   );
   assert.equal(
-    f.find((n) => n.className === 'rail-card-legend-entries', aq).hidden,
-    true,
+    f.find((n) => n.className === 'rail-card-legend-entries', aq),
+    null,
   );
   view.destroy();
 });
-test('source-supplied legend units are shown as given; catalog units are translated', () => {
+test('source-supplied and catalog legends remain absent from Weather readouts', () => {
   setLocale('ru');
   try {
     const f = fixture();
@@ -942,12 +922,11 @@ test('source-supplied legend units are shown as given; catalog units are transla
         { label: '2', color: '#ffffff' },
       ],
     });
-    const scale = () =>
-      f.find((n) => n.className === 'rail-card-scale').textContent;
+    const scale = () => f.find((n) => n.className === 'rail-card-scale');
     view.update([row()]);
-    assert.equal(scale(), '1 — 2 км/ч');
+    assert.equal(scale(), null);
     view.update([row({ unitsVerbatim: true })]);
-    assert.equal(scale(), '1 — 2 km/h');
+    assert.equal(scale(), null);
     view.destroy();
   } finally {
     setLocale('en');

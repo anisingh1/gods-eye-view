@@ -6,15 +6,13 @@ import { StarrySky } from './starrySky.js';
 
 /**
  * At the farthest a hand can zoom out, the globe is this share of the
- * screen's height across. Cesium sets no limit, so zooming on left the globe
- * a speck among the stars.
+ * screen's height across.
  */
-const MIN_GLOBE_SHARE = 0.3;
+const MIN_GLOBE_SHARE = 0.8;
 
 /**
  * The farthest a hand can zoom out, in metres above the ellipsoid, for a
- * vertical field of view. It follows the screen's shape, as the app's own
- * whole-globe view does, so that view always lies within it.
+ * vertical field of view.
  * @param {number} fovy Vertical field of view, radians.
  */
 export function zoomOutLimit(fovy) {

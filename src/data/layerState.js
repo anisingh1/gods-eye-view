@@ -230,11 +230,11 @@ function satelliteFilterOption() {
   return Object.freeze({
     ...percentage,
     normalize: (value) =>
-      value === 'filtered'
+      value === 'filtered' ||
+      value === 'full' ||
+      percentage.normalize(value) !== null
         ? 100
-        : value === 'full'
-          ? 0
-          : percentage.normalize(value),
+        : null,
     decode: (value) =>
       value === 'f' ? 100 : value === 'a' ? 0 : percentage.decode(value),
   });
@@ -281,23 +281,6 @@ const OPTION_GROUPS = Object.freeze({
     booleanOption('national', 'n', true),
     booleanOption('international', 'i', true),
   ]),
-  'wildlife-sightings': Object.freeze([
-    booleanOption('confirmed', 'c', false),
-    enumOption(
-      'taxa',
-      't',
-      'all',
-      ['all', 'Aves', 'Mammalia', 'whales', 'Insecta', 'Plantae'],
-      {
-        all: 'a',
-        Aves: 'b',
-        Mammalia: 'm',
-        whales: 'w',
-        Insecta: 'i',
-        Plantae: 'p',
-      },
-    ),
-  ]),
   traffic: Object.freeze([
     enumOption('roadMode', 'r', null, ['tomtom', 'osm', 'hybrid'], {
       tomtom: 't',
@@ -309,7 +292,7 @@ const OPTION_GROUPS = Object.freeze({
     booleanOption('dots', 'd', true),
   ]),
   'weather-lightning': Object.freeze([
-    enumOption('opacity', 'o', 'strong', ['light', 'strong'], {
+    enumOption('opacity', 'o', 'strong', ['strong'], {
       light: 'l',
       strong: 's',
     }),
@@ -322,16 +305,18 @@ const OPTION_GROUPS = Object.freeze({
   ]),
   'weather-satellite': Object.freeze([
     satelliteFilterOption(),
-    enumOption('opacity', 'o', 'strong', ['light', 'strong'], {
+    // Keep retired wire codes readable; normalization upgrades them to defaults.
+    enumOption('opacity', 'o', 'strong', ['strong'], {
       light: 'l',
       strong: 's',
     }),
     enumOption(
       'product',
       'p',
-      'clouds-regional',
-      ['clouds', 'clouds-regional'],
-      { clouds: 'g', 'clouds-regional': 'r' },
+      'clouds',
+      ['clouds', 'clouds-eumetsat'],
+      { clouds: 'g', 'clouds-regional': 'r', 'clouds-eumetsat': 'e' },
+      { absentValue: 'clouds-regional' },
     ),
   ]),
   wind: Object.freeze([
@@ -520,11 +505,7 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     disposition: 'enabled-only',
   }),
   Object.freeze({ id: 'directions', token: 'n', disposition: 'enabled-only' }),
-  Object.freeze({
-    id: 'drone-airspace',
-    token: '8',
-    disposition: 'enabled-only',
-  }),
+
   Object.freeze({ id: 'earthquakes', token: 'e', disposition: 'enabled-only' }),
   Object.freeze({
     id: 'fire-perimeters',
@@ -536,7 +517,7 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     token: '3',
     disposition: 'enabled-only',
   }),
-  Object.freeze({ id: 'local-dams', token: 'q', disposition: 'enabled-only' }),
+
   Object.freeze({
     id: 'local-datacenters',
     token: 'd',
@@ -548,11 +529,7 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     disposition: 'enabled+options',
     optionOwner: 'local-firms',
   }),
-  Object.freeze({
-    id: 'military-installations',
-    token: 'i',
-    disposition: 'enabled-only',
-  }),
+
   Object.freeze({ id: 'news', token: '00', disposition: 'enabled-only' }),
   Object.freeze({
     id: 'radio',
@@ -577,20 +554,16 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     token: '5',
     disposition: 'enabled-only',
   }),
-  Object.freeze({ id: 'sea-marks', token: '6', disposition: 'enabled-only' }),
+
   Object.freeze({ id: 'shipwrecks', token: '01', disposition: 'enabled-only' }),
-  Object.freeze({ id: 'ski-pistes', token: '7', disposition: 'enabled-only' }),
+
   Object.freeze({
     id: 'street-level',
     token: '0',
     disposition: 'enabled+options',
     optionOwner: 'street-level',
   }),
-  Object.freeze({
-    id: 'telegeography-submarine-cables',
-    token: 'u',
-    disposition: 'enabled-only',
-  }),
+
   Object.freeze({
     id: 'traffic',
     token: 't',
@@ -620,12 +593,6 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     token: 'o',
     disposition: 'enabled+options',
     optionOwner: 'weather-satellite',
-  }),
-  Object.freeze({
-    id: 'wildlife-sightings',
-    token: '9',
-    disposition: 'enabled+options',
-    optionOwner: 'wildlife-sightings',
   }),
   Object.freeze({
     id: 'wind',

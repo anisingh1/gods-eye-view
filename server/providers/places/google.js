@@ -117,6 +117,92 @@ export function googlePlacesContextProxy({
   endpoints = {},
 } = {}) {
   function install(middlewares) {
+    middlewares.use('/api/google/place-details', async (req, res) => {
+      if (admitSameSite(req, res)) return;
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      const fail = (status, error) => {
+        res.statusCode = status;
+        res.end(JSON.stringify({ error, place: null }));
+      };
+      if (req.method !== 'GET') return fail(405, 'Method not allowed');
+      const placeId = new URL(
+        req.url || '',
+        'http://localhost',
+      ).searchParams.get('place_id');
+      if (!placeId || !/^[A-Za-z0-9_-]{1,256}$/.test(placeId))
+        return fail(400, 'A valid Google place_id is required');
+      const apiKey = resolveApiKey();
+      const keyless = keylessGooglePlacesResponse(apiKey);
+      if (keyless)
+        return fail(
+          503,
+          keyless.payload.error ||
+            'Google Place Details is not configured on this server',
+        );
+      const limiter = googleRateLimiter();
+      if (limiter && !limiter(clientKey(req))) {
+        res.setHeader('Retry-After', '5');
+        return fail(429, 'Rate limit exceeded');
+      }
+      try {
+        const { response, data } = await fetchJsonBounded(
+          fetchImpl,
+          `${endpoints.details || 'https://places.googleapis.com/v1/places'}/${encodeURIComponent(placeId)}`,
+          {
+            headers: {
+              'X-Goog-Api-Key': apiKey,
+              'X-Goog-FieldMask':
+                'id,displayName,formattedAddress,location,primaryType,types,websiteUri,nationalPhoneNumber,regularOpeningHours.weekdayDescriptions,accessibilityOptions,rating,userRatingCount',
+            },
+          },
+        );
+        if (!response.ok)
+          return fail(
+            response.status,
+            data?.error?.message || 'Google Place Details request failed',
+          );
+        if (
+          data?.id !== placeId ||
+          !data?.displayName?.text ||
+          !Number.isFinite(data.location?.latitude) ||
+          !Number.isFinite(data.location?.longitude) ||
+          Math.abs(data.location.latitude) > 90 ||
+          Math.abs(data.location.longitude) > 180
+        )
+          return fail(
+            502,
+            'Google Place Details returned an invalid place identity or location',
+          );
+        res.statusCode = 200;
+        res.end(
+          JSON.stringify({
+            place: {
+              id: data.id,
+              name: data.displayName.text,
+              address: data.formattedAddress || null,
+              lat: data.location.latitude,
+              lon: data.location.longitude,
+              type: data.primaryType || null,
+              types: data.types || [],
+              website: data.websiteUri || null,
+              phone: data.nationalPhoneNumber || null,
+              opening_hours:
+                data.regularOpeningHours?.weekdayDescriptions || null,
+              accessibility: data.accessibilityOptions || null,
+              rating: data.rating ?? null,
+              rating_count: data.userRatingCount ?? null,
+            },
+          }),
+        );
+      } catch (error) {
+        return fail(
+          502,
+          error?.message || 'Google Place Details request failed',
+        );
+      }
+    });
+
     middlewares.use('/api/google/nearby-places', async (req, res) => {
       // Gate first, like the OpenAI routes: a cross-site caller learns nothing
       // about this endpoint's method surface.

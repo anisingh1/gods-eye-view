@@ -1,7 +1,51 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPinia } from 'pinia';
-import { useEntityCardStore } from './entityCard.js';
+import { createContextCardOpener, useEntityCardStore } from './entityCard.js';
+import { registerEntityContext } from '../../data/contextStore.js';
+
+test('background updates refresh a stored Context without selecting again or reopening a cleared card', (t) => {
+  const previous = globalThis.window;
+  globalThis.window = { dispatchEvent() {} };
+  const pinia = createPinia();
+  const store = useEntityCardStore(pinia);
+  let opened = 0;
+  store.connect({
+    openPanel() {
+      opened++;
+    },
+  });
+  t.after(() => {
+    store.clear();
+    globalThis.window = previous;
+  });
+  const carrier = {};
+  const metadata = {
+    id: 'chat-places:airport',
+    layerId: 'chat-places',
+    label: 'Airport',
+    latitude: 28.6,
+    longitude: 77.2,
+    properties: { description: 'Loading' },
+  };
+  registerEntityContext(carrier, metadata);
+  const opener = createContextCardOpener(pinia);
+  opener.show({ layerId: 'chat-places', id: metadata.id });
+  const generation = opener.generation();
+  registerEntityContext(carrier, { ...metadata, properties: { icao: 'VIDP' } });
+  opener.refresh();
+  assert.ok(
+    store.card.facts.some(
+      (fact) => fact.field === 'icao' && fact.value === 'VIDP',
+    ),
+  );
+  assert.equal(opener.generation(), generation);
+  assert.equal(opened, 1);
+  store.clear();
+  opener.refresh();
+  assert.equal(store.card, null);
+  assert.equal(opened, 1);
+});
 
 /**
  * A vehicles layer whose one vehicle can leave its feed, and a shell that

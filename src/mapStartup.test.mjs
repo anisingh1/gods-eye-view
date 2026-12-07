@@ -129,7 +129,7 @@ test('standalone uses server tokens without a browser key and preserves keyless 
   const fallback = await standaloneStartup(fakeCesium(), {}, async () => ({
     status: 204,
   }));
-  assert.equal(fallback.route, 'osm');
+  assert.equal(fallback.route, 'esri-imagery');
   assert.equal(fallback.tileset, null);
 });
 
@@ -139,14 +139,14 @@ test('map startup route reflects the best configured provider', () => {
     'google-direct',
   );
   assert.equal(selectMapStartupRoute({ cesiumToken: 'ion' }), 'google-ion');
-  assert.equal(selectMapStartupRoute(), 'osm');
+  assert.equal(selectMapStartupRoute(), 'esri-imagery');
 });
 
 test('no credentials skip photoreal loading and preserve keyless startup', async () => {
   const Cesium = fakeCesium();
   const result = await loadPhotorealisticTileset(Cesium);
   assert.equal(result.tileset, null);
-  assert.equal(result.route, 'osm');
+  assert.equal(result.route, 'esri-imagery');
   assert.equal(Cesium.calls.length, 0);
 });
 
@@ -208,14 +208,14 @@ test('a failed direct-only request does not consume an implicit Cesium token', a
     googleApiKey: 'google-secret',
   });
   assert.equal(result.tileset, null);
-  assert.equal(result.route, 'osm');
+  assert.equal(result.route, 'esri-imagery');
   assert.equal(result.errors.length, 1);
   assert.equal(Cesium.calls.length, 1);
   assert.equal(Cesium.calls[0].googleKey, 'google-secret');
   assert.equal(Cesium.GoogleMaps.defaultApiKey, undefined);
 });
 
-test('failed direct and ion requests preserve the keyless OSM fallback', async () => {
+test('failed direct and ion requests preserve the keyless Esri fallback', async () => {
   const Cesium = fakeCesium([
     new Error('direct denied'),
     new Error('ion denied'),
@@ -225,7 +225,7 @@ test('failed direct and ion requests preserve the keyless OSM fallback', async (
     cesiumToken: 'ion-secret',
   });
   assert.equal(result.tileset, null);
-  assert.equal(result.route, 'osm');
+  assert.equal(result.route, 'esri-imagery');
   assert.equal(result.errors.length, 2);
   assert.equal(Cesium.calls.length, 2);
   assert.equal(Cesium.GoogleMaps.defaultApiKey, undefined);

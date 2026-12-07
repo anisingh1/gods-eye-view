@@ -7,8 +7,6 @@ import { OrbitController } from '../orbit.js';
 import { bhoteKoshiPlaceRecords } from '../data/bhoteKoshiLocator.js';
 import { INCIDENT_OVERVIEW_PLACES } from '../data/bhoteKoshiIncidentPlaces.js';
 import { toLonLatH } from '../geo/ellipsoid.js';
-import { createControls as createWildlifeControls } from '../layers/wildlifeSightings/controls.js';
-import { normalizeInatObservations } from '../layers/wildlifeSightings/records.js';
 import { LocationSearch } from './locationSearch.js';
 import { NavigationController } from './navigationController.js';
 import { installEntityContext } from './entityContextBridge.js';
@@ -175,181 +173,13 @@ for (const [id, keyed] of [
 
 // Nearby opens a cable laid in pieces at its nearest piece: the card stays
 // there and the camera flies there, not to the cable's first piece.
-test('opening a far piece of a multi-piece cable from Nearby flies to that piece', async (t) => {
-  const { readFileSync } = await import('node:fs');
-  const { bindFakeDraw } = await import('../testSupport/fakeDrawPort.mjs');
-  const { cableAnalystRecords } =
-    await import('../layers/submarineCables/records.js');
-  const cableJson = JSON.parse(
-    readFileSync(
-      new URL(
-        '../data/local_data/telegeography_submarine_cables/cable-geo.json',
-        import.meta.url,
-      ),
-      'utf8',
-    ),
-  );
-  const state = {
-    _enabled: true,
-    _loaded: true,
-    _cachedCableJson: cableJson,
-    _cachedLandingJson: { features: [] },
-  };
-  const layerId = 'telegeography-submarine-cables';
-  const layer = {
-    id: layerId,
-    name: 'Submarine Cables',
-    enabled: true,
-    module: { getAnalystRecords: () => cableAnalystRecords(state) },
-  };
-  const dataManager = {
-    isEnabled: () => true,
-    layers: new Map([[layerId, layer]]),
-    getAll: () => [layer],
-  };
-  const flown = [];
-  const viewer = { scene: { pick: () => null, drillPick: () => [] } };
-  const orbit = new OrbitController(viewer);
-  let followed = null;
-  const { unbind } = bindFakeDraw(viewer, {
-    frame: { on: () => () => {} },
-    camera: {
-      pose: () => ({ heading: 0, pitch: -1, roll: 0 }),
-      on: () => () => {},
-      get followed() {
-        return followed;
-      },
-      follow(target) {
-        followed = target;
-      },
-      release() {},
-      cancelFlight() {},
-      flyToBounds(bounds) {
-        assert.equal(orbit.active, false, 'stop orbit before the card flight');
-        assert.equal(
-          followed,
-          null,
-          'release the previous follow target before the card flight',
-        );
-        flown.push(bounds);
-      },
-    },
-  });
-  const input = fakeInput(viewer);
-  const pinia = createPinia();
-  const navigation = new NavigationController({
-    viewer,
-    tracking: {
-      flightsLayer: {},
-      militaryFlightsLayer: {},
-      satellitesLayer: {},
-    },
-    isCockpitActive: () => false,
-    clearLocation() {},
-    interruptCameraMotion() {},
-    stopOrbit: () => orbit.stop(),
-    cancelShareSelection: () => false,
-    getDataManager: () => null,
-  });
-  const disconnect = installEntityContext({
-    navigateToSelection: (fly) =>
-      navigation._runExplicitNavigation('target', fly),
-    viewer,
-    getDataManager: () => dataManager,
-    pinia,
-  });
-  const store = useEntityCardStore(pinia);
-  t.after(() => {
-    orbit.stop();
-    store.clear();
-    disconnect();
-    input.destroy();
-    unbind();
-  });
-  const topaz = cableAnalystRecords(state).find(
-    (record) => record.name === 'Topaz',
-  );
-  const far = topaz.parts[1];
-  assert.notDeepEqual(
-    far,
-    { lat: topaz.lat, lon: topaz.lon },
-    'not its first piece',
-  );
-  const [list] = store.nearbyLayers(far.lat, far.lon, {
-    radiusKm: 25,
-    query: 'topaz',
-  });
-  const lookup = Promise.withResolvers();
-  const search = new LocationSearch({
-    begin: () => navigation._beginDeferredNavigation('location'),
-    isCurrent: (ticket) => ticket === navigation._navigationGeneration,
-    beforeFly: () => true,
-    search: async (_query, { beforeFly }) => {
-      const place = await lookup.promise;
-      if (beforeFly()) flown.push(place);
-      return place;
-    },
-  });
-  t.after(() => search.destroy());
-  orbit.start({ x: 6378137, y: 0, z: 0 });
-  const pending = search.run('old destination');
-  const ticket = navigation._navigationGeneration;
-  assert.ok(store.select(list.items[0].identity));
-  assert.equal(
-    navigation._navigationGeneration,
-    ticket,
-    'selection alone leaves the lookup current',
-  );
-  assert.ok(orbit.active, 'passive selection leaves the active orbit alone');
-  assert.ok(store.select(list.items[0].identity, { fly: true }));
-  lookup.resolve({ label: 'old destination' });
-  await pending;
-  assert.equal(store.card.lat, far.lat, 'the card stays at that piece');
-  assert.equal(store.card.lon, far.lon);
-  assert.equal(flown.length, 1, 'the camera flew once');
-  followed = { key: 'flights:other' };
-  assert.ok(store.select(list.items[0].identity, { fly: true }));
-  assert.equal(flown.length, 2, 'the row also takes over an active follow');
-  const landed = toLonLatH(flown[0].center);
-  assert.ok(Math.abs(landed.lat - far.lat) < 1e-6, `lat ${landed.lat}`);
-  assert.ok(Math.abs(landed.lon - far.lon) < 1e-6, `lon ${landed.lon}`);
-});
 
-test('Nearby rows give the navigation owner the wildlife cell and locator pin frames', async (t) => {
-  const nowMs = Date.UTC(2026, 10, 24, 12);
-  const [sighting] = normalizeInatObservations(
-    [
-      {
-        id: 1,
-        geojson: { coordinates: [-97.743, 30.271] },
-        obscured: true,
-        observed_on: '2026-11-24',
-        quality_grade: 'research',
-      },
-    ],
-    { nowMs },
-  );
-  const { methods: wildlife } = createWildlifeControls({
-    state: {
-      enabled: true,
-      rows: new Map([[sighting.stableId, sighting]]),
-    },
-    services: { now: () => nowMs },
-    parts: {},
-  });
+test('Nearby rows give the navigation owner the locator pin frame', async (t) => {
   const place = INCIDENT_OVERVIEW_PLACES.find(
     ({ id }) => id === 'immediate-collapse-viewpoint',
   );
 
   for (const { id, module, center, height, radius, range } of [
-    {
-      id: 'wildlife-sightings',
-      module: wildlife,
-      center: { lat: 30.3, lon: -97.7 },
-      height: 0,
-      radius: 11_000,
-      range: 60_000,
-    },
     {
       id: 'bhote-koshi-locator',
       module: { getAnalystRecords: () => bhoteKoshiPlaceRecords([place]) },
@@ -530,10 +360,12 @@ test('a row its layer cannot select now is still framed', (t) => {
     isEnabled: () => true,
   };
   const pinia = createPinia();
+  const revealed = [];
   const disconnect = installEntityContext({
     viewer,
     pinia,
     getDataManager: () => dm,
+    revealPanel: (panelId) => revealed.push(panelId),
   });
   const store = useEntityCardStore(pinia);
   t.after(() => {
@@ -552,6 +384,11 @@ test('a row its layer cannot select now is still framed', (t) => {
   };
   assert.ok(store.select(target, { fly: true }));
   assert.equal(flights.length, 2, 'thrown: framed all the same');
+  assert.deepEqual(
+    revealed,
+    ['global-context-panel', 'global-context-panel'],
+    'every explicit selection reveals Context even when its desktop rail is already open',
+  );
 });
 
 test('closing the card deselects its item in its layer, followed or only selected', (t) => {

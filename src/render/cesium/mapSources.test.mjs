@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as Cesium from 'cesium';
-import { createIonImagery } from './mapImagery.js';
+import { providerFor } from './imagery.js';
 import { createWorldTerrain, createKeylessTerrain } from './mapTerrain.js';
 import { createDefaultMapSources } from '../../maps/defaultSources.js';
 import { MAP_STACKS } from '../../maps/catalog.js';
@@ -12,17 +12,143 @@ test('loading the Cesium map engine provides it to the map stacks', () => {
   assert.equal(mapEngine(), cesiumMapEngine);
 });
 
-test('ion stacks name the Cesium ion world imagery assets', () => {
-  const styles = Object.fromEntries(
-    MAP_STACKS.filter(({ kind }) => kind === 'ion').map(({ id, style }) => [
-      id,
-      style,
-    ]),
+test('Esri defers excess tiles without changing detail or global scheduler limits', async (t) => {
+  const pending = [];
+  const original = {
+    maximumLevel: 23,
+    requestImage: () =>
+      new Promise((resolve, reject) => pending.push({ resolve, reject })),
+  };
+  const limits = [
+    Cesium.RequestScheduler.maximumRequests,
+    Cesium.RequestScheduler.maximumRequestsPerServer,
+  ];
+  t.mock.method(
+    Cesium.ArcGisMapServerImageryProvider,
+    'fromUrl',
+    async () => original,
   );
-  assert.deepEqual(styles, {
-    'bing-aerial': Cesium.IonWorldImageryStyle.AERIAL,
-    'bing-labels': Cesium.IonWorldImageryStyle.AERIAL_WITH_LABELS,
+  const provider = await cesiumMapEngine.imagery.esri();
+  const requests = Array.from({ length: 40 }, (_, x) =>
+    provider.requestImage(x, 0, 16, new Cesium.Request()),
+  );
+  assert.equal(pending.length, 8);
+  assert.equal(requests.filter(Boolean).length, 8);
+  assert.equal(provider.maximumLevel, 23);
+  pending[0].reject(new Error('request failed'));
+  await assert.rejects(requests[0], /request failed/);
+  const retry = provider.requestImage(8, 0, 16, new Cesium.Request());
+  assert.ok(retry, 'failure releases the slot instead of leaking capacity');
+  for (const job of pending) job.resolve({});
+  await Promise.all([...requests.slice(1).filter(Boolean), retry]);
+  assert.deepEqual(limits, [
+    Cesium.RequestScheduler.maximumRequests,
+    Cesium.RequestScheduler.maximumRequestsPerServer,
+  ]);
+});
+
+test('world terrain bounds concurrent tile requests and retries deferred work', async (t) => {
+  const pending = [];
+  const original = {
+    requestTileGeometry: () => new Promise((resolve) => pending.push(resolve)),
+  };
+  t.mock.method(Cesium.IonResource, 'fromAssetId', async () => ({}));
+  t.mock.method(Cesium.CesiumTerrainProvider, 'fromUrl', async () => original);
+  const { provider } = await createWorldTerrain('fixture');
+  const requests = Array.from({ length: 40 }, (_, x) =>
+    provider.requestTileGeometry(x, 0, 13),
+  );
+  assert.equal(pending.length, 8);
+  assert.equal(requests.filter(Boolean).length, 8);
+  pending[0]({});
+  await requests[0];
+  const retry = provider.requestTileGeometry(8, 0, 13);
+  assert.ok(retry);
+  for (const resolve of pending) resolve({});
+  await Promise.all([...requests.filter(Boolean), retry]);
+});
+
+test('street basemaps require their own keys and preserve the keyless default', async () => {
+  const keyless = createDefaultMapSources();
+  for (const [id, variable] of [['maptiler-streets', 'MAPTILER_API_KEY']]) {
+    const source = keyless.sources.find(
+      ({ descriptor }) => descriptor.id === id,
+    );
+    assert.equal(source?.available, false);
+    assert.match(source.unavailableReason(), new RegExp(variable));
+  }
+  assert.equal(keyless.defaultId, 'esri-imagery');
+  const keyed = createDefaultMapSources({
+    maptilerApiKey: ' fixture&key ',
+    engine: cesiumMapEngine,
   });
+  const maptiler = keyed.sources.find(
+    ({ descriptor }) => descriptor.id === 'maptiler-streets',
+  );
+  assert.equal(maptiler.available, true);
+  const provider = await maptiler.imagery();
+  assert.equal(typeof provider.requestImage, 'function');
+  assert.equal(typeof provider.destroy, 'function');
+  assert.equal(provider.tileWidth, 256);
+  assert.equal(provider.tileHeight, 256);
+  assert.equal(provider.maximumLevel, 20);
+  provider.destroy();
+  assert.equal(provider.isDestroyed(), true);
+  assert.throws(
+    () => cesiumMapEngine.imagery.maptiler('  '),
+    /MAPTILER_API_KEY/,
+  );
+});
+
+test('only retained maps are registered and retired world imagery cannot acquire a provider', (t) => {
+  assert.deepEqual(
+    MAP_STACKS.map((stack) => stack.id),
+    ['photoreal', 'esri-imagery', 'maptiler-streets'],
+  );
+  assert.equal(cesiumMapEngine.imagery.osm, undefined);
+  assert.equal(cesiumMapEngine.imagery.tomtom, undefined);
+  const esri = createDefaultMapSources().sources.find(
+    ({ descriptor }) => descriptor.id === 'esri-imagery',
+  );
+  assert.equal(esri.constructionFallback, undefined);
+  assert.equal(esri.tileFailureFallback, undefined);
+  t.mock.method(Cesium.BingMapsImageryProvider, 'fromUrl', () =>
+    assert.fail('Bing is retired'),
+  );
+  t.mock.method(Cesium.IonImageryProvider, 'fromAssetId', () =>
+    assert.fail('Ion world imagery is retired'),
+  );
+  assert.throws(
+    () => providerFor({ kind: 'world', worldStyle: 'aerial' }),
+    /Unknown imagery kind/,
+  );
+  assert.throws(
+    () => providerFor({ kind: 'world', worldStyle: 'aerialLabels' }),
+    /Unknown imagery kind/,
+  );
+});
+
+test('native MapTiler switches suppress ancestor preloading and restore it on removal', () => {
+  const provider = cesiumMapEngine.imagery.maptiler('fixture');
+  const viewer = {
+    scene: { globe: { preloadAncestors: true } },
+    imageryLayers: new Cesium.ImageryLayerCollection(),
+  };
+  const layer = cesiumMapEngine.createImageryLayer(provider);
+  try {
+    cesiumMapEngine.addImageryLayer(viewer, layer, 0);
+    assert.equal(viewer.imageryLayers.length, 2);
+    assert.equal(viewer.imageryLayers.get(0).imageryProvider.maximumLevel, 0);
+    assert.equal(viewer.imageryLayers.get(0).imageryProvider.tileWidth, 512);
+    assert.equal(viewer.imageryLayers.get(1), layer);
+    assert.equal(viewer.scene.globe.preloadAncestors, false);
+    cesiumMapEngine.removeImageryLayer(viewer, layer);
+    assert.equal(viewer.imageryLayers.length, 0);
+    assert.equal(viewer.scene.globe.preloadAncestors, true);
+  } finally {
+    if (!layer.isDestroyed()) cesiumMapEngine.removeImageryLayer(viewer, layer);
+    provider.destroy();
+  }
 });
 
 test('Esri uses Re:Earth without keys and preserves ion terrain when configured', async () => {
@@ -89,17 +215,12 @@ test('Esri uses Re:Earth without keys and preserves ion terrain when configured'
   }
 });
 
-test('imagery and terrain pass their own ion token without relying on SDK defaults', async () => {
-  const originalImagery = Cesium.IonImageryProvider.fromAssetId;
+test('terrain passes its own ion token without relying on SDK defaults', async () => {
   const originalResource = Cesium.IonResource.fromAssetId;
   const originalTerrain = Cesium.CesiumTerrainProvider.fromUrl;
   const calls = [];
   const defaultToken = Cesium.Ion.defaultAccessToken;
   try {
-    Cesium.IonImageryProvider.fromAssetId = async (id, options) => {
-      calls.push({ kind: 'imagery', id, options });
-      return { id };
-    };
     Cesium.IonResource.fromAssetId = async (id, options) => {
       calls.push({ kind: 'resource', id, options });
       return { id };
@@ -108,175 +229,16 @@ test('imagery and terrain pass their own ion token without relying on SDK defaul
       calls.push({ kind: 'terrain', resource, options });
       return { id: 'terrain' };
     };
-    await createIonImagery(12345, 'imagery-token');
     const result = await createWorldTerrain('terrain-token');
-    assert.equal(calls[0].options.accessToken, 'imagery-token');
-    assert.equal(calls[1].options.accessToken, 'terrain-token');
-    assert.equal(calls[1].id, 1);
-    assert.equal(calls[2].options.requestVertexNormals, true);
+    assert.equal(calls[0].options.accessToken, 'terrain-token');
+    assert.equal(calls[0].id, 1);
+    assert.equal(calls[1].options.requestVertexNormals, true);
     assert.equal(result.provider.id, 'terrain');
     assert.equal(Cesium.Ion.defaultAccessToken, defaultToken);
   } finally {
-    Cesium.IonImageryProvider.fromAssetId = originalImagery;
     Cesium.IonResource.fromAssetId = originalResource;
     Cesium.CesiumTerrainProvider.fromUrl = originalTerrain;
   }
-});
-
-test('both Bing ion stacks use HTTPS and retain ion and per-tile attribution', async (t) => {
-  const defaultToken = Cesium.Ion.defaultAccessToken;
-  const metadataCalls = [];
-  const bingCalls = [];
-  const perTileCalls = [];
-  const bingCredit = new Cesium.Credit('Bing tile credit', true);
-  const endpoint = {
-    type: 'IMAGERY',
-    externalType: 'BING',
-    options: Object.freeze({
-      url: 'https://dev.virtualearth.net',
-      key: 'ion-issued-bing-fixture',
-      mapStyle: 'Aerial',
-      tileProtocol: 'http',
-    }),
-    attributions: [
-      { html: 'Ion required credit', collapsible: false },
-      { html: 'Ion optional credit', collapsible: true },
-    ],
-  };
-  t.mock.method(Cesium.Resource.prototype, 'fetchJson', async function () {
-    metadataCalls.push({
-      url: this.url,
-      token: this.queryParameters.access_token,
-    });
-    const mapStyle = this.url.includes(
-      `/assets/${Cesium.IonWorldImageryStyle.AERIAL_WITH_LABELS}/`,
-    )
-      ? 'AerialWithLabels'
-      : 'Aerial';
-    return {
-      ...endpoint,
-      options: Object.freeze({ ...endpoint.options, mapStyle }),
-    };
-  });
-  t.mock.method(Cesium.IonImageryProvider, 'fromAssetId', () =>
-    assert.fail('Bing must not inherit the local HTTP page protocol'),
-  );
-  t.mock.method(
-    Cesium.BingMapsImageryProvider,
-    'fromUrl',
-    async (url, options) => {
-      bingCalls.push({ url, options });
-      const provider = {
-        errorEvent: new Cesium.Event(),
-        getTileCredits(x, y, level) {
-          assert.equal(this, provider);
-          perTileCalls.push([x, y, level]);
-          return level === 0 ? undefined : [bingCredit];
-        },
-      };
-      return provider;
-    },
-  );
-  for (const style of [
-    Cesium.IonWorldImageryStyle.AERIAL,
-    Cesium.IonWorldImageryStyle.AERIAL_WITH_LABELS,
-  ]) {
-    const provider = await createIonImagery(style, ' own-ion-token ');
-    const credits = provider.getTileCredits(3, 4, 5);
-    assert.deepEqual(
-      credits.map(({ html, showOnScreen }) => ({ html, showOnScreen })),
-      [
-        { html: 'Ion required credit', showOnScreen: true },
-        { html: 'Ion optional credit', showOnScreen: false },
-        { html: 'Bing tile credit', showOnScreen: true },
-      ],
-    );
-    assert.equal(credits[2], bingCredit);
-    assert.equal(provider.getTileCredits(0, 0, 0).length, 2);
-    assert.ok(provider.errorEvent instanceof Cesium.Event);
-    assert.equal(metadataCalls.at(-1).token, 'own-ion-token');
-    const requested = new URL(metadataCalls.at(-1).url);
-    assert.equal(requested.origin, 'https://api.cesium.com');
-    assert.equal(requested.pathname, `/v1/assets/${style}/endpoint`);
-  }
-  assert.deepEqual(perTileCalls, [
-    [3, 4, 5],
-    [0, 0, 0],
-    [3, 4, 5],
-    [0, 0, 0],
-  ]);
-  assert.equal(bingCalls.length, 2);
-  for (const [index, { url, options }] of bingCalls.entries()) {
-    assert.equal(url, 'https://dev.virtualearth.net');
-    assert.deepEqual(options, {
-      key: 'ion-issued-bing-fixture',
-      mapStyle: index === 0 ? 'Aerial' : 'AerialWithLabels',
-      tileProtocol: 'https',
-    });
-  }
-  assert.equal(endpoint.options.tileProtocol, 'http');
-  assert.equal(Cesium.Ion.defaultAccessToken, defaultToken);
-});
-
-test('Bing ion metadata and construction failures propagate without another source', async (t) => {
-  const style = Cesium.IonWorldImageryStyle.AERIAL;
-  const metadataError = new Error('ion metadata fixture failure');
-  const providerError = new Error('Bing construction fixture failure');
-  let metadata = () => {
-    throw metadataError;
-  };
-  let bingCalls = 0;
-  t.mock.method(Cesium.Resource.prototype, 'fetchJson', async () => metadata());
-  t.mock.method(Cesium.BingMapsImageryProvider, 'fromUrl', async () => {
-    bingCalls += 1;
-    throw providerError;
-  });
-  t.mock.method(Cesium.IonImageryProvider, 'fromAssetId', () =>
-    assert.fail('Bing failures must not silently use an alternate provider'),
-  );
-  await assert.rejects(createIonImagery(style, 'test-token'), metadataError);
-  for (const endpoint of [
-    undefined,
-    {
-      type: 'TERRAIN',
-      externalType: 'BING',
-      options: { url: 'https://example.test' },
-    },
-    {
-      type: 'IMAGERY',
-      externalType: 'OTHER',
-      options: { url: 'https://example.test' },
-    },
-    { type: 'IMAGERY', externalType: 'BING', options: {} },
-  ]) {
-    metadata = () => endpoint;
-    await assert.rejects(
-      createIonImagery(style, 'test-token'),
-      /Bing imagery endpoint/,
-    );
-  }
-  assert.equal(bingCalls, 0);
-  metadata = () => ({
-    type: 'IMAGERY',
-    externalType: 'BING',
-    options: { url: 'https://dev.virtualearth.net', key: 'bing-fixture' },
-  });
-  await assert.rejects(createIonImagery(style, 'test-token'), providerError);
-  assert.equal(bingCalls, 1);
-});
-
-test('other ion imagery assets keep the standard SDK factory', async (t) => {
-  const expected = {};
-  const calls = [];
-  t.mock.method(Cesium.Resource.prototype, 'fetchJson', () =>
-    assert.fail('generic assets must use the SDK ion factory'),
-  );
-  t.mock.method(Cesium.IonImageryProvider, 'fromAssetId', async (...args) => {
-    calls.push(args);
-    return expected;
-  });
-  assert.equal(await createIonImagery(12345, ' custom-token '), expected);
-  assert.deepEqual(calls, [[12345, { accessToken: 'custom-token' }]]);
 });
 
 test('cancellation after ion metadata prevents terrain construction', async () => {
@@ -301,10 +263,6 @@ test('cancellation after ion metadata prevents terrain construction', async () =
 });
 
 test('credentialed source factories reject an omitted token instead of consuming an SDK default', async () => {
-  assert.throws(
-    () => createIonImagery(Cesium.IonWorldImageryStyle.AERIAL, ''),
-    /explicit token/,
-  );
   await assert.rejects(createWorldTerrain(' '), /explicit ion token/);
 });
 

@@ -1,11 +1,18 @@
-/** Optional development phase measurements; no provider payloads or credentials. */
+const recorded = new Map();
+
+/** Bounded development phase measurements; no provider payloads or credentials. */
 export function phaseTiming(phase, start, detail = {}, scope = 'roads') {
-  if (import.meta.env?.DEV)
-    performance.measure(`${scope}:${phase}`, {
+  if (import.meta.env?.DEV) {
+    const name = `${scope}:${phase}`;
+    const count = recorded.get(name) ?? 0;
+    if (count >= 256) performance.clearMeasures(name);
+    recorded.set(name, count >= 256 ? 1 : count + 1);
+    performance.measure(name, {
       start,
       end: performance.now(),
       detail,
     });
+  }
 }
 
 /** Bounded development evidence for one physical outline installation. */

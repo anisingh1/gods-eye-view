@@ -11,6 +11,31 @@
   --sl-text: 0.6rem;
 }
 
+#left-panel-stack > #street-level-panel {
+  --panel-expanded-width: 330px;
+  position: relative;
+  inset: auto;
+  width: var(--panel-expanded-width);
+  min-height: 0;
+  pointer-events: auto;
+}
+
+#left-panel-stack > #street-level-panel:not(.collapsed) {
+  box-sizing: border-box;
+  flex: 0 1 var(--left-panel-allocated-height, auto);
+  height: var(--left-panel-allocated-height, auto);
+  max-height: var(--left-panel-allocated-height, 100%);
+}
+
+#left-panel-stack
+  > #street-level-panel:not(.collapsed)
+  .street-level-panel-inner {
+  height: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
 #street-level-panel .panel-glow {
   position: absolute;
   inset: -18px;

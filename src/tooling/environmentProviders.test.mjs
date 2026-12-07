@@ -174,6 +174,7 @@ test('traffic middleware preserves keyless mode, caching, stale budget fallback 
   const request = install(tomtomProxy());
   assert.equal(json(await request('/status')).hasKey, false);
   assert.equal((await request('/flow/8/1/1.pbf')).status, 503);
+  assert.equal((await request('/traffic/8/1/1.png')).status, 503);
   assert.equal((await request('/flow/7/1/1.pbf')).status, 400);
   assert.equal(calls, 0);
   process.env.TOMTOM_API_KEY = 'fixture-key';
@@ -236,6 +237,10 @@ test('traffic refuses cross-site requests in dev and preview before spending the
       403,
     );
     assert.equal(
+      (await request('/basic/0/0/0.png', 'GET', refused[0])).status,
+      403,
+    );
+    assert.equal(
       (await request('/status', 'GET', refused[0])).status,
       403,
       `${mode}: status is gated too`,
@@ -265,8 +270,8 @@ test('traffic refuses cross-site requests in dev and preview before spending the
   }
 });
 
-test('TomTom raster routes cover all zooms, keep map and traffic caches separate, and share the budget', async (t) => {
-  isolate(t, { TOMTOM_API_KEY: 'fixture-key', TOMTOM_DAILY_TILE_BUDGET: '4' });
+test('TomTom raster traffic covers all zooms and shares the budget with separately cached vector flow', async (t) => {
+  isolate(t, { TOMTOM_API_KEY: 'fixture-key', TOMTOM_DAILY_TILE_BUDGET: '5' });
   let now = Date.UTC(2026, 11, 2);
   t.mock.method(Date, 'now', () => now);
   const png = Buffer.from(
@@ -276,14 +281,12 @@ test('TomTom raster routes cover all zooms, keep map and traffic caches separate
   const upstream = [];
   t.mock.method(globalThis, 'fetch', async (url) => {
     upstream.push(new URL(url));
-    return new Response(png, { headers: { 'Content-Type': 'image/png' } });
+    return new Response(
+      new URL(url).pathname.endsWith('.png') ? png : new Uint8Array([26, 0]),
+    );
   });
   const request = install(tomtomProxy());
-  for (const route of [
-    '/traffic/0/0/0.png',
-    '/hybrid/22/1/1.png',
-    '/labels/8/1/1.png',
-  ]) {
+  for (const route of ['/traffic/0/0/0.png', '/traffic/22/1/1.png']) {
     const tile = await request(route);
     assert.equal(tile.status, 200);
     assert.equal(tile.headers['Content-Type'], 'image/png');
@@ -291,16 +294,28 @@ test('TomTom raster routes cover all zooms, keep map and traffic caches separate
     assert.deepEqual(tile.body, png);
     assert.equal((await request(route)).headers['x-tomtom-cache'], 'HIT');
   }
+  const flow = await request('/flow/8/1/1.pbf');
+  assert.equal(flow.status, 200);
+  assert.equal(flow.headers['Content-Type'], 'application/x-protobuf');
+  assert.equal(
+    (await request('/flow/8/1/1.pbf')).headers['x-tomtom-cache'],
+    'HIT',
+  );
   assert.deepEqual(
     upstream.map((url) => url.pathname),
     [
       '/traffic/map/4/tile/flow/relative/0/0/0.png',
-      '/map/1/tile/hybrid/main/22/1/1.png',
-      '/map/1/tile/labels/main/8/1/1.png',
+      '/traffic/map/4/tile/flow/relative/22/1/1.png',
+      '/traffic/map/4/tile/flow/relative/8/1/1.pbf',
     ],
   );
+  assert.deepEqual(
+    upstream.map((url) => url.searchParams.get('thickness')),
+    ['2', '2', null],
+  );
   assert.equal(json(await request('/status')).dailyCount, 3);
-  assert.equal((await request('/hybrid/23/1/1.png')).status, 400);
+  assert.equal((await request('/traffic/23/1/1.png')).status, 400);
+  assert.equal((await request('/traffic/8/1/1.pbf')).status, 400);
   assert.equal((await request('/traffic/0/1/0.png')).status, 400);
   assert.equal((await request('/flow/0/0/0.png')).status, 400);
   now += 120_001;
@@ -309,48 +324,119 @@ test('TomTom raster routes cover all zooms, keep map and traffic caches separate
     'MISS',
   );
   assert.equal(
-    (await request('/hybrid/22/1/1.png')).headers['x-tomtom-cache'],
-    'HIT',
+    (await request('/flow/8/1/1.pbf')).headers['x-tomtom-cache'],
+    'MISS',
   );
   assert.equal(
-    (await request('/labels/8/1/1.png')).headers['x-tomtom-cache'],
-    'HIT',
+    (await request('/traffic/22/1/1.png')).headers['x-tomtom-cache'],
+    'STALE-BUDGET',
   );
   assert.equal((await request('/traffic/8/1/1.png')).status, 429);
 });
 
-test('TomTom vector maps use a separate 24-hour cache, all map zooms, and the shared budget', async (t) => {
-  isolate(t, { TOMTOM_API_KEY: 'fixture-key', TOMTOM_DAILY_TILE_BUDGET: '2' });
-  let now = Date.UTC(2026, 11, 2);
-  t.mock.method(Date, 'now', () => now);
-  const urls = [];
+test('thin traffic tiles do not reuse the old thick raster disk cache', async (t) => {
+  isolate(t, { TOMTOM_API_KEY: 'fixture-key' });
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const diskReads = [];
+  t.mock.method(fsp, 'stat', async (file) => {
+    diskReads.push(file);
+    if (String(file).endsWith('flow-traffic-8-1-1.png'))
+      return { mtimeMs: Date.now() };
+    throw Error('no thin tile cached');
+  });
+  t.mock.method(fsp, 'readFile', async () => png);
+  const upstream = [];
   t.mock.method(globalThis, 'fetch', async (url) => {
-    urls.push(new URL(url));
-    return new Response(new Uint8Array([26, 0]));
+    upstream.push(new URL(url));
+    return new Response(png);
   });
   const request = install(tomtomProxy());
-  assert.equal((await request('/map/22/1/1.pbf')).status, 200);
-  assert.equal(
-    (await request('/map/0/0/0.pbf')).headers['Content-Type'],
-    'application/x-protobuf',
+  const tile = await request('/traffic/8/1/1.png');
+  assert.equal(tile.headers['x-tomtom-cache'], 'MISS');
+  assert.equal(upstream.length, 1);
+  assert.equal(upstream[0].searchParams.get('thickness'), '2');
+  assert.ok(
+    diskReads.every((file) => !String(file).endsWith('flow-traffic-8-1-1.png')),
   );
-  assert.deepEqual(
-    urls.map((url) => url.pathname),
-    ['/map/2/tile/hybrid/22/1/1.pbf', '/map/2/tile/hybrid/0/0/0.pbf'],
-  );
-  assert(urls.every((url) => !url.searchParams.has('tileSize')));
-  assert.equal((await request('/map/23/1/1.pbf')).status, 400);
-  assert.equal((await request('/map/8/1/1.png')).status, 400);
   assert.equal(
-    (await request('/flow/8/1/1.pbf')).status,
-    429,
-    'map tiles spend the existing traffic budget',
-  );
-  now += 120_001;
-  assert.equal(
-    (await request('/map/22/1/1.pbf')).headers['x-tomtom-cache'],
+    (await request('/traffic/8/1/1.png')).headers['x-tomtom-cache'],
     'HIT',
   );
+});
+
+test('retired TomTom map routes return 404 without upstream work or budget consumption in dev and preview', async (t) => {
+  isolate(t, { TOMTOM_API_KEY: 'fixture-key', TOMTOM_DAILY_TILE_BUDGET: '2' });
+  t.mock.method(globalThis, 'fetch', () => {
+    assert.fail('retired map endpoints must not fetch upstream');
+  });
+  for (const hook of ['configureServer', 'configurePreviewServer']) {
+    const request = install(tomtomProxy(), hook);
+    for (const key of ['fixture-key', '']) {
+      process.env.TOMTOM_API_KEY = key;
+      for (const route of [
+        '/map/22/1/1.pbf',
+        '/basic/8/1/1.png',
+        '/hybrid/8/1/1.png',
+        '/labels/8/1/1.png',
+      ]) {
+        const res = await request(route);
+        assert.equal(res.status, 404, `${hook}: ${route}`);
+        assert.deepEqual(json(res), { error: 'not_found' });
+        assert.equal(res.headers['Cache-Control'], 'no-store');
+      }
+      assert.equal(json(await request('/status')).dailyCount, 0);
+    }
+  }
+});
+
+test('TomTom traffic keeps fresh, stale and failed responses out of browser caches', async (t) => {
+  isolate(t, { TOMTOM_API_KEY: 'fixture-key', TOMTOM_DAILY_TILE_BUDGET: '20' });
+  let now = Date.UTC(2026, 11, 2);
+  let failed = false;
+  let calls = 0;
+  t.mock.method(Date, 'now', () => now);
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    calls++;
+    if (failed) throw new Error('fixture upstream outage');
+    return new Response(
+      new URL(url).pathname.endsWith('.png') ? png : new Uint8Array([26, 0]),
+    );
+  });
+  const request = install(tomtomProxy());
+  const routes = ['/flow/8/1/1.pbf', '/traffic/8/1/1.png'];
+  for (const route of routes) {
+    const tile = await request(route);
+    assert.equal(tile.headers['Cache-Control'], 'no-store');
+    assert.equal(tile.headers['x-tomtom-cache'], 'MISS');
+  }
+  for (const route of routes) {
+    const tile = await request(route);
+    assert.equal(tile.headers['Cache-Control'], 'no-store');
+    assert.equal(tile.headers['x-tomtom-cache'], 'HIT');
+  }
+  assert.equal(calls, 2, 'server cache hits do not fetch upstream again');
+  failed = true;
+  now += 120_001;
+  for (const route of routes) {
+    const tile = await request(route);
+    assert.equal(tile.headers['x-tomtom-cache'], 'STALE-ERROR');
+    assert.equal(tile.headers['Cache-Control'], 'no-store');
+  }
+  const failure = await request('/traffic/8/2/2.png');
+  assert.equal(failure.status, 502);
+  assert.equal(failure.headers['Cache-Control'], 'no-store');
+  process.env.TOMTOM_DAILY_TILE_BUDGET = '1';
+  const overBudget = await request(routes[0]);
+  assert.equal(overBudget.headers['x-tomtom-cache'], 'STALE-BUDGET');
+  assert.equal(overBudget.headers['Cache-Control'], 'no-store');
+  assert.equal((await request('/status')).headers['Cache-Control'], 'no-store');
 });
 
 test('traffic middleware answers 502 to an oversized tile without caching it', async (t) => {

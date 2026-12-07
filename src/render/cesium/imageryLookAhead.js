@@ -70,6 +70,7 @@ function baseImageryProvider(viewer) {
     const layer = layers.get(i);
     if (!layer || layer.show === false || layer.alpha === 0) continue;
     const provider = layer.imageryProvider;
+    if (provider?.shows === 'map-overview') continue;
     if (
       typeof provider?.requestImage === 'function' &&
       typeof provider.tilingScheme?.positionToTileXY === 'function'

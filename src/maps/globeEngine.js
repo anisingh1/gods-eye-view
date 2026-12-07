@@ -3,8 +3,9 @@
  * @description The map engine (`engine.js`) over the renderer contract's
  * globe port, for when the renderer's plugin hands the application no map
  * engine of its own (`src/render/applicationHooks.js`). The map stacks'
- * sources become the port's specs: Esri and OSM as `xyz` imagery, Cesium
- * ion's world imagery as `world` imagery, the photoreal stack as the port's
+ * sources become the port's specs: Esri as `xyz` imagery,
+ * MapTiler as canvas imagery,
+ * the photoreal stack as the port's
  * photoreal base, and terrain as `world` terrain (or the ellipsoid where the
  * port has no keyless terrain to offer).
  *
@@ -15,6 +16,7 @@
 import { findFrame, findGlobe, rendererOf } from '../render/rendererOf.js';
 import { ESRI_IMAGERY_CREDIT, ESRI_TILES } from './attribution.js';
 import { KEYLESS_TERRAIN_URL } from './keylessTerrain.js';
+import { maptilerImagerySpec } from './streetMaps.js';
 
 /** Esri World Imagery's deepest level (its tile info lists levels 0–23). */
 const ESRI_MAX_LEVEL = 23;
@@ -24,11 +26,6 @@ const ESRI_MAX_LEVEL = 23;
  */
 const ESRI_MISSING_TILE =
   'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/23/0/0';
-const OSM_MAX_LEVEL = 19;
-const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const OSM_CREDIT = '© OpenStreetMap contributors';
-/** Cesium ion's world imagery assets (`MAP_STACKS`' `style`). */
-const WORLD_STYLES = { 2: 'aerial', 3: 'aerialLabels' };
 
 /** Values this engine released: never used again. */
 const released = new WeakSet();
@@ -36,8 +33,6 @@ const released = new WeakSet();
 const layers = new WeakMap();
 /** Whether each globe port's surface is shown, as last set here. */
 const shownGlobes = new WeakMap();
-
-const credit = (text) => ({ text });
 
 /** Esri's "no imagery here" picture's bytes, once read; null if unread. */
 let esriMissing = null;
@@ -60,16 +55,16 @@ const sameBytes = (a, b) =>
   a.length === b.length && a.every((byte, i) => byte === b[i]);
 
 /**
- * An Esri tile, fetched. Esri's "no imagery here" picture is a missing tile,
- * drawn from its parent, as Cesium's own Esri provider discards it; a
- * refused tile is a failed one, which counts toward the Esri source's
- * fallback to OSM.
+ * Esri's no-imagery picture and absent tiles use parent imagery.
+ * Access and service failures still reach the map source's error handler.
  */
 async function fetchEsriTile({ url, signal }) {
   const [response, missing] = await Promise.all([
     fetch(url, { signal }),
     esriMissingTile(),
   ]);
+  if (response.status === 204 || response.status === 404)
+    return { missing: true };
   if (!response.ok) {
     const error = new Error(`Esri tile answered ${response.status}`);
     error.statusCode = response.status;
@@ -211,36 +206,17 @@ async function loadPhotoreal(
 
 export const globeMapEngine = Object.freeze({
   imagery: Object.freeze({
-    osm: () =>
-      Object.freeze({
-        kind: 'xyz',
-        url: OSM_TILES,
-        tiling: 'webMercator',
-        maxLevel: OSM_MAX_LEVEL,
-        credit: credit(OSM_CREDIT),
-      }),
+    maptiler: maptilerImagerySpec,
     esri: () =>
       Object.freeze({
         kind: 'xyz',
         url: ESRI_TILES,
         tiling: 'webMercator',
         maxLevel: ESRI_MAX_LEVEL,
+        maxConcurrentRequests: 8,
         fetchTile: fetchEsriTile,
         credit: { text: ESRI_IMAGERY_CREDIT, inline: true },
       }),
-    async ion(style, accessToken, { signal } = {}) {
-      const token = String(accessToken || '').trim();
-      if (!token) throw new Error('Ion imagery requires an explicit token');
-      const endpoint = await ionEndpoint(style, token, signal);
-      if (endpoint?.type !== 'IMAGERY' || endpoint.externalType !== 'BING')
-        throw new Error(
-          'Ion world imagery did not return a Bing imagery endpoint',
-        );
-      return Object.freeze({
-        kind: 'world',
-        worldStyle: WORLD_STYLES[style] ?? 'aerial',
-      });
-    },
   }),
   terrain: Object.freeze({
     world: async (accessToken, { signal } = {}) => {
@@ -301,13 +277,21 @@ export const globeMapEngine = Object.freeze({
   addImageryLayer(host, handle, index) {
     const globe = findGlobe(host);
     if (!globe || released.has(handle)) return;
-    handle.layer = globe.imagery.add(handle.spec, index);
+    let at = index;
+    if (handle.spec.overview) {
+      at ??= globe.imagery.list().length;
+      handle.overview = globe.imagery.add(handle.spec.overview, at);
+      at += 1;
+    }
+    handle.layer = globe.imagery.add(handle.spec, at);
     layers.set(handle.spec, handle.layer);
   },
   removeImageryLayer(host, handle) {
     if (layers.get(handle.spec) === handle.layer) layers.delete(handle.spec);
     handle.layer?.remove();
     handle.layer = null;
+    handle.overview?.remove();
+    handle.overview = null;
   },
   applyTerrain(host, result) {
     // Where the renderer draws no terrain, the ellipsoid stays.

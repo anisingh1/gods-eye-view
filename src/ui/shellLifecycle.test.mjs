@@ -55,7 +55,6 @@ function fixture() {
     [
       'left-panel-stack',
       'right-context-rail',
-      'pp-toggles',
       'hud-toggle',
       'hud-layout-select',
     ].map((id) => [id, element()]),
@@ -247,7 +246,29 @@ test('recording leaves the fixed HUD layout alone and revokes retained controls'
   }
 });
 
-test('Context leads the right rail, weather follows Visual, observes and presents chrome', (t) => {
+test('omitting the right rail leaves the left tools in place', () => {
+  const f = fixture();
+  try {
+    f.nodes.delete('right-context-rail');
+    const left = f.nodes.get('left-panel-stack');
+    const street = f.element();
+    street.id = 'street-level-panel';
+    left.children = [street];
+    left.append = (panel) => left.children.push(panel);
+    const owner = new PanelLayoutController({
+      presentPanel() {},
+      readDisplayScrollTop: () => 0,
+    });
+    owner._initRightPanelAdaptiveLayout();
+    assert.deepEqual(left.children, [street]);
+    assert.equal(f.frames.size, 0, 'there is no right-side layout work');
+    owner.destroy();
+  } finally {
+    f.restore();
+  }
+});
+
+test('Context leads and observes the right rail without a Visual panel', (t) => {
   const f = fixture();
   const observed = new Set();
   const previousResizeObserver = globalThis.ResizeObserver;
@@ -274,13 +295,20 @@ test('Context leads the right rail, weather follows Visual, observes and present
       stack.children.splice(index, 0, panel);
     };
     stack.prepend = (panel) => stack.insertBefore(panel, stack.children[0]);
-    for (const id of ['pp-toggles', 'weather-panel', 'global-context-panel']) {
+    for (const id of [
+      'weather-panel',
+      'global-context-panel',
+      'street-level-panel',
+    ]) {
       const panel = f.nodes.get(id) || f.element();
       panel.id = id;
       panel.style = {};
       panel.classList.add('collapsed');
       f.nodes.set(id, panel);
     }
+    const left = f.nodes.get('left-panel-stack');
+    const street = f.nodes.get('street-level-panel');
+    left.children = [street];
     const weather = f.nodes.get('weather-panel');
     stack.children = [weather, f.nodes.get('global-context-panel')];
     const store = usePanelChromeStore(createPinia());
@@ -302,9 +330,15 @@ test('Context leads the right rail, weather follows Visual, observes and present
     owner._initRightPanelAdaptiveLayout();
     assert.deepEqual(
       stack.children.map((panel) => panel.id),
-      ['global-context-panel', 'pp-toggles', 'weather-panel'],
+      ['global-context-panel', 'weather-panel'],
     );
     assert.ok(observed.has(weather));
+    assert.deepEqual(left.children, [street], 'Street Level stays on the left');
+    assert.equal(
+      observed.has(street),
+      false,
+      'the right observer excludes Street Level',
+    );
     // Moving a panel into the rail leaves its state as it was.
     assert.deepEqual(presented, []);
     followPanelState(store, 'weather-panel', weather);

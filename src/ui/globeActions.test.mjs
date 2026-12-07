@@ -1,13 +1,16 @@
-// src/ui/globeActions.test.mjs — the top-center globe actions call their
-// owners through the globe actions store, and a clear under way keeps its
-// button focusable and marks it busy.
+// src/ui/globeActions.test.mjs — the top-right globe actions call their
+// owners through the globe actions store.
 import '../testSupport/registerDom.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp, nextTick } from 'vue';
 import { createPinia } from 'pinia';
 import { useGlobeActionsStore } from './stores/globeActions.js';
+import { useDisplayStore } from './stores/display.js';
 import GlobeActions from './views/panels/GlobeActions.vue';
+import { createChatPlaces } from './chatPlaces.js';
+import { bindRenderer } from '../render/rendererOf.js';
+import { getContextStore } from '../data/contextStore.js';
 
 function mount(t) {
   document.body.replaceChildren();
@@ -25,24 +28,139 @@ function mount(t) {
   const app = createApp(GlobeActions).use(pinia);
   app.mount(document.body.appendChild(document.createElement('div')));
   t.after(() => app.unmount());
-  return { calls, store, token };
+  return { calls, store, token, display: useDisplayStore(pinia) };
 }
 const $ = (id) => document.getElementById(id);
 
-test('the top bar offers Clear Layers, North Up and My Location through their owners', (t) => {
+test('airport search pins enable Clear all drawings and clicking removes their data and Context', async (t) => {
+  const { display } = mount(t);
+  const viewer = {};
+  const pins = new Map();
+  bindRenderer(viewer, {
+    draw: {
+      icons: () => ({
+        clear: () => pins.clear(),
+        upsert: (items) => items.forEach((item) => pins.set(item.id, item)),
+        dispose() {},
+      }),
+    },
+    frame: { requestRender() {} },
+    camera: {
+      pose: () => ({ pitch: -1.2, heading: 0, fovy: 1 }),
+      flyToBounds() {},
+    },
+  });
+  let clearedContext = null;
+  const places = createChatPlaces({
+    viewer,
+    onDrawingChange: (state) => display.publishMapDrawings(state),
+    contextCard: {
+      clear: (layerId) => {
+        clearedContext = layerId;
+      },
+    },
+    input: () => ({ onClick: () => () => {} }),
+  });
+  const token = display.connect({
+    clearMapDrawings: () => places.clearDrawings(),
+  });
+  t.after(() => {
+    places.destroy();
+    display.detach(token);
+  });
+  const button = $('clear-map-drawings');
+  assert.equal(button.disabled, true);
+  places.show({
+    tool: 'search_places',
+    data: {
+      rows: [
+        { id: 'delhi-airport', name: 'Delhi Airport', lat: 28.55, lon: 77.1 },
+        { id: 'safdarjung', name: 'Safdarjung Airport', lat: 28.58, lon: 77.2 },
+      ],
+    },
+  });
+  await nextTick();
+  assert.equal(button.disabled, false);
+  assert.equal(pins.size, 2);
+  button.click();
+  await nextTick();
+  assert.equal(pins.size, 0);
+  assert.equal(clearedContext, 'chat-places');
+  assert.equal(
+    getContextStore().entities.has('chat-places:delhi-airport'),
+    false,
+  );
+  assert.equal(button.disabled, true);
+  const futureItems = new Map([['future-output', {}]]);
+  const future = places.userLayer.register('future-output', {
+    clear: () => futureItems.clear(),
+  });
+  future.publish({ count: futureItems.size });
+  await nextTick();
+  assert.equal(
+    button.disabled,
+    false,
+    'future user-layer content enables the same button',
+  );
+  button.click();
+  await nextTick();
+  assert.equal(futureItems.size, 0);
+  assert.equal(button.disabled, true);
+});
+
+test('the top bar offers map views beside North Up and My Location', (t) => {
   const { calls } = mount(t);
   assert.deepEqual(
     [...document.querySelectorAll('#top-center-actions button')].map(
       (button) => button.id,
     ),
-    ['clear-selected-layers', 'north-up-view', 'my-location-view'],
+    [
+      'map-view-toggle',
+      'clear-map-drawings',
+      'north-up-view',
+      'my-location-view',
+    ],
   );
-  for (const id of ['share-btn', 'tilt-map-view', 'reset-globe-view'])
+  for (const id of [
+    'clear-selected-layers',
+    'share-btn',
+    'tilt-map-view',
+    'reset-globe-view',
+  ])
     assert.equal($(id), null);
-  $('clear-selected-layers').click();
   $('north-up-view').click();
   $('my-location-view').click();
-  assert.deepEqual(calls, ['clear', 'northUp', 'locate']);
+  assert.deepEqual(calls, ['northUp', 'locate']);
+});
+
+test('clear drawings targets its connected map-data owner and surfaces failures', async (t) => {
+  const { calls, display } = mount(t);
+  const button = $('clear-map-drawings');
+  assert.equal(button.disabled, true);
+  display.publishMapDrawings({ count: 2 });
+  const token = display.connect({
+    clearMapDrawings: () => {
+      calls.push('drawings-only');
+      display.publishMapDrawings({ count: 0 });
+    },
+  });
+  await nextTick();
+  button.click();
+  await nextTick();
+  assert.deepEqual(calls, ['drawings-only']);
+  assert.equal(button.disabled, true);
+  display.detach(token);
+  display.publishMapDrawings({ count: 1 });
+  display.connect({
+    clearMapDrawings: () => {
+      throw new Error('Renderer unavailable');
+    },
+  });
+  await nextTick();
+  button.click();
+  await nextTick();
+  assert.match($('map-drawing-error').textContent, /Renderer unavailable/);
+  assert.equal(display.mapDrawings.count, 1);
 });
 
 test('a location request stays focusable, announces progress and ignores repeat clicks', async (t) => {
@@ -95,51 +213,39 @@ test('the compass shows the published camera', async (t) => {
   assert.equal(north.style.getPropertyValue('--camera-heading'), '');
 });
 
-test('a clear under way marks the button busy and keeps it focusable', async (t) => {
+test('clear state follows its owner without restoring the removed button', async (t) => {
   const { store, token } = mount(t);
-  const clear = $('clear-selected-layers');
-  assert.equal(clear.getAttribute('aria-label'), 'Clear selected data layers');
-  assert.equal(clear.hasAttribute('aria-busy'), false);
+  assert.equal(store.clearBusy, null);
   store.publishClearBusy(token, true);
   await nextTick();
-  assert.equal(clear.getAttribute('aria-busy'), 'true');
-  assert.equal(clear.getAttribute('aria-disabled'), 'true');
-  assert.equal(
-    clear.getAttribute('aria-label'),
-    'Clearing selected data layers',
-  );
-  assert.equal(clear.disabled, false);
+  assert.equal(store.clearBusy, true);
+  assert.equal($('clear-selected-layers'), null);
   store.publishClearBusy(token, false);
   await nextTick();
-  assert.equal(clear.getAttribute('aria-busy'), 'false');
-  assert.equal(clear.getAttribute('aria-label'), 'Clear selected data layers');
-  // The button shows the clear of the owner that answers it: a newer one's,
-  // then the older one's again once the newer goes.
+  assert.equal(store.clearBusy, false);
   store.publishClearBusy(token, true);
   const newer = store.connect({ clear() {} });
   await nextTick();
-  assert.equal(clear.hasAttribute('aria-busy'), false);
+  assert.equal(store.clearBusy, null);
   store.publishClearBusy(newer, false);
   await nextTick();
-  assert.equal(clear.getAttribute('aria-busy'), 'false');
+  assert.equal(store.clearBusy, false);
   store.detach(newer);
   await nextTick();
-  assert.equal(clear.getAttribute('aria-busy'), 'true');
-  // A shell disposed mid-clear hands the next one a bar that is not busy.
+  assert.equal(store.clearBusy, true);
   store.detach(token);
   await nextTick();
-  assert.equal(clear.hasAttribute('aria-busy'), false);
-  assert.equal(clear.hasAttribute('aria-disabled'), false);
-  assert.equal(clear.getAttribute('aria-label'), 'Clear selected data layers');
+  assert.equal(store.clearBusy, null);
+  assert.equal($('clear-selected-layers'), null);
 });
 
 test('a detached owner no longer answers', (t) => {
   const { calls, store } = mount(t);
-  const token = store.connect({ clear: () => calls.push('newer clear') });
-  $('clear-selected-layers').click();
+  const token = store.connect({ northUp: () => calls.push('newer northUp') });
+  $('north-up-view').click();
   store.detach(token);
-  $('clear-selected-layers').click();
-  assert.deepEqual(calls, ['newer clear', 'clear']);
+  $('north-up-view').click();
+  assert.deepEqual(calls, ['newer northUp', 'northUp']);
 });
 
 test('the same camera state again changes nothing', () => {

@@ -529,9 +529,7 @@ export function createLibraryTileLayer(
     }
   }
   const baseLegend =
-    entry.source.encoding === 'terrarium'
-      ? reliefLegend()
-      : colorByLegend(entry.display);
+    entry.source.encoding === 'terrarium' ? [] : colorByLegend(entry.display);
   const legend = outlineMode
     ? [...baseLegend, { label: t('Coverage outline'), color: OUTLINE_COLOR }]
     : baseLegend;
@@ -654,8 +652,18 @@ export function createLibraryTileLayer(
     },
     /** The manifest's declared coverage (the world when global). */
     getExtent: () => extent,
-    getRowControls: () =>
-      libraryRowControls(() => extent, onZoom, onRemove, legend),
+    getRowControls: () => ({
+      ...libraryRowControls(() => extent, onZoom, onRemove, legend),
+      ...(entry.source.encoding === 'terrarium'
+        ? {
+            mapLegend: {
+              kind: 'elevation',
+              title: entry.title,
+              stops: reliefLegend(),
+            },
+          }
+        : {}),
+    }),
     /** QA/test view of where the drape lives. */
     getDiagnostics() {
       return {

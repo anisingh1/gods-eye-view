@@ -8,7 +8,6 @@ import { factFigure, factLabel, factValue, sayWords, useEntityCardStore } from '
 import { contextAgeText } from '../../contextTime.js';
 import { contextNeedle, contextSearchText, matchesContextSearch } from '../../contextSearch.js';
 import { shownLayerName } from '../../layerNames.js';
-import { reportingProviderCredit } from '../../../layers/wildlifeSightings/photoText.js';
 import UiButton from '../../kit/UiButton.vue';
 import UiCloseButton from '../../kit/UiCloseButton.vue';
 import UiIcon from '../../kit/UiIcon.vue';
@@ -20,7 +19,6 @@ const shownTitle = computed(() => sayWords(card.value?.titleWords, card.value?.t
 const position = computed(() => {
   const current = card.value;
   if (locationWithheld.value || !Number.isFinite(current?.lat) || !Number.isFinite(current?.lon)) return '';
-  if (current.obscured) return t('Location obscured to a 0.2° cell');
   const text = formatCoordinatePair(current.lat, current.lon);
   return approximatePosition(current) ? `${text} (${t('approximate')})` : text;
 });
@@ -46,8 +44,11 @@ const gridFacts = computed(() => {
   return facts.filter((fact) => !shown.has(fact.field) && !(card.value.operator && fact.field === 'operator'));
 });
 const source = computed(() => { void tick.value; return store.sourceOf(card.value); });
+const airportActivity = computed(() => {
+  const activity = card.value?.transportContext?.sources?.cirium;
+  return activity?.status === 'ok' ? activity : null;
+});
 const ageText = computed(() => { void tick.value; const age = card.value?.observedAgeMs; return Number.isFinite(age) ? t('updated {age}', { age: contextAgeText(age) }) : ''; });
-const acartiaCredit = computed(() => reportingProviderCredit(card.value?.acartiaProvider));
 const failedPhoto = ref('');
 const photo = computed(() => {
   const found = card.value?.photo;
@@ -98,6 +99,18 @@ watch(() => card.value?.key, async (key, previous) => {
       </header>
       <div class="entity-card__meta"><span v-if="status" class="entity-card__status" :class="`entity-card__status--${status.tone}`">{{ status.text }}</span><span v-if="position" class="entity-card__where">{{ position }}</span></div>
       <p v-if="card.description" class="entity-card__description">{{ card.description }}</p>
+      <details v-if="airportActivity" class="entity-card__description">
+        <summary>{{ t('Operating airlines') }} ({{ airportActivity.carriers.length }})</summary>
+        <ul>
+          <li v-for="airline in airportActivity.carriers" :key="airline.code">{{ airline.name }} ({{ airline.code }})</li>
+        </ul>
+      </details>
+      <details v-if="airportActivity" class="entity-card__description">
+        <summary>{{ t('Destinations') }} ({{ airportActivity.destinations.length }})</summary>
+        <ul>
+          <li v-for="destination in airportActivity.destinations" :key="destination.code">{{ destination.name || destination.code }} ({{ destination.code }})</li>
+        </ul>
+      </details>
       <div v-if="card.warnings?.length" class="entity-card__warning" role="alert"><UiIcon name="warning" :size="null" /><span>{{ card.warnings.map((warning, index) => sayWords(card.warningWords?.[index], warning)).join(' · ') }}</span></div>
       <div v-if="photo && tiles.length && !contextNeedle" class="entity-card__tiles" :style="{ gridTemplateColumns: `repeat(${tiles.length}, minmax(0, 1fr))` }">
         <div v-for="fact in tiles" :key="fact.field" class="entity-card__tile"><span>{{ factLabel(fact) }}</span><strong>{{ factFigure(fact).number }}<small v-if="factFigure(fact).unit">{{ factFigure(fact).unit }}</small></strong></div>
@@ -107,12 +120,6 @@ watch(() => card.value?.key, async (key, previous) => {
         <h4>{{ contextNeedle ? t('Matching details') : t('Details') }}</h4>
         <dl class="entity-card__facts"><div v-for="fact in gridFacts" :key="fact.field" class="entity-card__fact" :class="{ 'entity-card__fact--wide': String(factValue(fact) ?? '').length > 18 }"><dt>{{ factLabel(fact) }}</dt><dd>{{ factValue(fact) }}</dd></div></dl>
       </section>
-      <p v-if="acartiaCredit" class="entity-card__source">{{ acartiaCredit }} · {{ t('CC BY 4.0') }}</p>
-      <div v-if="acartiaCredit || card.observationHref || card.wildlifeViewingGuidance" class="entity-card__attribution-links">
-        <a v-if="acartiaCredit" href="https://acartia.io/" target="_blank" rel="noopener noreferrer">{{ t('Acartia') }} ↗</a>
-        <a v-if="card.observationHref" :href="card.observationHref" target="_blank" rel="noopener noreferrer">{{ t('iNaturalist') }} ↗</a>
-        <a v-if="card.wildlifeViewingGuidance" href="https://www.bewhalewise.org" target="_blank" rel="noopener noreferrer">{{ t('Be Whale Wise') }} ↗</a>
-      </div>
       <div v-if="card.links.length" class="entity-card__links"><a v-for="link in card.links" :key="link.kind" :href="link.href" target="_blank" rel="noopener noreferrer">{{ t(link.label) }} ↗</a></div>
       <div class="entity-card__actions">
         <div class="entity-card__action-row"><UiButton class="entity-card__action" @click="store.flyTo()"><UiIcon name="my_location" :size="null" />{{ t('Fly to') }}</UiButton></div>

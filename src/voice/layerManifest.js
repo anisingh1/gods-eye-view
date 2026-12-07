@@ -27,18 +27,7 @@ const layers = [
     context: false,
     noQuery: 'published third-party intel placemarks; not analyst records',
   },
-  {
-    id: 'sea-marks',
-    aliases: ['seamarks', 'nautical charts', 'buoys', 'openseamap'],
-    context: false,
-    noQuery: 'raster tile overlay; no countable records',
-  },
-  {
-    id: 'ski-pistes',
-    aliases: ['ski slopes', 'ski runs', 'snow map', 'opensnowmap'],
-    context: false,
-    noQuery: 'raster tile overlay; no countable records',
-  },
+
   {
     id: 'earthquakes',
     aliases: ['quakes', 'seismic'],
@@ -139,33 +128,8 @@ const layers = [
     id: 'air-quality',
     aliases: ['air quality', 'aqhi', 'smog', 'air pollution'],
     context: false,
-    query: {
-      fields: {
-        value: ['n'],
-        units: ['t'],
-        parameter: ['t'],
-        averagingMinutes: ['n', 'min'],
-        kind: ['t'],
-        note: ['t'],
-        pm25: ['n', 'µg/m³'],
-        pm10: ['n', 'µg/m³'],
-        o3: ['n', 'µg/m³'],
-        no2: ['n', 'µg/m³'],
-        so2: ['n', 'µg/m³'],
-        co: ['n', 'mg/m³'],
-        band: ['t'],
-        scale: ['t'],
-        provider: ['t'],
-        name: ['t'],
-        zone: ['t'],
-        observedMs: ['ms'],
-      },
-      viewportLoaded: true,
-      // A region or area count outside the view holds only what is loaded.
-      viewportAreas: true,
-      viewportNote: 'air-quality loads OpenAQ stations by viewport',
-      timeField: 'observedMs',
-    },
+    noQuery:
+      'CAMS forecast raster; sample with read_data_source, not counted stations',
   },
   {
     id: 'traffic',
@@ -238,12 +202,7 @@ const layers = [
     context: false,
     noQuery: 'use annotate_map type=route',
   },
-  {
-    id: 'military-installations',
-    aliases: ['military bases', 'bases', 'installations'],
-    context: true,
-    query: { fields: { name: ['t'], class: ['t'], kind: ['t'] } },
-  },
+
   {
     id: 'local-datacenters',
     aliases: ['datacenters', 'data centers', 'data centres'],
@@ -252,25 +211,7 @@ const layers = [
       fields: { name: ['t'], operator: ['t'], capacity: ['t'] },
     },
   },
-  {
-    id: 'local-dams',
-    aliases: ['dams'],
-    context: true,
-    query: {
-      fields: {
-        name: ['t'],
-        operator: ['t'],
-        river: ['t'],
-        output: ['t'],
-      },
-    },
-  },
-  {
-    id: 'telegeography-submarine-cables',
-    aliases: ['submarine cables', 'undersea cables', 'cables', 'telegeography'],
-    context: false,
-    noQuery: 'cable routes; listed in Context, not counted',
-  },
+
   {
     // Results of the last osm_query ("hospitals in Kathmandu").
     id: 'osm-places',
@@ -292,20 +233,14 @@ const layers = [
 
 /**
  * Catalog layers deliberately outside voice, with the reason. The Bhote Koshi
- * pair belong to a scripted scene and are driven by `control_scene`.
+ * pair are internal event visualizations; their evidence is queryable via MCP.
  */
 export const VOICE_OFF_LAYERS = Object.freeze({
-  'bhote-koshi-2026': 'scene-driven event layer (control_scene)',
-  'bhote-koshi-locator': 'scene-driven event layer (control_scene)',
-  // The Realtime prompt is at its 55,500-character budget; voice toggle and
-  // query for this layer wait until there is room.
-  'drone-airspace':
-    'informational airspace layer; no room in the prompt budget',
-  // Same budget: a historical wreck archive waits for room too.
+  'bhote-koshi-2026': 'internal event visualization; query evidence via MCP',
+  'bhote-koshi-locator': 'internal event locator; query evidence via MCP',
+  // A historical wreck archive waits for room in the Realtime prompt budget.
   shipwrecks: 'historical shipwreck archive; no room in the prompt budget',
   news: 'browsed in the News panel; voice tools are a later step',
-  'wildlife-sightings':
-    'community observation layer; no room in the prompt budget',
   rail: 'train layer; no room in the prompt budget, and "trains" still names transit',
 });
 

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStandaloneLayerSources } from './layerSources.js';
 
-test('traffic and installations own separate local OpenFreeMap lifetimes', () => {
+test('traffic retains its local OpenFreeMap lifetime without an installation source', () => {
   const mapTiles = [];
   const mapTileOptions = [];
   const sources = createStandaloneLayerSources(
@@ -27,25 +27,16 @@ test('traffic and installations own separate local OpenFreeMap lifetimes', () =>
     },
   );
 
-  assert.equal(mapTiles.length, 2);
-  assert.notEqual(mapTiles[0], mapTiles[1]);
+  assert.equal(mapTiles.length, 1);
+  assert.equal(sources.installations, undefined);
   const decoded = { roads: ['road'], military: ['site'] };
   assert.deepEqual(mapTileOptions[0].selectDecoded(decoded), {
     roads: ['road'],
   });
-  assert.deepEqual(mapTileOptions[1].selectDecoded(decoded), {
-    military: ['site'],
-  });
   sources.traffic.resetFlowTileCache();
   assert.deepEqual(
     mapTiles.map((source) => source.clears),
-    [1, 0],
-    'traffic reset cannot clear installation work',
-  );
-  sources.installations.destroy();
-  assert.deepEqual(
-    mapTiles.map((source) => source.clears),
-    [1, 1],
-    'installation destroy cannot clear traffic work',
+    [1],
+    'traffic reset still clears its own cache',
   );
 });

@@ -1,12 +1,9 @@
 /**
- * Body classes that mean "another surface owns the screen": scene
- * playback and recording. First run yields to them and the phone
+ * Body classes that mean "another surface owns the screen".
+ * First run yields to them and the phone
  * shell closes its sheets for them.
  */
-export const EXCLUSIVE_SURFACE_CLASSES = Object.freeze([
-  'scene-playback-mode',
-  'recording-mode',
-]);
+export const EXCLUSIVE_SURFACE_CLASSES = Object.freeze(['recording-mode']);
 
 /**
  * Is some other surface currently claiming the screen?

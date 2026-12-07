@@ -35,7 +35,7 @@ test("Canada's retired AQHI has no credit: no layer reads ECCC data", () => {
   );
 });
 
-test('OpenStreetMap has one generic data credit with separate tile and names distributors', () => {
+test('OpenStreetMap has one generic data credit with a separate tile distributor', () => {
   const osm = DATA_CREDITS.filter((entry) =>
     entry.html.includes('openstreetmap.org/copyright'),
   );
@@ -47,10 +47,8 @@ test('OpenStreetMap has one generic data credit with separate tile and names dis
     DATA_CREDITS.find((entry) => entry.key === 'openfreemap').html,
     /Vector tiles:/,
   );
-  assert.match(
-    DATA_CREDITS.find((entry) => entry.key === 'overture-military-names').html,
-    /Overture Maps Foundation/,
-  );
+  for (const key of ['overture-military-names', 'telegeography', 'dams'])
+    assert.ok(!DATA_CREDITS.some((entry) => entry.key === key));
 });
 
 test('the Data attribution list holds the OpenStreetMap and OpenMapTiles credits, never on the map line', () => {
@@ -220,12 +218,4 @@ test('the always-on rail credit names live feeds only, never timetables', () => 
   assert.ok(rail);
   assert.match(rail.html, /realtime feeds/);
   assert.doesNotMatch(rail.html, /timetable|placed from/i);
-});
-
-test('the OpenAQ credit says where each station names its network and licence', () => {
-  const credit = DATA_CREDITS.find((entry) => entry.key === 'openaq');
-  assert.match(
-    credit.html,
-    /The originating network and its licence are named in each station’s details\.$/,
-  );
 });

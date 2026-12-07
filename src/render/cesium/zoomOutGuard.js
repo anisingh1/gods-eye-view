@@ -31,11 +31,19 @@ const INPUT_BINDINGS = Object.values(Cesium.CameraEventType).flatMap((type) =>
  * The shallowest pitch (radians, negative is down) that still keeps the Earth
  * framed from height `h`, or null where tilted views are left alone.
  * The limb sits acos(R / (R + h)) below the local horizontal.
+ * Approach nadir at the active zoom ceiling, including viewport-based limits.
  */
-export function maxPitchForHeight(h) {
+export function maxPitchForHeight(
+  h,
+  maximumZoomDistance = MAXIMUM_ZOOM_DISTANCE_M,
+) {
   if (!(h >= PITCH_CLAMP_MIN_HEIGHT_M)) return null;
   const limb = Math.acos(EARTH_RADIUS_M / (EARTH_RADIUS_M + h));
-  return -Math.min(limb + LIMB_MARGIN_RAD, Cesium.Math.PI_OVER_TWO);
+  const centered = Cesium.Math.PI_OVER_TWO * (h / maximumZoomDistance);
+  return -Math.min(
+    Math.max(limb + LIMB_MARGIN_RAD, centered),
+    Cesium.Math.PI_OVER_TWO,
+  );
 }
 
 function matchesZoomBinding(bindings, type, modifier) {
@@ -186,7 +194,10 @@ export function installZoomOutGuard(
           settling = false;
         if (!settling) return;
       }
-      const maxPitch = maxPitchForHeight(height);
+      const maxPitch = maxPitchForHeight(
+        height,
+        controller.maximumZoomDistance,
+      );
       if (maxPitch === null || !(camera.pitch > maxPitch)) {
         settling = false;
       } else {

@@ -158,11 +158,6 @@ test('the default theme geometry change leaves the base gutters alone', () => {
     );
     assert.match(base?.body || '', /padding:\s*14px 16px 12px/, surface);
   }
-  const display = rules.find(
-    ({ selector }) =>
-      selector === '#pp-toggles > .pp-header-row .pp-collapse-btn',
-  );
-  assert.match(display?.body || '', /font-size:\s*12px/);
 });
 
 test('Data Layers and Context share the 14px side gutters', () => {
@@ -199,7 +194,9 @@ test('launcher compaction and header colour stay on the rail panels themselves',
     ({ selector }) =>
       /\.collapsed > \[class\$='-panel-inner'\] > \.panel-header/.test(
         selector,
-      ) && !selector.startsWith('html:'),
+      ) &&
+      !selector.startsWith('html:') &&
+      !selector.includes(':hover'),
   );
   assert.equal(compact.length, 3);
   for (const { selector } of compact) {
@@ -209,10 +206,6 @@ test('launcher compaction and header colour stay on the rail panels themselves',
     assert.match(
       selector,
       /#right-context-rail\) > \.panel-collapsible\.collapsed > \[class\$='-panel-inner'\] > \.panel-header/,
-    );
-    assert.match(
-      selector,
-      /#right-context-rail\) > #pp-toggles\.collapsed > \.pp-header-row/,
     );
   }
   const colour = railRules.find(({ body }) =>

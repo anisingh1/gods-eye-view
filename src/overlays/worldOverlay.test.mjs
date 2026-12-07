@@ -1,5 +1,5 @@
 import { bindOverlayPorts } from '../testSupport/fakeOverlayPorts.mjs';
-import { createNamedMarkers } from '../layers/installations/namedMarkers.js';
+
 import { bindFakeCesiumScene } from '../testSupport/fakeCesiumScene.mjs';
 import { renderApplicationHtml } from '../testSupport/applicationHtml.mjs';
 import { readStylesheet } from '../testSupport/readStylesheet.mjs';
@@ -14,15 +14,74 @@ import {
 } from '../celestialRing.js';
 
 import { combinedOverlayAlpha } from './worldOverlayDraw.js';
-import {
-  buildWildlifeLabelEntry,
-  buildWildlifeThumbnailEntry,
-  buildWildlifeSelectedLabel,
-  WILDLIFE_OVERLAY_SOURCE_ID,
-  WILDLIFE_OVERLAY_SOURCE_OPTIONS,
-  WILDLIFE_LABEL_SOURCE_ID,
-  WILDLIFE_LABEL_SOURCE_OPTIONS,
-} from '../layers/wildlifeSightings/cards.js';
+import { THUMBNAIL_STYLE } from './worldOverlayTokens.js';
+
+const TEST_CARD_SOURCE_ID = 'test-photo-cards';
+const TEST_LABEL_SOURCE_ID = 'test-ambient-labels';
+const TEST_CARD_SOURCE_OPTIONS = {
+  cohortLimit: 24,
+  collisionCapacity: 24,
+  moving: false,
+};
+const TEST_LABEL_SOURCE_OPTIONS = {
+  cohortLimit: 150,
+  collisionCapacity: 150,
+  moving: false,
+};
+
+function buildTestLabel(row) {
+  if (!row.commonName) return null;
+  return {
+    id: `label:${row.stableId}`,
+    variant: 'label',
+    title: row.commonName.toUpperCase(),
+    priority: row.priority ?? 0,
+    collisionGroup: 'ambient-label',
+    yieldToCollisionGroup: 'ambient-card',
+    stateless: true,
+    paintLane: 'ambient-label',
+    gapPx: 15,
+    verticalOnly: true,
+    placement: 'above',
+  };
+}
+
+function buildTestThumbnail(row, image) {
+  return {
+    id: `photo:${row.stableId}`,
+    variant: 'thumbnail',
+    title: row.commonName,
+    image,
+    requireImage: true,
+    collisionGroup: 'ambient-card',
+    verticalOnly: true,
+    gapPx: 15,
+    thumbnailPadX: THUMBNAIL_STYLE.padding,
+    thumbnailPadTop: THUMBNAIL_STYLE.padding,
+    thumbnailPadBottom: THUMBNAIL_STYLE.padding,
+    thumbnailTitleGap: 2,
+    thumbnailTitleHeight: THUMBNAIL_STYLE.titleHeight,
+    thumbnailTitleChars: THUMBNAIL_STYLE.titleChars,
+    thumbnailTitleFont: THUMBNAIL_STYLE.titleFont,
+    thumbnailTitleWordBoundary: true,
+    thumbnailFixedWidth: true,
+    thumbnailFit: 'contain',
+    thumbnailWidth: 96,
+    thumbnailHeight: 72,
+    minAnchorSeparationPx: 112,
+    priority: row.priority ?? 0,
+  };
+}
+
+function buildTestSelectedLabel(row) {
+  return {
+    ...buildTestLabel(row),
+    selected: true,
+    protected: true,
+    paintLane: 'selected',
+    priority: Number.MAX_SAFE_INTEGER,
+  };
+}
 import {
   AMBIENT_CARD_COLLISION_CAPACITY,
   WORLD_OVERLAY_OCCLUDER_SELECTORS,
@@ -1182,7 +1241,7 @@ test('genuine chrome changes still invalidate: add, remove, and own-attribute fl
   const env = installMockEnvironment({
     occluders: [
       {
-        id: 'pp-toggles',
+        id: 'command-dock',
         rect: { left: 300, top: 40, width: 60, height: 200 },
       },
     ],
@@ -1197,7 +1256,7 @@ test('genuine chrome changes still invalidate: add, remove, and own-attribute fl
   observer.callback([
     {
       type: 'attributes',
-      target: env.document.getElementById('pp-toggles'),
+      target: env.document.getElementById('command-dock'),
       attributeName: 'class',
     },
   ]);
@@ -2043,7 +2102,10 @@ test('UI exclusions ignore chrome the user cannot see', () => {
         rect: { left: 0, top: 0, width: 400, height: 300 },
         style: { visibility: 'hidden' },
       },
-      { id: 'pp-toggles', rect: { left: 0, top: 0, width: 0, height: 0 } },
+      {
+        id: 'gev-voice-control',
+        rect: { left: 0, top: 0, width: 0, height: 0 },
+      },
     ],
   });
   initWorldOverlay(env.viewer);
@@ -2305,7 +2367,7 @@ test('bounded per-source cohorts feed the domain arbiter without universal selec
   env.cleanup();
 });
 
-test('wildlife common names use the host ambient collision domain and never paint overlapping labels', (t) => {
+test('ambient names use the host ambient collision domain and never paint overlapping labels', (t) => {
   const env = installMockEnvironment({ width: 1000, height: 600, dpr: 1 });
   t.after(() => env.cleanup());
   initWorldOverlay(env.viewer);
@@ -2316,10 +2378,9 @@ test('wildlife common names use the host ambient collision domain and never pain
     ['unknown', null, position()],
   ]
     .map(([stableId, commonName, anchor]) => {
-      const entry = buildWildlifeLabelEntry({
+      const entry = buildTestLabel({
         stableId,
         commonName,
-        iconic: 'Aves',
       });
       return (
         entry && {
@@ -2336,16 +2397,12 @@ test('wildlife common names use the host ambient collision domain and never pain
     3,
     'unidentified icons never enter the overlay host',
   );
-  setOverlayEntries(
-    WILDLIFE_LABEL_SOURCE_ID,
-    entries,
-    WILDLIFE_LABEL_SOURCE_OPTIONS,
-  );
+  setOverlayEntries(TEST_LABEL_SOURCE_ID, entries, TEST_LABEL_SOURCE_OPTIONS);
   env.postRender.raise();
   env.advanceTime(200);
   env.postRender.raise();
   const rects = entries
-    .map((entry) => getOverlayPaintRect(WILDLIFE_LABEL_SOURCE_ID, entry.id))
+    .map((entry) => getOverlayPaintRect(TEST_LABEL_SOURCE_ID, entry.id))
     .filter(Boolean);
   assert.ok(
     rects.length >= 2 && rects.length <= 3,
@@ -2367,27 +2424,17 @@ test('wildlife common names use the host ambient collision domain and never pain
   }
 });
 
-const CITY_NOW = Date.parse('2026-11-04T18:00:00Z');
-function citySighting(id, overrides = {}) {
+function cityItem(id, overrides = {}) {
   return {
     stableId: id,
-    commonName: `Synthetic city species ${id}`,
-    iconic: 'Aves',
-    observedAt: CITY_NOW - 60_000,
-    quality: 'research',
-    favesCount: 1,
-    photo: {
-      square:
-        'https://inaturalist-open-data.s3.amazonaws.com/photos/1/square.jpg',
-      licence: 'cc-by',
-      attribution: 'Synthetic Photographer',
-    },
+    commonName: `Synthetic city item ${id}`,
+    priority: 1,
     ...overrides,
   };
 }
 function cityLabel(row, x, y, width = 1000, height = 600) {
   return {
-    ...buildWildlifeLabelEntry(row, { nowMs: CITY_NOW }),
+    ...buildTestLabel(row),
     position: positionAtScreen(x, y, width, height),
     horizonCull: false,
     edgeFade: 'none',
@@ -2402,7 +2449,7 @@ function cityCard(
   image = { width: 75, height: 75 },
 ) {
   return {
-    ...buildWildlifeThumbnailEntry(row, CITY_NOW, { image }),
+    ...buildTestThumbnail(row, image),
     position: positionAtScreen(x, y, width, height),
     horizonCull: false,
     edgeFade: 'none',
@@ -2435,44 +2482,35 @@ test('close-range dense city labels and photo cards never overlap, including fra
   initWorldOverlay(env.viewer);
   const labels = Array.from({ length: 150 }, (_, i) =>
     cityLabel(
-      citySighting(`city:${i}`, { favesCount: 150 - i }),
+      cityItem(`city:${i}`, { priority: 150 - i }),
       65 + (i % 30) * 28,
       150 + Math.floor(i / 30) * 62,
     ),
   );
   const cards = Array.from({ length: 8 }, (_, i) =>
     cityCard(
-      citySighting(`photo:${i}`),
+      cityItem(`photo:${i}`),
       140 + (i % 4) * 210,
       180 + Math.floor(i / 4) * 240,
     ),
   );
   const all = [
-    ...labels.map((e) => [WILDLIFE_LABEL_SOURCE_ID, e]),
-    ...cards.map((e) => [WILDLIFE_OVERLAY_SOURCE_ID, e]),
+    ...labels.map((e) => [TEST_LABEL_SOURCE_ID, e]),
+    ...cards.map((e) => [TEST_CARD_SOURCE_ID, e]),
   ];
-  setOverlayEntries(
-    WILDLIFE_LABEL_SOURCE_ID,
-    labels,
-    WILDLIFE_LABEL_SOURCE_OPTIONS,
-  );
-  setOverlayEntries(
-    WILDLIFE_OVERLAY_SOURCE_ID,
-    cards,
-    WILDLIFE_OVERLAY_SOURCE_OPTIONS,
-  );
+  setOverlayEntries(TEST_LABEL_SOURCE_ID, labels, TEST_LABEL_SOURCE_OPTIONS);
+  setOverlayEntries(TEST_CARD_SOURCE_ID, cards, TEST_CARD_SOURCE_OPTIONS);
   for (const ms of [0, 75, 125]) {
     env.advanceTime(ms);
     env.postRender.raise();
     assertDisjointPaint(all);
   }
   assert.equal(
-    cards.filter((e) => getOverlayPaintRect(WILDLIFE_OVERLAY_SOURCE_ID, e.id))
-      .length,
+    cards.filter((e) => getOverlayPaintRect(TEST_CARD_SOURCE_ID, e.id)).length,
     8,
   );
   const placedLabels = labels.filter((e) =>
-    getOverlayPaintRect(WILDLIFE_LABEL_SOURCE_ID, e.id),
+    getOverlayPaintRect(TEST_LABEL_SOURCE_ID, e.id),
   );
   assert.ok(
     placedLabels.length > 5 && placedLabels.length < labels.length,
@@ -2494,30 +2532,24 @@ test('labels yield immediately to photo cards, then compete by ambientScore with
   const env = installMockEnvironment({ width: 400, height: 350, dpr: 1 });
   t.after(() => env.cleanup());
   initWorldOverlay(env.viewer);
-  const low = cityLabel(citySighting('low'), 200, 210, 400, 350);
+  const low = cityLabel(cityItem('low'), 200, 210, 400, 350);
   const high = cityLabel(
-    citySighting('high', { favesCount: 1000 }),
+    cityItem('high', { priority: 1000 }),
     200,
     210,
     400,
     350,
   );
-  const card = cityCard(
-    citySighting('card', { quality: 'needs_id' }),
-    200,
-    210,
-    400,
-    350,
-  );
+  const card = cityCard(cityItem('card'), 200, 210, 400, 350);
   const all = [
-    [WILDLIFE_LABEL_SOURCE_ID, low],
-    [WILDLIFE_LABEL_SOURCE_ID, high],
-    [WILDLIFE_OVERLAY_SOURCE_ID, card],
+    [TEST_LABEL_SOURCE_ID, low],
+    [TEST_LABEL_SOURCE_ID, high],
+    [TEST_CARD_SOURCE_ID, card],
   ];
   setOverlayEntries(
-    WILDLIFE_LABEL_SOURCE_ID,
+    TEST_LABEL_SOURCE_ID,
     [low, high],
-    WILDLIFE_LABEL_SOURCE_OPTIONS,
+    TEST_LABEL_SOURCE_OPTIONS,
   );
   env.postRender.raise();
   env.advanceTime(200);
@@ -2527,64 +2559,56 @@ test('labels yield immediately to photo cards, then compete by ambientScore with
     2,
     'both label slots are initially free',
   );
-  setOverlayEntries(
-    WILDLIFE_OVERLAY_SOURCE_ID,
-    [card],
-    WILDLIFE_OVERLAY_SOURCE_OPTIONS,
-  );
+  setOverlayEntries(TEST_CARD_SOURCE_ID, [card], TEST_CARD_SOURCE_OPTIONS);
   env.postRender.raise();
   for (const ms of [1, 74, 125]) {
     env.advanceTime(ms);
     env.postRender.raise();
     assertDisjointPaint(all);
-    assert.ok(getOverlayPaintRect(WILDLIFE_OVERLAY_SOURCE_ID, card.id));
-    assert.ok(getOverlayPaintRect(WILDLIFE_LABEL_SOURCE_ID, high.id));
-    assert.equal(getOverlayPaintRect(WILDLIFE_LABEL_SOURCE_ID, low.id), null);
+    assert.ok(getOverlayPaintRect(TEST_CARD_SOURCE_ID, card.id));
+    assert.ok(getOverlayPaintRect(TEST_LABEL_SOURCE_ID, high.id));
+    assert.equal(getOverlayPaintRect(TEST_LABEL_SOURCE_ID, low.id), null);
   }
   const before = {
-    ...getOverlayPaintRect(WILDLIFE_OVERLAY_SOURCE_ID, card.id),
+    ...getOverlayPaintRect(TEST_CARD_SOURCE_ID, card.id),
   };
   const promoted = cityLabel(
-    citySighting('low', { favesCount: 1_000_000 }),
+    cityItem('low', { priority: 1_000_000 }),
     200,
     210,
     400,
     350,
   );
   setOverlayEntries(
-    WILDLIFE_LABEL_SOURCE_ID,
+    TEST_LABEL_SOURCE_ID,
     [promoted, high],
-    WILDLIFE_LABEL_SOURCE_OPTIONS,
+    TEST_LABEL_SOURCE_OPTIONS,
   );
   env.postRender.raise();
   assertDisjointPaint(all);
-  assert.ok(getOverlayPaintRect(WILDLIFE_LABEL_SOURCE_ID, low.id));
-  assert.equal(getOverlayPaintRect(WILDLIFE_LABEL_SOURCE_ID, high.id), null);
-  const after = getOverlayPaintRect(WILDLIFE_OVERLAY_SOURCE_ID, card.id);
+  assert.ok(getOverlayPaintRect(TEST_LABEL_SOURCE_ID, low.id));
+  assert.equal(getOverlayPaintRect(TEST_LABEL_SOURCE_ID, high.id), null);
+  const after = getOverlayPaintRect(TEST_CARD_SOURCE_ID, card.id);
   assert.deepEqual(
     [after.x, after.y, after.w, after.h],
     [before.x, before.y, before.w, before.h],
     'the card retains its sticky placement',
   );
   const selected = {
-    ...buildWildlifeSelectedLabel(citySighting('selected')),
+    ...buildTestSelectedLabel(cityItem('selected')),
     position: card.position,
     horizonCull: false,
     edgeFade: 'none',
   };
-  setOverlayEntries('wildlife-sightings-selected', [selected]);
+  setOverlayEntries('test-selected-label', [selected]);
   env.postRender.raise();
-  assertDisjointPaint([...all, ['wildlife-sightings-selected', selected]]);
+  assertDisjointPaint([...all, ['test-selected-label', selected]]);
   // Exit fades still occupy space; labels must wait until the card is gone.
-  setOverlayEntries(
-    WILDLIFE_OVERLAY_SOURCE_ID,
-    [],
-    WILDLIFE_OVERLAY_SOURCE_OPTIONS,
-  );
+  setOverlayEntries(TEST_CARD_SOURCE_ID, [], TEST_CARD_SOURCE_OPTIONS);
   for (const ms of [1, 149, 151]) {
     env.advanceTime(ms);
     env.postRender.raise();
-    assertDisjointPaint([...all, ['wildlife-sightings-selected', selected]]);
+    assertDisjointPaint([...all, ['test-selected-label', selected]]);
   }
 });
 
@@ -2594,31 +2618,31 @@ test('photo visibility reports only painted membership changes, ignoring loading
   initWorldOverlay(env.viewer);
   const changes = [];
   const options = {
-    ...WILDLIFE_OVERLAY_SOURCE_OPTIONS,
+    ...TEST_CARD_SOURCE_OPTIONS,
     onVisibilityChange: (ids) => changes.push([...ids]),
   };
-  const r = citySighting('anchor');
+  const r = cityItem('anchor');
   setOverlayEntries(
-    WILDLIFE_OVERLAY_SOURCE_ID,
+    TEST_CARD_SOURCE_ID,
     [cityCard(r, 200, 210, 400, 350, null)],
     options,
   );
   env.postRender.raise();
   assert.deepEqual(changes, []);
   setOverlayEntries(
-    WILDLIFE_OVERLAY_SOURCE_ID,
+    TEST_CARD_SOURCE_ID,
     [cityCard(r, 200, 210, 400, 350)],
     options,
   );
   env.postRender.raise();
   env.advanceTime(200);
   env.postRender.raise();
-  assert.deepEqual(changes, [['sighting:anchor']]);
+  assert.deepEqual(changes, [['photo:anchor']]);
   for (let i = 0; i < 10; i++) env.postRender.raise();
   assert.equal(changes.length, 1, 'unchanged visibility emits nothing');
-  setOverlaySourceVisible(WILDLIFE_OVERLAY_SOURCE_ID, false);
+  setOverlaySourceVisible(TEST_CARD_SOURCE_ID, false);
   env.postRender.raise();
-  assert.deepEqual(changes, [['sighting:anchor'], []]);
+  assert.deepEqual(changes, [['photo:anchor'], []]);
 });
 
 test('FIRMS and vessels enlarge the ambient-card lane under an explicit aggregate budget', () => {
@@ -3079,118 +3103,6 @@ test('diagnostics facade preserves the complete binding shape', () => {
     'paintedBySource',
   ];
   assert.deepEqual(Object.keys(diagnostics).sort(), fields.sort());
-});
-
-test('installation titles share persistent card arbitration and retain a bounded Contacts cohort', (t) => {
-  const env = installMockEnvironment({ width: 1600, height: 1000 });
-  t.after(() => env.cleanup());
-  const scene = env.viewer.scene;
-  scene.canvas = env.viewer.canvas;
-  scene.preRender = new Cesium.Event();
-  scene.primitives = { add: (value) => value, remove() {} };
-  env.viewer.camera.changed = new Cesium.Event();
-  t.mock.method(
-    Cesium.Cartesian3,
-    'fromDegrees',
-    (lon, lat) => new Cesium.Cartesian3(lon, lat, 0),
-  );
-  t.mock.method(
-    Cesium.EllipsoidalOccluder.prototype,
-    'isPointVisible',
-    () => true,
-  );
-  t.mock.method(
-    Cesium.SceneTransforms,
-    'worldToWindowCoordinates',
-    (_scene, _point, scratch = new Cesium.Cartesian2()) => {
-      scratch.x = scratch.y = 100;
-      return scratch;
-    },
-  );
-  const state = { enabled: true, viewer: env.viewer, contextAnchor: {} };
-  env.ports.unbind();
-  bindFakeCesiumScene(env.viewer);
-  const markers = createNamedMarkers({
-    state,
-    services: { render: { governorRequestRender() {} } },
-    parts: { rendering: { installationSurfaceHeightM: () => 0 } },
-    // The markers place titles in ECEF; this camera looks at degrees, as the
-    // mocked fromDegrees above makes them.
-    overlayHost: {
-      setEntries: (id, entries, policy) =>
-        setOverlayEntries(
-          id,
-          entries.map((entry) => {
-            const { longitude, latitude } = Cesium.Cartographic.fromCartesian(
-              entry.position,
-            );
-            return {
-              ...entry,
-              position: new Cesium.Cartesian3(
-                Cesium.Math.toDegrees(longitude),
-                Cesium.Math.toDegrees(latitude),
-                0,
-              ),
-            };
-          }),
-          policy,
-        ),
-      clearSource: clearOverlaySource,
-      setVisible: setOverlaySourceVisible,
-      getDiagnostics: getWorldOverlayDiagnostics,
-    },
-  });
-  initWorldOverlay(env.viewer);
-  markers.enable();
-  const records = Array.from({ length: 40 }, (_, i) => ({
-    id: `site:${i}`,
-    name: `Base ${i}`,
-    namedArea: true,
-    pointOnly: i % 2 === 0,
-    areaM2: 1000 - i,
-    longitude: -0.8 + (i % 8) * 0.22,
-    latitude: -0.7 + Math.floor(i / 8) * 0.32,
-  }));
-  // The smaller coincident title must lose to the larger installation.
-  records.push({ ...records[0], id: 'small', areaM2: 1 });
-  records[1].longitude = records[0].longitude + 0.03;
-  records[1].latitude = records[0].latitude;
-  markers.sync(records);
-  env.postRender.raise();
-  const source = 'military-installations';
-  env.advanceTime(250);
-  env.postRender.raise();
-  assert.equal(markers.stats().labelsOnScreen, 24);
-  assert.ok(getOverlayPaintRect(source, 'site:0'));
-  assert.equal(getOverlayPaintRect(source, 'small'), null);
-  for (let i = 0; i < 30; i++) {
-    env.viewer.camera.viewMatrix[12] -= 0.003;
-    if (i > 15)
-      env.viewer.camera.viewMatrix[0] = env.viewer.camera.viewMatrix[5] = 0.03;
-    scene.preRender.raiseEvent();
-    env.advanceTime(16);
-    env.postRender.raise();
-    assert.ok(
-      markers.stats().labelsOnScreen > 0 &&
-        markers.stats().labelsOnScreen <= 24,
-    );
-    // Incumbents persist through collisions during a pan, as for Data Centers.
-    if (i < 10) assert.ok(getOverlayPaintRect(source, 'site:0'));
-  }
-  state.enabled = false;
-  markers.hide();
-  env.postRender.raise();
-  assert.equal(getWorldOverlayDiagnostics().entriesBySource[source], 0);
-  assert.equal(markers.stats().labelsOnScreen, 0);
-  state.enabled = true;
-  markers.enable();
-  env.postRender.raise();
-  env.advanceTime(250);
-  env.postRender.raise();
-  assert.ok(markers.stats().labelsOnScreen > 0);
-  markers.destroy();
-  env.postRender.raise();
-  assert.equal(getWorldOverlayDiagnostics().entriesBySource[source], 0);
 });
 
 test('promoting an ambient entry to selected paints it once with no fading duplicate', () => {

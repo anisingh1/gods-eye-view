@@ -111,7 +111,7 @@ export const ACTION_DESCRIPTIONS = {
   },
   set_panel_open: {
     description:
-      'Map sources=pp-toggles; Scenes/saved scenes=scene-panel; Voice Settings=voice-settings; voice control/Preview=voice-preview; Provider Settings/API keys=provider-settings.',
+      'Voice Settings=voice-settings; voice control/Preview=voice-preview; Provider Settings/API keys=provider-settings.',
     $position: 1,
   },
   set_voice_inactivity_timeout: {
@@ -143,32 +143,8 @@ export const ACTION_DESCRIPTIONS = {
   },
   get_current_view_state: {
     description:
-      'Read the current camera, detection, map stack, scene-playback and layer state before choosing another action.',
+      'Read the current camera, map stack and layer state before choosing another action.',
     $position: 1,
-  },
-  set_detection: {
-    description:
-      'Control the detection overlay: on/off, density-derived Sparse/Balanced/Dense profile, and Elastic/Weighted layer allocation.',
-    $position: 1,
-    parameters: {
-      properties: {
-        enabled: {
-          description:
-            'false turns detection OFF; true restores the current density-derived profile.',
-          $position: 1,
-        },
-        densityPct: {
-          description:
-            'Density snaps to 0, 25, 50, 75, or 100 and derives the active profile.',
-          $position: 1,
-        },
-        allocationStrategy: {
-          description:
-            'Elastic splits evenly then lends unused slots; Weighted follows demand and semantic weight.',
-          $position: 2,
-        },
-      },
-    },
   },
   set_map_stack: {
     description: 'Switch the basemap/imagery stack.',
@@ -177,21 +153,8 @@ export const ACTION_DESCRIPTIONS = {
       properties: {
         stack: {
           description:
-            'photoreal = Google 3D; bing-aerial = Bing aerial; bing-labels = aerial with labels; esri-imagery = Satellite or Esri imagery; osm = road map.',
+            'photoreal = Google 3D; esri-imagery = Satellite or Esri imagery; maptiler-streets = MapTiler Streets or road map.',
           $position: 2,
-        },
-      },
-    },
-  },
-  control_scene: {
-    description:
-      'Cinematic scene playback: list scenes, play one scene by name, stop, advance, or read status. Play starts a single named scene and returns immediately.',
-    $position: 1,
-    parameters: {
-      properties: {
-        sceneId: {
-          description: 'Scene id or (partial) title for play.',
-          $position: 1,
         },
       },
     },
@@ -433,7 +396,7 @@ export const ACTION_DESCRIPTIONS = {
       properties: {
         layers: {
           description:
-            'Layers to query: fires=local-firms; buses/trains=transit; hurricanes=weather-cyclones; bases=military-installations. Units differ per layer, so rank within one layer.',
+            'Layers to query: fires=local-firms; buses/trains=transit; hurricanes=weather-cyclones; datacenters=local-datacenters. Units differ per layer, so rank within one layer.',
           $position: 2,
         },
         scope: {

@@ -39,7 +39,8 @@ export function allocationTotals(profile) {
       name === 'onPreRender'
         ? false
         : inQa || /\/transit\/testing\.js(?:\?|$)/.test(url);
-    const overlay = inOverlay || name === '_drawOverlay';
+    const overlay =
+      inOverlay || /\/overlays\/worldOverlay(?:Draw)?\.js(?:\?|$)/.test(url);
     const bytes = node.selfSize || 0;
     if (nested) {
       if (qa) qaBytes += bytes;
@@ -71,18 +72,10 @@ export function allocationTotals(profile) {
   };
 }
 
-export async function runFleetBudgets({
-  page,
-  check,
-  wait,
-  shots,
-  tag,
-  detectOn,
-}) {
+export async function runFleetBudgets({ page, check, wait, shots, tag }) {
   console.log(
     '\n== moving fleet budgets: 1920×1080 CSS, warmed view, DETECT dense ==',
   );
-  await detectOn(page);
   const cdp = await page.createCDPSession();
   await cdp.send('HeapProfiler.enable');
   for (const count of [800, 3000]) {
@@ -246,12 +239,10 @@ export async function runBostonMatrix({
   shots,
   tag,
   sampleRendered,
-  detectOn,
 }) {
   console.log(
     '\n== Boston matrix: scripted Red, 741, 742, Green-E; actual map backgrounds ==',
   );
-  await detectOn(page);
   const routes = ['Red', '741', '742', 'Green-E'];
   // Actual Boston views. Acceptance checks the measured background; a tile/key
   // failure or an unsuitable view is explicitly unexercised, never assumed bright/dark.
@@ -441,7 +432,6 @@ export async function runBostonLive({
   wait,
   shots,
   tag,
-  detectOn,
   sampleRendered,
 }) {
   console.log('\n== Boston live oblique streets ==');
@@ -460,7 +450,6 @@ export async function runBostonLive({
     await layer.update();
   });
   await wait(20000);
-  await detectOn(page);
   const evidence = [];
   for (const view of [
     {

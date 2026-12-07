@@ -72,6 +72,18 @@ async function runSearch(viewer, options, { result = AUSTIN_RESULT, query = 'aus
     if (hadWindow) globalThis.window = priorWindow;
     else delete globalThis.window;
   }
+
+  test('explicit navigation pitch survives preset, picked-place and geocoded framing', async () => {
+    const preset = stubViewer();
+    flyToPresetLocation(preset, 'austin', { viewMode: 'overview', pitch: -67 });
+    assert.equal(preset.flights[0].orientation.pitch, Cesium.Math.toRadians(-67));
+    const picked = stubViewer();
+    flyToPickedPlace(picked, { lat: 30, lon: -97, types: [] }, { pitch: -67 });
+    assert.equal(picked.flights[0].offset.pitch, Cesium.Math.toRadians(-67));
+    const searched = stubViewer();
+    await runSearch(searched, { pitch: -67 });
+    assert.equal(searched.flights[0].orientation.pitch, Cesium.Math.toRadians(-67));
+  });
 }
 
 /** Read a recorded viewport flight back as a degrees rectangle. */

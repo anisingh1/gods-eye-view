@@ -1,11 +1,11 @@
 import { fireDetectionKey } from '../../data/firmsLabels.js';
 import {
   FIRMS_CONFIDENCE_MODES,
+  FRP_RAMP,
   FRP_SLIDER_TICKS,
   firePassesFilter,
   frpForSliderPosition,
   normalizeFireFilter,
-  rampTrackGradient,
   sliderPositionForFrp,
 } from '../../data/firmsIntensity.js';
 import { formatNumber, formatUtcDayMonth, t } from '../../i18n/index.js';
@@ -162,9 +162,8 @@ export function createQueries({
 
     /**
      * Row controls under the Active Fires row: the log-scale minimum-FRP
-     * slider whose track is painted with the intensity ramp (so it doubles as
-     * the legend), the All / Nominal+ / High confidence switch, and the
-     * "N of M shown" counter.
+     * slider, the All / Nominal+ / High confidence switch, and the "N of M
+     * shown" counter. The intensity palette is presented separately on the map.
      */
     getRowControls() {
       const { minFrp, confidence } = layerState._filter;
@@ -173,6 +172,14 @@ export function createQueries({
       const shown = layerState._count;
       const total = layerState._totalCount;
       return {
+        mapLegend: {
+          title: t('Fire intensity (FRP)'),
+          categorical: true,
+          stops: FRP_RAMP.map((stop) => ({
+            label: t('≥ {value} MW', { value: frpLabel(stop.minFrp) }),
+            color: stop.hex,
+          })),
+        },
         slider: {
           id: 'min-frp',
           label: t('Fire intensity (FRP)'),
@@ -185,7 +192,6 @@ export function createQueries({
           max: SLIDER_STEPS,
           step: 1,
           value: Math.round(sliderPositionForFrp(minFrp) * SLIDER_STEPS),
-          track: rampTrackGradient(),
           ticks: FRP_SLIDER_TICKS.map((frp) => ({
             at: sliderPositionForFrp(frp),
             label: frpLabel(frp),

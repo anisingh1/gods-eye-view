@@ -21,7 +21,7 @@ Left and right icon rails use the language selector's 0.9rem screen-edge gap
 (14.4 px at the default root font size) for both their top and side margins.
 Open panels sit beside the rails with 48 px of rail clearance; panel edge
 mode retains its horizontal icon row above the panel.
-Layout collision avoidance can move them down. The top-center icon bar and
+Layout collision avoidance can move them down. The top-right icon bar and
 bottom search/command bar also use the 0.9rem gap; the search bar rises to
 clear attribution that reaches its lane or
 the World Timeline when shown. Phone sheets and expanded full-height
@@ -50,6 +50,8 @@ position and altitude change during tilt. Orbit rates remain 37.5 degrees/second
 for tilt and 56.25 degrees/second for rotation. Input controls, pitch limits and
 a clearance above the pivot's ground plane bound the motion; it cannot tilt
 through straight down or past the pivot's horizon. Diagonal input is normalized.
+The horizontal tilt axis stays aligned with screen-right, falling back to its
+ground-plane projection at straight down, so rounding cannot reverse tilt.
 When the center is over sky with no map hit, the turn is ignored with a console
 warning rather than reverting to an in-place turn.
 Releasing the modifier stops the turn, including when macOS omits an arrow's
@@ -57,39 +59,218 @@ key release. Other modified arrows and composition are left alone.
 Scene playback, recording and suspended camera input still
 block panning. Blur and hiding the page stop held keys.
 
-## Satellite road labels and zoom-dependent traffic
+## Street basemaps
 
-The standalone app offers **Visual → Roads and place names**: Off,
-TomTom Labels, or TomTom Roads and labels (the initial choice).
-This uses TomTom vector map data over satellite imagery without switching to
-Bing. Roads are rendered as thin, muted transparent lines without baked-in
-text. Labels are painted in screen space above traffic, with light Arial text
+The map-view picker beside North Up offers Google 3D, Esri Satellite and MapTiler Streets.
+Google 3D and the keyless Esri default are unchanged.
+Add `MAPTILER_API_KEY` under **POWER UP → MapTiler**; a missing key disables
+MapTiler with Provider Settings guidance. TomTom is used only for traffic,
+not basemaps or labels.
+
+MapTiler Streets loads the Streets v4 vector style and tiles, with MapTiler's
+text, POI symbols and road shields removed in the app. A lazy MapLibre renderer
+paints the remaining cartography into 256px globe tiles through zoom 20, so it
+still follows terrain and tilted views. One offscreen WebGL map paints aligned
+4x4 groups in a single 1024px render, then crops each 256px tile without changing
+its zoom/style scale (world levels 0/1 stay 256/512px). Up to sixteen globe requests
+can share pending groups. An eight-region LRU retains at most 32 MiB of rendered RGBA
+pixels, in addition to the existing vector-tile cache, so revisits skip WebGL
+rendering. Both caches and the map are released with the map source; this adds
+no persistent/offline cache. Group rendering can fetch neighbouring data that
+a lone requested tile would not need.
+MapTiler opts out of Cesium's speculative ancestor preloading while its layer
+is shown: a city-level switch no longer renders every hidden zoom level and
+evicts the visible view from the cache. Visible terrain/imagery detail is
+unchanged; other sources regain the host's previous preloading policy.
+Before loading detail, the same renderer paints a label-free 512px whole-world
+overview at MapLibre zoom 0. A separate globe underlay keeps that coarse map
+visible while detailed tiles arrive, without rendering all intermediate zooms.
+The overview retains about 1 MiB of additional RGBA pixels outside the region
+LRU, so detail-cache churn cannot discard the preview. Both layers switch and
+are removed together; movement look-ahead still targets the detailed layer.
+Style metadata and MapLibre loading run concurrently on first use; renderer
+and worker initialization still have a first-use cost.
+Its worker is bundled locally with an explicit asset URL for both dev and builds.
+Our independent OpenFreeMap labels are enabled on this basemap; the saved
+Off/Labels/Roads and labels preference is retained, but duplicate OpenFreeMap
+road geometry is not drawn over MapTiler's own roads.
+
+Vector data, style and asset requests count toward MapTiler API usage, not
+MapTiler SDK sessions; one rendered globe tile is not one upstream request. The free plan
+has monthly limits and personal/non-commercial eligibility requirements;
+check [current pricing](https://www.maptiler.com/cloud/pricing/). Its key is
+client-exposed by design: restrict allowed origins in MapTiler Cloud. The
+MapTiler logo and separate OpenStreetMap attribution remain inline while active.
+MapTiler caching follows its own HTTP response headers.
+
+Repeated MapTiler tile failures switch to Esri with an explicit
+provider-key/access/quota warning. The Map preset selects MapTiler and stays
+disabled without its key. Search/voice and view/share links offer only retained
+sources. Old TomTom basemap selections use the existing unavailable-source
+fallback; compact share code 6 remains reserved and is never reassigned.
+
+## Tilted basemap detail
+
+The application requests finer globe detail as the camera tilts away from
+straight down, including while panning and zooming. The globe's screen-space
+error is smoothly reduced to half its normal value by 30 degrees below the
+horizon, allowing approximately one additional imagery zoom level in the
+visible forward area. Straight-down views restore the normal value. This
+composes with terrain-quality settings, is inactive for hidden globes and
+2D views, and does not change Google Photorealistic 3D Tiles.
+
+The sharper tilted view uses more tile requests, terrain geometry and GPU
+memory; existing caches and on-demand idle rendering remain unchanged.
+It does not force uniform detail to the horizon or exceed the provider's
+available imagery resolution. Esri Satellite is photography draped over
+terrain, not a photorealistic 3D building source.
+
+Esri imagery and each network terrain provider admit at most eight tile requests
+at once, returning excess tiles to Cesium for a later frame rather than queuing
+obsolete views. Lowest-priority imagery look-ahead can occupy at most four slots.
+Terrain height queries share their provider's budget. Global Cesium scheduler
+settings and final imagery/terrain detail remain unchanged.
+
+Cancelled imagery requests do not count toward automatic basemap fallback.
+Esri tiles with no content (HTTP 204), missing coverage (HTTP 404), or the
+provider's no-imagery picture use coarser parent imagery instead. Close
+terrain views therefore retain coarser imagery when finer coverage is absent.
+Repeated Esri access/service failures report an explicit error and keep the
+current map rather than requesting a retired OSM basemap.
+
+## Satellite and Google 3D labels, and zoom-dependent traffic
+
+Roads and place names are always enabled; there is no Visual dropdown.
+This uses keyless OpenFreeMap vector data over satellite imagery and Google
+Photorealistic 3D Tiles without switching basemaps. Roads follow the visible
+globe or base tileset through the same draped vector-line draw set on both maps,
+with fixed CSS-pixel widths (1.25 for major roads, 0.65 for smaller roads),
+muted transparent colors and no baked-in text. Tile-buffer geometry is clipped
+to tile cores to avoid duplicate strokes. Road visibility uses OpenMapTiles
+classes rather than physical road width: motorway/trunk highways appear first,
+primary roads at zoom 10, secondary roads at 11, tertiary roads at 12, and
+minor/local streets at 14. Classified road names and shields follow the same
+thresholds (names start no earlier than zoom 10, shields no earlier than 7).
+The bundled road-tile sample has no physical-width or lane-count fields.
+There is no application zoom-14 cap:
+requests follow the provider's advertised native maximum (up to zoom 22).
+Closer views reuse native vector geometry without magnifying a road bitmap.
+Labels are painted in screen space above traffic, with light Arial text
 and a subtle dark outline. Three place-name tiers are **16 px bold** for major
-cities/regions, **14 px bold** for towns and important districts, and
-**12 px bold** for smaller places. Provider display classes distinguish
-major cities from districts classified as cities. Road shields remain compact.
+cities/regions, **14 px bold** for towns, suburbs and neighbourhoods, and
+**12 px bold** for smaller places. Settlement classes and ranks distinguish
+major cities from districts. OpenMapTiles ranks prioritize
+important settlements and POIs; native-script names accompany English names
+where available. Boroughs and named indigenous territories are included.
+Road names and shields share at most one fifth of the viewport label budget,
+with each road-name text shown only once per view and wider 160×80 CSS-pixel
+spacing. Settlement and local-area names use tighter 64×36 minimum spacing,
+expanded to fit their actual text, including both language lines.
 Labels keep these CSS-pixel sizes while zooming. Collision-free spacing and
 a viewport-area budget allow about 170 labels at 1510×764, capped at 300 on
-larger screens, instead of filling every gap with small block names.
-The choice is saved in `gev:tomtom-labels:v1`. Google 3D and OSM hide this
-satellite-only overlay. A TomTom key with Map Display access is required;
-provider failures are displayed below the choice.
+larger screens. Area names retain priority over roads and POIs.
+Old `gev:map-labels:v1` and `gev:tomtom-labels:v1` preferences are ignored,
+including Off and labels-only values. MapTiler supplies its own roads, so only
+the duplicate road-line overlay is hidden there; place names remain enabled.
+Loading and failure notes remain available in the corner map picker.
+Basemap switches retain the existing road tile draw sets, label data and cached ground
+anchors. An unchanged viewport neither reacquires tiles nor resubmits road
+geometry, and satellite/3D switches leave in-flight overlay requests running.
+Returning from a street map reuses the hidden overlay, acquiring new data only
+if the viewport changed. Label projections still follow the active surface,
+restoring their original anchors on satellite imagery and cached ground anchors
+on close 3D views, without rebuilding the label data. Road warnings retain the
+underlying fetch/render reason and clear after successful acquisition and vector
+submission, including from cached data. Label and road requests intersect the sampled visible ground footprint
+and start near the screen center; horizon and dateline views retain conservative
+rectangle coverage. Each road tile has its own persistent draped draw set, shared
+by Esri and Google 3D. Pan/zoom immediately reuses cached tiles without rebuilding
+geometry. During a zoom-level change, overlapping roads and labels from the
+previous level stay visible and follow the camera until replacement tile data is
+complete. The levels switch together rather than clearing names or drawing
+duplicate road detail. A transient missing ground footprint also retains the last
+valid coverage. Only missing tiles wait for the 250 ms acquisition delay, which
+resets on movement even within unchanged tile keys. Same-level pan tiles still
+appear progressively without waiting for the viewport's slowest request.
+Movement within the same tile selection does not restart useful downloads.
+Requests are owned per native tile, so an
+overlapping pan keeps downloads/decodes for tiles still needed and cancels only
+tiles that leave the requested footprint. Retained requests can publish into the
+new viewport immediately, without waiting for the delay for newly exposed tiles.
+The source's shared four-download concurrency limit still applies. Failures are
+reported per tile, and a retry requests only missing tiles rather than restarting
+successful neighbours. Label updates from arriving tiles are coalesced.
+The LRU targets 96 tiles and 64 MiB of estimated data/geometry cost
+(including an allowance for expanded GPU segments). Tiles needed by the current
+viewport and the single retained zoom-transition coverage are pinned: these reuse targets never reject visible roads or interrupt
+coverage. Active coverage can exceed the targets; off-screen entries are evicted
+on insertion and viewport changes until the targets are met or only active tiles
+remain. Viewport acquisition is still limited to 48 tiles, with per-tile geometry
+limits enforced by the decoder. Revisits reuse built
+geometry while resident; evicted geometry is rebuilt from the data cache when
+available. OpenFreeMap
+feature decoding runs in a shared module worker when available, without requiring
+`OffscreenCanvas`. Unsupported browsers log an explicit main-thread decoding
+fallback; worker failures remain errors rather than silently downgrading.
+Queued work is cancellable; changing the overlay preference or destroying its
+owner releases all its tile draw sets. The last label source releases the worker. Other OpenFreeMap consumers
+retain shared downloads and lazy, bounded projections.
+
+Development performance entries prefixed `map-labels:` separate `tile-fetch`
+(download and response read), `projection` (worker wait, selection and cloning),
+`worker-decode` (round-trip duration, with `detail.workerMs`
+for worker execution), `road-submit` (CPU construction/submission per road tile,
+with road and segment counts), and `tile-submit` (acquisition through road
+submission, not GPU readiness). Measurements are retained in bounded batches of at most
+256 entries per phase, so a long development session cannot grow the timing
+timeline indefinitely. Inspect them with
+`performance.getEntriesByType('measure').filter(e => e.name.startsWith('map-labels:'))`.
+For satellite downloads, the browser Network panel and resource timings remain
+the source of download latency; these worker measurements do not measure
+satellite delivery or GPU execution. In close Google
+3D views, anchors use the application's shared
+ground-floor cache (validated mesh heights or bare-earth DEM), warming at most
+two missing coordinates per paint without requesting extra finest-detail tiles.
+Missing heights are retried; anchors follow later cache updates. Text remains
+a readable screen overlay rather than disappearing
+inside buildings. No API key is required; provider failures are displayed below
+the choice, with no silent fallback to TomTom.
+
+The existing OpenFreeMap loader resolves versioned tile URLs through
+`https://tiles.openfreemap.org/planet`. Place, POI, water, airport and street-name
+layers are decoded separately from the roads. Label acquisition uses CSS-pixel
+map zoom, at most 48 tiles per viewport and four concurrent requests. Native
+tiles stop at zoom 14 and are reused when zooming closer, while labels retain
+their screen-space size. The label consumer has a 96-tile / 32 MiB cache and
+shares the bounded parsed-tile cache with existing OpenFreeMap consumers.
+HTTP caching follows the provider's headers. OpenMapTiles and OpenStreetMap
+credits remain inline even in labels-only mode and are released when hidden.
+OpenFreeMap's public instance has no published request/view cap, but no SLA;
+it supplies static map features, not live traffic.
 
 **Data Layers → Street Traffic → Lines** draws TomTom raster flow tiles at
 map zoom levels 0–22, with highway/local-road detail chosen by the provider
-and renderer as the view zooms. There is no camera-height cutoff for these
+and renderer as the view zooms. Raster requests explicitly use `thickness=2`
+(20% of TomTom's default 10), retaining thin strokes rather than wide bands.
+Each map zoom requests its own tile geometry; no fixed-zoom image is reused
+across levels. The raster disk-cache key includes the thickness, so previous
+thick tiles cannot return through fresh-cache or stale-cache responses.
+Satellite photographs do not expose measured road widths; this is a thin
+traffic overlay, not an exact road-width measurement.
+There is no camera-height cutoff for these
 satellite traffic lines. Only animated dots and the legacy 3D vector-road
 path retain the 8 km close-up limit. Lines is always visible on raster-capable
 scenes, disabled until live-flow access is confirmed; the status check now
 runs even when the camera is above 8 km. Existing Lines/Dots preferences
 and share links remain unchanged.
 
-All TomTom tile routes keep the key server-side and share the daily request
-budget and same-origin gate. `/api/tomtom/map/{z}/{x}/{y}.pbf` serves vector
-map data at zooms 0–22. Label acquisition uses CSS-pixel map zoom, at most
-48 tiles per viewport and four concurrent requests; the client cache is
-bounded to 96 decoded tiles / 32 MiB. Map/label tiles cache for 24 hours; traffic
-tiles cache for 120 seconds and refresh every two minutes. Cached traffic
+TomTom `/flow` and `/traffic` tile routes keep the key server-side and share
+the daily request budget and same-origin gate; `/status` reports access and budget.
+The map-display routes `/map`, `/basic`, `/hybrid` and `/labels` are removed
+and return 404 without spending quota.
+Traffic tiles cache on the server for 120 seconds and refresh every two minutes.
+Traffic, stale tiles, errors and provider status remain `no-store` in the browser,
+so caching does not conceal stale-data notices or prevent recovery. Cached traffic
 served after an outage or budget exhaustion is reported as stale, not live.
 
 ## Render pacing and the render governor
@@ -128,7 +309,9 @@ unchanged. Smooth pixel-mode mouse wheels receive the same boost as trackpads,
 since browsers expose both through the same wheel events. This is a faster
 trackpad feel, not an exact calibration against Google Maps.
 
-User zoom is capped at 40,000 km (or a stricter host limit). Explicit camera
+Application user zoom stops with the globe spanning 80% of the viewport's
+height, with the ceiling following the vertical field of view on resize.
+This height-based framing can crop the sides on narrow portrait screens. Explicit camera
 flight, share-link and story destinations can go farther; from there, user zoom
 can't climb any higher and zooms in gradually from the current height, with no
 jump to the cap. Cesium can still use the limit when it computes an automatic
@@ -136,7 +319,9 @@ bounding-sphere framing distance.
 Above 300 km, outward movement from the controller's configured zoom bindings
 (wheel, pinch distance and unmodified right-drag by default) pitches the camera
 down towards 8° below the Earth's limb. Large steps reach the limb immediately;
-the remaining margin eases into place, including after zooming stops or reaches
+near the active zoom-out ceiling, framing progressively steepens to nadir so
+the full globe is centered rather than sitting below the viewport center.
+The remaining margin eases into place, including after zooming stops or reaches
 the ceiling. Continuous outward inertia is guarded without a time cutoff.
 Two-finger tilts, modifier-specific tilts and other camera gestures cancel the
 correction. A two-finger gesture counts as a pinch zoom only while the finger
@@ -197,16 +382,15 @@ camera last moved. Limb glow, and a surface sliver up to about one grid cell
 thick (some 50 px on a 900 px tall frame), can count as out of view. The
 zoom-out guard above keeps wheel and pinch zoom-outs in view; this catches the
 other ways a move can end looking away, such as a saved or shared view that did.
-Views with more surface than that, such as oblique high-altitude Director shots,
+Views with more surface than that, such as oblique high-altitude camera poses,
 are left as they are, and so are tracked or locked cameras, a camera flight in
-progress, a Director scene while it plays (holds included), a pointer held
+progress, a pointer held
 down on the globe (a drag held still; with several fingers down, until the
-last is released); a check a flight, scene or
+last is released); a check a flight or
 held pointer defers runs once it ends. A release outside the window that the
 page never sees counts as given once the window loses focus, the page is
 hidden, the canvas loses the pointer's capture, or the pointer moves with no
-button down. A Director
-shot loaded or replayed outside a run is not a playing scene. A view that loses
+button down. A view that loses
 its surface without a camera move (a resize, or turning the scope on) is left as
 it is until the next move. A voice turn requested while the camera is tracked is
 judged by the pose voice's release of the follow camera will leave, before that
@@ -298,7 +482,7 @@ such word can still pass. Deaths appear only as a Wikidata count.
 The globe draws a round marker with a hull and mast per wreck, all in one
 billboard collection, ground-clamped with the depth test off and the horizon
 cull GhostMaps uses, sized by deaths (a bigger toll draws on top) and coloured
-by era (a legend under the row): before 1900 (ancient wrecks dated only by
+by era (a legend in the map's corner stack): before 1900 (ancient wrecks dated only by
 period count here), 1900–1945, after 1945, and date unknown. A period filter
 under the row picks a start year and an end year side by side (two pickers
 over the years that have a wreck; a reversed pair is stored swapped); undated
@@ -310,189 +494,7 @@ the position is known, period notes or the Wikidata description, cargo or
 finds, protected status and source.
 Clicking the card opens the Wikipedia article (else the Wikidata item), the
 wreck's own web page when EMODnet lists one, else EMODnet's portal. Voice does
-not toggle this layer yet (prompt budget, as for the airspace layer).
-
-## Wildlife Sightings — iNaturalist and Acartia
-
-**Wildlife Sightings** (`wildlife-sightings`, share-link token `9`) is off by
-default in the Wildlife group between Events and Weather. CONFIRMED and six
-taxa presets round-trip in share links. Voice is off for this layer for now;
-it is outside analyst queries and DETECT. Community observations are not a
-census; private records are excluded.
-
-`/api/inaturalist/observations` requests verifiable wildlife in view within
-48 h (whales 7 d). Recency uses observation time: the `d1` date filter and a
-strict rolling cutoff. Date-only rows qualify only when their day starts
-within the window. Close views use a cached random sample of at most 200 rows;
-global samples use newest observations first. Observation caches last five
-minutes (global ten minutes), with stale fallback for at most one hour.
-
-Observations and grid tiles share a paced priority queue: a four-call burst,
-then one request per second, at most four in flight, ≤60/minute and a persisted
-8,000/day budget. Superseded consumers leave before dispatch. The recovered
-queue tail isolates failures; ordinary grid failures do not fail observations.
-Provider 429 cooldown is shared; 5xx cooldown is resource-specific. Failed tiles
-retain good cells for at most one hour. Stale replies carry `X-Data-Stale` and
-known `Retry-After`. Failures keep filters and drawn rows, reporting DEGRADED
-with retry timing; logs exclude request URLs and upstream exception text.
-A partial failure still draws what arrived: a failed iNaturalist request, or
-one failed half of an antimeridian view, keeps a good Acartia reply and the
-other half, retains that area's last iNaturalist rows and reports DEGRADED.
-The update fails outright only when every requested source failed. Each failed
-source keeps its HTTP status and `Retry-After` (the HTTP status counts when no
-`X-Upstream-Status` is sent), and the next request waits out the longest 429 or
-5xx cooldown among them. One update requests both sources, so the cooldown
-holds the whole layer; a fully successful refresh clears it.
-
-`/api/acartia/sightings` adds Salish Sea marine mammals within 45.5–50.5° N,
-126–121° W, cached ten minutes and stale for at most 24 h. A valid empty
-snapshot, including one whose rows all fall outside coverage or the species
-checks, is a fresh success that clears earlier rows; only a malformed or failed
-upstream reply serves stale and starts a retry cooldown. WHALES accepts only
-recognized cetaceans; other identified marine mammals appear under ALL or
-MAMMALS. Sensitive iNaturalist locations remain 0.2° privacy cells; Acartia
-positions are rounded to 0.01° on the server. Acartia comments are never retained.
-Observer identity is retained only for photo attribution.
-
-`/api/inaturalist/grid` supplies a dedicated, nonpickable billboard density glow,
-with a view-relative density ramp from cool teal to warm amber. Overlapping
-Gaussian splats span four logical cell widths. Empty snapshots paint nothing. Full footprints
-stay inside the globe limb with a 5% radius margin; opacity fades from full at
-3,000 km to zero at 8,000 km camera altitude. Culling and cached coordinates
-add no per-frame work and leave sighting counts intact.
-
-Only real sampled observation rows produce taxon badges at their public
-positions. The badges use 28 px screen buckets, a 22 px overlap check and a
-5,000-observation cap. Tinted circles have a white Material Symbols glyph and
-1.5 px dark outline, remaining 12–22 px at all distances, including selection.
-Glyphs: birds `raven`, mammals `pets`, reptiles `egg_alt`, amphibians
-`water_drop`, fishes `set_meal`, insects `bug_report`, arachnids `pest_control`,
-plants `eco`, fungi `umbrella`, other animals `category`, unknown `question_mark`.
-A plain circle displays while the icon font loads. Row counts read
-“{n} sightings in view”, using visible grid totals when available.
-
-Views request at most six tiles, coarsening zoom for complete coverage. Server
-and client keep bounded 400-tile caches for 15 minutes. Cached, stale and
-adjacent-zoom tiles publish before network waits; each arriving tile replaces
-its covered area, including healthy empty tiles. Grid tiles publish even while
-the independent observation request is pending or failed. Enable waits for one
-camera settle; camera acquisition uses moveEnd with a 600 ms debounce. The
-documented UTFGrid endpoint's unspecified cell records have a schema guard;
-see `KNOWN-ISSUES.md`.
-
-Ambient cards use a fixed 96 px image width and a short creator name credit,
-with a bounded frame cache. New cards fill free screen regions; visible cards
-survive a random sample refresh until they leave the view or observation
-window. The 110/125 km show/hide thresholds provide hysteresis; cards scale
-and fade gradually through 120 km. Only painted photos suppress their own
-badge and label. Labels yield to painted cards, then compete by ambient score;
-repeated translated names within 80 screen pixels yield to higher-priority
-content. At most 150 labels enter the host. Titles prefer a word boundary for
-ellipses; accessible names remain complete. Selected thumbnails or names use
-the shared selected chrome and paint lane, with no canvas source link.
-
-Clicking a badge, label or photo flies to its supplied position and opens a
-compact anchored photo card. Selection stays pinned across camera, filter and
-sample changes until explicit deselection or layer disable. Its medium image
-uses `object-fit: contain`, with names, compact observed age and creator/licence.
-The card is the single source link to iNaturalist. Obscured sightings also stay
-text-only; Acartia stays text-only with provider credit and whale guidance,
-and its source link is always `https://acartia.io/`, never a contributed URL.
-Placement avoids actual HUD, toolbar and rail rectangles, panning only when
-necessary while preserving zoom. Escape, close or an outside click closes the
-card and clears selection. Camera/layout changes reposition the card without
-an idle frame listener; shell teardown also removes its host and subscription.
-
-Attribution appears in the layer row and Data attribution popover:
-“iNaturalist contributors · licences per record”, plus Acartia when drawn.
-Disable/destroy releases the glow collection, texture atlas, timers, queues and
-style listeners. Synthetic fixtures cover privacy, acquisition, rendering,
-selection and card placement. Deterministic operation checks run in `npm test`;
-wall-clock budgets run in `npm run test:perf`. All 11 locales are supported.
-
-## Prohibited & Restricted Airspace — FAA special-use airspace
-
-The Infrastructure group includes **Prohibited & Restricted Airspace** (`drone-airspace`,
-share-link token `8`), off by default. `/api/drone-airspace` pages the public
-FAA Special Use Airspace FeatureServer for `TYPE_CODE` P (prohibited) and R
-(restricted), simplifies geometry, caches for an hour, and serves the last
-good snapshot as stale when a refresh fails. The globe draws ground-clamped
-outlines with a translucent fill: red for prohibited, orange for restricted.
-Selecting a zone shows name, an altitude range built from the
-`LOWER_*`/`UPPER_*` value, unit and reference fields (for example `SFC to
-5,000 ft MSL` or `20,000 ft MSL to Unlimited`), times of use and controlling
-agency,
-plus a notice that the layer is informational only and not a substitute for
-official UAS flight-planning tools. Pick ownership is unregistered so sibling
-layer cards still work over a zone. Voice is off for this layer for now
-(`VOICE_OFF_LAYERS`: the Realtime prompt has no room), so neither voice nor the
-analyst can toggle or query it. The layer covers FAA prohibited and restricted
-special-use airspace only, not the UAS Facility Map / LAANC grids, National
-Security UAS Flight Restrictions or TFRs; the label and legend say so.
-See the live-layers table below.
-
-Vessel sources can report healthy empty coverage using a current, complete
-snapshot with zero raw rows, a healthy transport and a positive last-message
-time. This clears obsolete contacts and settles startup without manufacturing
-position timestamps. Stale, incomplete and malformed empty results keep their
-ordinary recovery behavior.
-
-Every `/api` response on the dev and preview servers carries
-`Content-Security-Policy: default-src 'none'; sandbox` and
-`X-Content-Type-Options: nosniff`. `apiResponseHeadersPlugin` sets them ahead of
-the Host check and matches `/api` the way the router mounts it (any letter case, a
-`/` or `.` boundary, absolute-form targets), so errors, partial responses, Host
-refusals and unknown routes are covered too; a route's own policy is sent as an
-additional policy, never in place of it. The app document keeps its own policy.
-
-Catalog source contracts and their consuming layers are declared in
-`src/app/sourceComposition.js`. Omitted or null acquisition sources preserve layer
-registration and serialization, report unavailable, and are refused by the
-visibility lifecycle before initialization. Availability is held in an explicit
-catalog lookup supplied to the lifecycle, without modifying layer instances;
-unavailable reasons use the layer display name. Invalid supplied methods fail
-construction. `createStandaloneApplication` and `createStandaloneCatalog` accept
-`sources` overrides; unspecified entries retain
-standalone defaults, and null entries explicitly remove a source. Street Level
-accepts an explicit provider list. An empty Street Level provider
-list uses the same unavailable lifecycle and disabled layer toggle. Directions (`getRoute`) and
-Recent Imagery (`searchHls`, `getThumbnail`, `getTileTemplate`) use the same source
-configuration boundary. Standalone selects their default adapters; layers retain
-route normalization, imagery selection and rendering. Recent Imagery adapters
-consume the HLS/VIIRS product schema and provide their own tile attribution.
-The source factories are exported at `layers/directions/source` and
-`layers/recent-imagery/source`. Configuration is applied at construction time;
-there is no live source replacement.
-
-Application catalog composition also accepts an optional `placement`, a
-host-supplied placement provider (`src/data/placementProvider.js`): an object
-whose `layer(kind)` returns, for `transit` or `rail`, either null or
-`{ place(id, wallMs), observe?(id, fix), forget?(id) }`. Accepted fixes feed the
-provider; its position, optional height, course and speed drive placement.
-A null/throwing provider or an omitted kind retains the layer's own motion.
-Transit and rail vehicles advance each frame in view while their placed
-position changes. A held-still placement lets rendering idle and is checked
-again each second. Transit draws at the placed point; rail uses the placed
-point instead of its bound line.
-
-Application catalog composition accepts an optional `streetLevelProviders` list.
-An explicit list replaces the default Mapillary provider; an empty list removes
-all imagery providers. Without that option, Mapillary is registered only when
-`sources.mapillary` is supplied. An absent source leaves Street Level registered
-with a truthful no-provider state, preserving layer controls and share tokens.
-Malformed selected sources and provider definitions fail validation.
-An explicit provider list bypasses the unused Mapillary source, including its
-validation. Layer share identities and the legacy Mapillary `m` option remain
-stable. Custom provider switches use the `r` option (`example-1*panoramax-0`),
-with URL-safe separators and a shared layer-neutral boolean-switch codec, sorted by provider ID rather
-than registration order, and round-trip through links and stored state. A receiver
-applies only switches for its registered providers; absent custom switches leave
-current defaults unchanged. Explicit provider toggles persist only their requested
-switch IDs through the state coordinator; unrelated live values remain transient.
-The custom switch field is bounded to 256 characters;
-provider registration rejects compositions that cannot fit rather than truncating
-identities. A malformed or duplicate entry invalidates the complete custom-switch
-field. Whole-link size limits apply as well.
+not toggle this layer yet (prompt budget).
 
 ## Data Library
 
@@ -546,7 +548,7 @@ datasets keep the GeoJSON layer's stems, cards and level of detail with a
 per-feature colour (`featureColor` in `localGeojsonCore.js`). Values sharing a
 `colorBy.labels` label form one legend group (coal, gas and oil are "Fossil");
 values the manifest does not colour draw in `display.color` and count as
-Other. The row legend lists each group with its count (in view, or in the
+Other. The corner map legend lists each group with its count (in view, or in the
 loaded set), one item per line as Fire Perimeters' does. Status-like fields
 (GDACS and PortWatch alert levels, NWS severity, bridge condition) use the
 fixed status palette (good #0ca30c, warning #fab219, serious #ec835a,
@@ -737,29 +739,43 @@ panel that holds its row, and `set_panel_open` reaches it as
 `utilities-panel` or by "utilities", "draw", "drawing" or "import". On a phone
 it sits collapsed in the Layers sheet under Data Layers.
 
-## The Visual panel
+## Fixed map presentation
 
-Visual (`#pp-toggles`, `DisplayPanel.vue`) contains retained map-source
-selection, detection tuning and Reset to default. Map sources remain selectable;
-an unavailable source exposes its reason without exposing credentials.
+The Visual panel and its Overlay controls have been removed, including the
+dedicated detection renderer, density/allocation/fade preferences, D shortcut,
+agent/voice `set_detection` action and panel-opening aliases. There is no
+replacement panel or empty mobile More sheet. Normal layer markers, selected
+cards, the shared world-overlay host, Draw and geographic import remain.
+Map sources are selected with the picker beside North Up; roads and place
+names remain always enabled.
 
 The map is normal and unfiltered, the Minimal HUD is visible and the scope is
 transparent with no mask. Atmosphere and stars are on; Sun, Moon and Milky Way
 are off. Bloom is off, sharpen is on at 0.8, and rendering has a hard 60 FPS
 ceiling. These are fixed policy, not user settings, and cannot be changed by
-saved links, scenes or reset. Day & Night lighting remains toggleable and
+saved links or reset. Day & Night lighting remains toggleable and
 remembered in Data Layers.
 
-Detection starts at DENSE 75, ELASTIC allocation, fade 7% and outside opacity
-1%. Detection settings and map selection remain shareable.
+Legacy share-code detection fields and Visual panel slot 9 / `p` stay frozen
+for decoding compatibility, but cannot restore removed controls or rendering.
+Map selection remains shareable.
 
 ## Side rails and the screen edge
 
-Visual (`#pp-toggles`, the display settings, rail item `palette`) is the last
-panel of the left column, after Data Layers, Utilities and Authoring, and
-opens from the left rail like them (`PanelLayoutController`, falling back to
-the right column in a host without a left stack). Context leads the right
-column, followed by Street Level and the other right panels. An open
+The standalone page mounts Context alone on the right, restoring its
+Inspector and selected-item details. Its right-rail
+shortcut opens the panel, and phones offer the Context sheet again.
+Weather, News and Recent Imagery readout panels remain absent; their map
+data layers remain available through Data Layers. The `context` view host
+uses `data-gev-context-only` to omit these auxiliary panels. Host applications
+that omit that attribute retain the complete view.
+Data Layers, Utilities and Street Level remain in the left tools.
+
+Context leads the right
+column; hosts with auxiliary readouts place those panels after it.
+Contextual selections and the phone Context tab still open its details.
+Street Level opens from the left
+rail alongside the other tools. An open
 Context panel takes the column's full height; the other right panels
 keep the content-sized layout and its hysteresis band. With nothing open, a
 rail's icons and their names show as two glass pieces side by side; once a
@@ -780,8 +796,7 @@ second between steps; a step that comes too soon is held until then and is
 dropped if the pointer leaves the strip. Panels, controls, dialogs and the
 world timeline in the strip keep their own wheel. The strip is off on phones
 and touch screens, while the rails are hidden (recording), and it
-follows the rails' sides in a right-to-left language. On a phone, Visual is in
-the More sheet.
+follows the rails' sides in a right-to-left language.
 
 ## Context panel
 
@@ -1083,19 +1098,37 @@ image proxy accepts `bbox=west,south,east,north` for every product: inside the
 product bounds, 2:1 within 1 %, rounded to 0.25°, up to 4096×2048 (the
 default), cached by product, time, size and bbox. Diagnostics report
 `shell.detail` (`bbox`, `size`, `ready`, `enabled`).
+Satellite clouds offers NOAA (default, hourly global mosaic, 60°S–60°N) and
+EUMETSAT (global geostationary composite including India, polar gaps,
+three-hour observations spanning 72 hours) source buttons at Vivid opacity (70%).
+The selected source persists locally and in share links. Switching cancels old
+requests and clears old imagery without moving world time.
+EUMETSAT uses the fixed `mumi:worldcloudmap_ir108` WMS layer and `raster` style
+at `https://view.eumetsat.int/geoserver/wms`, with EUMETSAT/partner credit.
+Its advertised `PT3H` archive interval is expanded only for the trailing
+72 hours relative to the latest observation (at most 25 frames), not for the
+entire archive. Arbitrary timestamps and other interval formats are rejected.
+North America and Soft are retired;
+older saved selections and share links restore as Global and Vivid.
+It always applies Clouds only, including for older saved Full or partial-filter
+settings. Its inline source information shows only the source heading/cadence,
+without timestamp, observation age or coverage lines; errors and availability
+warnings remain visible. There are no region, opacity, image-mode, filter-slider
+or View coverage controls.
+When the Weather readout panel is
+omitted, each weather layer's available controls,
+observation times and errors appear inline in Data Layers instead of being
+hidden with the missing panel.
+
 Clouds only applies a soft brightness ramp to decoded pixels once, using
-Cesium's sRGB-to-linear conversion (`channel ** 2.2`) and smoothstep from 0.40
-to 0.70, with its midpoint at 0.55. RGB and source alpha are
-preserved in Full image mode; both modes use the chosen layer opacity. This
-is a display filter, not a cloud mask. The cloud-filter slider in the satellite
-card's right-rail settings is a continuous
-0–100% strength: 0% is Full, 100% is the Clouds only key, and
-intermediate values blend their alpha. The value commits on slider release to
-avoid restaging for every pointer event. Status refreshes retain the uncommitted
-drag preview; changed model values or disabled controls supersede it.
-Satellite share links carry the filter
-strength; legacy `f`/`a` values keep their Clouds only / Full meanings. Soft and
-Vivid remain layer-opacity presets (40%/70%).
+Cesium's sRGB-to-linear conversion (`channel ** 2.2`) and smoothstep from 0.00
+to 0.40, with its midpoint at 0.20. RGB is unchanged; source alpha is scaled
+by the brightness ramp before Vivid layer opacity is applied. This is a display
+filter, not a cloud mask. The renderer retains Full and intermediate transfers
+for lower-level callers, but the Satellite clouds layer always uses 100% filter
+strength. Legacy `f`/`a` and numeric share-link values remain readable and restore
+as Clouds only.
+Other observed weather layers retain Soft and Vivid opacity presets.
 Global infrared fetches one capped 4 MiB, 2048×1024 mosaic per frame and decodes
 and processes it before staging. Globe hosts crop that canvas into 256 px tiles
 to maximum level 3 on a geographic 2×1 root grid bounded to the manifest extent,
@@ -1108,15 +1141,40 @@ On globe hosts, regional infrared retains network tiles and processes each
 decoded tile once; shells process each whole frame once.
 Exact-time tile and image responses are immutable for 24 hours; manifests and
 errors remain uncached. Each globe renderer retains up to 6 processed global
-mosaics in a least-recently-used cache keyed by observation time and infrared
+mosaics in a least-recently-used cache keyed by product, observation time and infrared
 mode (up to 48 MiB of canvas pixels). Each shell keeps decoded full-extent and
 detail images in one least-recently-used cache bounded at 128 MiB, keyed by
 time, mode and window: the shown frame and the warmed next frame, each
 full-extent and detail; nothing older survives them. Disable clears the caches.
 Cache hits skip
 fetch/decode and report `mosaic.cached: true` with zero decode time.
+After an observed weather layer first displays its current frame, two background
+workers preload its advertised history without waiting for Play. Satellite clouds
+retain up to 25 compressed global PNGs. Rain radar and Lightning density retain
+full-extent and current detail-window images on 3D tiles; on the globe they preload
+base tiles and actual requested detail tiles intersecting the view, including both
+sides of the date line. New view/detail requests extend the preload. Each layer's
+compressed cache is capped at 100 MiB; tiled archives additionally cap entries at
+2,048. Complete same-origin URLs separate products, exact times, sizes and windows.
+This survives decoded-canvas eviction: replays may decode again but need no image
+or tile API calls for retained bytes. Source-supplied decoded frame feeds retain
+their existing next-frame warming instead of downloading the standalone routes.
+Foreground loads share any pending preload. The cache and preload requests are
+cleared on disable or source change; suspension cancels background loading and
+resume fills remaining frames. Timeline Play joins unfinished preloading, verifies
+the archive and selected frame, and primes the next decoded weather frame before
+starting. It displays a cancellable preparation status; unavailable or oversized
+archives produce a visible error instead of starting incomplete playback.
+Layers enabled while preparation runs are included before playback starts.
+On-demand loads remain available for manual seeking and changed camera coverage.
+Unchanged failed
+archives retry at the product's refresh cadence, not on every rendered frame;
+changed views or history windows can start new warming immediately. Diagnostics
+expose `historyCache` frame, byte and pending counts. Satellite loading status is
+shown only before its first successful image;
+frame diagnostics and the timeline's buffering spinner still describe later loads.
 During playback, a successful frame warms the next advertised observation,
-wrapping at the end. Global imagery warms a decoded frame and shells warm the
+without wrapping at the end. Global imagery warms a decoded frame and shells warm the
 next frame and its detail window; globe tiled
 products fetch at most eight level-0/1 tiles intersecting the view and product
 bounds. Prefetch is best effort, has a deadline, and cancels on frame
@@ -1133,8 +1191,8 @@ counter, and closing a frame clears its retry state.
 No code or assets from Mapped.earth's public bundles are reused; no
 application licence grants reuse.
 
-The right-rail WEATHER panel shows active-product readouts, coverage badges
-and legends; its heading shows the newest selected frame and its age while
+The right-rail WEATHER panel shows active-product readouts and coverage badges;
+colour scales are in the corner map legend stack. Its heading shows the newest selected frame and its age while
 live (each product's newest, suspended products included), or the timeline
 time in history, and each product card shows its
 displayed frame's UTC time and age, marked synced or nearest in history.
@@ -1159,7 +1217,23 @@ Lightning uses NOAA/NWS nowCOAST's public derived 15-minute density product from
 Vaisala NLDN/GLD360, with ten-minute metadata refresh and exact source times.
 Coverage is the Americas/Pacific (110°E across the dateline to 0°, 25°S–80°N),
 not worldwide detections; units are strikes/km²/min ×10³. It is neither raw GLM
-flashes nor a live strike counter. Weather imagery orders scalar context below
+flashes nor a live strike counter. Lightning uses fixed Vivid opacity, with no
+Soft/Vivid or coverage-navigation buttons. Its color scale appears above the
+bottom-right language controls only while the layer's displayed status is ON
+(not OFF, UNAVAILABLE, loading or transitioning), rather than
+inside the layer section; source-provided scale labels and units are retained.
+All other layer colour indexes use that same corner stack: Wind, Rain Radar,
+Air Quality, selected cyclone geometry, Active Fires' FRP thresholds, Fire
+Perimeters, GNSS Integrity, Rail, prohibited/restricted airspace, Shipwrecks,
+and library palettes, categories, terrain and coverage outlines. Their source
+descriptors still own colours, labels, counts and units. Their settings and data
+lists stay in their panels; the Active Fires minimum-FRP slider keeps its log
+axis and ticks but no longer doubles as a colour key. Non-lightning keys remain
+available for retained partial, stale, fallback or degraded data, with the feed
+status shown; unavailable, initial-loading and transitioning layers hide them.
+The stack is keyboard- and pointer-scrollable when taller than the available
+viewport. On phones, where corner controls move to the top, it sits below them.
+Weather imagery orders scalar context below
 satellite, radar and lightning consistently across enable and history order.
 
 A weather source can describe its own products (credit, units, coverage,
@@ -1271,10 +1345,24 @@ and reports the gap; rows show actual displayed UTC time with synced/nearest lab
 Manifest rollover preserves the requested history time, even when frames expire.
 
 Live follows each product's own newest frame, so its timestamps can differ.
-The timeline's Play runs the world clock at the chosen speed and stops at each
-product's next frame until that frame loads (for at most eight seconds), so
-every frame shows. Hidden documents, reduced motion and unavailable imagery
-hosts suspend products. Re-enabling or
+With Satellite clouds enabled, the track ends at the newest covered observation
+instead of extending through source latency to wall time. Live pins the seeker
+to that endpoint; playing or scrubbing to it returns to Live automatically.
+There is no separate Live button. The NOAA proxy exposes at most 13 advertised
+frames within 24 hours; actual source retention may be shorter. The alternative
+EUMETSAT source provides 25 advertised observations over 72 hours at three-hour
+spacing, holding each image between observations without interpolation.
+The timeline's Play requests two hours per
+real second (rate 7200), or six hours per second (rate 21600) while EUMETSAT
+Satellite clouds is enabled. Switching sources during continuous playback updates
+the rate immediately; disabling Satellite clouds restores the normal requested rate.
+Dense weather observations cap it to at least 500 ms per advertised frame.
+There is no speed dropdown. Prepared playback keeps decoding ahead; if a changed
+view or slow renderer still leaves a prior frame loading at the next observation,
+the clock waits for at most eight seconds so it does not skip observations.
+Hidden documents, reduced motion and unavailable imagery
+hosts suspend products. Seeking to a historical time preserves whether playback
+is running or paused; seeking to the endpoint still returns to Live. Re-enabling or
 restoring a host joins the retained history target. The wind row explicitly says
 “Forecast · does not follow history” while the observed clock is in history mode,
 unless a host follows the world clock for `wind` (`weatherClock.follows('wind')`):
@@ -1287,14 +1375,16 @@ The Weather panel's frame time shows the newest frame and its age while live
 alone at a past time.
 The catalog exposes `weatherClock` and destroys it with its lifetime signal. It
 has no time controls of its own: `weatherClock.world` is the world clock it
-follows, where time moves. The World Timeline's Play button leaves the clock
-live when it is already live. A weather layer also exposes `play`, `latest`
+follows, where time moves. The World Timeline's Play button restarts from the
+beginning at the track's end, including Live when the track ends at now;
+otherwise it plays from the current cursor. A weather layer also exposes `play`, `latest`
 and `step` parameters; `step` goes to the previous or next weather frame. The layer's `play` starts from the beginning of the
 covered time when invoked at Live or at the end. It runs at the world clock's
 rate and does nothing when every product the layer shows is suspended or when
 there is no covered time. The clock retains its rate while paused and live.
-The timeline's speed selector shows the clock's rate or the nearest offered
-speed for a rate a host set. A weather layer built without a
+A host may still set the world-clock rate through its API; the next timeline
+Play resets it to two hours per second, or six for enabled EUMETSAT clouds.
+A weather layer built without a
 shared clock builds one of its own on the page's world clock when first
 enabled (`createWeatherClock({ shared: false })`) and keeps it for its
 lifetime; destroying it leaves the world's time where it is, and enabling it
@@ -1360,98 +1450,29 @@ dev server, counts real throttles with their headers as evidence, synthesises
 throttles with `--inject N` when the upstream is not throttling, and fails if
 a throttled tile never loads.
 
-## Director documents and imports
+## Scene authoring removal
 
-Director imports open a non-mutating preview before Apply. EDIT DETAILS
-authors validated anchor, camera, pack and interaction drafts; SHARE SCENE exports
-a selected scene or a bounded bundle of explicitly chosen pack files. Bundled
-bytes remain in memory until replacement/teardown and require reimport after a
-page reload. Stop releases rendering while retaining replay bytes. Cancellation
-and stale drafts cannot replace newer project state. See [authoring and sharing](DIRECTOR-SHARING.md).
+The app no longer installs scene authoring, capture, editing, import/export,
+playback, keyboard shortcuts or scene-control agent actions. Ordinary map
+navigation, recording, data layers and MCP data queries remain available.
+Saved scene projects in browser storage are not read or modified.
 
-Director version-6 documents add bounded, scene-local feature actions. Settled
-LOAD/seek exposes keyboard-accessible text/source cards, anchor focus, explicit
-shot transitions and admitted layer state changes. Pointer claims take priority;
-Stop/replacement/teardown cancel pending actions and release handlers and UI.
-Same-shot seeks rebuild selected packs and restore declared layer baselines.
-See [scene actions](DIRECTOR-INTERACTIONS.md).
+## Nepal Flood Incident data
 
-Director version-5 documents add scene-local data-pack manifests and per-shot
-selection. Registered sources acquire bounded, cancellable assets separately from
-GeoJSON, PNG and manually played media presentation. Storage paths, attribution
-and geographic placement remain distinct; Stop/replacement releases resources.
-Import acquires nothing. See [data packs](DIRECTOR-DATA-PACKS.md).
+The Nepal Flood Incident evidence remains available through its MCP query tool
+and independent event layers. The authored tour, saved shots and scene playback
+have been removed.
 
-The asset directory source rejects with the caller's abort reason if
-cancellation arrives during any read, including the final one, or while the
-reader is being released.
+The bundled evidence includes historical 2021 and post-event 2026 imagery, not
+an isolated before/after measurement. The flood path is schematic, not a hazard
+model. Source attribution and original witness-media links remain available;
+the public pack bundles no witness clips. See
+`public/events/bhote-koshi-2026/README.md` for provenance and non-commercial terms.
 
-Director version-4 documents add named geographic anchors and optional explicit
-camera moves with easing, duration and holds. Playback and seek share one
-coordinate sampler; navigation/manual input revokes authored motion and pending
-holds. Anchor heights and explicit endpoints require the WGS84 ellipsoid
-reference. Legacy projects keep their ordinary flights, content and edits.
-Seeking between ordinary camera poses uses the shortest longitude arc across the
-dateline while preserving both authored endpoint longitudes, and turns heading
-and roll the short way for any authored angles.
-A seek to a shot's start, as a shot action makes, selects that shot rather than
-the end of the previous one.
-Same-shot seeking restores declared layer visibility after a manual toggle,
-including one still in flight, by reconciling only the changed layers through
-the cancellable layer admission path. Refused restoration reports a failed
-seek and keeps the last settled position. Undeclared operator layers remain
-untouched, and the shot is not rebuilt.
-See [camera directions](DIRECTOR-CAMERA.md).
-
-An opt-in offline [Blender camera bridge](BLENDER-CAMERAS.md) exports a saved
-Director scene as a camera-only USD stage (`.usda`) with Director seek
-interpolation and runtime shot timing; format, units and limits are in that guide.
-
-Director's ordered shot runner is exported independently of rendering, UI,
-storage and scene content. The scene controller supplies an adapter for
-visual/layer state, camera travel, media holds and release.
-Pure authored-time/seek calculations and a playback clock own timing,
-hold deadlines and subscriptions. Stop immediately clears timers and settles
-holds; stale tick callbacks cannot publish into a replacement. Registered pack
-rules own presentation overrides and Nepal map fallback without changing saved
-shots or content. Scene-document validation and legacy migration have separate
-owners. Invalid imports preserve the current project; unreadable saved projects
-are protected from fallback writes. Version 7 rejects removed Stories metadata and retired visual fields explicitly.
-Supported earlier project files, including version 6 drafts, retain zero pitch,
-low camera heights and detection edits. See [the document contract](SCENE-DOCUMENT.md);
-see [Director](DIRECTOR.md) for camera, pack, action and sharing support.
-
-Animated scene cards sample their optional scale, opacity and leader callbacks once per projected frame. A failed callback suppresses that frame and can recover on the next one; ordinary layers keep the shared projection path without animation evaluation.
-
-## Nepal Flood Incident scene
-
-Nepal Flood Incident is available in Authoring, with a 25-shot sequence, geographic labels, an event panel, scene scrubbing and shot playback. Comparison shots use Esri beneath Vantor imagery. Other Nepal shots use Google 3D when its tileset is available and fall back to Esri otherwise; without an ion token, the map stack uses Re:Earth terrain. Saved shots retain their authored camera and map preferences across keyed and keyless runtimes. The bundled pack contains historical 2021 and post-event 2026 imagery, not an isolated before/after measurement; the animated flood path is schematic, not a hazard model. Witness media opens or embeds original sources without bundled clips. See `public/events/bhote-koshi-2026/README.md` for provenance and non-commercial data terms.
-
-Nepal Flood Incident is accessed through Authoring. Its flood and locator components remain registered for scene playback but are hidden from the Data Layers menu. Closing the event stops the active scene, including pending loads and media. The default catalog does not install a separate reconstruction scene.
-
-Nepal media preloads survive repeated camera-flight updates, but Stop, event disable and replacement remove abandoned frames and revoke pending Facebook sessions. Fallback evidence-card clicks respect the shared drawing-tool pointer lease.
-
-In the Pinokio browser shell, Nepal provider embeds and hidden preloads are
-disabled before creating frames or loading provider SDKs, because the shell can
-redirect iframe navigation to an external browser. Source-linked cards
-stay available, and Open Original is an explicit action. Optional approved
-local clips use the fallback; the public pack bundles no witness
-clips. Chrome and Safari retain embeds even when visiting a Pinokio-launched
-server. This compatibility fallback does not repair Pinokio's navigation handler.
-
-Nepal flood lines classify the active terrain or photoreal surface, and the surge marker follows that surface. Route coordinates stay geographic; dynamic lines do not rely on unsupported depth-failure materials. Later media-only shots keep their completed source-path history throughout arrival and card reveal.
-
-Scene Stop, replacement, seek, and teardown revoke the Upper Valley locator's delayed camera approach and orbit while preserving its visible callout. A revoked timer or camera callback cannot start another flight or interfere with a newer shot.
-
-Nepal scene ownership follows the parameters prepared by the public layer manager before activation, without depending on enable-time origin metadata. Enabling a scene beat preserves its selected map and camera; passive restoration does not schedule standalone playback.
-
-The Nepal overview route and lake-shot trail share the river-centerline starting point nearest Debris-Dammed Lake. No earlier upstream section is included; evidence pins remain separate from the schematic river geometry.
-
-The event panel omits the WITNESS shortcut. Shot media, source attribution, Open Original links and corridor navigation remain available.
-
-The Mailung Bazzar, Dandaguan YouTube embed follows the provider's playback clock through 0:07, then the scene advances after its 0.65-second media exit. The controller reconciles provider state and source time when the API attaches and while waiting for playback, including missed PLAYING notifications and an already-ended clip. Startup is bounded to five seconds, and stalled playback has a bounded timeout; unavailable or blocked media cannot strand the scene. When the host deliberately suppresses provider playback and there is no approved local clip, the source card instead uses the authored 7.65-second dwell before the next shot. The authored estimate overrides saved holds at runtime without rewriting them. Autoplay requires transient Director ownership from Play Scene or Play Shot; LOAD, restoration and seek remain passive. Stop, replacement and teardown revoke that ownership and pending playback callbacks.
-
-Persistent media-led Nepal shots preserve their completed upstream flood path during camera travel. The next reach still reveals after arrival; direct loads reconstruct the prefix and backward replay trims downstream history.
+The independent event visualization classifies its lines and surge marker
+against the active terrain or photoreal surface. Its overview route and lake
+trail share the river-centerline starting point nearest Debris-Dammed Lake;
+evidence pins remain separate from schematic geometry.
 
 ## Source and layer exports
 
@@ -1471,8 +1492,8 @@ UTC acquisition-window helpers without Node middleware or rendering dependencies
 Layer lifecycle transactions are owned by `data/lifecycle`, which has no panel,
 render-governor or detection imports. Application composition mounts a separate
 layer presentation owner that reacts to status, accepted visibility/parameter
-changes and non-throwing updates. Rejected partial updates still invalidate the
-rendered detection set.
+changes and non-throwing updates. Rejected partial updates still request
+a render so visible markers reflect the latest source state.
 
 ## Polled refresh pausing
 
@@ -1611,58 +1632,11 @@ draw sets by id.
 
 ## State and action outcomes
 
-Share preferences, place lookups and Scene playback expose immutable snapshots
+Share preferences and place lookups expose immutable snapshots
 and disposable subscriptions. Share settings drive URL updates; lookup outcomes
 drive Location labels and busy/error feedback. Superseded or disposed lookups
 cannot publish accepted destinations. Each completion carries its own request
 identity so an older completion cannot clear the current search indicator.
-
-Scene controls consume playback state and editing outcomes from the director.
-Progress updates carry a small playback snapshot and preserve shot-row identity;
-editing outcomes include a copy of the affected scene or shot. Subscriptions
-start with current state, isolate listener failures and stop on disposal.
-`gods-eye-view/scenes` exports the same director used by the standalone app.
-
-## Authoring panel
-
-Shot selection updates the highlight without replacing the row, preserving
-native double-click rename. A click anywhere on a shot row (its number, title or
-summary line), or Enter or Space on its title, goes to the shot: it is selected
-and loaded (`SceneDirector.loadShot`: its look, layers and camera), so the row
-has no separate LOAD button. Each row's up and down arrows swap the shot with
-its neighbour (`SceneDirector.moveShot`, saved with the project and published as
-`shot-moved`); they are disabled at the ends and while the scene plays, and,
-like DEL, never load the shot. Shot rows keep their title and summary rather
-than capturing an image.
-Double-click a shot name to edit it inline: Enter or moving focus saves a
-nonempty name, Escape cancels, and saved names persist with the scene project.
-
-The panel is titled Authoring and is laid out in four labelled steps: SCENE
-(picker on its own row listing every scene in the project, NEW SCENE, DELETE),
-SHOTS (+ CAPTURE SHOT, UPDATE SHOT, the numbered shot list and a go-to/rename
-hint), PREVIEW (PLAY, STOP, NEXT) and SAVE & SHARE (EXPORT, IMPORT, RUN LOG,
-then the EDIT DETAILS / SHARE SCENE row). On load the
-project's first scene and its first shot are selected, and deleting the
-selected scene selects the first scene again.
-With no scene at all (an imported empty project), CAPTURE SHOT asks for a name
-as NEW SCENE does, creates the scene and captures into it; the director's
-`captureShot()` names it "Scene N" itself. An IMPORT keeps the scene being
-edited when the file still has it, else selects the file's first scene that is
-not a built-in one, else its first scene. Playback moves the selection to the
-shot it plays.
-Every button in the step rows has a tooltip, and the status line is a polite
-live region. Outside playback a button that would do nothing is disabled:
-DELETE without a scene, UPDATE SHOT without a selected shot, PLAY and NEXT without a scene or when no scene in the project has a shot
-(both continue into the following scenes), EDIT DETAILS without a selected shot
-and SHARE SCENE without a scene. EXPORT stays available, since it writes the
-whole project. During playback the authoring and file actions stay disabled
-and STOP is enabled; RUN LOG follows the last run, and EDIT DETAILS /
-SHARE SCENE keep their own checks. PLAY uses the `scene|PLAY` catalog entry,
-apart from the radio's PLAY.
-
-Director clock listeners, interaction observers and scene release failures
-leave the director consistent, and a phase error is kept when cleanup also
-fails.
 
 ## Radio controls
 
@@ -1686,7 +1660,7 @@ ellipsoidal datum) before framing and warms the cell; without it, a precise
 place with no detailed outline frames its 250 m landmark shot from a sea-level
 target and can land underground. After landing, `src/cameraGroundGuard.js`
 samples the rendered surface under the target and the camera once tiles stream
-in and lifts the eye to 120 m clearance, holding heading and pitch. Navigation ownership changes (Director, tracking, keyboard/UI controls), any other caller moving the camera or starting a flight before a retry, layer/app teardown, and pointer/wheel gestures cancel the check and remove its listeners; the guard compares the pose it started on rather than wrapping camera methods. `scripts/qa-context-arrivals.mjs` types Camp Mabry
+in and lifts the eye to 120 m clearance, holding heading and pitch. Navigation ownership changes (tracking, keyboard/UI controls), any other caller moving the camera or starting a flight before a retry, layer/app teardown, and pointer/wheel gestures cancel the check and remove its listeners; the guard compares the pose it started on rather than wrapping camera methods. `scripts/qa-context-arrivals.mjs` types Camp Mabry
 and a Denver coordinate and requires at least 60 m clearance.
 
 ## Layer panel
@@ -1733,8 +1707,6 @@ imports are on an allow list that only shrinks), and
 registered layer.
 
 The clear control presents busy state while its existing action owns the transaction.
-The Wildlife group follows Events and precedes Weather; Wildlife Sightings
-provides its confirmed toggle, taxa presets and fixed-order, nonempty legend.
 
 ## Sky background
 
@@ -1765,7 +1737,7 @@ clears `scene.fog.renderable` and leaves `fog.enabled` — and the fog density
 that drives 3D Tiles screen-space-error scaling — intact. Sky atmosphere and the
 ground-atmosphere fragment path route through locals and are unaffected.
 Affected devices lose distance fog on 3D tiles and on globe basemaps (Esri,
-Bing, keyless), since the globe fog shader uses the same `renderable` flag.
+keyless), since the globe fog shader uses the same `renderable` flag.
 The probe releases its throwaway WebGL2 context immediately.
 
 Detection is a WebGL2 link probe of the same out-parameter/varying pattern, so a
@@ -1822,7 +1794,14 @@ render error.
 
 ## Map Source control
 
-The active chip follows the source actually displayed, including fallback.
+The map-view button beside North Up opens a three-choice popover: Map
+(MapTiler Streets), Satellite (Esri) and Google 3D. Choices use the existing
+map controller and remain disabled when their provider is unavailable, with
+setup guidance in their titles. The selected choice follows the source actually
+displayed, including provider fallback and agent-driven changes. Escape or an
+outside click dismisses the popover. Selection failures remain visible there.
+The Visual panel, its detection-overlay controls and the road/name dropdown
+are removed. This picker and always-on basemap labels work independently.
 
 ## Ordinary status badges
 
@@ -1841,19 +1820,14 @@ indicators and world overlays keep their specialized ownership. Browser acceptan
 
 ## Ordinary action buttons
 
-Scene panel actions, shot move-up/move-down/DEL actions, the EDIT DETAILS /
-SHARE SCENE bar use the shared `gev-action-button` surface in
-`ui/styles/action-button.css`, with default/danger variants and
-default/compact sizes, drawn by the scene panels view (`LayerPanelsView.vue`,
-`SceneShotList.vue`). Feature
-controllers retain callbacks, enable/disable rules, confirmation prompts,
-persistence and teardown. The smaller shot actions keep their own sizing
-and hover treatment. Feature CSS owns panel layout and translated wrapping.
+The shared `gev-action-button` surface in `ui/styles/action-button.css`
+provides default/danger variants and default/compact sizes. Feature controllers
+retain callbacks, enable/disable rules, persistence and teardown.
+The legacy `scene-btn` CSS hooks remain for Street Level and other shared
+controls; they do not install scene authoring.
 
-Scene authoring dialogs retain their specialized controls. The `scene-btn` hooks still work for Street Level and the toggles
-that use them.
-Browser acceptance: `QA_BASE_URL=http://127.0.0.1:4179 node scripts/qa-action-buttons.mjs`;
-`qa-scene-controls.mjs` also covers real Scene authoring/playback with native Space capture.
+Shared button styles are covered by
+[`kitStyles.test.mjs`](../src/ui/kit/kitStyles.test.mjs).
 
 ## Segmented selectors
 
@@ -1898,17 +1872,17 @@ remains the single scroll surface when retained controls expand: those
 rows do not form a nested scroll surface. Adaptive remeasurement preserves the
 user's scroll position across responsive layout changes.
 
-The bottom Visual MAP SOURCE row keeps the `3D` status and source
-tiles inside its padded tray; the row wraps from one row to two at 620 px, and
-live viewport changes keep the complete tray inside the screen.
+The map-view picker beside North Up keeps map-source choices and provider
+status together, with its popover constrained to the viewport.
 
 ## Panel rails
 
-On desktop each side stack has a floating icon rail (`src/ui/panelNavigation.js`,
+On desktop each mounted side stack has a floating icon rail (`src/ui/panelNavigation.js`,
 rendered by the Vue `PanelRailView` and the kit's `UiRail`) in the screen-edge
 gutter beside it. The rail lists every panel the side currently offers, in stack
-order: Data Layers and Authoring on the left; Display, Weather and Recent
-Imagery (while shown), Street Level and Context on the right. Selecting an item
+order: Data Layers, Utilities and Street Level on the left;
+Weather, News and Recent Imagery (while shown) on the right. Context retains
+its panel for contextual details without a right-rail item. Selecting an item
 opens its panel through `setPanelCollapsed(id, false, {explicit: true})`;
 selecting the open panel's item closes it. The item of the open panel is
 pressed (`aria-pressed`), and its tooltip is suppressed while the panel is open.
@@ -1934,9 +1908,10 @@ identifies expanded titles on both side rails.
 ## Phone layout
 
 At 720px and narrower, `src/ui/mobileShell.js` keeps the globe full screen and
-shows a bottom tab bar: Layers (Data Layers, with Authoring collapsed below),
+shows a bottom tab bar: Layers (Data Layers),
 Cameras (Street Level), Context (Global Context, plus Weather and
-Recent Imagery when shown) and More (Visual, with Detection and Map Source). A tab opens one bottom sheet; the same tab, the backdrop
+Recent Imagery when shown). Utilities remain in Layers. There are three tabs
+and no More sheet. Map selection remains beside the compass. A tab opens one bottom sheet; the same tab, the backdrop
 or Escape closes it, and focus moves into the sheet and back to its tab. A
 downward swipe of at least 64px on non-control sheet content also closes it,
 when every scroll container under the finger starts at the top. Ordinary
@@ -1961,15 +1936,14 @@ and accepts the first registered layer hit, stopping at non-map objects. Retaine
 
 Opening the Context tab only presents the Context panel, as on desktop: it
 shows the selected retained record or the current view context. It changes no
-layer or detection setting.
+layer or map setting.
 
 Sheets borrow panels. Opening one expands its panels without persisting them or
 claiming a user choice, and share links keep reporting each borrowed panel's
 state from before the sheet; closing puts back what opening changed, while a
 panel the user changed inside the sheet stays as they left it. Escape closes the
 sheet before a panel's own Escape handling.
-Recording closes the sheet and hides the tab bar; scene
-playback keeps both so its STOP control in the Authoring panel stays reachable. The
+Recording closes the sheet and hides the tab bar. The
 side rails neither hide collapsed siblings nor apply the desktop one-panel
 accordion at these widths, and the panel rails are hidden, since the sheet
 chooses what shows. The Cesium and Google attribution stays visible above the
@@ -2351,8 +2325,6 @@ count.
   controls remain protected.
 - Data Layers ON/OFF buttons show a visible keyboard focus ring without
   changing their enabled state or feed-status presentation.
-- Display controls and detection sliders show keyboard focus in the map
-  panel. Arrow keys retain native range adjustment.
 - Radio power controls, Search Nearby
   Sites, and Clear Selected Layers remain focusable while lifecycle work is in
   progress. They announce busy/disabled semantics and ignore repeat activation
@@ -2414,7 +2386,7 @@ Re-enabling Active Fires keeps the retained heat imagery hidden when the current
 filtered set is empty, including while a new snapshot is pending.
 
 The Active Fires row carries a "Fire intensity (FRP)" slider on a log scale
-whose track is painted with the ramp and ticked at the same six values (its
+with a neutral track ticked at the same six thresholds as the corner legend (its
 value reads "All" or "≥ N MW"), a "Confidence" switch with All / Nominal+ /
 High, and an "N of M shown" counter. The default is 0 MW and
 All, because many of the strongest detections are rated low confidence. The
@@ -2494,55 +2466,8 @@ the server, and a non-OK response releases its connection at once. FIRMS
 warnings include the per-address connection errors and never the request URL,
 which embeds the MAP_KEY.
 
-## Installations and map-source guidance
+## Map-source guidance
 
-- Installations expose the `./layers/installations` factory, which owns its
-  records, selection, presentation, navigation and lifecycle. The standalone
-  entry supplies scene operations and the installation instance for nearby
-  queries. Installation requests use a bounded source adapter. Invalid snapshots
-  retain the previous display, and cancelled requests cannot publish a later
-  failure state.
-- Keyless mapped installations use OpenFreeMap `landuse` military polygons,
-  merge touching parcels and tile fragments into one "Military area" marker;
-  tiles carry no site names. The marker uses an area-weighted centroid, moved
-  inside a footprint when necessary. Source-feature aliases retain ids across
-  pans (4096-entry cap); grouping admits at most 2048 fragments per view and
-  reports saturation if that cap is reached. Tile-buffer geometry is clipped to each core and
-  artificial clipping edges never become outlines. Fills, boundary polylines
-  and markers clamp to the visible globe or photoreal mesh. Wide views start
-  at z10, local views at z12, stepping down no further than z9 to fit the
-  16-tile view cap: OpenMapTiles carries `landuse=military` only from z9, so a
-  view too wide for 16 z9 tiles is a "Zoom in" state, never an empty area.
-  Camera changes debounce for 180 ms, with a final moveEnd check; identical
-  windows reuse the active load. Disabling clears its active search anchor; passive refreshes cannot reclaim it. Background repaints
-  refresh context records without publishing a new selection.
-  Installation tiles decode only the `landuse` layer. The site dots, the
-  selected site's dot (a set of its own, so selecting one redraws no other),
-  their ground outlines and the selected site's fill are renderer draw sets;
-  reloads keep the drawn items of sites whose geometry is unchanged, so
-  outlines and fills do not blink. The layer does not reach
-  Cesium directly; a caller handing it a Cesium viewer, with no
-  renderer bound, loads the `./render/cesium/unbound` export once first.
-  A host-supplied `setContextAnchor` can load a window around an explicit
-  geographic point instead of the camera view (100 km half-width at mid
-  latitudes, shrinking to fit 16 z9 tiles). The fetch anchor moves only after
-  20 km; camera `moveEnd` is ignored until the anchor is cleared. The
-  row status names what was found, including "No mapped sites in view" and tile failures read "Map tiles
-  temporarily unavailable". Google Places
-  search/classification stays separate. Configured Overpass can
-  supply named sites; a not-configured miss switches to tiles once.
-  Retryable tile/configured-upstream failures use a 30–240 second
-  backoff, extended when Retry-After requires it. The top status and installation row explain the
-  outage and scheduled countdown; an active retry says "Retrying mapped
-  sites" and successful recovery clears the previous error. Known upstream
-  rate limits, timeouts, and query failures are distinguished without exposing
-  raw server errors. Failures from other loading layers take precedence.
-- Click a selected installation again or click elsewhere on the map to clear
-  its selection. Clearing the installation does not clear another layer's
-  newly selected record, and refreshes do not revive the cleared site.
-- Installation ways and relations without an explicit center use the midpoint
-  of finite, ordered bounds spanning at most 10 degrees per axis. Explicit
-  coordinates and centers retain precedence; invalid bounds are dropped.
 - Unavailable map-source tooltips and toasts share provider guidance: missing credentials
   point to Provider Settings, while a configured Google 3D route that fails
   points to restrictions, quota, or connectivity. These hints do not expose keys.
@@ -2644,7 +2569,7 @@ phrase mapping; it is the launcher's whole voice support.
 
 **ESC arbitration — three rules, do not collapse them into one.** (1) The
 launcher **yields**: a MutationObserver watches `body` for the surfaces that
-take the screen (`scene-playback-mode` and `recording-mode`, kept in step
+take the screen (`recording-mode`, kept in step
 with the CSS hide rule), and session-dismisses rather than contesting the key; if
 one is already up at init it **waits** instead of appearing over it. (2) A
 surface can take the screen with **no class to watch** — the Cesium attribution
@@ -2724,42 +2649,6 @@ a guard, because every caller invokes it as `void this._updateSummary(...)`
 and a rejection there is ownerless. Gate:
 `scripts/qa-view-target-prewarm.mjs`.
 
-## Scene playback
-
-Scene playback lives in `src/scenes/director.js`, with the pure decisions in
-`src/scenes/scenePolicy.js`.
-
-1. A shot reconciles ONLY the layers it declares. Undeclared layers are left
-   alone, so a recipe authored against fewer layers does not tear down unrelated transit
-   or fires (there is no restore pass). Operator captures snapshot the
-   whole registry, so those reconcile in full.
-2. Playback claims the camera through `runImmediateNavigation('scene', …)`,
-   not a bare `camera.flyTo`, so it releases the follow camera and respects the
-   navigation policy before anything mutates.
-3. A refused
-   `setEnabled` is surfaced in the status line and a `shot_layers_refused`
-   telemetry event, not reported as success. **Mixed accepted /
-   refused layers are reported honestly, not rolled back** — a shot whose
-   enables partly failed leaves the layers that did move in place.
-4. **Cancellation and currentness.** Checking a flag after an `await` cannot
-   cancel a mutation already started. Layers: the run/LOAD owns an
-   `AbortController` whose signal is passed to every `setEnabled`, and STOP,
-   supersession, and run teardown abort it — the data manager rolls an aborted
-   enable back through the module's own `disable()`, so no layer is left on
-   carrying stale params. Visuals: `styleManager.applyVisualState(state, {
-isCurrent })` checks currentness before application and after the awaited
-   map selection, before detection settings commit. The director
-   checks its cancellation token again before layer and camera work, and
-   post-await checks remain a backstop. Map selection has its own switch
-   generation; newer explicit map requests remain authoritative. The
-   currentness predicate does not abort an already-started map switch or roll
-   it back when a replacement shot omits `mapStack`; that remains a
-   cancellation limitation.
-
-   STOP, replacement and teardown clear authored motion and holds, revoke
-   pending actions and release preview recording chrome. Recording keeps the
-   fixed Minimal HUD unchanged; it does not restore a saved HUD layout.
-
 ## Required attribution keep-out rules
 
 The Google/Cesium credit line must stay visible in every state. Below 900px
@@ -2794,16 +2683,21 @@ mask an earlier failure. A participating producer's terminal error or
 unavailable status also outranks generic completion without requiring a
 separate manager failure event; a source deadline therefore ends as a real failure rather than a false completion.
 
-## Top-center actions and Reset Globe
+## Top-right actions and Reset Globe
 
-The top-center action group contains Clear Layers, North Up and My Location.
+The top-right action group contains only North Up and My Location.
+It uses the locale button's cyan gradient, border, glow and 1 px lift on hover
+or keyboard focus. Clicking keeps those colors without a lighter flash;
+busy-state and pressed-size feedback remain unchanged. Its
+desktop corner gap matches the locale button; right-to-left layouts mirror it.
+The existing `top-center-actions` element ID is retained for integrations.
 My Location requests browser geolocation only when clicked, then flies to a
 straight-down neighbourhood view (1,500 m range). It needs HTTPS or localhost
 and location permission. While locating, the button announces progress and
 ignores repeat clicks. Denied permission, timeouts and unavailable locations
 produce a toast; a late result cannot override newer navigation or a disposed
 shell. Location is requested once per click, not continuously tracked.
-Share, Tilt Map and Reset Globe no longer have toolbar buttons. Their underlying
+Clear Layers, Share, Tilt Map and Reset Globe no longer have toolbar buttons. Their underlying
 actions remain available through search, and their guided walks use search
 instead of pointing at removed buttons. Keyboard tilt/rotation is unchanged.
 Reset and the voice action release prior continuous/point-of-interest/entity
@@ -2819,12 +2713,12 @@ keeping the pitch. Its needle shows the current bearing. Both decline
 without moving the camera when nothing is under the centre of the view (a
 camera facing the sky), and both are explicit camera actions, so either one
 releases prior camera ownership through the same navigation path.
-During an active Scene run, Clear Selected Layers, North Up and My Location
+During an active Scene run, North Up and My Location
 remain hidden until playback stops or completes because the
 Scene transport owns layer and camera sequencing for that interval.
 
-Clear Layers turns off the currently
-selected manager-owned data layers, while retaining detection, map and panel settings. A disabled layer may
+Clear Layers remains available through search (`> clear`). It turns off the currently
+selected manager-owned data layers, while retaining map and panel settings. A disabled layer may
 still release camera work that it owns through its normal teardown.
 
 ## Title logo, start view and opening
@@ -2873,9 +2767,9 @@ On a touch-only device (`(pointer: coarse)` and no `(any-pointer: fine)`,
 `src/overlays/canvasPixelRatio.js`; a tablet with a trackpad, mouse or pencil
 is not one) both are held at CSS pixels, as the globe is drawn; a fine pointer
 keeps the display's ratio, and attaching or removing one resizes them
-(`watchTouchOnly`). Both surfaces start 0x0; the detection surface holds
-a backing store only while a detection lane is active, and an idle host
-releases it without sizing the shared canvas.
+(`watchTouchOnly`). Both surfaces start 0x0. The historical detection blend
+target remains a shared-host rendering port, but the app registers no
+detection painter and that target stays 0x0.
 
 The host includes bounded per-source/per-collision-domain arbitration,
 horizon/viewport culling, shared keyhole fading, cached UI exclusions, pooled hit rectangles, and development diagnostics. A custom
@@ -2887,11 +2781,9 @@ policy into the host.
 ### Lane order
 
 FIRMS, infrastructure and selected-target cards use the shared world-overlay
-canvas. Detection paints through the same host/frame contract onto one
-host-owned blend surface beneath that canvas. The exact detection,
-ambient-label, ambient-track, ambient-card, thumbnail, selected, and tracked
-lane sequence is binding; the detection callback runs first and z-index keeps
-it at z5, below the z6 cards.
+canvas. Ambient-label, ambient-track, ambient-card, thumbnail, selected, and
+tracked lanes keep their ordered rendering. The historical lower blend target
+is retained as a host port but is unused by the app.
 
 ### UI exclusion
 
@@ -2938,13 +2830,9 @@ protected-rectangle overlap rather than stacking on the first option.
 
 ### Keyhole fade
 
-Cards use the host's shared keyhole fade and global detection fade/opacity
-controls with no source-local edge constants; cached keyhole geometry is
-invalidated by live tuning as well as canvas size, so Fade changes reach the
-next frame. Outside opacity defaults to 1 % (`KEYHOLE_OUTSIDE_OPACITY_DEFAULT`).
-The same default applies to detection: callouts and brackets outside the
-keyhole paint at the Outside default and consume ambient budget viewport-wide under the same
-fade-don't-cull principle; this is pending visual review. Cards scale with
+Cards use the host's fixed shared keyhole fade with no source-local edge
+constants or user-facing fade controls. Cached keyhole geometry follows canvas
+size. Outside opacity remains 1 % (`KEYHOLE_OUTSIDE_OPACITY_DEFAULT`). Cards scale with
 distance on a `scaleByDistance` curve (1.0× at 250 km to 0.62× at 9,000 km).
 
 ### Ambient card budgets
@@ -2956,16 +2844,21 @@ quota and reserve their footprint against ambient entries.
 
 ### Infrastructure cards
 
-Datacenters and Dams publish card entries into the host on their 450 ms
+The Infrastructure group contains **Data Centers** only. Military Installations,
+Drone Airspace, Submarine Cables, Dams, Sea Marks and Ski Pistes are retired,
+including their dedicated source adapters, providers, tools and bundled data.
+Their historical share tokens remain permanently reserved.
+
+Data Centers publish card entries into the host on their 450 ms
 screen-grid cadence. Each source keeps two deterministic contenders per grid
 cell and publishes at most 160 entries. Cards use the infrastructure name plus
-available operator/capacity for datacenters or river for dams. Their native
+available operator/capacity. Their native
 Cesium points, stems, polygons, selection/picking, terrain sampling, and
 enable/disable lifecycle stay in `src/data/localGeojsonCore.js`; it creates no
 native label graphics. The bundled public-release snapshots omit
 contact-oriented fields and note values containing email or phone identifiers.
 Runtime cards and entity context do not depend on those fields; geometry,
-identity, name, operator/capacity/river metadata, and ODbL attribution remain
+identity, name, operator/capacity metadata, and ODbL attribution remain
 intact.
 
 Stem position and polyline properties change only at initialization, camera
@@ -2975,66 +2868,9 @@ tips do not call `setValue`, and each record alternates between two
 preallocated two-position stem arrays so real tip changes notify Cesium
 without steady-state allocation.
 
-Mapped Military Installations create no empty native labels; selected names
-show in the tracked readout.
-
-### Submarine-cable labels
-
-Cable text is a bounded nearest-160 `ambient-label` host cohort
-(`src/layers/submarineCables/`). It publishes on a dirty sweep with
-exactly two dirty conditions — camera `moveEnd` / layer enable / load
-completion, plus a motion fallback that samples the camera at most once per
-2 s and only re-arms past 250 m of travel since the last swept position, so
-tracked and orbit cameras (which never emit `moveEnd`) cannot starve the
-sweep while a parked camera still costs zero. There is no timer-driven sweep:
-timer-driven stem re-sizes would rebuild the 2,629-instance batched stem
-primitive mid-motion. The 2,629 reference stems are static constants (no
-per-frame `CallbackProperty`), and an unchanged cohort is never republished,
-so a parked camera stays governor-idle at the source level. Stems and points
-stay Cesium-native, depth-tested, and pickable, so only the text loses tile
-occlusion: cable labels may render on top of tiles, like every other host
-label.
-
-`load()` carries a load-generation ownership token : a stale aborted load bails after every await and never
-clears a successor's lifecycle, so rapid toggle/destroy sequences cannot
-double-add data sources.
-
-The dedicated `submarine-cables` allocation row gates the source under a 19,000 B/frame budget. Aggregate allocation gates cover retained host-source cohorts without relaxing per-source ceilings.
-
-### Detection surface
-
-`src/data/detection.js` keeps its own `LabelArbiter` instance and 125 ms
-solve cadence, density/altitude budgets, layer quotas, Elastic/Weighted
-allocation, manual scalar matrix projection, tier palette, batched bracket
-paths, callout painter, acquire/keyhole fades, sparse focus ring, banner,
-scanlines, suspension, and diagnostic object. It creates or sizes no canvas,
-clears no pixels, builds no camera matrix or UI inventory, observes no layout,
-and attaches no render listener. The host creates and lifecycle-manages
-`#world-overlay-detection-surface`, DPR-sizes it through the same frame path
-as `#world-overlay-canvas` (0x0 while no detection lane is active), and
-invokes detection against its plain source-over context. Detection writes the
-exact theme `mixBlendMode` and `filter + drop-shadow(...)` strings to that
-provided element, preserving the fixed normal presentation and once-per-layer filtering. The surface is host-owned but **parented into `#cesiumContainer`
-at `z-index:5`**, not into `#world-overlay-root`: the root is a stacking
-context (`z-index:6`), i.e. an isolated blending group, and a surface inside
-it would have its `mix-blend-mode: screen` silently discarded by the browser
-instead of compositing against the WebGL scene. z-index (5 under the root's 6) keeps it beneath ambient-through-tracked host paint.
-
-The >22 ms odd-frame relief valve applies: the host does not clear the
-detection surface on a held frame, while unrelated shared lanes repaint, and
-`throttleSkipCount` is a live diagnostic. QA reads the detection diagnostics
-through `styleManager.getDetectionDiagnostics()` (`src/ui/shellFacade.js`); the
-canvas carries no `data-*` diagnostics. Disable and suspension deactivate only
-the detection lane, leaving unrelated host entries intact; teardown unregisters
-the lane before the host is destroyed. The production-shaped allocation gate
-covers 5,000 visible Dense observations at 2,500 km under the 154
-B/observation/frame ceiling. The host owns one world-overlay `postRender`
-listener; other overlays retain their own lifecycle contracts.
-
 ### World-label accounting
 
-All world labels and cards use the shared host; cable text may render over
-tile geometry. The Directions A/B letters (`directions-markers` source) and
+All world labels and cards use the shared host. The Directions A/B letters (`directions-markers` source) and
 data-pack media labels (a pooled `data-pack-labels:<n>` source per pack
 resource, through the pack handle's `label`) are host entries, and
 `src/noCesiumLabels.test.mjs` keeps no allow-list, so **there are zero native
@@ -3114,7 +2950,10 @@ Shipped locales: **en** (source and fallback), **ar**, **de**, **es**, **fr**, *
   `src/i18n/locales/<code>.json`, and a missing entry falls back to English.
 - **Catalogs load on demand.** Each catalog is a chunk of its own: the page
   loads the one for the language it starts in before the first view renders
-  (`startPageLocale`), and another when the user picks it. `setLocale` and
+  (`startPageLocale`), and another when the user picks it. Browser builds and
+  the Vite dev server import Vite's JavaScript catalog modules without JSON
+  type attributes; native Node imports retain the required JSON attributes.
+  `setLocale` and
   `switchLocale` apply a language once its catalog is loaded; when choices
   follow one another faster than catalogs load, the last one wins (an
   earlier switch resolves `'superseded'`, whatever the later one does), and
@@ -3184,7 +3023,7 @@ Historical planning documents may not match runtime behavior.
 ## Runtime Stack
 
 - Vite + CesiumJS app with Google Photorealistic 3D Tiles
-- Director/HUD systems in `src/ui/` and `src/hud.js`. While `#intel-hud` is
+- HUD systems in `src/ui/` and `src/hud.js`. While `#intel-hud` is
   not displayed (it or a parent has `display: none`, or its view is
   unmounted), the Intel HUD runs no timers, drops a summary it was working
   out and publishes no readouts, only its own `active`, variant and colors,
@@ -3196,7 +3035,6 @@ Historical planning documents may not match runtime behavior.
 - Map stack switching in `src/mapStackController.js`
 - Voice control in `src/voice/` (OpenAI Realtime over WebRTC)
 - Voice map whiteboard annotations in `src/annotations/`
-- Detection overlay and tracked-target readout in `src/data/detection.js`, `src/data/detectionDraw.js`, and `src/data/trackedReadout.js`
 - Proxy middleware and API wiring in `vite.config.js`
 
 ### Active Data Layers in Runtime
@@ -3206,31 +3044,24 @@ nearby place—always use station selection. Unqualified “turn on/start the ra
 requests use Play; a qualified Play-shaped tool call is normalized to Select so
 its criteria cannot be silently ignored.
 
-| Layer                                | Source                                                                                                                                                                                                                                                                           | File                                                                                                                         | Proxy                                                                                                                        | Update Interval                                                                                                             |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Mapped Installations ⌖               | OpenFreeMap military areas; optional configured Overpass names and Google Places search                                                                                                                                                                                          | `src/data/militaryInstallations.js`                                                                                          | OpenFreeMap tiles, `/api/military-installations`, `/api/google/text-search`                                                  | viewport-driven; transient errors back off, missing capability switches to tiles                                            |
-| Earthquakes                          | USGS                                                                                                                                                                                                                                                                             | `src/layers/earthquakes/` via `src/app/layers/earthquakes.js`                                                                | —                                                                                                                            | 60s                                                                                                                         |
-| Air quality                          | US AQI computed per station (default view, the one index); EEA-band per-pollutant views (CO on WHO-based bands); OpenAQ observations (worldwide, optional key); optional host-supplied model field and forecast                                                                  | `src/layers/airQuality/`                                                                                                     | `/api/air-quality/openaq`, optional `/api/air-quality/field`                                                                 | OpenAQ per view                                                                                                             |
-| Traffic                              | Selectable TomTom / OpenStreetMap / Hybrid roads; optional TomTom flow (BYOK)                                                                                                                                                                                                    | `src/data/traffic.js`                                                                                                        | browser-direct OpenFreeMap tiles; `/api/tomtom` for flow                                                                     | viewport-driven; capped tile cache                                                                                          |
-| Radio                                | Radio Browser (public-domain station directory)                                                                                                                                                                                                                                  | `src/data/radio.js`                                                                                                          | `/api/radio/stations`, `/api/radio/click/:uuid`                                                                              | 45 min directory refresh                                                                                                    |
-| Transit 🚌                           | Operator GTFS-Realtime VehiclePositions (53 keyless feeds, 50 regions, `src/data/transitFeeds.js`)                                                                                                                                                                               | `src/layers/transit/` via `src/app/layers/transit.js`                                                                        | `/api/transit`                                                                                                               | 15s (poll + delayed playback)                                                                                               |
-| Rail 🚆                              | Live operator train positions (GPS, or station reports for Irish Rail) and trip updates, trains only, with opt-in route packs built from static GTFS (30 keyless feeds, all on, 28 out of the box; `src/data/railFeeds.js`)                                                      | `src/layers/rail/` via `src/app/layers/rail.js`                                                                              | `/api/rail`                                                                                                                  | 15s (poll + delayed playback)                                                                                               |
-| Directions 🧭                        | OSRM on FOSSGIS servers (OpenStreetMap)                                                                                                                                                                                                                                          | `src/layers/directions/` via `src/app/layers/directions.js`                                                                  | `/api/route` (`steps=1`)                                                                                                     | on placement / mode change                                                                                                  |
-| Datacenters ▣                        | OSM extract (bundled)                                                                                                                                                                                                                                                            | `src/data/infrastructure.js`                                                                                                 | —                                                                                                                            | static                                                                                                                      |
-| Dams ▰                               | OpenInfraMap/OSM extract (bundled)                                                                                                                                                                                                                                               | `src/data/infrastructure.js`                                                                                                 | —                                                                                                                            | static                                                                                                                      |
-| Submarine Cables ◠                   | TeleGeography public map (bundled)                                                                                                                                                                                                                                               | `src/layers/submarineCables/` via `src/app/layers/submarineCables.js`                                                        | —                                                                                                                            | static                                                                                                                      |
-| FIRMS Active Fires ▲                 | NASA FIRMS live (VIIRS ×2 NRT + MODIS NRT, trailing 24h)                                                                                                                                                                                                                         | `src/layers/firms/`                                                                                                          | `/api/firms` (`FIRMS_MAP_KEY`)                                                                                               | 10 min (proxy TTL 30 min)                                                                                                   |
-| Street Level 📷                      | Mapillary street-level imagery (vector tiles, Graph API, MapillaryJS)                                                                                                                                                                                                            | `src/layers/streetLevel/` via `src/app/layers/streetLevel.js`                                                                | `/api/mapillary/status`, `/api/mapillary/tiles/coverage/{z}/{x}/{y}` (`MAPILLARY_CLIENT_TOKEN`)                              | camera-driven (320 ms debounce, ≤9 tiles, server memory cache 24 h)                                                         |
-| Wind 🌬                               | NOAA GFS 10 m wind (keyless, 0.25°→1° grid; animated particles)                                                                                                                                                                                                                  | `src/data/wind.js`                                                                                                           | `/api/wind`                                                                                                                  | 1 h (forecast cycle)                                                                                                        |
-| GNSS Integrity 📡 (`gnss-integrity`) | adsb.lol point snapshot, low navigation accuracy binned per H3 res-4 hexagon (GEV NIC/NACp threshold + gpsjam.org grid, formula and bands, keyless, ODbL)                                                                                                                        | `src/layers/gnss/`                                                                                                           | `/api/gnss-integrity`                                                                                                        | camera-driven (600 ms debounce, minimum 2.5 s between reads) + 60s poll (server cache 60 s; 30 min rolling window)          |
-| S2 GhostMaps 👻 (`s2-ghostmaps`)     | S2 Underground's public GhostMaps repository on GitHub (KMZ intel products, keyless, CC BY-NC-SA 4.0)                                                                                                                                                                            | `src/layers/ghostMaps/` via `src/app/layers/ghostMaps.js`                                                                    | `/api/ghostmaps/catalog`, `/api/ghostmaps/events` (server-sent events), `/api/ghostmaps/file/{product}`                      | branch head checked every 15 s; new commits pushed to the page; 5 min catalog backstop                                      |
-| Sea Marks ⚓ (`sea-marks`)           | OpenSeaMap seamark raster tiles (keyless; CC BY-SA 2.0 tiles, OSM data ODbL)                                                                                                                                                                                                     | `src/data/osmOverlays.js`                                                                                                    | — (browser-direct tiles)                                                                                                     | on view (Cesium tile requests; no polling)                                                                                  |
-| Ski Pistes ⛷ (`ski-pistes`)          | OpenSnowMap piste raster tiles (keyless; CC BY-SA tiles, OSM data ODbL; no bulk download)                                                                                                                                                                                        | `src/data/osmOverlays.js`                                                                                                    | — (browser-direct tiles)                                                                                                     | on view (Cesium tile requests; no polling)                                                                                  |
-| Fire Perimeters 🔥                   | NIFC WFIGS current interagency perimeters (keyless, paged past the 2000-record cap); InciWeb catalog + incident page origin and update time checks for verified incident-page links                                                                                              | `src/layers/perimeters/` via `src/app/layers/perimeters.js`                                                                  | `/api/fire-perimeters` + `/api/fire-perimeters/inciweb/*`                                                                    | 5 min (server caches: catalog 1 h; publication 30 min)                                                                      |
-| Prohibited & Restricted Airspace 🚫  | FAA Special Use Airspace prohibited (P) and restricted (R) zones (keyless FeatureServer, simplified geometry)                                                                                                                                                                    | `src/layers/droneAirspace/` via `src/app/layers/droneAirspace.js`                                                            | `/api/drone-airspace`                                                                                                        | 1 h (server cache 1 h; stale-on-error)                                                                                      |
-| Shipwrecks ⚓ (`shipwrecks`)         | EMODnet Human Activities heritage shipwrecks (European waters, keyless WFS, CC BY 4.0) and Wikidata (notable wrecks worldwide, keyless, CC0)                                                                                                                                     | `src/layers/shipwrecks/` via `src/app/layers/shipwrecks.js`                                                                  | `/api/shipwrecks`                                                                                                            | 6 h page check; server refresh once a day (stale-on-error up to 7 days)                                                     |
-| News ◆ (`news`)                      | The last 24 h of reports in two sections, Conflicts and Local, with hotspots, outlines and disputed areas: from a news server (`GEV_NEWS_ORIGIN`), else Core's own reading of GDELT 2.0 events (no key), Liveuamap (`LIVEUAMAP_API_KEY`) and World News API (`WORLDNEWSAPI_KEY`) | `src/layers/news/`; panel `src/ui/newsPanel.js`, `src/ui/news/`; server `server/providers/news.js`, `server/providers/news/` | `/api/news/hotspots`, `/api/news/feed`, `/api/news/outline` (forwarded to `GEV_NEWS_ORIGIN` when set, else answered by Core) | 2 min map refresh; Local re-read when the camera settles 0.8 s in a new half-degree cell below 3,000 km                     |
-| Wildlife Sightings 🦉                | iNaturalist wildlife observed within 48 h (whales 7 d), per view; Acartia Salish Sea marine mammal coverage (keyless)                                                                                                                                                            | `src/layers/wildlifeSightings/` via `src/app/layers/wildlifeSightings.js`                                                    | `/api/inaturalist/observations`, `/api/inaturalist/grid`, `/api/acartia/sightings`                                           | camera moveEnd (600 ms debounce; enable settles 300 ms) + 5 min (observations 5 / 10 min; tiles 15 min; stale ≤ 1 h / 24 h) |
+| Layer                                | Source                                                                                                                                                                                                                                                                           | File                                                                                                                         | Proxy                                                                                                                        | Update Interval                                                                                                    |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Earthquakes                          | USGS                                                                                                                                                                                                                                                                             | `src/layers/earthquakes/` via `src/app/layers/earthquakes.js`                                                                | —                                                                                                                            | 60s                                                                                                                |
+| Air quality | Native CAMS PM2.5, PM10 and PM-derived forecast AQI raster; panel-controlled, no station observations | `src/layers/airQuality/` | `/api/air-quality/field` | CAMS |
+| Traffic                              | Selectable TomTom / OpenStreetMap / Hybrid roads; optional TomTom flow (BYOK)                                                                                                                                                                                                    | `src/data/traffic.js`                                                                                                        | browser-direct OpenFreeMap tiles; `/api/tomtom` for flow                                                                     | viewport-driven; capped tile cache                                                                                 |
+| Radio                                | Radio Browser (public-domain station directory)                                                                                                                                                                                                                                  | `src/data/radio.js`                                                                                                          | `/api/radio/stations`, `/api/radio/click/:uuid`                                                                              | 45 min directory refresh                                                                                           |
+| Transit 🚌                           | Operator GTFS-Realtime VehiclePositions (53 keyless feeds, 50 regions, `src/data/transitFeeds.js`)                                                                                                                                                                               | `src/layers/transit/` via `src/app/layers/transit.js`                                                                        | `/api/transit`                                                                                                               | 15s (poll + delayed playback)                                                                                      |
+| Rail 🚆                              | Live operator train positions (GPS, or station reports for Irish Rail) and trip updates, trains only, with opt-in route packs built from static GTFS (30 keyless feeds, all on, 28 out of the box; `src/data/railFeeds.js`)                                                      | `src/layers/rail/` via `src/app/layers/rail.js`                                                                              | `/api/rail`                                                                                                                  | 15s (poll + delayed playback)                                                                                      |
+| Directions 🧭                        | OSRM on FOSSGIS servers (OpenStreetMap)                                                                                                                                                                                                                                          | `src/layers/directions/` via `src/app/layers/directions.js`                                                                  | `/api/route` (`steps=1`)                                                                                                     | on placement / mode change                                                                                         |
+| Datacenters ▣                        | OSM extract (bundled)                                                                                                                                                                                                                                                            | `src/data/infrastructure.js`                                                                                                 | —                                                                                                                            | static                                                                                                             |
+| FIRMS Active Fires ▲                 | NASA FIRMS live (VIIRS ×2 NRT + MODIS NRT, trailing 24h)                                                                                                                                                                                                                         | `src/layers/firms/`                                                                                                          | `/api/firms` (`FIRMS_MAP_KEY`)                                                                                               | 10 min (proxy TTL 30 min)                                                                                          |
+| Street Level 📷                      | Mapillary street-level imagery (vector tiles, Graph API, MapillaryJS)                                                                                                                                                                                                            | `src/layers/streetLevel/` via `src/app/layers/streetLevel.js`                                                                | `/api/mapillary/status`, `/api/mapillary/tiles/coverage/{z}/{x}/{y}` (`MAPILLARY_CLIENT_TOKEN`)                              | camera-driven (320 ms debounce, ≤9 tiles, server memory cache 24 h)                                                |
+| Wind 🌬                               | NOAA GFS 10 m wind (keyless, 0.25°→1° grid; animated particles)                                                                                                                                                                                                                  | `src/data/wind.js`                                                                                                           | `/api/wind`                                                                                                                  | 1 h (forecast cycle)                                                                                               |
+| GNSS Integrity 📡 (`gnss-integrity`) | adsb.lol point snapshot, low navigation accuracy binned per H3 res-4 hexagon (GEV NIC/NACp threshold + gpsjam.org grid, formula and bands, keyless, ODbL)                                                                                                                        | `src/layers/gnss/`                                                                                                           | `/api/gnss-integrity`                                                                                                        | camera-driven (600 ms debounce, minimum 2.5 s between reads) + 60s poll (server cache 60 s; 30 min rolling window) |
+| S2 GhostMaps 👻 (`s2-ghostmaps`)     | S2 Underground's public GhostMaps repository on GitHub (KMZ intel products, keyless, CC BY-NC-SA 4.0)                                                                                                                                                                            | `src/layers/ghostMaps/` via `src/app/layers/ghostMaps.js`                                                                    | `/api/ghostmaps/catalog`, `/api/ghostmaps/events` (server-sent events), `/api/ghostmaps/file/{product}`                      | branch head checked every 15 s; new commits pushed to the page; 5 min catalog backstop                             |
+| Fire Perimeters 🔥                   | NIFC WFIGS current interagency perimeters (keyless, paged past the 2000-record cap); InciWeb catalog + incident page origin and update time checks for verified incident-page links                                                                                              | `src/layers/perimeters/` via `src/app/layers/perimeters.js`                                                                  | `/api/fire-perimeters` + `/api/fire-perimeters/inciweb/*`                                                                    | 5 min (server caches: catalog 1 h; publication 30 min)                                                             |
+| Shipwrecks ⚓ (`shipwrecks`)         | EMODnet Human Activities heritage shipwrecks (European waters, keyless WFS, CC BY 4.0) and Wikidata (notable wrecks worldwide, keyless, CC0)                                                                                                                                     | `src/layers/shipwrecks/` via `src/app/layers/shipwrecks.js`                                                                  | `/api/shipwrecks`                                                                                                            | 6 h page check; server refresh once a day (stale-on-error up to 7 days)                                            |
+| News ◆ (`news`)                      | The last 24 h of reports in two sections, Conflicts and Local, with hotspots, outlines and disputed areas: from a news server (`GEV_NEWS_ORIGIN`), else Core's own reading of GDELT 2.0 events (no key), Liveuamap (`LIVEUAMAP_API_KEY`) and World News API (`WORLDNEWSAPI_KEY`) | `src/layers/news/`; panel `src/ui/newsPanel.js`, `src/ui/news/`; server `server/providers/news.js`, `server/providers/news/` | `/api/news/hotspots`, `/api/news/feed`, `/api/news/outline` (forwarded to `GEV_NEWS_ORIGIN` when set, else answered by Core) | 2 min map refresh; Local re-read when the camera settles 0.8 s in a new half-degree cell below 3,000 km            |
 
 GNSS Integrity samples a 250 nm circle around the Earth point under the screen
 centre. Camera reads debounce for 600 ms with a monotonic 2.5 s minimum gap;
@@ -3285,7 +3116,7 @@ Polygons keep holes; pick ownership is deliberately unregistered so sibling
 cards still work over a zone. The row legend and selected card state that the
 layer is informational only and not a substitute for B4UFLY / LAANC.
 
-Street Level is a docked, collapsible right-rail panel (`#street-level-panel`,
+Street Level is a docked, collapsible left-rail panel (`#street-level-panel`,
 layer token `0`, option owner `street-level`, panel `ui` token `t`) that starts
 collapsed. It opens itself only when the user, voice or a tool switches the
 layer on or a photo opens, never on a restore, and those opens are not stored.
@@ -4414,7 +4245,7 @@ acquired between the recenter and focus stages suppresses the later stage, and
 a delayed fallback rechecks the same live ownership. Voice Radio navigation
 remains non-moving; explicit station focus remains a separate user-requested
 route and also yields to a live tracked entity.
-The Radio tuner exposes the complete current filtered directory, up to 750
+The Radio tuner exposes the complete current filtered directory, up to 3,000
 stations, in stable catalog and filter order. Needle progress is absolute across
 that directory: the left, center, and right of the control resolve to the first,
 middle, and last available station. Every position snaps to a real station, so
@@ -4724,7 +4555,7 @@ and unreachable upstream (502/504) separately from road geometry.
 
 ### Share-link v2 layer state
 
-- Share links carry retained camera, layer/options, panels, detection, map,
+- Share links carry retained camera, layer/options, panels, map,
   world time and Data Library state. The live address is long v2; Copy Link
   uses compact version 1. See [the permanent wire registry](SHARE-LINK-FORMAT.md).
   Removed visual state is ignored; compact entity-follow views are rejected
@@ -4768,7 +4599,7 @@ and unreachable upstream (502/504) separately from road geometry.
   visibility, option/selection, camera, visual, map, and individual panel lane:
   a newer explicit action supersedes only the field it owns. In particular,
   navigation cannot turn unrelated layers off, and an option change cannot
-  cancel the same layer's visibility transition. Explicit detection and map actions claim their corresponding restore lane before mutation. Invalid requests do
+  cancel the same layer's visibility transition. Explicit map actions claim their corresponding restore lane before mutation. Invalid requests do
   not claim that lane or partially change controls.
   Direct globe pointer and wheel gestures supersede the delayed shared camera
   without aborting unrelated layer visibility or
@@ -4797,7 +4628,7 @@ and unreachable upstream (502/504) separately from road geometry.
 
 - **Token flow**: browser fetches a short-lived client secret from `/api/realtime/token`; the Vite middleware uses `OPENAI_API_KEY` by default, or the signed-in local ChatGPT/Codex OAuth access token when OAuth was explicitly selected in Provider Settings, and posts the full session config (instructions, tool schemas, VAD, truncation) to `api.openai.com/v1/realtime/client_secrets`. Both long-lived credentials stay server-side; OAuth minting is loopback-only. SDP exchange goes directly to `api.openai.com/v1/realtime/calls` with the ephemeral token. With no OpenAI key the token route answers `503` with code `API_KEY_MISSING`, and the voice control shows `Needs OPENAI_API_KEY — add it in Provider Settings` in the interface language, reworded on a language change, without the microphone-permission hint.
 - **Session defaults** (env-tunable): model `gpt-realtime-2` (or `gpt-realtime-2.1-mini` when the MINI tier is selected — see the model-tier entry below), voice `marin`, reasoning effort `low`, semantic VAD with low eagerness, no response interruption, context window truncated to ~3,000 post-instruction tokens with 0.5 retention ratio — the conversational window stays short because map state is fetched live per turn.
-- **Shared tool schemas:** `src/voice/actionSchemas.js` owns retained action arguments; providers add description metadata and the client executes through `gevActions.js`. The catalog includes navigation, layers, panels, detection, map selection, scenes, radio, annotations, analyst queries, areas and imagery. Optional `osm_query` requires configured Overpass. Description overrides cannot replace argument types, enums or required fields.
+- **Shared tool schemas:** `src/voice/actionSchemas.js` owns retained action arguments; providers add description metadata and the client executes through `gevActions.js`. The catalog includes navigation, layers, panels, map selection, radio, annotations, analyst queries, areas and imagery. Detection controls are retired. Optional `osm_query` requires configured Overpass. Description overrides cannot replace argument types, enums or required fields.
 
 **Allocation microbenchmarks and the Node major:** the two GC-bracketed
 allocation microbenchmarks (`src/data/focusAllocations.test.mjs` and
@@ -4810,7 +4641,7 @@ calibrated and therefore executes them.
   - **The route dolly is shaped, not linear.** A trapezoid speed profile (smoothstep up, cruise, smoothstep down, distance taken as the closed-form integral) eases both ends without changing the pace — duration is `totalM / ROUTE_M_S[speed]`, with one exception: a 0.5 s minimum keeps a degenerate route from being an instant teleport, so routes under 10 m (slow) / 20 m (normal) / 45 m (fast) fly SLOWER than the speed word, never faster. Turns bank up to **10°** (a 90° street corner settles near 7.5°), measured as a triangular pulse over a 4 s window centred on the camera so the roll leads in and unwinds after. Altitude breathes ±20 m around the 260 m mean and lifts up to 26 m into turns. Pitch is LOCKED at −32°; heading comes from a gaze that leads the path by 6.5 s of travel. `prefers-reduced-motion` zeroes the roll and the altitude shaping and keeps the easing.
   - **Invariants — do not "fix" these.** (1) **Every** release levels the roll: completion unwinds it through the ease-out envelope, and `interruptCameraMotion` zeroes it synchronously (heading/pitch/position preserved). Cesium keeps the last up vector it was handed, so skipping this leaves the user holding a tilted horizon. (2) Heading is interpolated as an ANGLE about the local up, never as a Cartesian lerp — a lerp cannot cross an antipodal pair, so an out-and-back route would look backwards for the entire return leg; `signedTurnRad` branches the exact-180° case deterministically because the cross product's sign there is a floating-point coin toss. (3) A COLD floor cell is missing data, not flat ground: route vertices carry height 0, so trusting them flies a mountain corridor at 260 m above the ELLIPSOID. The corridor warm is fire-and-forget, so the dolly ARMS — camera untouched, no teleport onto the route — for up to 1.2 s waiting for real floor data, falls back to a rendered-mesh probe (`scene.sampleHeight`) when the DEM stays cold — latched to ONE firing per flight, for exactly the cells the cache could not answer, so a route costs at most 8 `sampleHeight` calls however long it arms — and otherwise holds the launch altitude for the whole route. A corridor is only RESOLVED when every cell is accounted for: one warm cell says nothing about the ground under the other seven, and treating it as an answer lets the dolly descend to 460 m over a 1,600 m rendered surface. The probe reads the rendered surface at the current LOD (rooftops and primitives included) — a better estimate than nothing, not a guaranteed upper bound. Never descend blind. The floor is SMOOTHED in both directions for the ride while the hard clearance clamp reads the RAW sample, so a cell boundary cannot pop the eye but a cliff is still cleared on the frame it is seen. A pre-departure floor is adopted whole; one arriving mid-flight is eased onto, and the eye's descent rate is capped.
   - Pins: `src/routeCinematics.test.mjs`, with `scripts/qa-flyroute-mutations.mjs` reverting each guard individually to show it is load-bearing; rendered check `scripts/qa-flyroute-cinema.mjs` (drives the real voice runner, measures the real Cesium camera every frame, writes a labelled contact sheet).
-- **Public control facade:** navigation, detection, map source, layers and Director actions share explicit ownership and currentness checks.
+- **Public control facade:** navigation, map source, and layers share explicit ownership and currentness checks.
 - **Scene context** (`get_entity_context`): selected entity from the context store, or visible entities ranked by distance to the view target (≤100km altitude); plus basemap context — view-target picking, 7-point viewport sampling, view-scale classification (global/continental/regional/metro/city/local), reverse geocoding (center ≤750km, viewport samples ≤3,000km), Google Places Nearby via `/api/google/nearby-places` (≤25km), known-landmark matching against `CITY_POIS`. Context assembly is capped at 1.5s with cache fallbacks; caches are deduped in-flight.
   - **A typed command supersedes the turn it interrupts.** `sendTextCommand` defers its `response.create` behind an active response instead of colliding with it, marks that response superseded so a late function call from it is refused rather than dispatched, and drops the old turn's queued follow-up. A refused call is still ANSWERED — a terminal `{ok:false, superseded:true}` `function_call_output` — because an unanswered `function_call` strands a pending call and deadlocks the model; the refusal creates no response of its own. A burst of typed commands coalesces into one response while keeping both conversation items. If the local channel rejects the user item, that command requests no response and adds no deferred answer; earlier accepted deferred input remains queued. Interruption and pointer preparation still happen before the send attempt.
 - **Visual grounding**: at `local` view scale with no structured identity, the client captures the Cesium canvas (≤1200px JPEG, black-frame detection, double-render for freshness) and sends it as `input_image` with a strict "do not invent labels" instruction.
@@ -4863,8 +4694,8 @@ or 0 for None. Named `voice-settings` and `voice-preview` targets open the reque
 from revealing its UI. Ambiguous requests to open settings ask whether the user
 means Voice Settings or Provider Settings before opening either panel. Named
 Voice Settings applies directly; Provider Settings opens the local
-provider dialog when available. Visual Presets opens the Visual panel,
-while Scenes (the Authoring panel) targets saved scenes. Selecting Preview does not enable a disabled
+provider dialog when available. Visual panel actions are not offered.
+Saved-scene controls are not offered. Selecting Preview does not enable a disabled
 Preview preference. Unverified speech captions use the localized Recent
 speech label; ordinary user captions retain YOU. Caption attribution does not
 control tool dispatch.
@@ -4881,7 +4712,7 @@ Automatic Voice Preview uses output from the active mounted provider, including 
 Typed chat sits beside voice in the dock. Chat replies are silent and never
 request microphone access. The first message connects with the selected
 provider and runs the same map actions as voice through each provider's text
-API: OpenAI uses `OPENAI_CHAT_MODEL` (default `gpt-4.1-mini`) and needs an API
+API: OpenAI normally uses `OPENAI_CHAT_MODEL` (default `gpt-4.1-mini`) and needs an API
 key; Gemini sends a text-only `generateContent` request with
 `GEMINI_CHAT_MODEL` (default `gemini-3.5-flash-lite`) and never starts Live.
 Only one mode runs at a time: the microphone closes chat, and opening chat
@@ -4891,6 +4722,25 @@ to four map-layer references or UTF-8 TXT, Markdown, CSV, JSON and GeoJSON
 files, 10 KB in total, sent only with the message; a layer reference names
 the layer without exporting its records. The conversation and recent commands
 stay in memory for the page.
+
+With the OpenAI UI provider selected, a nonempty `AZURE_OPENAI_API_KEY`
+instead routes typed chat to Azure OpenAI's v1 Chat Completions API.
+`AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_DEPLOYMENT` are required; all three
+can be saved in the Azure OpenAI row in Provider Settings. The deployment
+name replaces `OPENAI_CHAT_MODEL`, and credentials remain server-side.
+Invalid Azure configuration fails explicitly without billing OpenAI as a
+fallback. Each request keeps one connection through all MCP/model rounds;
+existing quotas, deadlines, tool budgets and the OAuth-only lock still apply.
+Realtime voice and HUD summaries retain their existing OpenAI configuration.
+
+Typed data queries now execute in a backend agent through MCP discovery and
+`tools/call`, independently of enabled map layers. Both providers can use
+the full MCP data catalog; `list_data_sources` discovers source capabilities
+and `read_data_source` reads feeds previously available only to map layers.
+The backend returns paired exchanges for follow-ups and receipts for mixed
+data/UI batches; only native UI actions run in the browser. Voice is unchanged.
+Source availability, record limits, staleness, and raster/catalog-only
+capabilities remain explicit; see [backend chat agent](TOOLS.md#backend-chat-agent).
 
 The chat routes answer a missing key with `503` and code `API_KEY_MISSING`.
 OpenAI chat can only bill `OPENAI_API_KEY`, so while `GEV_PREFER_CODEX_OAUTH`
@@ -4940,7 +4790,7 @@ FIRMS entity labels are English in shared context and tool data;
 voice-card titles and pointer presentation translate those known labels at display
 time, while arbitrary names and callsigns stay untranslated.
 The model-free `gods-eye-view/agent/world-packet` export exposes
-`getWorldPacket({ viewer, styleManager, dataManager, sceneDirector })` to
+`getWorldPacket({ viewer, styleManager, dataManager })` to
 non-voice consumers. It reads the same enabled-only state and feed
 provenance before voice adds speech/card fields, with no new network requests
 or mutations.
@@ -4995,7 +4845,7 @@ fails closed. screenX/screenY against the crop are mapped back to the canvas. Ha
 
 Voice areas live in a store owned by the action runner for the page (`src/data/areaStore.js`); the model gets an `areaId`, a rounded bounding box and a summary, never geometry. `resolve_area` (`src/voice/areaActions.js`, `src/data/areaResolver.js`) checks the store, bundled Natural Earth regions, then bundled countries and states by name — a name several prominent units share returns up to four candidates unless the view is inside exactly one — and then the annotation outline ladder (`resolveAnnotationTarget`: bundled counties, Census places and neighborhoods, the guarded `/api/geocode/outline`, and Overpass only when configured). Administrative geometry is stored only when its source identity agrees with the requested unit, by name or by a form the bundled matcher reads as that unit at its level ("State of Texas", "Province of Bagmati", "USA", "UK"; not "Great Britain" or "Korea"); stale, mismatched, synthesized or otherwise unverified administrative boundaries are refused rather than relabelled. Clarification IDs use the bounded `ne:<kind>:<slug>` grammar and are accepted only from the current resolver's candidate memory. A lookup past 8 s answers `AREA_TIMEOUT` and keeps filling the caches. `around=true` asks the same ladder for the grounds enclosing a landmark (Nominatim, then the OpenFreeMap area holding it) and otherwise stores a 250 m buffer marked approximate. `analyst_query` scopes add `area`, `drawn` (newest draw-tool outline) and `annotation` (newest or named outline); region scopes use the same resolver within 3 s. Drawn outlines are a simplified copy (≤1,200 vertices); counting reads the stored geometry (`src/data/areaGeometry.js`). `find_imagery` (`src/voice/imageryActions.js`) sets the Recent Imagery box from an area, the view or the turn's pointer snapshot and pins the best acquisition; any hand change to the panel or explicit layer OFF while it searches ends the request (`DISPLACED`) without pinning or success narration. `osm_query` asks `/api/osm/features` for one curated preset in a bounded box; the route answers `OVERPASS_NOT_CONFIGURED` without an operator Overpass. Results go to the session-only `osm-places` layer and become the analyst's last answer; a list capped at its limit stays incomplete in follow-ups, which keep its "listed the first N" caveat and report counts as floors. An explicit OSM Places OFF while the provider is pending aborts the work and prevents re-enable, result, credit and follow-up-memory commits. The voice answer deadline also aborts the client provider request, so the caller does not leave a timed-out request without a cancellation owner. The server's whole search (22 s across every configured endpoint, with Overpass told 20 s) ends before that 25 s deadline, because a browser that stops waiting cancels the upstream query and leaves nothing cached for a retry.
 
-`src/voice/layerManifest.js` declares each catalog layer's voice capabilities: spoken aliases, `toggle`, in-view `context`, and analyst `query` fields with type and unit, or `noQuery` with the reason. The `set_layer_visibility`, `show_data_layers_menu`, `get_entity_context` and `analyst_query` layer enums, the runner's alias table and the analyst field hints are generated from it. `src/voice/layerManifest.test.mjs` fails when a catalog layer is neither listed nor named in `VOICE_OFF_LAYERS` (only the two scene-driven Bhote Koshi layers). `set_panel_open` also opens `weather-panel` and `recent-imagery-panel`.
+`src/voice/layerManifest.js` declares each catalog layer's voice capabilities: spoken aliases, `toggle`, in-view `context`, and analyst `query` fields with type and unit, or `noQuery` with the reason. The `set_layer_visibility`, `show_data_layers_menu`, `get_entity_context` and `analyst_query` layer enums, the runner's alias table and the analyst field hints are generated from it. `src/voice/layerManifest.test.mjs` fails when a catalog layer is neither listed nor named in `VOICE_OFF_LAYERS` (including the two internal Bhote Koshi event visualizations). `set_panel_open` also opens `weather-panel` and `recent-imagery-panel`.
 
 ### AI HUD Summary
 
@@ -5023,7 +4873,7 @@ elsewhere (Ctrl+K on macOS is left alone); none of them takes focus from an
 open modal dialog or from inside a dialog such as the guide; a modal dialog
 kept on the page inside a hidden container is closed and does not count. While voice is
 on, the suggestions give way to the waveform but an error stays shown. The map credits stay on the
-Power Up row in the ordinary desktop layout. Detection and map controls stay in Visual.
+Power Up row in the ordinary desktop layout. Map selection stays beside North Up.
 
 The field offers places, latitude/longitude and grid coordinates, named map
 entities, and layer controls. The strip can show cities and landmarks,
@@ -5072,7 +4922,7 @@ switch, a command, Ask GEV) only when the line asks for it outright:
   copy, reset, silence, pause and the like, or a clause
   ending in "on" or "off" ("radio off"). A map, camera move or
   layer followed by "on" or "off" reads as that switch ("orbit off" stops the camera,
-  "osm off" runs nothing), never as a place called "off"; words that also start names count
+  "maptiler off" runs nothing), never as a place called "off"; words that also start names count
   only alone or before what they act on ("clear the map", "zoom in",
   "tilt", "orbit", "stop the radio", "kill the radio", "face north"). Verbs
   are read per clause, so a verb inside a place's name asks for nothing
@@ -5384,11 +5234,11 @@ request viewbox and continues searching without that geographic preference.
 
 ### Map Stack Switcher
 
-- `src/mapStackController.js` switches between Google Photorealistic 3D (`photoreal`, the default when a Google or ion key is present), keyless Esri World Imagery (the zero-key default landing, with keyless terrain), Bing Aerial / Aerial-with-Labels via Cesium ion world imagery (require `CESIUM_ION_TOKEN`), and OSM tile fallback. There is no Bing Road stack: it is not in `MAP_STACKS`, the `set_map_stack` enum or the voice aliases (road phrasings resolve to OSM, the one shipped road basemap). A `map=bing-road` link is an unknown id and takes `setStack()`'s photoreal fallback with the Google 3D tile lit.
-- The Visual panel presents a **five-tile Map source row** (`VisualPresets.vue`, `src/mapStackChips.js`): Google 3D, Esri Satellite, Bing Aerial, Bing Labels, and OSM. The five tiles share one row on desktop and two rows on narrow screens, carry `aria-pressed` on the active source, and remain keyboard-reachable with a visible focus outline.
+- The map controller switches between Google Photorealistic 3D (`photoreal`, the default when a Google or ion key is present), keyless Esri World Imagery (the zero-key default landing, with keyless terrain) and MapTiler Streets. Bing, OSM and TomTom basemaps are retired; legacy selections cannot construct their providers.
+- The top-right **map-view picker** (`MapViewSwitcher.vue`, `src/mapStackChips.js`) offers Map, Satellite and Google 3D beside North Up. Options reflect the actual source with `aria-pressed`, retain provider availability guidance, and fit desktop and phone screens.
 - The lit tile follows controller state, not the click: a rejected switch (no ion token) or a superseded one (rapid A→B) leaves the genuinely active source lit.
-- Ion stacks remain visible and keyboard-focusable when no ion token is configured, but expose `aria-disabled="true"` and do not switch. Their accessible label and tooltip quote `getStacks().unavailableReason` — the same string `setStack()` puts in the toast. OSM works keyless. The `ION` badge is gated on the stack's own `requiresIon`, so a `photoreal` chip unavailable because the Google tileset failed says so instead of falsely demanding an ion token.
-- Stack choice participates in share links (`src/sharelink.js`) and falls back to the best available stack when the requested one is unavailable (keyless boots land on Esri; OSM takes over automatically if Esri is unreachable; while that construction fallback is on screen Esri is retried in the background, 30 s doubling to a 10-minute cap with each attempt abandoned after 60 s, and replaces OSM once it loads. The switch to OSM after repeated Esri tile failures is not retried; selecting Esri again tries it). Share-link restore, the `set_map_stack` voice tool, and the chip row all land on the same `_setMapStack()` path.
+- Unavailable stacks remain visible and keyboard-focusable, but expose `aria-disabled="true"` and do not switch. Their accessible label and tooltip quote `getStacks().unavailableReason` — the same string `setStack()` puts in the toast. Esri works keyless. The `ION` badge is gated on the stack's own `requiresIon`, so a `photoreal` chip unavailable because the Google tileset failed says so instead of falsely demanding an ion token.
+- Stack choice participates in share links. Keyless boots land on Esri; repeated Esri tile failures surface an error without switching maps. Failed construction retains the preceding map or uses configured Google 3D recovery. Share-link restore, the `set_map_stack` voice tool, and the chip row all land on the same `_setMapStack()` path. OSM's compact share code remains reserved so retained map codes never shift.
 
 ### Voice Map Whiteboard / Annotations
 
@@ -5469,7 +5319,7 @@ request viewbox and continues searching without that geographic preference.
 - **Row actions are an application's own.** `createApplicationTools({ drawMarkActions })` hands `initDrawTool` buttons for drawn areas' and lines' rows; the standalone shell passes none, so the open-source build shows no new button and makes no new request. Each action (`drawMarkActions` in `src/annotations/drawMarks.js`) is `{ id, icon, label(name), shapes: ['area', 'line'], accepts?(geometry, shape), run({ id, shape, name, title, geometry }) }`: the icon a Material Symbols name, the label worded by the application, `name` the person's own and `title` the row's (the name, else `Area` or `Line · 950 m`), the geometry `drawMarkGeometry`'s `[lon, lat]` `Polygon` (closed; a `MultiPolygon` for an area handle with several parts) or `LineString`, longitudes wrapped into [-180, 180]. A pin, and a shape that crosses the antimeridian or has a part that cannot be given whole, has no geometry and is offered nothing. Malformed actions and repeated ids are dropped once, at construction. What `run` returns or resolves to is a note under the row (`role=status`; past 200 characters it is cut at a word with an ellipsis); the row is busy (`aria-disabled`, no second press) until it settles, a rejection or a throw clears the note and is logged (so an action words its own refusals and resolves with them), and a shape's note goes with the shape, so a late answer never lands on a removed one.
 - Contract: a finished shape is submitted through the SAME `annotationEngine.annotate()` the voice agent uses, with geometry supplied and `manual: true` (`type: area` + `ring`, `type: route` + `path`, `type: pin` + coordinates). `resolveSpec` short-circuits manual specs (`resolveManualSpec`) so no geocoder, Places or Overpass call is made. A drawn area is a real (not synthesized) outline and drapes solid; a drawn line is a `route` with `mode: 'manual'`, labelled with its length and never a travel time; a pin is a point. Drawn marks therefore render with the whiteboard look, persist, appear in `.list()`, and clear with `clear_annotations` / `.clear()`. A drawn shape is never merged with another as a duplicate: every one is drawn on purpose, and every one is unnamed until its row names it, so two pins dropped close together are two pins.
 - **A vertex is a lon/lat, and the mark is DRAPED.** Clicks are picked through `pickWorldFromScreen` — one of two scene helpers the annotation resolver factory (`src/annotations/resolver.js`) exposes alongside `sampleGroundHeight`, so the app has ONE depth-aware pick cascade rather than a second written beside it — which returns the height the pick landed on as well as the coordinate, so the live preview hangs on the roof or hillside under the pointer instead of sinking to sea level. The world renderer draws areas and routes with `clampToGround`, so the height is dropped at finish in one place (`finishSpec`) rather than being carried downstream and discarded silently: what you get is the outline you drew, lying on the surface beneath it.
-- **Draped marks classify onto `ClassificationType.BOTH`** — terrain AND 3D tiles — not onto 3D tiles alone. With `CESIUM_3D_TILE` alone, every area fill, area outline, route and arrow renders nothing on a keyless boot, where Cesium's own globe carries Esri/OSM imagery and there are no tiles to classify against: the labels appear and the geometry does not, for spoken and hand-drawn annotations alike. `scripts/qa-draw-tool.mjs` counts the mark's own colour in the rendered frame before and after a shape is finished, on a keyed AND a keyless server, so "the board says there is a mark" cannot pass for "the mark is on screen".
+- **Draped marks classify onto `ClassificationType.BOTH`** — terrain AND 3D tiles — not onto 3D tiles alone. With `CESIUM_3D_TILE` alone, every area fill, area outline, route and arrow renders nothing on a keyless boot, where Cesium's own globe carries Esri imagery and there are no tiles to classify against: the labels appear and the geometry does not, for spoken and hand-drawn annotations alike. `scripts/qa-draw-tool.mjs` counts the mark's own colour in the rendered frame before and after a shape is finished, on a keyed AND a keyless server, so "the board says there is a mark" cannot pass for "the mark is on screen".
 - **A finished area is a CLOSED ring.** The fill polygon closes itself but the outline beside it is a polyline, so an open ring would draw every edge except the one back to the first vertex — a triangle with two sides. `finishSpec` repeats the first position at the end. A line is never closed: joining its ends would invent a segment nobody drew.
 - Drawn-line distance labels select metres or kilometres after rounding to the nearest metre, so a 999.5-metre line displays as `1.0 km` rather than `1000 m`, and drop the kilometre decimal from 9.95 km. The placed mark's label (shared with spoken routes and arrows) rounds before each unit cut, so a 996-metre line is labelled `1.0 km`, not `1000 m`, and a 9,960-metre one `10 km`, not `10.0 km`.
 - **Measurements and centres are computed on unwrapped longitudes** (`unwrapLongitudes` / `wrapLongitude` in `drawMode.js`, used by `ringAreaM2`, `ringCentroid` and the engine's manual-area anchor). Under raw arithmetic a ~50,000 m² rectangle straddling the antimeridian reads its 0.002° width as 359.998°, measures thousands of square kilometres and anchors on the Greenwich meridian, half a world from the shape. Path length needs no unwrapping — haversine is periodic in the longitude delta — and a test pins that so a "fix" cannot break it.
@@ -5548,7 +5398,7 @@ at the view center as unknown.
 - **Box.** SELECT BOX (`src/ui/imageryBoxTool.js`) claims the pointer like Draw, borrows the stock click actions and freezes the camera only mid-drag; USE VIEW takes the camera rectangle; `boxFromPinAt` grows a 10 km box. Boxes must be ≤ 1,000 km a side and inside the Web-Mercator limit (`validateBox`). A drag whose corners are more than 180° of longitude apart is the short box across the dateline (west > east), measured on that short arc. The draw port previews the wrapped rectangle and its dashed outline during the drag. Worldview Snapshots rejects a west > east BBOX, so EXPORT (`Select one side of the dateline`) and `get_recent_imagery` (`The area must not cross the antimeridian`) refuse a dateline box without requesting one. A refusal (`boxError`, including the tool's own via `reportBoxRefusal`) stays at the top of the panel until a box succeeds; a view over the cap is refused with its size, never shrunk. An oversized box or view (`Box is … km wide · limit 1,000 km`, `View is … wide · …`) sets the hint to `Zoom in or draw a smaller box` and enables ZOOM IN: `zoomToFit()` flies top-down (1.2 s) to the refused box's centre, or the ground under the canvas centre for a view, at the height whose view is about 400 km wide for the canvas aspect and the camera's vertical FOV (`fitViewHeightM`, clamped 5–400 km), and returns that height.
 - **Modes, pins and the preview.** The mode is explicit: `image` (one pinned day, slot `a`), `basemap` (that day on the left of a swipe, the basemap on the right: slot `a` splits LEFT and there is no second layer) and `ab` (day `a` left, day `b` right). `setAssignment(slot, key | null)` / `toggleAssignment(slot, key)` pin and unpin; a day is in one slot at most (pinning it in the other slot moves it) and an empty day cannot be pinned. `setMode()` keeps both pins; `b` only drapes in `ab`. While the mode's first empty slot exists the focused day previews in it: a click at once, arrow keys after 250 ms of quiet (`FOCUS_DEBOUNCE_MS`, one timer, last day wins); an unprobed day is followed and previews when its probe says present, an empty or unknown day never drapes and the previous preview stays. A pin change drops the preview until focus moves again, and unpinning takes that layer off at once. `rankLatest` picks START HERE coverage first (a present HLS day whose footprints cover the box, or have none, beats a newer sliver), then newest with all granules ≤ 20% known cloud, then newest; slivers only as `partial`; else the newest non-empty VIIRS day; it is focused and previewed after each search when nothing is pinned. When that day probes empty the next ranked day takes over, and focus still on the empty day moves with it, so the successor drapes once its probe says present; a day the user picked meanwhile, still being probed or debounced, keeps the slot instead (and the Esri lease while it waits), and if that pick probes empty, fails, loses its source or gives way to an empty card the hand-over goes ahead. Escape clears the preview (`clearPreview()`), then cancels the box tool, then blurs — with SELECT BOX armed too, through the tool's `onEscape` interceptor wired in `createApplicationTools`. Pins, mode, box and split changes made in the panel are published with `adoptLayerParams`, never while a share link is being applied.
 - **Rendering.** Each of the two slots owns up to two GIBS layers through the renderer's globe port, one on each side of ±180° for a dateline box. `src/maps/imageryHost.js` resolves the surface: the globe while it shows, the photoreal tileset while the globe is hidden, or none (the panel says so). The port moves layers between surfaces. A new port rebuilds them. `MapSourceController.subscribe()` fires after every settled stack switch (silent switches and fallbacks included) and the layer rebinds on it. Tile requests pass a six-slot semaphore of our own (Cesium's global limits are untouched). Under `requestRenderMode` a deferred tile needs a later frame, but a deferral must never request one itself or a stalled tile keeps the scene rendering every frame: a request that finds the semaphore full asks for nothing (the settling request asks for one frame), and a tile Cesium itself deferred goes through one coalesced 250 ms retry. A dateline probe requests both sides of ±180 concurrently, starting the wider side first. Each has a 15 s header deadline, and caller cancellation reaches both. Either side with data makes the day present. Only two confirmed-empty sides make it empty. A failed or timed-out request leaves that side unproven. Both products omit confirmed-empty sides. VIIRS drapes only confirmed imagery because its JPEG would show an empty side as black. HLS can also drape an unproven side. A re-probe keeps earlier proof, present or empty, for a side it could not reach and reuses the layers when the draped rectangles stay the same. DETAILS shows coverage `partial` when a side is confirmed empty and `unknown` when a side is only unproven. Thumbnails: three days probed at once (two fetches each for a dateline box), sixteen decoded images, least-recently-used where a `get` read is never a use; eviction keeps the probe result. The strip's visible window is probed around the focused card; the pinned and previewed days are probed wherever they sit, at the focused card's priority, so a pin restored or assigned off-screen still drapes. A thumbnail request pass over a non-empty strip ends with `retain()`, which cancels queued and in-flight work for days it no longer wants (focus, visible range, pins, sources, the empty-day filter, a share link); a cancelled day already probed present keeps its status. When an automatic day probes empty, its successor is requested again, since scrolling may have cancelled that probe.
-- **Esri surface and the swipe.** While any image is on the map (a preview included) the layer holds the map lease (`acquireImageryComparison`, owner `recent-imagery`, `esri-if-photoreal`): on Google 3D the map switches to Esri, because 30 m pixels over 3D buildings do not read, and Cesium's split only works on the globe. The lease is handed back, and Google 3D restored unless the operator changed maps meanwhile, when the last image leaves the map or the layer is disabled; the notice line says so while it holds. While a day is shown the imagery keeps Esri: a manual switch that lands on Google 3D is answered at once with a new lease under the same policy (`keepEsri`), the notice reads `Imagery stays on Esri · CLEAR to use Google 3D`, and the divider never suspends because of a map switch. It re-leases once per switch generation and only for a manual one (`MapSourceController#getSwitchOrigin()` is `manual` for an outside `setStack`, `automatic` for the controller's own fallback or recovery), never for the lease's own switch and never while releasing, so CLEAR and disable still return to Google 3D; a lease another owner holds stays refused. When Esri fails and the controller falls back to Google 3D on its own, the layer lets the lease go without restoring anything, both days drape on the tileset without a swipe and the guidance reads `Esri map unavailable · no swipe`; only the next manual switch to Google 3D takes Esri again, so a failing Esri map is never retried in a loop. Switching between globe stacks (Esri, OSM, Bing) only rebinds. On a tileset host both images drape without a swipe. The split control (`createImagerySplit`, labels A / B, or IMAGE / BASEMAP) exists only while a swipe is live, recentres on every new comparison (not while scrubbing the second day), except once for a split restored from a link. There is no keyboard shortcut (Space is the app's push-to-talk): SWAP (`#ri-swap`, in the controls row, its slot reserved and the button disabled while no swipe is live) trades the two sides, A to the right and B to the left, or the image to the right of the basemap, and a second click restores; the hint reads `Drag the divider · SWAP trades sides`. The swap is not in the share link, and every new comparison starts unswapped. One opacity applies to both drapes. Another owner holding the lease is reported and the images still drape.
+- **Esri surface and the swipe.** While any image is on the map (a preview included) the layer holds the map lease (`acquireImageryComparison`, owner `recent-imagery`, `esri-if-photoreal`): on Google 3D the map switches to Esri, because 30 m pixels over 3D buildings do not read, and Cesium's split only works on the globe. The lease is handed back, and Google 3D restored unless the operator changed maps meanwhile, when the last image leaves the map or the layer is disabled; the notice line says so while it holds. While a day is shown the imagery keeps Esri: a manual switch that lands on Google 3D is answered at once with a new lease under the same policy (`keepEsri`), the notice reads `Imagery stays on Esri · CLEAR to use Google 3D`, and the divider never suspends because of a map switch. It re-leases once per switch generation and only for a manual one (`MapSourceController#getSwitchOrigin()` is `manual` for an outside `setStack`, `automatic` for the controller's own fallback or recovery), never for the lease's own switch and never while releasing, so CLEAR and disable still return to Google 3D; a lease another owner holds stays refused. When Esri fails and the controller falls back to Google 3D on its own, the layer lets the lease go without restoring anything, both days drape on the tileset without a swipe and the guidance reads `Esri map unavailable · no swipe`; only the next manual switch to Google 3D takes Esri again, so a failing Esri map is never retried in a loop. Switching between globe stacks (Esri, MapTiler) only rebinds. On a tileset host both images drape without a swipe. The split control (`createImagerySplit`, labels A / B, or IMAGE / BASEMAP) exists only while a swipe is live, recentres on every new comparison (not while scrubbing the second day), except once for a split restored from a link. There is no keyboard shortcut (Space is the app's push-to-talk): SWAP (`#ri-swap`, in the controls row, its slot reserved and the button disabled while no swipe is live) trades the two sides, A to the right and B to the left, or the image to the right of the basemap, and a second click restores; the hint reads `Drag the divider · SWAP trades sides`. The swap is not in the share link, and every new comparison starts unswapped. One opacity applies to both drapes. Another owner holding the lease is reported and the images still drape.
 - **Panel.** `#recent-imagery-panel` is rail markup in the Context view (`src/ui/views/ContextView.vue`) beside `#weather-panel`, registered in `PanelLayoutController`, `PanelChrome` and the share panel state (`ui` token `i`), hidden while the layer is off and opened on first appearance unless a stored or shared collapse choice exists (`dataset.collapsedPreference`). `LayerPanel.attachRecentImagery(factory)` mounts the readout (`createRecentImageryPanel` in `src/ui/recentImagery.js`) into its `data-rail-scroller` body, as the weather readout is mounted. The body is a fixed stack in which no block changes height and no control moves in any state: `#ri-actions` (SELECT BOX · USE VIEW · CLEAR, rail-card actions), `#ri-notice` (one line: `#ri-notice-text` with the refusal, error, CLEAR notice or the Esri note, and `#ri-zoom-in` in a fixed slot at its right end, reserved unless an oversized box or view can be fitted), `#ri-strip` (day cards newest first: thumbnail, date, sensor, cloud, START HERE, PREVIEW, and a SHOW chip or A and B chips; ← → Home End move, S / A / B pin, Enter previews), `#ri-hint` (one line: the next step), `#ri-selection` (`#ri-mode` IMAGE · VS BASEMAP · A / B, then `#ri-slot-a` and `#ri-slot-b` with `#ri-unpin-a` / `#ri-unpin-b` kept in place when empty), `#ri-controls` (`#ri-opacity`, EXPORT / EXPORT A and EXPORT B) and `#ri-details`, a collapsed rail card holding the focused day's acquisition, coverage and granules, catalog notes, the empty-days toggle and the imagery credit. Absent controls are reserved (invisible), never removed. Every render preserves the body's `scrollTop`; opening DETAILS then scrolls its card into view once.
 - **Share links.** Layer options (token `1`): box edges as integers at degrees × 100000, pins `a` and `b` as compact days (`S20260918`), `m` mode (0 image, 1 basemap, 2 A / B), `p` split percent (share-link only: never stored locally) and `v` for the daily overview. Row chips: `MORE DETAIL · 30 m` (on) and `DAILY OVERVIEW · 250 m` (off).
 - Regression surface: the colocated `*.test.mjs` beside each module (shared doubles in `src/layers/recentImagery/testDoubles.mjs`; `src/ui/recentImagery.test.mjs` includes a DOM-structure guard: every control keeps its place in the tree, nothing is hidden, and every fixed-height block keeps the class the stylesheet fixes its height by; it has no layout, so it cannot see movement), `src/ui/layerPanel.test.mjs` (mount), `src/maps/controller.test.mjs` (`subscribe`), `src/data/layerState.test.mjs` (codec), `src/sharelink.celestial.test.mjs` (panel token), and the live gate `scripts/qa-recent-imagery.mjs`, which also measures every control's rect, relative to the panel, across the transitions within 1 px; that measurement is the real layout-shift check. `QA_RECENT_IMAGERY_SLOW_RENDER=1` gives loaded software renderers a 4 s zoom deadline and an 8-sample stability tail; the default is 2 s and 12 samples.
@@ -5565,91 +5415,6 @@ at the view center as unknown.
 - Accessibility: the cells sit in an `aria-hidden` wrapper and the settled string is real text in the a11y tree, so the `aria-live` chips announce the label once per change rather than character fragments. No `aria-label` is used — ARIA prohibits naming a generic `<span>`. Because the text node is permanent and only its data changes, a label update is a single `characterData` mutation and settlement is none — node churn in a live region can double-announce.
 - A chip hidden by recording mode or an un-`.visible` (`opacity: 0`) traffic chip swaps instantly instead of animating where nobody can see it; `prefers-reduced-motion: reduce` does the same.
 - Regression surface: `src/splitFlap.test.mjs`.
-
-### Detection
-
-- `src/data/detection.js` samples enabled layers through each layer's `getDetectableObjects()` contract (at most 2,600 candidates per layer, `LAYER_CANDIDATE_CAP`) and renders bounding boxes/labels from the shared host's sole Cesium post-render callback so boxes align with the final camera frame.
-- Detection diagnostics count fading labels from the arbiter rows that are
-  actually rendered. The label QA harness uses time-weighted label exposure for
-  churn and requires conclusive solve/frame samples at both its 12,000-object
-  pathological field and 5,200-object normal field without relaxing budgets.
-- `src/data/detectionDraw.js` performs the batched, DPI-crisp canvas drawing for tier-colored labels, corner brackets, callouts, and distance-scaled tracked boxes. Unit tests cover label measurement and draw geometry.
-- **Ambient contact labels:** detection callsign callouts paint
-  on the shared normal-blend world-overlay canvas as their own host lane
-  (`detection-callouts`) — NOT on the screen-blended sensor surface. `screen`
-  can only lighten, so a dark backing plate drawn there is a no-op over sunlit
-  ground and the text dissolves into the imagery. Brackets, the scanline wash
-  and the mode banner stay on the sensor surface; the callout lane registers
-  in the same `detection` slot, so callouts keep their z-position beneath every
-  ordinary overlay card and beneath the tracked readout. Plate fills come from
-  per-theme `calloutPlate` / `calloutPlateSpace` tokens (~63% / ~73% of the
-  tracked card's `CARD_PLATE_ALPHA`), resolved once per style change; space-tier
-  contacts take the heavier one. Rows are pooled, and an empty field must clear
-  the replay buffer or the final callsigns strand on the canvas. **Do not move
-  callouts back onto the sensor surface, and do not merge the plate tokens into
-  `labelBg`** — that token is the scanline wash and shifting it retunes the
-  sensor texture. Plates are additionally **backdrop-selective**:
-  `skyBackdropFactor()` (`src/data/iconOrientation.js`, exact scaled-space
-  ellipsoid silhouette) feathers the plate FILL ALPHA to `SKY_PLATE_SCALE`
-  (0.18×) for labels above the horizon — sky backdrops read as near-bare text,
-  terrain backdrops keep the full plate — across a smoothstep band of
-  `HORIZON_FEATHER_RAD` (~1.09°/side). Only the plate alpha feathers; text,
-  tier accents, leaders, brackets, and the tracked readout card are untouched.
-  **The test is TWO-REGIME, and only the first regime is a ray test.** Above
-  the ellipsoid, `1` means the view ray genuinely misses
-  the planet and the function is the exact complement of the occluder. **At and
-  below the ellipsoid the horizon is EYE LEVEL** — the local geodetic
-  horizontal plane through the camera — and that is NOT a ray-miss test: from a
-  −18 m camera the ray to a contact 900 m up crosses the ellipsoid and still
-  reads sky, deliberately, because the ellipsoid it crosses is not a surface
-  anyone can see. It is reached by clamping the tangent cone's half-angle at
-  90°, the continuous limit of the same formula (the horizon dip goes to zero
-  at the surface), and is the convention Cesium's `EllipsoidalOccluder` already
-  uses there, so the two stay sign-consistent. This is not an edge case:
-  coastal airports sit at NEGATIVE ellipsoid height (JFK ramp ≈ −30 m, geoid
-  ≈ −34 m), so a ground-level camera is genuinely inside the ellipsoid and
-  **must not** be treated as degenerate — doing so puts a full plate behind
-  every label on an empty sky. Fail-closed covers only unanswerable input
-  (null, zero-length ray, non-finite camera, camera at the planet's centre).
-  Note the pairing: from such a camera the occluder culls every contact BELOW
-  eye level before detection sees it, so ground-backed labels only reappear
-  once the camera clears the ellipsoid.
-- **Street vehicles behind geometry lose their bracket and callout:** a
-  contact a layer marks `depthTested: true` (only Street
-  Traffic does) is tested against the depth the scene drew, and is left out
-  of the overlay while a building, 3D tile, terrain or any other drawn
-  surface stands in front of it by more than a margin: 3 m, or what a 2 m
-  rise above the vehicle on its line of sight takes when the camera looks
-  down on it, and above 3 m never more than 2% of its range (2% applies
-  outright at grazing angles or when the camera looks up). A flat
-  2% would let walls, awnings and trees 10 to 20 m in front of a street 1 km
-  away pass as the road. That includes vehicles the road data routes through
-  tunnels. Every other layer
-  is untouched: retained non-depth-tested layers draw their markers over the
-  scene on purpose and keep their labels over it. The test runs on the GPU
-  (`src/render/cesium/sceneOcclusionProbe.js`): one occlusion query per contact,
-  repeated every 100 to 200 ms, answered a frame or two later, with nothing
-  read back from the GPU and so no stall. A contact hides as soon as a
-  "hidden" answer arrives and returns 600 ms after its last one, which keeps
-  a contact on a silhouette edge from blinking; a callout whose contact goes
-  behind something is dropped at once rather than faded out on the facade.
-  A contact new to the view, or back in it after longer than a retest
-  interval, is held back until its first answer (at most 400 ms, longer
-  when a crowded view stretches the retest pace), so orbiting a city does
-  not flash a bracket for each vehicle that swings into frame behind a
-  building. A callout placed beside a visible vehicle can still overlap a
-  facade; that is where the callout was placed, not the vehicle being
-  behind it. These times run on painted frames,
-  so a hidden tab or an idle scene does not expire them.
-  Do not swap this for `scene.pickPosition` per contact or for a depth
-  read-back: both wait on the GPU process (measured 0.2 to 1.4 ms per pick,
-  and 1.5 to 25 ms per `getBufferSubData` even behind a signalled sync
-  object). With no pick depth (2D or Columbus view, depth picking off) or
-  after a failed self-check, nothing is hidden and
-  `getDetectionDiagnostics().surfaceDepthMode` reads `off`; a WebGL 1
-  context reads depth back synchronously about 8 times a second and reads
-  `sync`. The renderer internals this relies on are listed, with the engine
-  version they were checked against, in `readSceneDepthSource`.
 
 ### Not Currently in Runtime
 
@@ -5707,52 +5472,14 @@ apply to `public/` assets or built-preview serving.
   Other platforms do not remap Command.
 - Z ladder: panels around 100, voice pill 150, toast 200.
 - Panel POSITION keys are versioned `v8` (`godsEyeView.v8.panelPos.<id>`); collapsed-state keys are `v6`. Position keys of earlier versions are ignored, so stale DISPLAY placements that could overlap the Context rail are not restored.
-- Map Source lives in the Visual panel. The left accordion contains no MAP STACK panel, and the share registry has no `k` panel token, so a `ui=k...` state takes the ordinary unknown-token skip.
+- Map Source lives beside North Up, not in Visual. The left accordion contains no MAP STACK panel, and the share registry has no `k` panel token, so a `ui=k...` state takes the ordinary unknown-token skip.
 - The voice and chat panels share the left panels' glass surface (`--glass-bg`, `--glass-border`, blur(24px) saturate(1.4); `src/ui/styles/ai-chat.css`). The docked voice control draws its own blur on a layer behind it, so the panels inside it still blur the map.
-- The desktop right rail (`#right-context-rail`) owns `DISPLAY` and `GLOBAL CONTEXT` as one fixed responsive stack in that order. Its compact buttons use the same 176 px width as the left accordion and one consistent 50 px height, share the left stack's 52 px edge inset and measured top baseline across HUD variants, then constrain themselves against visible HUD/chrome rectangles and the remaining vertical corridor. `DISPLAY` is not draggable, and saved coordinates from the draggable-panel keys are ignored.
-- DISPLAY presents map sources, detection controls and Reset to default.
-- Display and Context use matching 330 px expanded widths and matching compact tab dimensions. The parameter panel is part of Display's expanded content. One right-rail panel is open at a time in the fixed Minimal HUD layout (the collapses that rule forces are not persisted) and collapsed launchers are hidden; the panel rail beside the stack switches between them (see Panel rails). The most recently opened right-rail panel owns the lane even when it appears later in DOM order; passive restoration and automatic disclosure do not replace that explicit owner. When the open panel exceeds the measured corridor, it scrolls internally.
-- At 720px and below both panel stacks (`#left-panel-stack`, `#right-context-rail`) go edge-to-edge and scroll vertically. Every hosted panel's decorative `.panel-glow` is pinned to its panel box there (`inset: 0` in `src/ui/styles/responsive.css`): on desktop the glow overhangs the panel by 18–20 px as harmless paint, but inside a scroll container an overhang is scrollable overflow on both axes and draws a horizontal scrollbar band plus a vertical scrollbar that scrolls nothing but glow whenever Context, Data Layers or Authoring is expanded. The glow's blur is ink overflow and never scrolls, so the pin does not change the look. Do not fix this by clipping the stacks: `overflow-x: clip` would not remove the vertical scrollbar. Context draws no glow at all (`display: none`), so it is not part of that pin. Pinned by `src/ui/panelRails.test.mjs` against every `(max-width: 720px)` block in the flattened stylesheet.
-- Detection mode is configurable and starts at DENSE 75, with ELASTIC allocation, 7% fade and 1% outside opacity.
-- Detection runs in the bottom lane of the shared host's single world-overlay `postRender`
-  listener (not `preRender`); in `preRender` bounding boxes drift at close zoom.
-- **Detection takes NO continuous-render hold (`src/data/detectionRenderDemand.js`).**
-  It repaints on CHANGE and asks the governor for exactly one more frame while work that spans
-  frames is still outstanding. With detection on by default, an unconditional
-  `holdContinuousRender('detection')` would pin every idle first-run tab at 60 fps, defeating the
-  render governor. A parked scene with zero layers renders **0 frames per 5 s with detection ON,
-  identical to OFF**. Gated by `scripts/qa-perf.mjs` §1b, which also counts the PAINTER's own
-  frames so a painter disabled outright cannot score a perfect idle. The invariants:
-  - **Every kind of outstanding work must terminate.** A predicate that can stay true forever is
-    the hold under another name. Three qualify: the enable fade-in, label fades, and a solve the
-    frame could not run.
-  - **Label fades count in BOTH directions.** A newly selected label is `selected`; counting only
-    the fade-out tail leaves it invisible on a parked scene until an unrelated frame arrives.
-  - **Paint and demand share ONE monotonic timestamp** — the host frame's `frame.timestamp`
-    (`performance.now()`, sampled once per frame). Re-sampling drops the terminal frame of a fade
-    (a paint at 219 ms draws alpha 0.99545; a policy re-reading at 220 ms says "done"), and a wall
-    clock that jumps backwards keeps demand alive until it catches up. Nothing in the draw pass may
-    use `Date.now()`.
-  - **A skipped paint DEFERS, never cancels.** The relief valve's skip and its follow-up request
-    come from one predicate (`shouldSkipDetectionPaint`), so it cannot drop the only frame that
-    was requested.
-  - **A changed detectable set dirties the solve.** Detection PULLS candidates per paint but
-    re-solves on a private 125 ms throttle, so a layer tick that swaps contact A for B can be
-    spent on a paint that declines to re-solve. `markDetectionSourcesChanged()` is called from the
-    manager's layer tick and visibility change, next to the render request each already makes —
-    discrete events seconds apart, never per frame — and it deliberately does not request a frame
-    itself, because the caller already did.
-- The detection MODE BANNER (`DENSE VIS:… SRC:… DENS:…% ELASTIC …ms`) is
-  developer telemetry and is HIDDEN by default. It paints only under
-  `?detectDebug=1` (the `trafficDebug` convention), resolved once per
-  `initDetection`. The same numbers are always available from
-  `getDetectionDiagnostics()`. On a zero-object frame the "armed, nothing in
-  view" signal is carried by the scanlines and sparse focus ring, not the banner.
+- The desktop right rail (`#right-context-rail`) starts with Global Context, followed by Weather and Recent Imagery when available. It shares the left stack's measured top baseline. The most recently opened panel owns the lane; passive restoration and automatic disclosure do not replace that explicit owner. When the open panel exceeds the measured corridor, it scrolls internally.
+- At 720px and below both panel stacks (`#left-panel-stack`, `#right-context-rail`) go edge-to-edge and scroll vertically. Every hosted panel's decorative `.panel-glow` is pinned to its panel box there (`inset: 0` in `src/ui/styles/responsive.css`): on desktop the glow overhangs the panel by 18–20 px as harmless paint, but inside a scroll container an overhang is scrollable overflow on both axes and draws a horizontal scrollbar band plus a vertical scrollbar that scrolls nothing but glow whenever Context or Data Layers is expanded. The glow's blur is ink overflow and never scrolls, so the pin does not change the look. Do not fix this by clipping the stacks: `overflow-x: clip` would not remove the vertical scrollbar. Context draws no glow at all (`display: none`), so it is not part of that pin. Pinned by `src/ui/panelRails.test.mjs` against every `(max-width: 720px)` block in the flattened stylesheet.
 - The HUD summary's `NEAR <landmark>` callout is capped at 150 km (metro scale).
   Beyond that it falls through to the `SECTOR <lat> <lon>` readout. The POI
   catalogue covers eight cities, so a looser bound would make the HUD announce
   landmarks on other continents.
-- Panoptic mode shows labels on ALL items (no stride skipping). Tracked/selected items keep bounding box but suppress label (skipLabel flag). Tracked items get enlarged bounding boxes (56×44 vs default 22×14).
 - **Photoreal horizon blend:** Cesium's sky atmosphere remains enabled behind the hidden base globe, but its light intensity, saturation, and brightness are reduced from the library defaults so the distant Google Photorealistic 3D Tiles boundary blends into the sky instead of producing a bright cyan horizon seam.
 - Voice control UI (`#gev-voice-control`) shows status states OFF / CONNECTING / LISTENING / EXECUTING / ERROR.
 
@@ -5762,10 +5489,8 @@ Presentation is fixed: normal/unfiltered map, visible Minimal HUD, transparent
 scope/no mask, atmosphere and stars on, Sun/Moon/Milky Way off, bloom off,
 sharpen on at 0.8, hard 60 FPS ceiling. Day & Night remains toggleable.
 
-Detection is configurable and starts at DENSE 75, ELASTIC allocation, fade
-7%, outside opacity 1%. ELASTIC shares capacity across available candidates;
-WEIGHTED applies family allocation. Selection protection, keyhole fading and
-coverage accounting remain detection policy, independent of scope rendering.
+The dedicated detection overlay and its settings are removed. Ordinary layer
+markers and cards retain their shared rendering, selection and occlusion policy.
 
 Defaults, markup, reset and newly emitted share state must agree. Legacy
 long-link parse fallbacks are separate frozen meanings (for example `ko`
@@ -5817,12 +5542,12 @@ renderer's own objects: the allow-list of files that may,
   is destroyed. Everything else goes through the renderer's ports.
 - What a renderer's own plugin adds beside the contract (stale draw-command
   trims, inline panel drawing, the zoom-out guard, its own map engine, the
-  detection overlay's occlusion probe, what QA scripts read) it hands through `src/render/applicationHooks.js`; the
+  shared overlay occlusion probe, what QA scripts read) it hands through `src/render/applicationHooks.js`; the
   application uses each where given and does without where not.
   Renderer-only startup (Cesium's free-look limit, credit keyboard access)
   runs in that plugin's `create`.
 - The map stacks switch through the plugin's map engine, else the globe
-  port (`src/maps/globeEngine.js`): Esri and OSM as `xyz` imagery, Cesium
+  port (`src/maps/globeEngine.js`): Esri as `xyz` imagery, Cesium
   ion imagery as `world` imagery, terrain as `world` terrain, or the
   ellipsoid where no keyless terrain is offered, and photoreal as the port's
   photoreal base. A photoreal base that fails to come back leaves the globe
@@ -5844,7 +5569,7 @@ the credits line is not shown or its list is empty, if Cesium's code is
 requested (the one stylesheet `vite-plugin-cesium` links
 into every page is reported), on any page or console error, or if a data
 layer (transit, traffic,
-weather radar and satellite imagery, wind, FIRMS, wildlife, shipwrecks,
+weather radar and satellite imagery, wind, FIRMS, shipwrecks,
 news) fails to turn on or off. A
 feed's failed response (no key, no network) is reported, not failed;
 `--strict` also fails a layer that drew nothing, and `--all-capabilities`
@@ -6162,6 +5887,15 @@ Superseded road/flow responses cannot publish or refill cleared caches.
 
 ## Radio components
 
+The catalog includes up to 3,000 usable stations, selected by Radio Browser
+votes, then clicks, name and UUID for deterministic ties. Votes are cumulative,
+server-specific community counts, not star ratings. Country and specialist
+reservations remain in place. Broad searches page through at most 6,000
+candidates in 1,000-row requests, stopping once 3,000 unique usable stations
+are found. Failed page sequences cannot replace a healthy cached catalog.
+The existing 375-station health-admission floor and map-clustering budgets
+remain unchanged; a larger catalog does not draw thousands of labels.
+
 The radio entry composes one layer from directory ingestion, station queries,
 selection, globe rendering and playback modules. Its source supplies directory
 metadata and click reporting; scene, ground and overlay services are provided
@@ -6180,7 +5914,7 @@ directory is the global/tag-based one. Invalid configuration fails at startup.
 Each country adds one Radio Browser search capped at 200 rows, with the
 directory's HTTPS/geolocation/codec validation and an additional matching-country check.
 Up to 40 unique accepted stations per country are seeded before the specialist
-tag queries and global popularity fill, within the 750-station cap.
+tag queries and global vote-ranked fill, within the 3,000-station cap.
 No country gets exhaustive coverage. A valid, in-limit country response with
 zero eligible stations succeeds with zero selected stations.
 The response's `coverage.priorityCountries` reports accepted query status and
@@ -6206,8 +5940,10 @@ Validation: `node --test src/data/radioProxy.test.mjs` covers configuration,
 country quotas under global popularity pressure, duplicate records, concurrency,
 cache reuse, country mismatch/oversize/empty/ineligible responses, failure isolation on cold
 and warm refreshes beyond seven days, and retry/backoff recovery both with and
-without configured countries. `node scripts/qa-radio.mjs --url http://localhost:4173` covers the
-750-station browser presentation and playback contract.
+without configured countries. `node scripts/qa-radio.mjs --url http://localhost:4173`
+retains the existing 750-station presentation and playback fixture.
+Add `--catalog-only` to verify 3,000-station loading, complete tuner access,
+keyboard selection of the final station without autoplay, and disable.
 
 ## Local RTL-SDR FM reception
 
@@ -6242,26 +5978,10 @@ There is no aircraft decoder, local receiver feed API or tracking layer.
   Disconnect, Stop and replacement revoke workers, USB reads and audio;
   output from an obsolete session cannot acquire the replacement's device.
 
-## Bundled geography and submarine cable components
-
-Submarine cables use separate source, geometry, rendering, interaction and
-lifecycle modules. The layer factory accepts cable and landing-point GeoJSON
-collections from a source with `fetch(signal)` and a display label. The default
-source loads the bundled TeleGeography files. Disabling removes all
-three Cesium data sources; enabling rebuilds from the accepted parsed cache,
-and destroying clears it. Load ownership prevents cancelled work from adding
-entities after teardown.
-
-Every Cesium entity from multipart cable or landing-point geometry stays tied
-to its source feature, including generated IDs and IDs that collide with
-Cesium's multipart suffixes. Each segment gets its own feature's styling, click
-destination and horizon-culling reference, and each source feature has one
-reference stem. The source collections are not modified.
+## Bundled geography
 
 Natural Earth regions and neighborhood polygon lookup are package exports,
-with lazy loaders, retry behavior, bundled datasets and attribution. The cable
-dataset is CC BY-NC-SA 3.0 and is not covered by
-the project's MIT license; see `DATA_SOURCES.md`.
+with lazy loaders, retry behavior, bundled datasets and attribution.
 
 Country outlines use the lazy Natural Earth admin-0 pack. UK constituent
 countries use their own map-unit geometry; parent-country qualifiers stay separate
@@ -6273,10 +5993,11 @@ both a matching name and containment of the geocoded point.
 ## Map source factories and coordination
 
 Map selection is composed from separate imagery, terrain and 3D factories.
-The default registry holds Google 3D, Bing Aerial/Labels, Esri Satellite and
-OSM, with their setup guidance and preset/share IDs. Esri falls back to OSM
-on construction failure or two active tile failures, and
-credits follow the source actually displayed. Terrain stays lazy while the
+The default registry holds Google 3D, Esri Satellite and MapTiler Streets,
+with their setup guidance and preset/share IDs. Esri errors are
+reported without an OSM fallback; failed switches retain the prior source or use
+the configured Google 3D recovery. Credits follow the source actually displayed.
+Terrain stays lazy while the
 photoreal globe is hidden.
 
 Map-stack subscribers hear each settled activation once. A subscriber removed
@@ -6287,11 +6008,13 @@ same, so scene handoffs keep loaded tiles.
 
 Map credentials are passed to each source constructor rather than changing SDK-wide Google or ion defaults.
 
-Bing Aerial and Bing Labels resolve their ion imagery endpoint with the supplied
-token, then construct the Bing provider with `tileProtocol: 'https'`. Both styles
-request HTTPS tiles even on HTTP localhost, within the Content Security Policy.
-Ion attribution and Bing's per-tile credits are preserved;
-other ion imagery assets go through the SDK's standard ion factory.
+Bing Aerial, Bing Labels and the OSM basemap are retired. Their chips, search/voice commands,
+source factories and renderer world-imagery path are removed. Cesium ion remains
+available for Google 3D fallback and world terrain. Legacy share-link enum slots
+are reserved without renumbering retained maps; retired selections follow the
+existing unknown-map handling and never construct Bing or OSM imagery.
+OpenFreeMap labels, road overlays, OSM-based data layers and required attribution
+remain independent of the retired OSM raster basemap.
 
 The catalog, the default registry and the controller are Cesium-free: they
 reach the map sources, and the scene operations a switch makes (imagery
@@ -6303,11 +6026,7 @@ unless its plugin hands the application a map engine of its own
 
 - Esri World Imagery as `xyz` imagery to its deepest level (23); Esri's "Map
   data not yet available" picture is answered as a missing tile, so the
-  parent's imagery stays, and a refused tile counts toward the fallback to
-  OSM. OSM as `xyz` imagery to level 19.
-- Cesium ion's world imagery as `world` imagery; on Cesium that is Bing
-  through ion, its tiles over HTTPS on any page, with ion's credits
-  (`src/render/cesium/mapImagery.js`).
+  parent's imagery stays, and repeated refused tiles produce an explicit error.
 - Photoreal as the port's photoreal base, through the Google key, else
   Google's session tokens, else the ion copy
   (`src/render/cesium/google3d.js`). Turned off, Cesium's globe port keeps the
@@ -6335,198 +6054,39 @@ work and releases owned resources, including late factory results. Supplied 3D
 tilesets stay owned by the caller; tilesets created through the controller's
 factory are added to its viewer and removed on destruction.
 
-## Military installation footprints and names
-
-Military viewport membership checks every merged footprint. Military fragments
-stitch by source identity. Different source identities (different mapped
-parcels) merge only when their footprints touch or contain one another, never
-across a seam tolerance gap; identity aliases are zoom-scoped so coarse
-associations cannot join separated detailed parcels.
-
-Installation camera-load keys belong to their scheduled view; an older aborted
-request cannot clear a newer view’s pending key.
-
-Name acquisition has a ten-second deadline and retry cooldown. Close views publish
-polygons immediately and enrich only the current view when names arrive.
-Military names load lazily from the separately licensed Overture/OSM pack when
-installation context needs them. Typed OSM ids join polygon fragments before
-merging; canonical group identity survives partial views independently of the
-largest named member supplying the title. Enrichment reconciles canonical ids
-to the named parent across zooms, migrating selection, context and marker ownership
-through explicit aliases. Geometry-union evidence stays zoom-scoped. Parent names and other member names
-remain available across same-zoom pans. Wide views use a viewport-culled, area-ranked grid of at most 512
-point primitives and 24 decluttered titles. Wide-point and polygon titles share
-one world-overlay source using the same ambient-card entries, paint lane and persistent
-label arbitration as datacenters and dams, with a 24-title source ceiling.
-Camera changes reproject existing markers and titles without source loads or
-per-frame allocation. Selection promotes the record’s own entry to a selected card;
-clicking empty ground restores its ambient title without a second readout. Selected
-footprints receive a 22% outline-colored classification fill on Google 3D tiles or
-the active terrain, removed on deselect/disable and rebound on map-source changes. Labels follow the host’s Clean-UI behavior; disable/destroy
-clears the source and removes marker listeners. Named point ids carry into polygon
-views; wide named points remain until their close polygons publish. Unnamed
-polygons remain “Military area”.
-
 ## OpenStreetMap attribution
 
 OSM-derived layers share one OpenStreetMap data attribution entry. Displayed
 OSM data keeps a short inline OpenStreetMap credit, plus OpenMapTiles while
 OpenFreeMap tiles are used; its display follows the map-credit rules. Routing, Warendorf cameras,
-datacenters, dams and the Nepal locator keep that shared credit while displayed.
+datacenters and the Nepal locator keep that shared credit while displayed.
 
 ## Air quality
 
-Weather → Air quality draws every observation provider together, de-duplicated,
-as one station set. The bundled provider is OpenAQ, worldwide; it republishes
-national networks (India's CPCB and South Africa's SAAQIS among them), which
-are not read separately. The US AQI that GEV computes from concentrations is the one
-index: there is no Canada AQHI (ECCC) provider, and Canadian
-stations come through OpenAQ like every other country's. A network that
-needs its key or is switched off is guidance, not a failure: the layer turns on
-with its key lines (OpenAQ's, the worldwide network's, first), its Layers row
-says KEY REQUIRED and names the keys it lacks (the layer's key-required stat)
-instead of reading UNAVAILABLE, a network this server leaves off is not named as
-a source, and an update fails only when every network asked failed and no other
-view is on offer. Without the OpenAQ key (the stand-alone default) an install
-shows no stations, and the card names the key to add.
-A host's own provider returns pollutant
-concentrations, one row per station and pollutant. Include `id`, `stationId`,
-`provider`, `name`, `lat`, `lon`, `observedMs`, `parameter`, `units`,
-`value`, `averagingMinutes` and `kind: 'observation'`. Rows in the index
-shape (`scale`, `value` and `band`, without `parameter`) draw no
-stations. A host using the reference source needs the `/api/air-quality` routes
-or its own providers, or should withhold the layer.
-There is no provider picker: the card offers views only, the US AQI (the
-default) or one pollutant (PM2.5, PM10, NO2, O3, SO2, CO). Observations retain
-original units and channel timestamps; each view rates them on its own scale
-(below), and no network's own index is requested or shown. A view with no reporting station in sight is displayed as a coverage gap.
-Stations that would overlap on screen draw as one cluster dot at far zoom,
-coloured by the mean of its rated members. A click flies to where its stations
-come apart or selects its highest station when the flight would zoom out or the
-stations never separate. The tiles read
-the selected station, else the model at the view centre, else the nearest
-station in view, preferring rated stations.
-The card shows each provider's status and says when data
-is cached, when a key was rejected, and while OpenAQ is still discovering a
-view, how many of its stations it has checked. A US AQI above 500 reads "500+"
-(the computed value stays in the data), and a station adds at most 500 to its
-cluster's mean. Readings older than six hours are not drawn, judged at draw
-time, even when no fetch has succeeded since; in the AQI view such a value
-leaves the index ("too old"), and the remembered AQI-view values another view's
-tiles read obey the same age. A station's originating network and its licence
-are named in its row's tooltip and in a line under the selected station's name.
-Share links carry only the view; whether stations are shown and the selected
-station are session state.
-The deterministic real-app gates are `scripts/qa-air-quality.mjs` and
-`scripts/qa-openaq.mjs`, each against a dev server; `qa-air-quality.mjs`
-answers `/api/air-quality/openaq` (no key) itself, so its keyless checks hold
-whatever key the server has.
+**Data Layers > Air Quality** controls the CAMS forecast raster. It starts no
+acquisition and draws nothing while disabled. Enabling it requests the forecast;
+disabling it removes the raster and cancels local grid/history requests.
+There is no automatic secondary overlay and no station observations, markers,
+clusters, station selector or station list.
 
-Air quality (`./layers/air-quality`) draws stations and clusters as one renderer
-point set. It reads bounds and movement through the camera port and focus and
-horizon visibility through the query port. A caller supplying an unbound Cesium
-viewer first loads `./render/cesium/unbound`.
+The standalone views are **PM-derived AQI**, **PM2.5** and **PM10**. The index
+is a forecast based on particulate matter, not a regulatory all-pollutant index.
+Only fields declared by the model are offered; missing gas fields have no station
+fallback. The readout samples the forecast at the view centre, and its colour
+legend remains in the scrollable bottom-right stack. The AQI ramp has numeric
+ticks every 50 points (0, 50, 100, 150, 200, 250, 300+), positioned on a linear
+AQI scale below the colour bar. All other continuous corner legends, including
+wind speed, temperature, pressure, rain radar and pollutant concentrations, show
+numeric labels below their bars and units on a separate line. Labels follow the
+existing colour positions, preserving nonlinear concentration scales; dense
+ramps use seven evenly spaced, interpolated labels to avoid crowding.
+Categorical legends and lightning's already-labelled scale remain unchanged.
 
-Air quality accepts injected provider definitions through its source
-composition. The standalone default is worldwide OpenAQ (with its key).
-OpenAQ uses the Provider Settings registry
-(`OPENAQ_API_KEY`, server-only) and a fixed local proxy, with bounded
-progressive acquisition across all available countries/areas, explicit
-incomplete coverage and source attribution.
-Camera movement triggers debounced viewport discovery, starting near the
-map focus and continuing through the visible bounds (including dateline crossings).
-Loading and partial discovery are distinct from completed searches with no recent
-observations. Live coverage requires the operator's key.
-OpenAQ navigation reuses stable catalog regions and recent station observations.
-Each pass fetches at most one new catalog page and checks four nearby stations (hours or `/latest`);
-nearby enrichment waits eight seconds and yields capacity to new regions.
-A pass that brings no reading within 5° of the view centre doubles the wait
-before that view's next pass (8 s up to 2 minutes; `PASS_MS`, `MAX_PASS_MS`),
-and one view spends at most a quarter of the hourly budget (`VIEW_SHARE`,
-catalog pages included), so a view left open cannot drain it.
-Cancelling the last view consumer aborts upstream work. Cached observations survive
-view eviction and provider cooldowns. Provider remaining/reset and Retry-After
-headers govern automatic recovery; the card says when a network's request
-budget is reached. The viewport answer carries counts (checked, eligible,
-partial), not the station catalogue, and the browser's few-second discovery
-loop waits while the tab is hidden. A key OpenAQ refuses (a 401, or a 403
-whose answer names the key or account) is not sent upstream again until it
-changes or ten minutes pass; any other 403 fails only that request.
-An unresolved camera never launches a global scan. All views share conservative
-45/minute and 1,800/hour process limits; a shared key's other clients still count.
-
-The route's `at` (ms) asks a past hour (floored to the hour; within the
-current hour it is now, and a time after now is refused). Every pollutant is
-read from OpenAQ's hourly means up to that hour (`sensors/{id}/hours` with
-`datetime_to` at it): the US AQI view folds PM2.5, PM10, O3 and CO hours with
-`aqiStations` as at now, with NO2 and SO2 from their newest hour within six
-hours; a pollutant view shows that hour's means. Readings are aged against the
-hour, and stations that began reporting after it are skipped. An hour within
-three days of now is checked again hourly, as networks file hours late; an
-older hour's stations and means are read once. Each hour asked is a view with
-its own `VIEW_SHARE` under the same process limits.
-
-OpenAQ's selected pollutant uses explicit sensor hourly averages, with period,
-coverage and quality checks. Supported PM2.5, PM10, NO2, O3 and SO2 measurements
-receive a clearly labelled GEV comparison against the European Air Quality Index's
-(EEA) hourly pollutant bands: Good, Fair, Moderate, Poor, Very poor or Extremely
-poor. CO is not in the EEA index: its bands are WHO-based (4, 7, 10, 35 and
-100 mg/m³) and its assessment says so. This is a per-pollutant
-comparison, not an overall station AQI or a local official index. Unknown periods,
-incomplete or flagged hours, unsupported units and unclassified pollutants remain
-neutral and explain why. CO2 concentration is never described as emissions.
-The Weather card is the slim tile card: an Index group of one tile (the US
-AQI) across its row and a Pollutants group of six tiles coloured by band, a
-Stations switch, a ramp legend of
-the view's scale, a one-line HIGHEST IN VIEW list (rank, band colour, value,
-name; the station's method, observation age and provenance are its
-tooltip) and, for a selected station, a header with its name,
-who measures it and how old the reading is. It has no headline, status badge or
-activity guidance; the per-reading `general` and `sensitive` guidance texts
-exist only on the assessment in analyst records. Caches are pollutant-scoped. The list
-and counts exclude stations beyond the globe's
-horizon.
-Each view has one scale for colour, ranking and legend. The default US AQI view
-computes an index per station (`src/layers/airQuality/usAqi.js`): every
-observation provider is asked with `mode: 'aqi'` (OpenAQ from each sensor's
-hourly means for PM2.5, PM10, O3 and CO, asked at most once an hour, and each
-location's `/latest` for NO2 and SO2, within the same budget, cache and
-cancellation; a network with a national snapshot from that snapshot), each
-pollutant is put on its table's averaging period (`nowcast.js`: the PM NowCast,
-EPA's ozone NowCast, CO's 8-hour mean, NO2 and SO2 1-hour values; too few hours
-give no sub-index), a station's plausible values get a sub-index each on
-the EPA breakpoints (Technical Assistance Document, Table 6, PM2.5 as revised in
-2024; ozone's current hourly mean also on the 1-hour rows from 0.125 ppm, the
-higher kept) and the highest one sets its index, category, colour and time.
-Pollutant tiles in the AQI view show each pollutant's newest hourly mean on
-its EEA band. A low-cost sensor (`monitor: false`) gets no US AQI (OpenAQ asks
-nothing of one in that view); pollutant views keep it, its row and header
-marked as a sensor. Values more than three hours older than the
-station's newest value kept are left out, as are implausible ones (above a
-pollutant's ceiling, or PM2.5 more than 1.5 × PM10 + 10 µg/m³: smoke, where PM2.5
-nearly equals PM10, still counts); details name each value left out and why.
-The pollutant views leave a value above the same ceilings unrated (CO's at
-200 mg/m³, so its top band, above 100, stays reachable). Gas
-mixing ratios convert at 25 °C (`units.js`) for both the US AQI and the EEA
-comparison. A pollutant view rates every network's concentration on the
-EEA hourly bands, so every station is coloured, ranked and listed on one
-scale.
-Scale-specific translations: EEA hourly quality and US AQI categories are
-translated independently across legends, tiles, list rows and map labels.
-Source category values are English data; Russian quality and US AQI wording
-keep their own grammatical forms.
-
-### Merging providers
-
-Of two readings of one site within 150 m from different providers
-(`merge.js`), a reference monitor wins over a low-cost sensor, then a rated
-reading, a network's own (direct) reading over an aggregator's copy and the
-newer one take priority; "rated" is `isRatedReading` in `merge.js`. In the
-AQI view, where each reading is a whole station, the kept station takes in
-each pollutant's freshest value from the site's monitors
-(`mergeStationValues`, its source named in `valueSources` and in the
-station's details) and its index is computed from them, so no network's
-pollutants are lost to another's.
+The old OpenAQ acquisition route, provider registration and station display
+have been removed. The source contract is `sources['air-quality-field']`
+(`getManifest`, `getStep`); the public `./layers/air-quality/source` export
+now supplies `createLocalAirQualityFieldSource`, not a station snapshot source.
+The MCP source catalog maps `air-quality-field` to the Air Quality layer.
 
 ### Air-quality model field
 
@@ -6535,10 +6095,11 @@ pollutants and the US AQI on regular grids, one global and an optional finer
 Europe inset (`fieldSource`, `sources['air-quality-field']`; the contract is in
 `src/layers/airQuality/field.js`: `getManifest({ atMs? })` and `getStep(step)`,
 16-bit grids with a per-id scale and 65535 for no data). The stand-alone app has
-none unless one is configured (below), and then shows stations only.
+none unless a native CAMS token or local grid folder is configured (below).
+A model forecast is not a station measurement; no station source is acquired or displayed.
 
-With a field, every view (the US AQI or a pollutant)
-draws that view's field under the stations, in the same bands as the stations:
+With a field, every supported view (the US AQI or a pollutant)
+draws that view's raster on its pollutant or AQI scale:
 each band's colour at its middle, opacity `min(0.82, 0.05 + 0.26 · p)` for scale
 position `p`. It is one `single-image` imagery layer per image on the globe (the
 weather imagery host) and a raised raster shell over photorealistic 3D tiles
@@ -6547,7 +6108,7 @@ weather imagery host) and a raised raster shell over photorealistic 3D tiles
 step replaces the images without a gap or a moment of both (on the globe the new images load
 clear and take the old ones' place in one frame). Its strength follows the
 camera: 0.85 of the painted opacity from 600 km up, fading on a log scale to
-nothing at 60 km (`FIELD_FADE`); below that the map shows stations only and
+nothing at 60 km (`FIELD_FADE`); below that the coarse raster is hidden and
 the card still reads the model. The Europe inset blends into the global field over `blendDeg`
 (default 3°) inside its edge with a smoothstep weight. Where the inset is drawn
 both images carry that blended value, the value the tiles read, so the map's
@@ -6562,23 +6123,63 @@ stays only if it is of the same run and view, and a step that failed is not
 drawn. The forecast is on the timeline: the layer registers the run's first
 step to its last with the world clock, follows the clock while the field is on
 and draws the step nearest its time; playing, the clock waits for the next
-step for at most 20 s. A time outside the run held asks the host for the run
+step for at most 20 s. After the first usable step, two background workers preload
+all steps of the active model run, even while paused. Playback and selected
+pollutants share validated grids and any pending loads; the grid cache is bounded
+at 128 MiB, with failed or evicted steps fetched on demand. Replacing a run or its
+layout, disabling the layer, or destroying it cancels preloading and releases the
+cache. Timeline Play revalidates the small manifest and waits for the complete active-run
+grid archive before advancing; starting the prepared run does not revalidate again.
+Explicitly seeking within a run also revalidates its small manifest, not every grid;
+returning to Live refreshes the current step so corrected
+corrected forecasts are not hidden by historical caching. The existing next-step painting
+still prepares the selected pollutant ahead of playback.
+A time outside the run held asks the host for the run
 covering it (`atMs`), once per three hours of time (a failed ask again after a
-minute); at now a run that no longer covers now is let go. Stations follow
-the timeline when the clock follows the layer: an earlier hour than the
-current one asks each provider for that hour (`atMs`, the hour's start) and
-shows its stations once the provider answered for it, aged against that hour;
-ahead of now no station is drawn (their labels, list and count too), and
-nothing is asked. The card's time line names the model by the manifest's `sourceShort`, else
+minute); at now a run that no longer covers now is let go. The card's time line names the model by the manifest's `sourceShort`, else
 `source`: "updated {age}" at now, "forecast for {time}" ahead of it, the time
 behind it.
 Outside the run, with no run covering the time on its way, one muted line says
-"{source}: no forecast for this time". "Model field unavailable" shows only
-once a manifest has been read: before that a failure may only mean nobody
-configured a field, so the card says nothing.
+"{source}: no forecast for this time". "Model field unavailable" and setup/progress messages are shown even before the first usable forecast.
 Switched off, the layer keeps no grids or images. A manifest's `credit`, when
 it has one, joins the data credits for the session once a run is read. New wording
 from the same source replaces it. CAMS specifies the wording the host supplies.
+
+The standalone native source downloads CAMS global surface PM2.5 and PM10
+forecasts at their native approximately 0.4-degree resolution, without spatial
+sampling or interpolation to a coarser grid. Add the server-only
+`CAMS_ADS_API_KEY` in Provider Settings (CAMS), or the local environment file.
+Create a free [Atmosphere Data Store account/token](https://ads.atmosphere.copernicus.eu/how-to-api)
+and manually accept the [global composition forecast dataset terms](https://ads.atmosphere.copernicus.eu/datasets/cams-global-atmospheric-composition-forecasts).
+The initial ADS job may queue for hours; manifest requests report a pending
+state instead of waiting for the job. Missing tokens, rejected authentication,
+dataset access restrictions, request limits and retrieval failures are displayed
+in the layer, even before its first successful model manifest.
+
+The model's AQI is explicitly labelled **PM-derived forecast AQI**, not an
+all-pollutant regulatory AQI or station NowCast. Each displayed step uses the
+preceding 24-hour mean of PM2.5/PM10, with linear temporal interpolation between
+three-hour forecasts, then the existing US AQI breakpoints. The same-hour
+previous-day run supplies the first averaging window. Missing PM history
+produces a gap, not a falsely low AQI. Gases are not approximated: O3, NO2, SO2
+and CO views are not offered by the native PM source. The optional manifest
+`availableFields` array advertises supported views; older full-field manifests
+remain compatible.
+
+Native acquisition uses the verified latest catalogue run, requests steps
+0–24 every three hours, and shares one background job per refresh. Job IDs
+persist across server restarts without credentials; processing is bounded at
+eight hours, individual HTTP requests/downloads have deadlines and byte caps,
+and ecCodes decoding runs in a cancellable worker. Complete runs are published
+atomically in `.gev-cache/cams-air-quality/`; only the current and previous
+published run are retained. Routine refresh checks occur at most hourly;
+token/terms failures retry after a minute so account setup does not require
+a server restart. A catalogue rollover waits for any previous queued job to
+finish before submitting another; expired job records are retired for the
+next retry. The API token
+is sent only to ADS processing endpoints, never to the download object store.
+Server shutdown stops polling and decoding; a submitted ADS job can finish
+remotely and is resumed on restart. CAMS attribution and CC BY 4.0 are retained.
 
 Development and self-hosting option: `AIR_QUALITY_FIELD_DIR` names a local
 folder of baked grids. It holds `manifest.json` and `<region>/<step>/<id>.u16`,
@@ -6589,15 +6190,12 @@ new folder and swap it in. These are the files that
 the local server serves under `/api/air-quality/field/manifest` and
 `/api/air-quality/field/grid/<global|europe>/<step>/<id>.u16`
 (`server/providers/airQualityField.js`); standalone sources read it through
-`src/layers/airQuality/fieldSource.js`. Unset (the default), the manifest route
-answers `{ unavailable: true, code: 'not_configured' }` and the layer asks once
-and shows stations only; before a manifest was ever read, a page (a static host
+`src/layers/airQuality/fieldSource.js`. An explicit directory takes priority over
+native CAMS acquisition. Without a directory the standalone server uses native
+CAMS, reporting token setup when no token is configured. Other hosts without
+a field route answer `{ unavailable: true, code: 'not_configured' }`, or a page (a static host
 answering every path with its page), a server error or no answer counts the
-same. Only files already in the folder are served; nothing
-is downloaded. The browser gate `scripts/qa-air-quality.mjs` serves a small cut
-of such grids (`src/layers/airQuality/fixtures/field/`, CAMS, CC BY 4.0) to
-check that the field draws, the timeline spans its forecast and a later step
-changes the tiles.
+same. An explicit folder serves only files already baked into it. Field lifecycle, raster rendering and playback are covered by `src/layers/airQuality/field.test.mjs`; native acquisition/decoding is covered by `server/providers/airQualityCams*.test.mjs`.
 
 ## Shared native dropdowns and numeric fields
 
@@ -6605,7 +6203,7 @@ Radio filter, tuner gain and FM frequency controls use the shared
 `gev-field` base with feature-specific skins. Draw colours remain swatches.
 Options, values, native keyboard/typeahead, disabled attributes and browser
 validity stay native; frequency bounds and tuner commit timing stay with Radio.
-Provider settings and scene-authoring dialogs retain their own field surfaces.
+Provider settings dialogs retain their own field surfaces.
 
 Native selects declare a dark colour scheme and explicit option colours so
 their browser-painted menus match the panel. The scheme is local to controls,

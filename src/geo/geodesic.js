@@ -164,6 +164,20 @@ export function geodesicLine(lon1, lat1, lon2, lat2) {
     lon2,
     lat2,
   );
+  return geodesicArc(lon1, lat1, distance, startHeading, uSquared);
+}
+
+/** WGS84 direct geodesic: start/heading in radians, distance in metres. */
+export function geodesicDestination(lon, lat, heading, distance) {
+  const reduced = Math.atan((1 - FLATTENING) * Math.tan(lat));
+  const sineAlpha = Math.cos(reduced) * Math.sin(heading);
+  const uSquared =
+    ((1 - sineAlpha * sineAlpha) * (MAJOR * MAJOR - MINOR * MINOR)) /
+    (MINOR * MINOR);
+  return geodesicArc(lon, lat, distance, heading, uSquared).at(1);
+}
+
+function geodesicArc(lon1, lat1, distance, startHeading, uSquared) {
   const cosH = Math.cos(startHeading);
   const sinH = Math.sin(startHeading);
   const tanU = (1 - FLATTENING) * Math.tan(lat1);

@@ -21,20 +21,60 @@ import {
 } from './locale.js';
 // Each catalog is its own chunk, loaded when its locale is chosen: the page
 // loads only the language it starts in, and another one when it switches.
+// Keep both forms explicit for bundlers: Vite serves JavaScript; Node needs JSON attributes.
 const CATALOG_LOADERS = Object.freeze({
-  ar: () => import('./locales/ar.json', { with: { type: 'json' } }),
-  de: () => import('./locales/de.json', { with: { type: 'json' } }),
-  es: () => import('./locales/es.json', { with: { type: 'json' } }),
-  fr: () => import('./locales/fr.json', { with: { type: 'json' } }),
-  he: () => import('./locales/he.json', { with: { type: 'json' } }),
-  it: () => import('./locales/it.json', { with: { type: 'json' } }),
-  ja: () => import('./locales/ja.json', { with: { type: 'json' } }),
-  pt: () => import('./locales/pt.json', { with: { type: 'json' } }),
-  ru: () => import('./locales/ru.json', { with: { type: 'json' } }),
-  sv: () => import('./locales/sv.json', { with: { type: 'json' } }),
-  uk: () => import('./locales/uk.json', { with: { type: 'json' } }),
-  'zh-CN': () => import('./locales/zh-CN.json', { with: { type: 'json' } }),
-  'zh-Hant': () => import('./locales/zh-Hant.json', { with: { type: 'json' } }),
+  ar: () =>
+    import.meta.env
+      ? import('./locales/ar.json')
+      : import('./locales/ar.json', { with: { type: 'json' } }),
+  de: () =>
+    import.meta.env
+      ? import('./locales/de.json')
+      : import('./locales/de.json', { with: { type: 'json' } }),
+  es: () =>
+    import.meta.env
+      ? import('./locales/es.json')
+      : import('./locales/es.json', { with: { type: 'json' } }),
+  fr: () =>
+    import.meta.env
+      ? import('./locales/fr.json')
+      : import('./locales/fr.json', { with: { type: 'json' } }),
+  he: () =>
+    import.meta.env
+      ? import('./locales/he.json')
+      : import('./locales/he.json', { with: { type: 'json' } }),
+  it: () =>
+    import.meta.env
+      ? import('./locales/it.json')
+      : import('./locales/it.json', { with: { type: 'json' } }),
+  ja: () =>
+    import.meta.env
+      ? import('./locales/ja.json')
+      : import('./locales/ja.json', { with: { type: 'json' } }),
+  pt: () =>
+    import.meta.env
+      ? import('./locales/pt.json')
+      : import('./locales/pt.json', { with: { type: 'json' } }),
+  ru: () =>
+    import.meta.env
+      ? import('./locales/ru.json')
+      : import('./locales/ru.json', { with: { type: 'json' } }),
+  sv: () =>
+    import.meta.env
+      ? import('./locales/sv.json')
+      : import('./locales/sv.json', { with: { type: 'json' } }),
+  uk: () =>
+    import.meta.env
+      ? import('./locales/uk.json')
+      : import('./locales/uk.json', { with: { type: 'json' } }),
+  'zh-CN': () =>
+    import.meta.env
+      ? import('./locales/zh-CN.json')
+      : import('./locales/zh-CN.json', { with: { type: 'json' } }),
+  'zh-Hant': () =>
+    import.meta.env
+      ? import('./locales/zh-Hant.json')
+      : import('./locales/zh-Hant.json', { with: { type: 'json' } }),
 });
 
 /** Loaded catalogs by locale. */

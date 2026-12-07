@@ -3,6 +3,7 @@
 import '../../testSupport/registerDom.mjs';
 import '../../testSupport/stubMgrs.mjs';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { nextTick } from 'vue';
 import { createApplication } from 'gods-eye-view/application';
@@ -35,19 +36,68 @@ const hostNames = () =>
     host.getAttribute('data-gev-view'),
   );
 
-test('scene authoring remains without retired Stories publishing controls', () => {
+test('the standalone page restores Context without the other right-side panels', async (t) => {
+  const html = readFileSync(
+    new URL('../../../index.html', import.meta.url),
+    'utf8',
+  );
+  const names = [...html.matchAll(/data-gev-view="([^"]+)"/g)].map(
+    (match) => match[1],
+  );
+  const markup = document.createElement('div');
+  markup.innerHTML = html;
+  document.body.replaceChildren(...markup.querySelectorAll('[data-gev-view]'));
+  t.after(async () => {
+    mountApplicationViews(document, { omit: names });
+    await nextTick();
+  });
+  mountApplicationViews(document);
+  await nextTick();
+  for (const id of ['weather-panel', 'news-panel', 'recent-imagery-panel'])
+    assert.equal(document.getElementById(id), null, id);
+  assert.ok(
+    document.querySelector('#right-context-rail #global-context-panel'),
+  );
+  assert.ok(document.querySelector('#left-panel-stack #street-level-panel'));
+  for (const id of [
+    'pp-toggles',
+    'detection-toggle',
+    'detection-density-slider',
+    'context-tab-props',
+  ])
+    assert.equal(document.getElementById(id), null, id);
+  assert.ok(document.querySelector('#top-center-actions #map-view-toggle'));
+});
+
+test('ordinary Context hosts retain the auxiliary panels', async (t) => {
+  page(['context']);
+  t.after(async () => {
+    mountApplicationViews(document, { omit: ['context'] });
+    await nextTick();
+  });
+  mountApplicationViews(document);
+  await nextTick();
+  for (const id of ['weather-panel', 'news-panel', 'recent-imagery-panel'])
+    assert.ok(document.getElementById(id), id);
+});
+
+test('layer panels omit scene authoring and publishing controls', () => {
   page(['layer-panels']);
   mountApplicationViews(document);
   assert.deepEqual(hostNames(), ['layer-panels']);
-  for (const id of ['hStories', 'scene-stories-btn', 'scene-thumb-btn'])
-    assert.equal(document.getElementById(id), null, id);
   for (const id of [
+    'scene-panel',
+    'hStories',
+    'scene-stories-btn',
+    'scene-thumb-btn',
     'scene-new-btn',
     'scene-capture-btn',
     'scene-export-btn',
     'scene-import-btn',
   ])
-    assert.ok(document.getElementById(id), id);
+    assert.equal(document.getElementById(id), null, id);
+  assert.ok(document.getElementById('data-panel'));
+  assert.ok(document.getElementById('utilities-panel'));
 });
 
 test('omitted views lose their hosts and the rest render', () => {
@@ -176,13 +226,8 @@ async function countInspector(t, requestServices, constructControls) {
     subscribeWorldOverlayActions: () => noop,
     initDetection: noop,
     initTrackedReadout: noop,
-    setDetectionStyle: noop,
-    setDetectionTuning: noop,
-    setDetectionModeByLabel: noop,
     setKeyholeFadeTuning: noop,
     getKeyholeFadeTuning: () => ({}),
-    getDetectionTuning: () => ({ allocationStrategy: 'ELASTIC' }),
-    getDetectionMode: () => 'OFF',
     isScopeMaskEnabled: () => false,
     isCelestialRingStyleSupported: () => false,
     getScopeMaskFeather: () => 0,
@@ -213,10 +258,7 @@ async function countInspector(t, requestServices, constructControls) {
           defer,
           services,
           catalog: {
-            get: (id) =>
-              id === 'wildlife-sightings'
-                ? { subscribeSelection: () => noop }
-                : { id, endTuning: noop },
+            get: (id) => ({ id, endTuning: noop }),
           },
           loaderStatus: document.createElement('span'),
         });

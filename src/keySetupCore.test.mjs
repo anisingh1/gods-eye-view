@@ -24,6 +24,32 @@ test('provider requirements name the registry env vars and next step', () => {
   assert.equal(keySetupRequirement('unknown'), '');
 });
 
+test('travel credentials save through the local provider registry without exposure or automatic Cirium opt-in', () => {
+  const updates = {
+    AIRLABS_API_KEY: 'fixture-travel-key',
+    CIRIUM_APP_ID: 'fixture-id',
+    CIRIUM_APP_KEY: 'fixture-key',
+    GOOGLE_TRAVEL_API_KEY: 'fixture-google-key',
+  };
+  assert.equal(validateKeySetupUpdates(updates).ok, true);
+  const status = keySetupStatus(updates);
+  assert.equal(
+    status.keys.find((row) => row.id === 'travel-airlabs').set,
+    true,
+  );
+  assert.equal(JSON.stringify(status).includes('fixture-travel-key'), false);
+  assert.equal(
+    [...knownKeySetupEnvVars()].includes('CIRIUM_AIRPORT_SCHEDULES_ENABLED'),
+    false,
+  );
+  assert.equal(
+    KEY_SETUP_KEYS.filter((row) => row.id.startsWith('travel-')).some(
+      (row) => row.clientExposed,
+    ),
+    false,
+  );
+});
+
 test('the boot provenance snapshot survives in-process Vite config re-evaluation', () => {
   // server.restart() re-evaluates vite.config.js in the SAME process after a
   // panel save has already set its values live on process.env. A recomputed
@@ -119,6 +145,19 @@ test('whitespace-only env values do not count as configured', () => {
   assert.equal(status.keys.find((key) => key.id === 'openai').set, false);
 });
 
+test('Power Up accepts a MapTiler key and reports presence without its value', () => {
+  const key = 'fixture-maptiler-key';
+  const row = keySetupStatus({ MAPTILER_API_KEY: key }).keys.find(
+    (row) => row.id === 'maptiler',
+  );
+  assert.equal(row?.set, true);
+  assert.equal(row.clientExposed, true);
+  assert.deepEqual(row.envVars, ['MAPTILER_API_KEY']);
+  assert.ok(!JSON.stringify(row).includes(key));
+  assert.ok(knownKeySetupEnvVars().has('MAPTILER_API_KEY'));
+  assert.match(keySetupRequirement('maptiler'), /MAPTILER_API_KEY/);
+});
+
 test('subprocess success requires a clean zero exit', () => {
   assert.equal(commandCompletedSuccessfully({ status: 0, signal: null }), true);
   assert.equal(
@@ -138,6 +177,33 @@ test('subprocess success requires a clean zero exit', () => {
     false,
   );
   assert.equal(commandCompletedSuccessfully(null), false);
+});
+
+test('Azure setup requires all three server-only values and never exposes them in status', () => {
+  const environment = {
+    AZURE_OPENAI_API_KEY: 'azure-fixture-key',
+    AZURE_OPENAI_ENDPOINT: 'https://fixture.openai.azure.com',
+    AZURE_OPENAI_DEPLOYMENT: 'agent-deployment',
+  };
+  assert.deepEqual(validateKeySetupUpdates(environment), {
+    ok: true,
+    updates: environment,
+  });
+  const row = keySetupStatus(environment).keys.find(
+    (key) => key.id === 'azure-openai',
+  );
+  assert.equal(row.set, true);
+  assert.equal(row.clientExposed, false);
+  for (const [name, value] of Object.entries(environment)) {
+    assert.ok(row.envVars.includes(name));
+    assert.ok(!JSON.stringify(row).includes(value));
+    assert.equal(
+      keySetupStatus({ ...environment, [name]: '' }).keys.find(
+        (key) => key.id === 'azure-openai',
+      ).set,
+      false,
+    );
+  }
 });
 
 test('Windows owner SID parsing reads only the structured user-SID CSV field', () => {
@@ -777,17 +843,17 @@ test('key guidance can offer another source that works with a key already set', 
   assert.equal(keySetupWithAlternatives('Needs X', []), 'Needs X');
 });
 
-test('OpenAQ uses the existing free server-side credential registry', () => {
-  const entry = KEY_SETUP_KEYS.find((key) => key.id === 'openaq');
-  assert.deepEqual(entry.envVars, ['OPENAQ_API_KEY']);
+test('CAMS uses the free server-side credential registry', () => {
+  const entry = KEY_SETUP_KEYS.find((key) => key.id === 'cams');
+  assert.deepEqual(entry.envVars, ['CAMS_ADS_API_KEY']);
   assert.equal(entry.tier, 'free');
   assert.notEqual(entry.clientExposed, true);
-  assert.equal(entry.getUrl, 'https://explore.openaq.org/register');
+  assert.equal(entry.getUrl, 'https://ads.atmosphere.copernicus.eu/how-to-api');
 });
 
 test('the air-quality key sits among the free optional keys, after NASA FIRMS', () => {
   const ids = KEY_SETUP_KEYS.map((key) => key.id);
   // Most magic per minute first: the 3D planet leads.
   assert.equal(ids[0], 'google-maps');
-  assert.ok(ids.indexOf('openaq') > ids.indexOf('firms'));
+  assert.ok(ids.indexOf('cams') > ids.indexOf('firms'));
 });

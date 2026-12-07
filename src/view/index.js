@@ -17,10 +17,8 @@ import { clamp, wrapLongitude } from '../geo/vector.js';
 /** Map imagery stacks accepted by a view. */
 export const VIEW_MAPS = Object.freeze([
   'photoreal',
-  'bing-aerial',
-  'bing-labels',
   'esri-imagery',
-  'osm',
+  'maptiler-streets',
 ]);
 
 /**

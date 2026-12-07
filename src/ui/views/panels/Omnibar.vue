@@ -1350,6 +1350,5 @@ small {
 @media (pointer: coarse) {
   .omnibar-kbd { display: none; }
 }
-:global(body.recording-mode #gev-omnibar),
-:global(body.scene-playback-mode #gev-omnibar) { display: none; }
+:global(body.recording-mode #gev-omnibar) { display: none; }
 </style>

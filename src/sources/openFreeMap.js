@@ -4,13 +4,7 @@ import {
   createSharedDecodedTileCache,
   createVectorTileSource,
 } from './vectorTiles.js';
-import { clipTileRing, militaryOutlineLines } from './militaryTileGeometry.js';
 import { tileToBBox } from '../data/tomtomTiles.js';
-// Kept English in data; the map card and Contacts translate it.
-import { UNNAMED_MILITARY_AREA } from '../data/installationNames.js';
-
-/** Name of a military polygon the names pack has not named. */
-export { UNNAMED_MILITARY_AREA };
 
 const ROAD_TYPES = Object.freeze({
   motorway: 'motorway',
@@ -66,13 +60,20 @@ export function estimateOpenFreeMapProjectionBytes(value) {
 }
 
 /** Register one consumer view over the parsed OpenFreeMap tile. */
-export function registerOpenFreeMapProjection(name, project) {
+export function registerOpenFreeMapProjection(
+  name,
+  project,
+  { parsedTile = true } = {},
+) {
   if (!name || typeof project !== 'function')
     throw new TypeError('Invalid OpenFreeMap tile projection');
   const current = TILE_PROJECTIONS.get(name);
-  if (current && current !== project)
+  if (
+    current &&
+    (current.project !== project || current.parsedTile !== parsedTile)
+  )
     throw new Error(`OpenFreeMap tile projection already registered: ${name}`);
-  TILE_PROJECTIONS.set(name, project);
+  TILE_PROJECTIONS.set(name, { project, parsedTile });
 }
 
 /** Explicit test/runtime reset; individual consumers never evict each other. */
@@ -122,30 +123,8 @@ export function openMapRoad(coordinates, properties = {}) {
   };
 }
 
-/** Area-weighted centroid in tile-scale longitude/latitude coordinates. */
-export function polygonCentroid(ring) {
-  if (!ring?.length) return null;
-  const [ox, oy] = ring[0];
-  let area = 0,
-    x = 0,
-    y = 0;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const ax = ring[j][0] - ox,
-      ay = ring[j][1] - oy;
-    const bx = ring[i][0] - ox,
-      by = ring[i][1] - oy;
-    const cross = ax * by - bx * ay;
-    area += cross;
-    x += (ax + bx) * cross;
-    y += (ay + by) * cross;
-  }
-  return Math.abs(area) > 1e-15
-    ? [ox + x / (3 * area), oy + y / (3 * area)]
-    : ring[0];
-}
-
 /** Clip a line to its tile core so buffered copies never animate duplicate dots. */
-export function clipTileLine(coords, box) {
+export function clipTileLine(coords, box, minMetres = 12) {
   const lines = [];
   let line = [];
   for (let i = 1; i < coords.length; i++) {
@@ -195,24 +174,18 @@ export function clipTileLine(coords, box) {
             Math.cos((points[i][1] * Math.PI) / 180),
           points[i][1] - points[i - 1][1],
         ) * 111320;
-    return metres >= 12;
+    return metres > 0 && metres >= minMetres;
   });
 }
 
-/** Decode road lines and unnamed military polygons from an OpenMapTiles tile. */
+/** Decode drivable road lines from an OpenMapTiles tile. */
 export function decodeOpenFreeMapTile(bytes, z, x, y) {
-  return decodeLayers(bytes, z, x, y, ['transportation', 'landuse']);
-}
-
-/** Decode only the unnamed military polygons; installations never use roads. */
-export function decodeOpenFreeMapMilitaryTile(bytes, z, x, y) {
-  return decodeLayers(bytes, z, x, y, ['landuse']);
+  return decodeLayers(bytes, z, x, y, ['transportation']);
 }
 
 function decodeLayers(bytes, z, x, y, layerNames, parsedTile = null) {
   const tile = parsedTile || new VectorTile(new PbfReader(bytes));
-  const roads = [],
-    military = [];
+  const roads = [];
   const box = tileToBBox(z, x, y);
   for (const name of layerNames) {
     const layer = tile.layers[name];
@@ -222,86 +195,51 @@ function decodeLayers(bytes, z, x, y, layerNames, parsedTile = null) {
     for (let i = 0; i < layer.length; i++) {
       const feature = layer.feature(i),
         props = feature.properties;
-      if (
-        name === 'transportation'
-          ? !isDrivableOpenMapRoad(props)
-          : props.class !== 'military'
-      )
-        continue;
+      if (!isDrivableOpenMapRoad(props)) continue;
       const geometry = feature.toGeoJSON(x, y, z).geometry;
-      if (name === 'transportation') {
-        const lines =
-          geometry.type === 'LineString'
-            ? [geometry.coordinates]
-            : geometry.type === 'MultiLineString'
-              ? geometry.coordinates
-              : [];
-        for (const coords of lines)
-          for (const clipped of clipTileLine(coords, box))
-            roads.push(openMapRoad(clipped, props));
-      } else {
-        const polygons =
-          geometry.type === 'Polygon'
-            ? [geometry.coordinates]
-            : geometry.type === 'MultiPolygon'
-              ? geometry.coordinates
-              : [];
-        for (let p = 0; p < polygons.length; p++) {
-          const rings = polygons[p]
-            .map((r) => clipTileRing(r, box))
-            .filter((r) => r.length >= 4);
-          const ring = rings[0],
-            centroid = polygonCentroid(ring);
-          if (!centroid || ring.length < 4) continue;
-          const [longitude, latitude] = centroid;
-          military.push({
-            id: `ofm:${z}/${x}/${y}:${feature.id ?? i}:${p}`,
-            kind: 'installation',
-            class: 'military_land',
-            name: UNNAMED_MILITARY_AREA,
-            latitude,
-            longitude,
-            footprint: ring,
-            rings,
-            featureKey:
-              feature.id == null
-                ? `tile:${z}/${x}/${y}:${i}`
-                : String(feature.id),
-            tileEpsilon: (box.east - box.west) / feature.extent,
-            tileBounds: box,
-            tileZoom: z,
-            outlineLines: rings.flatMap((r) => militaryOutlineLines(r, box)),
-            validation: 'unreviewed',
-            sources: [{ name: 'OpenStreetMap', id: `tile:${z}/${x}/${y}` }],
-          });
-        }
-      }
+      const lines =
+        geometry.type === 'LineString'
+          ? [geometry.coordinates]
+          : geometry.type === 'MultiLineString'
+            ? geometry.coordinates
+            : [];
+      for (const coords of lines)
+        for (const clipped of clipTileLine(coords, box))
+          roads.push(openMapRoad(clipped, props));
     }
   }
-  return { roads, military };
+  return { roads };
 }
 
 function decodeSharedOpenFreeMapTile(bytes, z, x, y) {
-  const tile = new VectorTile(new PbfReader(bytes));
-  // Each layer is decoded when a consumer first selects it, so installations
-  // never pay for roads, nor outlines for either.
+  let tile = null;
+  const parsed = () => (tile ??= new VectorTile(new PbfReader(bytes)));
+  // Each projection is decoded only when a consumer first selects it.
   let roads = null;
-  let military = null;
-  const projections = new Map();
+  let projections = null;
   let baseBytes = 0;
-  let projectionBytes = 0;
   let resizeCacheEntry = null;
-  const project = (name) => {
-    if (projections.has(name)) return projections.get(name);
+  const project = async (name, signal) => {
     const projector = TILE_PROJECTIONS.get(name);
     if (!projector)
       throw new Error(`Unknown OpenFreeMap tile projection: ${name}`);
-    const value = projector(bytes, z, x, y, tile);
-    const retainedBytes = estimateOpenFreeMapProjectionBytes(value);
-    projections.set(name, value);
-    projectionBytes += retainedBytes;
-    resizeCacheEntry?.(baseBytes + projectionBytes);
-    return value;
+    const cache = (projections ??= createSharedDecodedTileCache({
+      maxCacheBytes: 32 * 1024 * 1024,
+    }));
+    const entry = await cache.load(name, signal, async (ownedSignal) => {
+      const value = await projector.project(
+        bytes,
+        z,
+        x,
+        y,
+        projector.parsedTile ? parsed() : null,
+        ownedSignal,
+      );
+      return { value, size: estimateOpenFreeMapProjectionBytes(value) };
+    });
+    if (projections === cache)
+      resizeCacheEntry?.(baseBytes + cache.stats().bytes);
+    return entry.value;
   };
 
   return {
@@ -312,36 +250,26 @@ function decodeSharedOpenFreeMapTile(bytes, z, x, y) {
         x,
         y,
         ['transportation'],
-        tile,
+        parsed(),
       ).roads);
-    },
-    get military() {
-      return (military ??= decodeLayers(
-        bytes,
-        z,
-        x,
-        y,
-        ['landuse'],
-        tile,
-      ).military);
     },
     project,
     bindSharedCacheEntry(resize, initialBytes) {
       resizeCacheEntry = resize;
       baseBytes = initialBytes;
-      resizeCacheEntry(baseBytes + projectionBytes);
+      resizeCacheEntry(baseBytes + (projections?.stats().bytes ?? 0));
     },
     releaseSharedCacheEntry() {
-      projections.clear();
+      // Eviction drops cached ownership, not a projection still in use.
+      projections = null;
       baseBytes = 0;
-      projectionBytes = 0;
       resizeCacheEntry = null;
     },
   };
 }
 
 /**
- * Construct an immutable-version road/military tile source without starting I/O.
+ * Construct an immutable-version vector tile source without starting I/O.
  *
  * `allowedOrigin` is deliberately not set here: `createVectorTileSource`
  * derives it from whichever `tileJsonUrl` is in effect, so a caller that
@@ -359,9 +287,9 @@ export function createOpenFreeMapSource(options = {}) {
   } = options;
   const shared = !decode;
   // Shared consumers hold only their slice of each tile. The shared decode
-  // (32 MiB) plus traffic and installations (12 MiB each) and outlines
-  // (8 MiB) are charged 64 MiB together, the budget of the single OpenFreeMap
-  // source traffic and installations shared before; charges are estimates.
+  // (32 MiB) plus traffic (12 MiB) and outlines (8 MiB)
+  // are charged separately. The independent map-label consumer
+  // adds up to 32 MiB; charges are estimates.
   return createVectorTileSource({
     tileJsonUrl: 'https://tiles.openfreemap.org/planet',
     decode: shared
@@ -374,8 +302,8 @@ export function createOpenFreeMapSource(options = {}) {
           selectDecoded:
             selectDecoded ||
             (projection
-              ? (value) => value.project(projection)
-              : ({ roads, military }) => ({ roads, military })),
+              ? (value, _tile, signal) => value.project(projection, signal)
+              : ({ roads }) => ({ roads })),
         }
       : {
           ...(sharedDecodedCache ? { sharedDecodedCache } : {}),

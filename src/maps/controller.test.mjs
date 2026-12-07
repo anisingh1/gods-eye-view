@@ -72,9 +72,26 @@ const settle = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
 const descriptor = (id) => ({ id, label: id, kind: 'imagery' });
-function publicFixture(options) {
+function fallbackFixture(options) {
   const tileset = { show: true };
   const registry = createDefaultMapSources({ googleTileset: tileset });
+  // Exercise generic fallback lifetimes with a test-only source, not a shipped map.
+  registry.sources.push({
+    descriptor: descriptor('fallback'),
+    imagery: () => ({}),
+  });
+  const esri = registry.sources.find(
+    (source) => source.descriptor.id === 'esri-imagery',
+  );
+  esri.constructionFallback = {
+    id: 'fallback',
+    message: 'Esri Satellite is unavailable; using test fallback',
+  };
+  esri.tileFailureFallback = {
+    id: 'fallback',
+    threshold: 2,
+    message: 'Esri Satellite tile requests failed; using test fallback',
+  };
   const providers = new Map();
   for (const source of registry.sources) {
     if (!source.imagery) continue;
@@ -88,6 +105,59 @@ function publicFixture(options) {
   }
   return { ...fixture(registry, options), registry, providers, tileset };
 }
+
+test('default Esri failures report errors without constructing a retired basemap', async () => {
+  const registry = createDefaultMapSources({ maptilerApiKey: 'fixture' });
+  const esriErrors = event();
+  for (const source of registry.sources) {
+    if (!source.imagery) continue;
+    source.imagery = () => ({
+      errorEvent:
+        source.descriptor.id === 'esri-imagery' ? esriErrors : event(),
+    });
+    source.terrain = { id: 'flat', create: () => ({ provider: {} }) };
+  }
+  const errors = [];
+  const env = fixture(registry, {
+    onError: (message) => errors.push(message),
+  });
+  try {
+    assert.equal(env.controller.getStack('osm'), null);
+    await env.controller.setStack('esri-imagery');
+    const layer = env.imagery[0];
+    esriErrors.raise({ error: new DOMException('cancelled', 'AbortError') });
+    esriErrors.raise({ error: { statusCode: 503 } });
+    assert.equal(errors.length, 0);
+    esriErrors.raise({ error: { statusCode: 503 } });
+    assert.equal(env.controller.getActiveId(), 'esri-imagery');
+    assert.equal(env.imagery[0], layer);
+    assert.match(
+      env.controller.getState().lastError,
+      /choose another map source/,
+    );
+    assert.equal(env.changes.at(-1).status, 'error');
+    esriErrors.raise({ timesRetried: 9 });
+    assert.equal(errors.length, 1, 'no repeated error notification storm');
+    await env.controller.setStack('maptiler-streets');
+    esriErrors.raise({ timesRetried: 9 });
+    assert.equal(
+      errors.length,
+      1,
+      'removed Esri listeners cannot report stale failures',
+    );
+    registry.sources.find(
+      (source) => source.descriptor.id === 'esri-imagery',
+    ).imagery = () => {
+      throw new Error('Esri offline');
+    };
+    env.controller._imageryProviders.delete('esri-imagery');
+    await env.controller.setStack('esri-imagery');
+    assert.equal(env.controller.getActiveId(), 'maptiler-streets');
+    assert.match(errors.at(-1), /Esri offline/);
+  } finally {
+    env.controller.destroy();
+  }
+});
 
 test('an additional imagery source needs no controller branch and owns its cached resources', async () => {
   let reads = 0,
@@ -139,6 +209,39 @@ test('an additional imagery source needs no controller branch and owns its cache
   assert.equal(destroys, 1);
 });
 
+test('street basemap credits keep the MapTiler logo and separate links inline only while active', async () => {
+  const registry = createDefaultMapSources({
+    maptilerApiKey: 'fixture-key',
+  });
+  for (const source of registry.sources) {
+    if (!source.imagery) continue;
+    source.imagery = () => ({ id: source.descriptor.id, errorEvent: event() });
+    source.terrain = { id: 'flat', create: () => ({ provider: {} }) };
+  }
+  const env = fixture(registry);
+  await env.controller.setStack('maptiler-streets');
+  assert.equal(env.credits.size, 2);
+  const maptiler = [...env.credits].find((credit) => credit.logoUrl);
+  assert.equal(maptiler.logoUrl, 'https://api.maptiler.com/resources/logo.svg');
+  assert.equal(maptiler.href, 'https://www.maptiler.com/copyright/');
+  assert.ok([...env.credits].every((credit) => credit.inline));
+  assert.ok(
+    [...env.credits].some(
+      (credit) => credit.href === 'https://www.openstreetmap.org/copyright',
+    ),
+  );
+  env.imagery[0].provider.errorEvent.raise();
+  env.imagery[0].provider.errorEvent.raise();
+  await settle();
+  assert.equal(env.controller.getActiveId(), 'esri-imagery');
+  assert.match(
+    env.controller.getState().lastError,
+    /provider key, access and quota/,
+  );
+  assert.equal(env.credits.size, 0, 'a failed source must not retain its logo');
+  env.controller.destroy();
+});
+
 test('a stack with no imagery (the plain globe) shows the globe with no imagery layer', async () => {
   const terrain = {
     id: 'keyless',
@@ -170,7 +273,7 @@ test('a stack with no imagery (the plain globe) shows the globe with no imagery 
 });
 
 test('repeated Esri shot handoffs retain imagery and keep tile fallback live', async () => {
-  const env = publicFixture();
+  const env = fallbackFixture();
   await env.controller.setStack('esri-imagery');
   const layer = env.imagery[0];
   const generation = env.controller.getSwitchGeneration();
@@ -183,27 +286,27 @@ test('repeated Esri shot handoffs retain imagery and keep tile fallback live', a
   errors.raise();
   errors.raise();
   await settle();
-  assert.equal(env.controller.getActiveId(), 'osm');
+  assert.equal(env.controller.getActiveId(), 'fallback');
   assert.equal(env.removed.length, 1);
   assert.equal(errors.size, 0);
   env.controller.destroy();
 });
 
 test('returning to the live provider supersedes a pending switch without rebuilding imagery', async () => {
-  const env = publicFixture();
+  const env = fallbackFixture();
   await env.controller.setStack('esri-imagery');
   const layer = env.imagery[0];
   let resolve;
   env.registry.sources.find(
-    (source) => source.descriptor.id === 'osm',
+    (source) => source.descriptor.id === 'fallback',
   ).imagery = () =>
     new Promise((done) => {
       resolve = done;
     });
-  const pending = env.controller.setStack('osm');
+  const pending = env.controller.setStack('fallback');
   await settle();
   await env.controller.setStack('esri-imagery');
-  resolve(env.providers.get('osm'));
+  resolve(env.providers.get('fallback'));
   await pending;
   assert.equal(env.controller.getActiveId(), 'esri-imagery');
   assert.equal(env.imagery[0], layer);
@@ -256,13 +359,13 @@ test('a destroyed controller aborts creation and disposes a late provider withou
 });
 
 test('slow terrain cannot overwrite a newer source and a 3D view never starts unused terrain', async () => {
-  const env = publicFixture();
+  const env = fallbackFixture();
   let resolve,
     reads = 0;
-  const osm = env.registry.sources.find(
-    (source) => source.descriptor.id === 'osm',
+  const fallback = env.registry.sources.find(
+    (source) => source.descriptor.id === 'fallback',
   );
-  osm.terrain = {
+  fallback.terrain = {
     id: 'slow-floor',
     create: () => {
       reads++;
@@ -273,7 +376,7 @@ test('slow terrain cannot overwrite a newer source and a 3D view never starts un
   };
   await env.controller.setStack('photoreal');
   assert.equal(reads, 0);
-  const loading = env.controller.setStack('osm');
+  const loading = env.controller.setStack('fallback');
   await settle();
   await env.controller.setStack('photoreal');
   resolve({ provider: { id: 'late-terrain' } });
@@ -286,25 +389,25 @@ test('slow terrain cannot overwrite a newer source and a 3D view never starts un
 });
 
 test('Esri construction fallback reports and attributes the source actually rendered', async () => {
-  const env = publicFixture();
+  const env = fallbackFixture();
   env.registry.sources.find(
     (source) => source.descriptor.id === 'esri-imagery',
   ).imagery = async () => {
     throw new Error('unreachable');
   };
   await env.controller.setStack('esri-imagery');
-  assert.equal(env.controller.getActiveId(), 'osm');
+  assert.equal(env.controller.getActiveId(), 'fallback');
   assert.equal(
     env.controller.getState().lastError,
-    'Esri Satellite is unavailable; using OSM',
+    'Esri Satellite is unavailable; using test fallback',
   );
-  assert.equal(env.imagery[0].provider, env.providers.get('osm'));
+  assert.equal(env.imagery[0].provider, env.providers.get('fallback'));
   assert.equal(env.credits.size, 0);
   env.controller.destroy();
 });
 
 test('one Esri tile failure stays put, two fall back, and stale errors cannot replace a selection', async () => {
-  const env = publicFixture();
+  const env = fallbackFixture();
   await env.controller.setStack('esri-imagery');
   // Esri is credited once, by its imagery layer; the source adds none.
   assert.equal(env.credits.size, 0);
@@ -314,11 +417,11 @@ test('one Esri tile failure stays put, two fall back, and stale errors cannot re
   assert.equal(env.controller.getActiveId(), 'esri-imagery');
   errorEvent.raise();
   await settle();
-  assert.equal(env.controller.getActiveId(), 'osm');
+  assert.equal(env.controller.getActiveId(), 'fallback');
   assert.equal(env.credits.size, 0);
   assert.equal(
     env.controller.getState().lastError,
-    'Esri Satellite tile requests failed; using OSM',
+    'Esri Satellite tile requests failed; using test fallback',
   );
   assert.equal(errorEvent.size, 0);
   await env.controller.setStack('photoreal');
@@ -328,18 +431,47 @@ test('one Esri tile failure stays put, two fall back, and stale errors cannot re
   env.controller.destroy();
 });
 
-test('tooltips and rejected selection share the registry reason, including retired map IDs', async () => {
-  const errors = [],
-    env = publicFixture();
-  env.controller._onError = (message) => errors.push(message);
-  const reason = env.controller
-    .getStacks()
-    .find((stack) => stack.id === 'bing-aerial').unavailableReason;
-  await env.controller.setStack('bing-aerial');
-  assert.deepEqual(errors, [reason]);
-  assert.match(reason, /CESIUM_ION_TOKEN/);
-  await env.controller.setStack('bing-road');
-  assert.equal(env.controller.getActiveId(), 'photoreal');
+test('cancelled Esri tiles during camera movement do not switch basemaps or spend the failure threshold', async () => {
+  const env = fallbackFixture();
+  try {
+    await env.controller.setStack('esri-imagery');
+    const errors = env.providers.get('esri-imagery').errorEvent;
+    for (let i = 0; i < 3; i++)
+      errors.raise({
+        error: new DOMException('Terrain collision recovery', 'AbortError'),
+      });
+    await settle();
+    assert.equal(env.controller.getActiveId(), 'esri-imagery');
+    assert.equal(env.controller.getState().lastError, null);
+    errors.raise({ error: { statusCode: 503 } });
+    await settle();
+    assert.equal(env.controller.getActiveId(), 'esri-imagery');
+    errors.raise({ error: { statusCode: 503 } });
+    await settle();
+    assert.equal(
+      env.controller.getActiveId(),
+      'fallback',
+      'genuine provider outages still fall back',
+    );
+  } finally {
+    env.controller.destroy();
+  }
+});
+
+test('retired basemap selections use the existing fallback without creating imagery', async () => {
+  const env = fallbackFixture();
+  for (const id of [
+    'bing-aerial',
+    'bing-labels',
+    'bing-road',
+    'osm',
+    'tomtom-map',
+  ]) {
+    assert.equal(env.controller.getStack(id), null);
+    await env.controller.setStack(id);
+    assert.equal(env.controller.getActiveId(), 'photoreal');
+    assert.equal(env.imagery.length, 0);
+  }
   env.controller.destroy();
 });
 
@@ -499,7 +631,7 @@ test('imagery host tileset follows supplied, owned and globe map sources', async
 });
 
 function leaseFixture() {
-  const env = publicFixture();
+  const env = fallbackFixture();
   const switches = [];
   const setStack = env.controller.setStack.bind(env.controller);
   env.controller.setStack = (id, options) => {
@@ -535,7 +667,7 @@ test('an imagery comparison lease rejects a second owner synchronously until rel
 });
 
 test("the 'esri' policy switches from any other stack and release restores it", async () => {
-  for (const initial of ['photoreal', 'osm']) {
+  for (const initial of ['photoreal', 'fallback']) {
     const env = leaseFixture();
     if (initial !== env.controller.getActiveId())
       await env.controller.setStack(initial);
@@ -567,22 +699,25 @@ test("the 'esri-if-photoreal' policy leaves any 2D basemap alone", async () => {
   assert.deepEqual(photoreal.switches, ['esri-imagery', 'photoreal']);
   photoreal.controller.destroy();
 
-  const osm = leaseFixture();
-  await osm.controller.setStack('osm');
-  osm.switches.length = 0;
-  const fromOsm = osm.controller.acquireImageryComparison({
+  const fallback = leaseFixture();
+  await fallback.controller.setStack('fallback');
+  fallback.switches.length = 0;
+  const fromOsm = fallback.controller.acquireImageryComparison({
     owner: 'recent',
     switchPolicy: 'esri-if-photoreal',
   });
-  assert.deepEqual(await fromOsm.ready, { status: 'ready', activeId: 'osm' });
+  assert.deepEqual(await fromOsm.ready, {
+    status: 'ready',
+    activeId: 'fallback',
+  });
   await fromOsm.release();
-  assert.equal(osm.controller.getActiveId(), 'osm');
-  assert.deepEqual(osm.switches, []);
-  osm.controller.destroy();
+  assert.equal(fallback.controller.getActiveId(), 'fallback');
+  assert.deepEqual(fallback.switches, []);
+  fallback.controller.destroy();
 });
 
 test("the 'preserve' policy never switches, whatever is active", async () => {
-  for (const initial of ['photoreal', 'esri-imagery', 'osm']) {
+  for (const initial of ['photoreal', 'esri-imagery', 'fallback']) {
     const env = leaseFixture();
     if (initial !== env.controller.getActiveId())
       await env.controller.setStack(initial);
@@ -605,10 +740,10 @@ test('release keeps an operator choice made while the comparison was open', asyn
     switchPolicy: 'esri',
   });
   await lease.ready;
-  await env.controller.setStack('osm');
+  await env.controller.setStack('fallback');
   await lease.release();
-  assert.equal(env.controller.getActiveId(), 'osm');
-  assert.deepEqual(env.switches, ['esri-imagery', 'osm']);
+  assert.equal(env.controller.getActiveId(), 'fallback');
+  assert.deepEqual(env.switches, ['esri-imagery', 'fallback']);
   env.controller.destroy();
 });
 
@@ -623,10 +758,10 @@ test('release keeps a fallback that replaced the comparison stack', async () => 
   errors.raise();
   errors.raise();
   await settle();
-  assert.equal(env.controller.getActiveId(), 'osm');
+  assert.equal(env.controller.getActiveId(), 'fallback');
   await lease.release();
-  assert.equal(env.controller.getActiveId(), 'osm');
-  assert.deepEqual(env.switches, ['esri-imagery', 'osm']);
+  assert.equal(env.controller.getActiveId(), 'fallback');
+  assert.deepEqual(env.switches, ['esri-imagery', 'fallback']);
   env.controller.destroy();
 });
 
@@ -758,7 +893,7 @@ test('a lease stays owned until its restoration settles, so a rival cannot read 
 });
 
 test('subscribe hears every settled activation — silent switches, fallbacks and recoveries — until unsubscribed or destroyed', async () => {
-  const env = publicFixture();
+  const env = fallbackFixture();
   const heard = [];
   const off = env.controller.subscribe((state) =>
     heard.push([state.activeId, state.status]),
@@ -819,7 +954,7 @@ test('subscribe hears every settled activation — silent switches, fallbacks an
 });
 
 test('each switch generation reports its origin: an outside setStack is manual, a fallback or recovery automatic', async () => {
-  const env = publicFixture();
+  const env = fallbackFixture();
   const heard = [];
   env.controller.subscribe((state) =>
     heard.push([state.activeId, state.switchOrigin]),
@@ -827,12 +962,12 @@ test('each switch generation reports its origin: an outside setStack is manual, 
   await env.controller.setStack('esri-imagery');
   assert.equal(env.controller.getSwitchOrigin(), 'manual');
   const generation = env.controller.getSwitchGeneration();
-  // Two tile failures: the controller falls back to OSM on its own.
+  // Two tile failures: the controller falls back to test fallback on its own.
   const errors = env.providers.get('esri-imagery').errorEvent;
   errors.raise();
   errors.raise();
   await settle();
-  assert.equal(env.controller.getActiveId(), 'osm');
+  assert.equal(env.controller.getActiveId(), 'fallback');
   assert.equal(env.controller.getSwitchGeneration(), generation + 1);
   assert.equal(env.controller.getSwitchOrigin(), 'automatic');
   assert.equal(env.controller.getState().switchOrigin, 'automatic');
@@ -841,7 +976,7 @@ test('each switch generation reports its origin: an outside setStack is manual, 
   assert.equal(env.controller.getSwitchOrigin(), 'manual');
   assert.deepEqual(heard, [
     ['esri-imagery', 'manual'],
-    ['osm', 'automatic'],
+    ['fallback', 'automatic'],
     ['photoreal', 'manual'],
   ]);
   env.controller.destroy();
@@ -897,18 +1032,18 @@ const deferred = () => {
   return { promise, resolve };
 };
 
-test('a failed Esri construction shows OSM at once, backs off while retries fail, and recovers in place', async (t) => {
+test('a failed Esri construction shows test fallback at once, backs off while retries fail, and recovers in place', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const env = publicFixture();
+  const env = fallbackFixture();
   const esri = failingEsri(env);
   await env.controller.setStack('esri-imagery');
-  assert.equal(env.controller.getActiveId(), 'osm');
+  assert.equal(env.controller.getActiveId(), 'fallback');
   const osmLayer = env.imagery.at(-1);
   t.mock.timers.tick(30_000);
   await settle();
   assert.equal(esri.attempts, 2, 'one background retry');
   assert.equal(env.imagery.at(-1), osmLayer, 'a failed retry keeps the layer');
-  await env.controller.setStack('osm');
+  await env.controller.setStack('fallback');
   await env.controller.setStack('esri-imagery');
   assert.equal(esri.attempts, 2, 'a reselection does not retry at once');
   t.mock.timers.tick(30_000);
@@ -933,7 +1068,7 @@ test('a failed Esri construction shows OSM at once, backs off while retries fail
 
 test('retries of a fallback that keeps failing back off to a 10 minute cap', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const env = publicFixture();
+  const env = fallbackFixture();
   const esri = failingEsri(env);
   await env.controller.setStack('esri-imagery');
   for (const delay of [30, 60, 120, 240, 480, 600, 600]) {
@@ -946,16 +1081,16 @@ test('retries of a fallback that keeps failing back off to a 10 minute cap', asy
 
 test('Esri is retried only while its fallback is shown', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const env = publicFixture();
+  const env = fallbackFixture();
   const esri = failingEsri(env);
   await env.controller.setStack('esri-imagery');
-  await env.controller.setStack('osm');
+  await env.controller.setStack('fallback');
   t.mock.timers.tick(30_000);
   await settle();
-  assert.equal(esri.attempts, 1, 'no retry while OSM was chosen');
+  assert.equal(esri.attempts, 1, 'no retry while test fallback was chosen');
   await env.controller.setStack('esri-imagery');
   assert.equal(esri.attempts, 1, 'the cached fallback shows at once');
-  assert.equal(env.controller.getActiveId(), 'osm');
+  assert.equal(env.controller.getActiveId(), 'fallback');
   esri.failing = false;
   t.mock.timers.tick(30_000);
   await settle();
@@ -966,7 +1101,7 @@ test('Esri is retried only while its fallback is shown', async (t) => {
 
 test('an Esri recovery that lands mid-switch applies once the switch settles', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const env = publicFixture();
+  const env = fallbackFixture();
   const esri = failingEsri(env);
   await env.controller.setStack('esri-imagery');
   const retry = deferred();
@@ -974,15 +1109,19 @@ test('an Esri recovery that lands mid-switch applies once the switch settles', a
   esri.failing = false;
   t.mock.timers.tick(30_000);
   await settle();
-  // The fallback activates OSM's terrain; make that switch slow.
+  // The fallback activates test fallback's terrain; make that switch slow.
   const slow = deferred();
   env.registry.sources.find(
-    (source) => source.descriptor.id === 'osm',
+    (source) => source.descriptor.id === 'fallback',
   ).terrain = { id: 'slow', create: () => slow.promise };
   const switching = env.controller.setStack('esri-imagery');
   retry.resolve();
   await settle();
-  assert.equal(env.controller.getActiveId(), 'osm', 'the switch is still open');
+  assert.equal(
+    env.controller.getActiveId(),
+    'fallback',
+    'the switch is still open',
+  );
   slow.resolve({ provider: { id: 'slow' } });
   await switching;
   await settle();
@@ -994,7 +1133,7 @@ test('an Esri recovery that lands mid-switch applies once the switch settles', a
 function terrainFixture(t, create) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let renders = 0;
-  const env = publicFixture({ requestRender: () => renders++ });
+  const env = fallbackFixture({ requestRender: () => renders++ });
   const installed = [];
   Object.defineProperty(env.viewer, 'terrainProvider', {
     get: () => installed.at(-1),
@@ -1019,7 +1158,7 @@ test('flat fallback terrain stays installed while retries run, and real terrain 
   t.mock.timers.tick(30_000);
   await settle();
   assert.equal(terrain.calls, 2, 'one background retry');
-  await env.controller.setStack('osm');
+  await env.controller.setStack('fallback');
   assert.deepEqual(installed, [flat], 'failed retries and switches keep it');
   working = true;
   const before = renders();
@@ -1059,7 +1198,7 @@ test('terrain is not retried or installed while a 3D tileset hides the globe', a
   hidden.resolve();
   await settle();
   assert.equal(installed.length, 1, 'nothing is installed behind a tileset');
-  await env.controller.setStack('osm');
+  await env.controller.setStack('fallback');
   assert.equal(installed.at(-1), real, 'the next globe activation installs it');
   assert.equal(terrain.calls, 2);
   env.controller.destroy();
@@ -1110,7 +1249,7 @@ test('a switch that read the flat fallback installs the terrain a retry just cac
 
 test('destroy cancels a pending retry and releases one in flight', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const env = publicFixture();
+  const env = fallbackFixture();
   const esri = failingEsri(env);
   await env.controller.setStack('esri-imagery');
   env.controller.destroy();
@@ -1118,7 +1257,7 @@ test('destroy cancels a pending retry and releases one in flight', async (t) => 
   await settle();
   assert.equal(esri.attempts, 1, 'a pending retry is cancelled');
 
-  const late = publicFixture();
+  const late = fallbackFixture();
   const lateEsri = failingEsri(late);
   await late.controller.setStack('esri-imagery');
   const retry = deferred();
@@ -1140,7 +1279,7 @@ test('destroy cancels a pending retry and releases one in flight', async (t) => 
 
 test('retries stay single-flight when an activation re-shows the fallback mid-retry', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const env = publicFixture();
+  const env = fallbackFixture();
   const created = [],
     pending = [];
   let attempts = 0;
@@ -1160,9 +1299,13 @@ test('retries stay single-flight when an activation re-shows the fallback mid-re
   t.mock.timers.tick(30_000);
   await settle();
   assert.equal(attempts, 2, 'retry #1 is in flight');
-  await env.controller.setStack('osm');
+  await env.controller.setStack('fallback');
   await env.controller.setStack('esri-imagery');
-  assert.equal(env.controller.getActiveId(), 'osm', 'the fallback is shown');
+  assert.equal(
+    env.controller.getActiveId(),
+    'fallback',
+    'the fallback is shown',
+  );
   t.mock.timers.tick(30_000);
   await settle();
   assert.equal(attempts, 2, 'no second retry while one is in flight');
@@ -1172,7 +1315,7 @@ test('retries stay single-flight when an activation re-shows the fallback mid-re
   }
   const shown = env.imagery.at(-1).provider;
   assert.equal(env.controller.getActiveId(), 'esri-imagery');
-  await env.controller.setStack('osm');
+  await env.controller.setStack('fallback');
   await env.controller.setStack('esri-imagery');
   assert.equal(env.imagery.at(-1).provider, shown, 'the cached one is shown');
   env.controller.destroy();
@@ -1190,7 +1333,7 @@ test('a stalled terrain retry does not hold back recovered imagery', async (t) =
   });
   const esri = failingEsri(env);
   await env.controller.setStack('esri-imagery');
-  assert.equal(env.controller.getActiveId(), 'osm');
+  assert.equal(env.controller.getActiveId(), 'fallback');
   esri.failing = false;
   t.mock.timers.tick(30_000);
   await settle();
@@ -1248,14 +1391,14 @@ test('a retry attempt that never settles is abandoned at its deadline and releas
 
 test('a failed retry after a mid-retry re-show re-arms once, after the doubled delay', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const env = publicFixture();
+  const env = fallbackFixture();
   const esri = failingEsri(env);
   await env.controller.setStack('esri-imagery');
   const gate = deferred();
   esri.next = gate.promise;
   t.mock.timers.tick(30_000);
   await settle();
-  await env.controller.setStack('osm');
+  await env.controller.setStack('fallback');
   await env.controller.setStack('esri-imagery');
   gate.resolve();
   await settle();
@@ -1324,7 +1467,7 @@ function liveTimers(t) {
 test('destroy during a hung retry attempt clears its deadline at once', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const live = liveTimers(t);
-  const env = publicFixture();
+  const env = fallbackFixture();
   const esri = failingEsri(env);
   await env.controller.setStack('esri-imagery');
   esri.next = new Promise(() => {});
@@ -1376,7 +1519,7 @@ test('terrain recovered behind a tileset releases the fallback once a globe repl
   await settle();
   assert.equal(installed.at(-1), flat.provider);
   assert.ok(!flat.provider.destroyed, 'still installed behind the tileset');
-  await env.controller.setStack('osm');
+  await env.controller.setStack('fallback');
   assert.equal(installed.at(-1), real);
   assert.equal(flat.provider.destroyed, true);
   env.controller.destroy();
@@ -1384,7 +1527,7 @@ test('terrain recovered behind a tileset releases the fallback once a globe repl
 
 test('a hung imagery attempt that lands after its deadline is released, never cached or shown', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const env = publicFixture();
+  const env = fallbackFixture();
   const hung = deferred();
   const late = { id: 'late', errorEvent: event() };
   const good = { id: 'good', errorEvent: event() };
@@ -1409,12 +1552,12 @@ test('a hung imagery attempt that lands after its deadline is released, never ca
   hung.resolve();
   await settle();
   assert.equal(late.destroyed, true, 'the late provider is released');
-  assert.equal(env.controller.getActiveId(), 'osm', 'and not shown');
+  assert.equal(env.controller.getActiveId(), 'fallback', 'and not shown');
   t.mock.timers.tick(60_000);
   await settle();
   assert.equal(attempts, 3);
   assert.equal(env.imagery.at(-1).provider, good, 'the next retry installs');
-  await env.controller.setStack('osm');
+  await env.controller.setStack('fallback');
   await env.controller.setStack('esri-imagery');
   assert.equal(env.imagery.at(-1).provider, good, 'only its own is cached');
   env.controller.destroy();

@@ -10,6 +10,9 @@ const application = startPageLocale(document).then(() =>
   createStandaloneApplication({
     googleApiKey: import.meta.env.GOOGLE_MAPS_API_KEY,
     cesiumToken: import.meta.env.CESIUM_ION_TOKEN,
+    mapOptions: {
+      maptilerApiKey: import.meta.env.MAPTILER_API_KEY,
+    },
     geospatial:
       photonSetting === undefined
         ? {}

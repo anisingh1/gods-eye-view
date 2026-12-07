@@ -11,10 +11,8 @@
 import { createCycloneSource } from '../layers/cyclones/source.js';
 import { createUsgsEarthquakeSource } from '../layers/earthquakes/source.js';
 import { createFirmsSource } from '../layers/firms/source.js';
-import { createInstallationSource } from '../layers/installations/source.js';
 import { createWfigsPerimeterSource } from '../layers/perimeters/source.js';
 import { createRadioSource } from '../layers/radio/source.js';
-import { createBundledCableSource } from '../layers/submarineCables/bundledSource.js';
 import { searchHls } from '../layers/recentImagery/catalog.js';
 import { rankLatest, wvsSnapshotUrl } from '../layers/recentImagery/model.js';
 import { createTrafficSource } from '../layers/traffic/source.js';
@@ -31,7 +29,13 @@ import {
 } from './places.js';
 
 /** Construct every service Core's tools read. */
-export function createToolServices({ fetchImpl, appUrl, panelKey }) {
+export function createToolServices({
+  fetchImpl,
+  appUrl,
+  panelKey,
+  resolveApiKey,
+  geocodingEndpoints,
+}) {
   if (typeof fetchImpl !== 'function')
     throw new TypeError('A fetch implementation is required');
   const requests = createApplicationRequestServices({ fetchImpl });
@@ -48,7 +52,6 @@ export function createToolServices({ fetchImpl, appUrl, panelKey }) {
     weatherMaps: createWeatherSource({ fetchImpl }),
     wind: createWindSource({ fetchImpl }),
     imagery: createImageryService({ fetchImpl }),
-    cables: createBundledCableSource({ fetchImpl }),
     infrastructure: createInfrastructureSource({ fetchImpl }),
     events: createEventPackSource({ fetchImpl }),
     regional: requests.regional,
@@ -57,11 +60,11 @@ export function createToolServices({ fetchImpl, appUrl, panelKey }) {
     features: requests.features,
     cyclones: createCycloneSource({ fetchImpl }),
     perimeters: createWfigsPerimeterSource({ fetchImpl }),
-    installations: createInstallationSource({
+    places: createGeocodePlaceService({
       fetchImpl,
-      tileFetchImpl: fetchImpl,
+      resolveApiKey,
+      endpoints: geocodingEndpoints,
     }),
-    places: createGeocodePlaceService({ fetchImpl }),
   };
 }
 

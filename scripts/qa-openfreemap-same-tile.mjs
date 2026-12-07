@@ -424,9 +424,6 @@ try {
     await page.evaluate(
       () => window.__godsEyeView.styleManager.initialRestorePromise,
     );
-    await page.evaluate(() =>
-      window.__godsEyeView.styleManager.setDetection({ enabled: false }),
-    );
     await page.evaluate(async (target) => {
       const { viewer, dataManager } = window.__godsEyeView;
       await dataManager.setEnabled('traffic', false);

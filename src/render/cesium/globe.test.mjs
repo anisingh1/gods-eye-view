@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { globeMapEngine } from '../../maps/globeEngine.js';
 import test from 'node:test';
 import * as Cesium from 'cesium';
 import {
@@ -6,7 +7,12 @@ import {
   createCesiumGlobe,
   markBaseTileset,
 } from './globe.js';
-import { hookProvider, TILE_RETRY_DELAY_MS, xyzTileUrl } from './imagery.js';
+import {
+  hookProvider,
+  providerFor,
+  TILE_RETRY_DELAY_MS,
+  xyzTileUrl,
+} from './imagery.js';
 
 const ALL = new Set([
   'imageHooks',
@@ -85,6 +91,40 @@ function setup(capabilities = ALL) {
 }
 
 const providerUrl = (layer) => layer.imageryProvider.url;
+
+test('expensive imagery suppresses speculative ancestors only while shown and restores host policy', () => {
+  const { scene, port, dispose } = setup();
+  scene.globe.preloadAncestors = true;
+  const plain = port.imagery.add({ kind: 'xyz', url: url('plain') });
+  assert.equal(scene.globe.preloadAncestors, true);
+  const first = port.imagery.add({
+    kind: 'xyz',
+    url: url('first'),
+    preloadAncestors: false,
+  });
+  const second = port.imagery.add({
+    kind: 'xyz',
+    url: url('second'),
+    preloadAncestors: false,
+  });
+  assert.equal(scene.globe.preloadAncestors, false);
+  first.show = false;
+  second.remove();
+  assert.equal(scene.globe.preloadAncestors, true);
+  first.show = true;
+  assert.equal(scene.globe.preloadAncestors, false);
+  first.remove();
+  assert.equal(scene.globe.preloadAncestors, true);
+  plain.remove();
+  scene.globe.preloadAncestors = false;
+  port.imagery.add({ kind: 'xyz', url: url('last'), preloadAncestors: false });
+  dispose();
+  assert.equal(
+    scene.globe.preloadAncestors,
+    false,
+    'a host that disabled preloading stays disabled',
+  );
+});
 
 test('port layers keep their order above layers others added', () => {
   const { scene, port } = setup();
@@ -240,6 +280,18 @@ test('tile errors are told with the tile and status', () => {
   const errors = [];
   layer.on('tileError', (error) => errors.push(error));
   const provider = scene.imageryLayers.get(0).imageryProvider;
+  for (let i = 0; i < 2; i++)
+    provider.errorEvent.raiseEvent({
+      x: 1,
+      y: 2,
+      level: 23,
+      error: new DOMException('Camera moved', 'AbortError'),
+    });
+  assert.equal(
+    errors.length,
+    0,
+    'cancelled close-view tiles are not provider failures',
+  );
   provider.errorEvent.raiseEvent({
     x: 1,
     y: 2,
@@ -247,9 +299,22 @@ test('tile errors are told with the tile and status', () => {
     error: { statusCode: 404 },
   });
   assert.deepEqual(errors, [{ tile: { x: 1, y: 2, level: 3 }, status: 404 }]);
+  provider.errorEvent.raiseEvent({
+    x: 2,
+    y: 3,
+    level: 4,
+    error: Object.assign(new Error('Vector tiles unavailable'), {
+      status: 503,
+    }),
+  });
+  assert.deepEqual(errors[1], {
+    tile: { x: 2, y: 3, level: 4 },
+    status: 503,
+    message: 'Vector tiles unavailable',
+  });
   layer.remove();
   provider.errorEvent.raiseEvent({ x: 0, y: 0, level: 0 });
-  assert.equal(errors.length, 1, 'a removed layer says nothing');
+  assert.equal(errors.length, 2, 'a removed layer says nothing');
 });
 
 test('admit decides first; at most maxConcurrentRequests are in flight', async () => {
@@ -375,6 +440,155 @@ test('a single-image layer can take its canvas itself', async () => {
     () => imagery.add({ kind: 'single-image', url: 'tile.png', image }),
     /not both/,
   );
+});
+
+test('canvas imagery waits for asynchronous vector drawing before publishing the tile', async (t) => {
+  const document = globalThis.document;
+  globalThis.document = { createElement: () => ({}) };
+  t.after(() => {
+    if (document === undefined) delete globalThis.document;
+    else globalThis.document = document;
+  });
+  let finish;
+  const provider = providerFor({
+    kind: 'canvas',
+    tiling: 'webMercator',
+    drawTile: () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  });
+  let ready = false;
+  const pending = provider.requestImage(0, 0, 0).then((canvas) => {
+    ready = true;
+    return canvas;
+  });
+  await Promise.resolve();
+  assert.equal(ready, false);
+  finish();
+  const canvas = await pending;
+  assert.equal(canvas.width, 256);
+  assert.equal(ready, true);
+});
+
+test('hooked canvas drawing receives cancellation without a URL or encoded image', async (t) => {
+  const document = globalThis.document;
+  globalThis.document = { createElement: () => ({}) };
+  t.after(() => {
+    if (document === undefined) delete globalThis.document;
+    else globalThis.document = document;
+  });
+  let signal;
+  const spec = {
+    kind: 'canvas',
+    drawTile(_tile, _canvas, ownedSignal) {
+      signal = ownedSignal;
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), {
+          once: true,
+        });
+      });
+    },
+  };
+  const ctx = {
+    signals: new Set(),
+    started() {},
+    settled() {},
+    retrySoon() {},
+  };
+  const provider = hookProvider(providerFor(spec), spec, ctx);
+  const pending = provider.requestImage(0, 0, 0);
+  const rejection = assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(signal.aborted, false);
+  for (const controller of ctx.signals) controller.abort();
+  await rejection;
+  assert.equal(signal.aborted, true);
+  assert.equal(ctx.signals.size, 0);
+});
+
+test('discarding a canvas tile aborts its work and frees its request slot', async (t) => {
+  const document = globalThis.document;
+  globalThis.document = { createElement: () => ({}) };
+  t.after(() => {
+    if (document === undefined) delete globalThis.document;
+    else globalThis.document = document;
+  });
+  const signals = [];
+  const spec = {
+    kind: 'canvas',
+    maxConcurrentRequests: 1,
+    drawTile(_tile, _canvas, signal) {
+      signals.push(signal);
+      return new Promise((_resolve, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason), {
+          once: true,
+        }),
+      );
+    },
+  };
+  const ctx = {
+    signals: new Set(),
+    started() {},
+    settled() {},
+    retrySoon() {},
+  };
+  const provider = hookProvider(providerFor(spec), spec, ctx);
+  const request = new Cesium.Request();
+  const cancel = request.cancel;
+  const first = provider.requestImage(0, 0, 1, request);
+  const rejected = assert.rejects(first, { name: 'AbortError' });
+  assert.equal(provider.requestImage(1, 0, 1), undefined);
+  request.cancel();
+  assert.equal(signals[0].aborted, true);
+  assert.equal(request.state, Cesium.RequestState.CANCELLED);
+  await rejected;
+  assert.equal(request.cancel, cancel);
+  const secondRequest = new Cesium.Request();
+  const second = provider.requestImage(1, 0, 1, secondRequest);
+  assert.ok(second);
+  const secondRejected = assert.rejects(second, { name: 'AbortError' });
+  secondRequest.cancel();
+  await secondRejected;
+  assert.equal(signals.length, 2);
+  assert.equal(ctx.signals.size, 0);
+});
+
+test('the app Esri fetch path bounds bursts and cancels discarded tiles', async (t) => {
+  const signals = [];
+  t.mock.method(globalThis, 'fetch', (url, { signal } = {}) => {
+    if (url.endsWith('/23/0/0'))
+      return Promise.resolve({
+        ok: true,
+        arrayBuffer: async () => new ArrayBuffer(0),
+      });
+    signals.push(signal);
+    return new Promise((_resolve, reject) =>
+      signal.addEventListener('abort', () => reject(signal.reason), {
+        once: true,
+      }),
+    );
+  });
+  const { port, scene } = setup();
+  port.imagery.add(globeMapEngine.imagery.esri());
+  const provider = scene.imageryLayers.get(0).imageryProvider;
+  const requests = Array.from(
+    { length: 40 },
+    (_, i) => new Cesium.Request({ priority: i < 20 ? Number.MAX_VALUE : 0 }),
+  );
+  const jobs = requests.map((request, x) =>
+    provider.requestImage(x, 0, 15, request),
+  );
+  assert.equal(signals.length, 8);
+  assert.equal(jobs.filter(Boolean).length, 8);
+  assert.equal(jobs.slice(0, 20).filter(Boolean).length, 4);
+  assert.equal(jobs.slice(20).filter(Boolean).length, 4);
+  const rejections = jobs
+    .filter(Boolean)
+    .map((job) => assert.rejects(job, { name: 'AbortError' }));
+  requests.forEach((request) => request.cancel());
+  await Promise.all(rejections);
+  assert(signals.every((signal) => signal.aborted));
+  assert.equal(provider.maximumLevel, 23);
 });
 
 test('fetchTile fetches in place of the provider, with the URL it would fetch', async (t) => {
@@ -698,7 +912,9 @@ test('a provider that fails to build is told as an error of its root tile', asyn
   const errors = [];
   layer.on('tileError', (error) => errors.push(error));
   await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.deepEqual(errors, [{ tile: { x: 0, y: 0, level: 0 } }]);
+  assert.equal(errors.length, 1);
+  assert.deepEqual(errors[0].tile, { x: 0, y: 0, level: 0 });
+  assert.match(errors[0].message, /Failed to load image/);
   layer.remove();
 });
 

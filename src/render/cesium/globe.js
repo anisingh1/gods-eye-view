@@ -21,7 +21,11 @@ import { isBaseTileset, markBaseTileset } from '../baseTilesets.js';
 import { listenerList, uncaught } from './common.js';
 import { createCesiumImagery } from './imagery.js';
 import { createTerrainRetryPolicy } from '../../maps/terrainRetry.js';
-import { tileFetchResource, trackTileRequests } from './terrainTiles.js';
+import {
+  limitTerrainRequests,
+  tileFetchResource,
+  trackTileRequests,
+} from './terrainTiles.js';
 
 // The base marks live outside the adapter, so code that is not Cesium's can
 // mark a base; they are re-exported here for the code that still is.
@@ -48,10 +52,12 @@ async function terrainProvider(spec, { worldDataToken }) {
     const resource = await Cesium.IonResource.fromAssetId(WORLD_TERRAIN_ASSET, {
       accessToken,
     });
-    return Cesium.CesiumTerrainProvider.fromUrl(resource, {
-      requestVertexNormals: spec.requestVertexNormals ?? false,
-      requestWaterMask: false,
-    });
+    return limitTerrainRequests(
+      await Cesium.CesiumTerrainProvider.fromUrl(resource, {
+        requestVertexNormals: spec.requestVertexNormals ?? false,
+        requestWaterMask: false,
+      }),
+    );
   }
   if (spec.kind === 'quantizedMesh') {
     if (typeof spec.url !== 'string' || !spec.url)
@@ -86,7 +92,9 @@ async function terrainProvider(spec, { worldDataToken }) {
       requestVertexNormals: spec.requestVertexNormals ?? false,
       requestWaterMask: false,
     });
-    return spec.fetchTile ? trackTileRequests(provider, tiles) : provider;
+    return limitTerrainRequests(
+      spec.fetchTile ? trackTileRequests(provider, tiles) : provider,
+    );
   }
   throw new TypeError(`Unknown terrain kind: ${spec.kind}`);
 }
@@ -213,7 +221,6 @@ export function createCesiumGlobe(
     requestRender,
     report,
     objects: drawnBase,
-    worldDataToken: () => credentials.worldDataToken,
   });
 
   function destroyTileset(tileset) {

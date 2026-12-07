@@ -1,4 +1,4 @@
-/** Bundled OpenStreetMap infrastructure: datacenters and dams. */
+/** Bundled OpenStreetMap datacenters. */
 
 import { suggestView } from '../views.js';
 import { defineTool } from '../catalog.js';
@@ -13,11 +13,9 @@ import { LIMIT_SCHEMA, capRows, countNoun } from '../results.js';
 
 const KINDS = {
   datacenters: { layerId: 'local-datacenters', noun: 'datacenter' },
-  dams: { layerId: 'local-dams', noun: 'dam' },
 };
 const ATTRIBUTION = {
   datacenters: '© OpenStreetMap contributors (ODbL 1.0)',
-  dams: '© OpenStreetMap contributors (ODbL 1.0) + Open Infrastructure Map',
 };
 
 const round = (value, digits) =>
@@ -25,10 +23,10 @@ const round = (value, digits) =>
 
 export const findInfrastructure = defineTool({
   name: 'find_infrastructure',
-  title: 'Datacenters and dams',
+  title: 'Datacenters',
   description:
-    'Datacenters (with operator and capacity) or dams (with river and power ' +
-    'output) mapped in OpenStreetMap within an area, nearest the center first.',
+    'Datacenters with operator and capacity mapped in OpenStreetMap within ' +
+    'an area, nearest the center first.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -52,9 +50,7 @@ export const findInfrastructure = defineTool({
       .map((record) => ({
         name: record.name,
         operator: record.operator,
-        ...(args.kind === 'datacenters'
-          ? { capacity: record.capacity }
-          : { river: record.river, output: record.output }),
+        capacity: record.capacity,
         lat: round(record.lat, 5),
         lon: round(record.lon, 5),
         distance_km: round(distanceKm(center, record), 1),

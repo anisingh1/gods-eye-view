@@ -39,29 +39,15 @@ export class ShellFacade {
   _reassertNavigationHandoff(...args) {
     return this._navigation._reassertNavigationHandoff(...args);
   }
-  _initBloomSharpen() {
-    return this._visualSettings._initBloomSharpen();
-  }
-  _setDetectionDensity(...args) {
-    return this._visualSettings._setDetectionDensity(...args);
-  }
-  _setDetectionFade(...args) {
-    return this._visualSettings._setDetectionFade(...args);
-  }
-  _syncDetectionUiFromEngine() {
-    return this._visualSettings._syncDetectionUiFromEngine();
-  }
-  _setDetectionMode(...args) {
-    return this._visualSettings._setDetectionMode(...args);
-  }
-  _applyGlobalPostDefaults() {
-    return this._visualSettings._applyGlobalPostDefaults();
-  }
   subscribeShareState(...args) {
     return this._shareState.subscribe(...args);
   }
   _readShareState() {
-    return this._visualSettings._readShareState();
+    return {
+      options: {
+        mapStack: this.mapStackController?.getActiveId?.() || 'photoreal',
+      },
+    };
   }
   _updateTrafficSyncChip(...args) {
     return this._feedback._updateTrafficSyncChip(...args);
@@ -98,15 +84,6 @@ export class ShellFacade {
   }
   _restorePanelState(...args) {
     return this._panelChrome._restorePanelState(...args);
-  }
-  getDetectionState() {
-    return this._visualSettings.getDetectionState();
-  }
-  getDetectionDiagnostics() {
-    return this._visualSettings.getDetectionDiagnostics();
-  }
-  getVisualState() {
-    return this._visualSettings.getVisualState();
   }
   _initRecordingOverlay() {
     return this._recording._initRecordingOverlay();
@@ -149,9 +126,6 @@ export class ShellFacade {
   }
   _showToast(...args) {
     return this._feedback._showToast(...args);
-  }
-  _updateDetectionButton(...args) {
-    return this._visualSettings._updateDetectionButton(...args);
   }
   _layoutRightPanels() {
     return this._panelChrome._layoutRightPanels();

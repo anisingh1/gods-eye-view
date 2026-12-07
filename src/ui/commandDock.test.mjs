@@ -1,5 +1,5 @@
 // src/ui/commandDock.test.mjs — the command dock and the scene chrome render
-// what VisualSettings publishes, over happy-dom.
+// their owners' published state, over happy-dom.
 import '../testSupport/registerDom.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,7 +30,6 @@ function fixture(t) {
   app.mount(host);
   t.after(() => app.unmount());
   const store = useDisplayStore(pinia);
-  // VisualSettings publishes through its store; the method needs no more.
   const $ = (selector) => document.querySelector(selector);
   return { $, pinia };
 }
@@ -114,12 +113,11 @@ test('the phone tab bar joins the end of the page while the shell publishes', as
       'layers:layers:Layers',
       'cameras:videocam:Cameras',
       'context:radar:Context',
-      'more:more_horiz:More',
     ],
   );
   assert.deepEqual(
     tabs.map((tab) => tab.getAttribute('aria-expanded')),
-    ['false', 'false', 'false', 'false'],
+    ['false', 'false', 'false'],
   );
   store.publishPhoneShell({
     enabled: true,
@@ -130,7 +128,7 @@ test('the phone tab bar joins the end of the page while the shell publishes', as
   assert.equal(backdrop.hidden, false);
   assert.deepEqual(
     tabs.map((tab) => tab.getAttribute('aria-expanded')),
-    ['false', 'false', 'true', 'false'],
+    ['false', 'false', 'true'],
   );
   store.publishPhoneShell({ enabled: false, sheet: null, tabs: MOBILE_TABS });
   await nextTick();
@@ -138,7 +136,7 @@ test('the phone tab bar joins the end of the page while the shell publishes', as
   assert.equal(backdrop.hidden, true);
   assert.deepEqual(
     tabs.map((tab) => tab.getAttribute('aria-expanded')),
-    ['false', 'false', 'false', 'false'],
+    ['false', 'false', 'false'],
   );
   store.publishPhoneShell(null);
   await nextTick();
@@ -167,6 +165,8 @@ test('the phone tabs are labelled in the UI language', async (t) => {
 test('closing a sheet returns focus to its tab once the tab bar shows it closed', async (t) => {
   const { $, pinia } = fixture(t);
   const store = useDisplayStore(pinia);
+  for (const id of ['data-panel', 'global-context-panel'])
+    document.body.appendChild(document.createElement('section')).id = id;
   // The Cameras sheet's first panel, with its first control.
   const cctv = document.body.appendChild(document.createElement('section'));
   cctv.id = 'street-level-panel';
@@ -237,10 +237,10 @@ test('closing a sheet returns focus to its tab once the tab bar shows it closed'
   shell = init();
   await nextTick();
   assert.equal(document.querySelectorAll('#mobile-tab-bar').length, 1);
-  $('#mobile-tab-bar [data-mobile-sheet="more"]').click();
+  $('#mobile-tab-bar [data-mobile-sheet="context"]').click();
   await nextTick();
   assert.equal(
-    $('#mobile-tab-bar [data-mobile-sheet="more"]').getAttribute(
+    $('#mobile-tab-bar [data-mobile-sheet="context"]').getAttribute(
       'aria-expanded',
     ),
     'true',
@@ -448,7 +448,7 @@ test('omnibar executes explicit commands and click selections, while guides and 
   assert.deepEqual(globeEvents, []);
   assert.equal(mutations.length, 3);
   await type('> north up');
-  for (const mode of ['scene-playback-mode', 'recording-mode']) {
+  for (const mode of ['recording-mode']) {
     document.body.classList.add(mode);
     try {
       const escape = new KeyboardEvent('keydown', {
@@ -481,19 +481,21 @@ test('omnibar executes explicit commands and click selections, while guides and 
   assert.equal(input.getAttribute('aria-expanded'), 'false');
 });
 
-test('omnibar offers no HUD controls or customization guide', async (t) => {
+test('omnibar offers no retired HUD or authoring controls', async (t) => {
   const { $, type } = omnibarFixture(t);
   for (const query of [
     'hud',
     'show hud',
     'hide hud',
     'how do i turn on the hud',
+    '>authoring',
+    '>scenes',
   ]) {
     await type(query);
     for (const option of $('#gev-omnibar').querySelectorAll('[role="option"]'))
       assert.doesNotMatch(
         option.textContent,
-        /HUD on|HUD off|Show me how.*HUD/i,
+        /HUD on|HUD off|Show me how.*HUD|Open (?:Authoring|Scenes)/i,
       );
   }
 });

@@ -105,7 +105,7 @@ test('embed mode shows an open photo over the globe, filling the overlay', () =>
   assert.ok(overlay, 'embed styles the viewer it moves over the globe');
   for (const rule of ['position: fixed', 'inset: 12px', 'z-index: 1000'])
     assert.ok(overlay[1].includes(rule), rule);
-  for (const mode of ['recording-mode', 'scene-playback-mode'])
+  for (const mode of ['recording-mode'])
     assert.match(
       css,
       new RegExp(

@@ -1,5 +1,15 @@
 import { formatNumber, getLocale, isolate, msg, t } from '../i18n/index.js';
 
+export function formatCount(n) {
+  if (n >= 1000)
+    return `${formatNumber(n / 1000, {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+      useGrouping: false,
+    })}K`;
+  return String(n);
+}
+
 // Unit ids stay English in data, params and AI-tool readings; only the label
 // shown on the page is translated. dBZ and °C read the same in every language.
 const UNIT_LABELS = Object.freeze({
@@ -63,6 +73,37 @@ export function formatScaleLabel(label) {
       maximumFractionDigits: decimals,
     })}${match[2]}`,
   );
+}
+
+/** Label the existing ramp positions, including nonlinear concentration scales. */
+export function scaleTicks(stops) {
+  const ticks = stops.map((stop, index) => ({
+    label: String(stop.label),
+    at: stop.at ?? index / Math.max(1, stops.length - 1),
+  }));
+  if (ticks.length <= 8) return ticks;
+  const numbers = ticks.map(({ label }) =>
+    /^(-?\d+(?:\.\d+)?)(\+?)$/.exec(label),
+  );
+  if (numbers.some((match) => !match)) return ticks;
+  const precision = Math.max(
+    2,
+    ...numbers.map((match) => match[1].split('.')[1]?.length ?? 0),
+  );
+  return Array.from({ length: 7 }, (_, index) => {
+    if (!index) return ticks[0];
+    if (index === 6) return ticks.at(-1);
+    const at = index / 6;
+    const upper = ticks.findIndex((tick) => tick.at >= at);
+    const low = Number(numbers[upper - 1][1]);
+    const high = Number(numbers[upper][1]);
+    const share =
+      (at - ticks[upper - 1].at) / (ticks[upper].at - ticks[upper - 1].at);
+    const label = (low + (high - low) * share)
+      .toFixed(precision)
+      .replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1');
+    return { at, label: label === '-0' ? '0' : label };
+  });
 }
 
 /**

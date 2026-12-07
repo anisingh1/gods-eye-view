@@ -17,7 +17,7 @@ function fixture(t) {
   return { target, field };
 }
 
-test('Share, Tilt and Globe guides use search instead of removed toolbar buttons', (t) => {
+test('Share, Tilt, Globe and Clear guides use search instead of removed toolbar buttons', (t) => {
   const { field } = fixture(t);
   field.id = 'gev-omnibar-input';
   const list = document.body.appendChild(document.createElement('ul'));
@@ -26,6 +26,7 @@ test('Share, Tilt and Globe guides use search instead of removed toolbar buttons
     ['share', 'Share this view'],
     ['tilt', 'Tilt / 3D view'],
     ['globe', 'Globe view'],
+    ['clear', 'Clear all layers'],
   ]) {
     list.replaceChildren();
     const steps = FEATURE_GUIDES[feature]();

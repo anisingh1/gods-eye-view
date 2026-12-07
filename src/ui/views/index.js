@@ -5,7 +5,6 @@ import WelcomeView from './WelcomeView.vue';
 import ContextView from './ContextView.vue';
 import LayerPanelsView from './LayerPanelsView.vue';
 import CommandDockView from './CommandDockView.vue';
-import DisplayControlsView from './DisplayControlsView.vue';
 import SceneChromeView from './SceneChromeView.vue';
 import ProviderSettingsView from './ProviderSettingsView.vue';
 import IntelHudView from './IntelHudView.vue';
@@ -18,7 +17,6 @@ import IntelHudView from './IntelHudView.vue';
 export const APPLICATION_VIEWS = Object.freeze({
   'provider-settings': ProviderSettingsView,
   'scene-chrome': SceneChromeView,
-  'display-controls': DisplayControlsView,
   'command-dock': CommandDockView,
   'layer-panels': LayerPanelsView,
   context: ContextView,
@@ -56,7 +54,11 @@ export function mountApplicationViews(
     if (mounted.has(host)) continue;
     if (!Object.hasOwn(APPLICATION_VIEWS, name))
       throw new Error(`Unknown application view: ${name}`);
-    const app = createApp(APPLICATION_VIEWS[name])
+    const props =
+      name === 'context'
+        ? { auxiliaryPanels: !host.hasAttribute('data-gev-context-only') }
+        : undefined;
+    const app = createApp(APPLICATION_VIEWS[name], props)
       .use(applicationPinia())
       .use(applicationI18n());
     app.mount(host);

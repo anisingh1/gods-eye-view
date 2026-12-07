@@ -7,12 +7,14 @@ import {
   geodeticSurfaceNormal,
   magnitude,
   rotate,
+  scale,
   sub,
   wrapLongitude,
 } from '../geo/index.js';
 import { eyeRotatedAbout } from '../geo/eyeMoves.js';
 import { exclusiveSurfaceActive } from '../exclusiveSurfaces.js';
 import { isMacPlatform } from './platform.js';
+import { isPointerFree } from '../data/inputOwnership.js';
 
 const DIRECTIONS = {
   ArrowUp: [0, 1],
@@ -50,6 +52,7 @@ export function installKeyboardNavigation({
 
   const available = () =>
     camera.controls.enabled &&
+    isPointerFree() &&
     !documentRef.hidden &&
     !exclusiveSurfaceActive(documentRef);
   const canMove = (key) =>
@@ -123,11 +126,16 @@ export function installKeyboardNavigation({
 
     let view = orbitView(pose, pivot.normal, yaw);
     if (tilt) {
-      const horizontalRight = cross(view.orientation.direction, pivot.normal);
-      const right =
-        magnitude(horizontalRight) > 1e-8
-          ? horizontalRight
-          : rotate(pose.right, pivot.normal, -yaw);
+      const screenRight = rotate(pose.right, pivot.normal, -yaw);
+      // Direction × ground-up loses its sign at nadir. Keep it aligned
+      // with screen-right, using that axis's ground projection at nadir.
+      let right = cross(view.orientation.direction, pivot.normal);
+      if (magnitude(right) <= 1e-8)
+        right = sub(
+          screenRight,
+          scale(pivot.normal, dot(screenRight, pivot.normal)),
+        );
+      else if (dot(right, screenRight) < 0) right = scale(right, -1);
       view = orbitView(
         {
           position: view.destination,

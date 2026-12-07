@@ -122,6 +122,7 @@ export function createCesiumRendererPlugin({
         capabilities = new ReadonlySet(cesiumCapabilities(viewer.scene));
         ports = createCesiumPorts(viewer, {
           capabilities,
+          refineTiltedGlobe: true,
           credentials: { googleApiKey, googleTokens, worldDataToken },
           ...(cameraController ? { cameraController } : {}),
           ...(clock ? { now, date: () => clock.date() } : {}),

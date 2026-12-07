@@ -141,7 +141,7 @@ test('World Packet and voice preserve enabled-only payload and count disabled la
 
 const PINNED_NOW = Date.UTC(2026, 9, 17, 12, 0, 0);
 
-// Exercise controls, scene playback, enabled/disabled layers and aged/unavailable feeds.
+// Exercise controls, enabled/disabled layers and aged/unavailable feeds.
 function pinnedHarness() {
   const { viewer } = harness();
   const rows = [
@@ -186,10 +186,7 @@ function pinnedHarness() {
     }),
     getControlState: () => ({ detection: { enabled: true } }),
   };
-  const sceneDirector = {
-    getPlaybackStatus: () => ({ playing: false, sceneId: 'fixture' }),
-  };
-  return { viewer, dataManager, styleManager, sceneDirector };
+  return { viewer, dataManager, styleManager };
 }
 
 // get_current_view_state with Date.now pinned to PINNED_NOW, minus the speech envelope. Key order is part of the contract.
@@ -208,7 +205,6 @@ const VIEW_STATE_PAYLOAD = {
     priorMode: null,
   },
   controls: { detection: { enabled: true } },
-  scenePlayback: { playing: false, sceneId: 'fixture' },
   disabledLayerCount: 1,
   layers: [
     {

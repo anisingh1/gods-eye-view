@@ -2,7 +2,7 @@
  * @module firmsIntensity
  * @description Fire intensity policy shared by the Active Fires layer and the
  * agent fire tool: the six-stop ember → white-hot FRP color ramp, the log-scale
- * slider that doubles as its legend, and the one filter every consumer
+ * minimum-FRP slider, and the one filter every consumer
  * (markers, cards, heat cells, the top-fires query, `get_active_fires`) runs
  * before anything is rendered or selected. Pure — no Cesium, no DOM.
  *

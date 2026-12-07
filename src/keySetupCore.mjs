@@ -14,6 +14,7 @@
  */
 
 import { msg } from './i18n/marker.js';
+import { FORECAST_PROVIDERS } from './tools/travelCatalog.js';
 import {
   hasProxySignals,
   isExactOrigin,
@@ -39,6 +40,85 @@ export const KEY_SETUP_APPEND_HEADER =
  * bundle by design (restrict them at the provider, per SECURITY.md).
  * `hidden` keeps advanced configuration out of the panel and missing-key count.
  */
+const TRAVEL_SETUP_KEYS = [
+  ...Object.entries(FORECAST_PROVIDERS).map(([provider, config]) =>
+    Object.freeze({
+      id: `travel-${provider}`,
+      title: provider.toUpperCase(),
+      unlocks:
+        provider === 'google-weather'
+          ? msg(
+              'Travel transit routes + forecasts; enable Routes and Weather APIs',
+            )
+          : msg(
+              'Optional travel forecast provider; subscription and plan limits apply',
+            ),
+      getUrl: config.signup,
+      envVars: Object.freeze([config.key]),
+      tier: 'metered',
+    }),
+  ),
+  ...[
+    [
+      'travel-transitland',
+      'TRANSITLAND',
+      'https://app.interline.io/products/tlv2_api/orders/new',
+      ['TRANSITLAND_API_KEY'],
+      msg('US public transit itineraries; commercial usage needs a paid plan'),
+    ],
+    [
+      'travel-airlabs',
+      'AIRLABS',
+      'https://airlabs.co/account',
+      ['AIRLABS_API_KEY'],
+      msg('Current flight status, timings and gates where covered'),
+    ],
+    [
+      'travel-aviationstack',
+      'AVIATIONSTACK',
+      'https://aviationstack.com/signup/free',
+      ['AVIATIONSTACK_API_KEY'],
+      msg('Current flight status; HTTPS and fields depend on plan'),
+    ],
+    [
+      'travel-cirium',
+      'CIRIUM',
+      'https://developer.flightstats.com/',
+      ['CIRIUM_APP_ID', 'CIRIUM_APP_KEY'],
+      msg(
+        'Licensed airport schedules; daily snapshots also require explicit server opt-in',
+      ),
+    ],
+    [
+      'travel-duffel',
+      'DUFFEL',
+      'https://app.duffel.com/join',
+      ['DUFFEL_ACCESS_TOKEN'],
+      msg(
+        'Flight offers; token mode and airline inventory determine live coverage',
+      ),
+    ],
+    [
+      'travel-distribusion',
+      'DISTRIBUSION',
+      'https://www.distribusion.com/',
+      ['DISTRIBUSION_API_KEY'],
+      msg(
+        'Existing licensed ground journeys; carrier approval is still required',
+      ),
+    ],
+  ].map(([id, title, getUrl, envVars, unlocks]) =>
+    Object.freeze({
+      id,
+      title,
+      getUrl,
+      envVars: Object.freeze(envVars),
+      unlocks,
+      tier: 'metered',
+    }),
+  ),
+];
+
 export const KEY_SETUP_KEYS = Object.freeze([
   Object.freeze({
     id: 'google-maps',
@@ -70,6 +150,18 @@ export const KEY_SETUP_KEYS = Object.freeze([
     tier: 'metered',
   }),
   Object.freeze({
+    id: 'azure-openai',
+    title: 'AZURE OPENAI', // i18n-ignore: provider product name
+    unlocks: msg('Chat'),
+    getUrl: 'https://ai.azure.com/',
+    envVars: Object.freeze([
+      'AZURE_OPENAI_API_KEY',
+      'AZURE_OPENAI_ENDPOINT',
+      'AZURE_OPENAI_DEPLOYMENT',
+    ]),
+    tier: 'metered',
+  }),
+  Object.freeze({
     id: 'gemini',
     title: 'GEMINI', // i18n-ignore: provider product name
     unlocks: msg('Gemini Live voice control'),
@@ -86,13 +178,13 @@ export const KEY_SETUP_KEYS = Object.freeze([
     tier: 'free',
   }),
   Object.freeze({
-    id: 'openaq',
-    title: 'OPENAQ', // i18n-ignore: provider product name
+    id: 'cams',
+    title: 'CAMS', // i18n-ignore: provider product name
     unlocks: msg(
-      'Air-quality observations worldwide. Free account key; coverage depends on reporting stations.',
+      'Global PM2.5, PM10 and PM-derived AQI forecast. Free ADS account token; accept the CAMS global forecast dataset terms first. Initial downloads may queue for hours.',
     ),
-    getUrl: 'https://explore.openaq.org/register',
-    envVars: Object.freeze(['OPENAQ_API_KEY']),
+    getUrl: 'https://ads.atmosphere.copernicus.eu/how-to-api',
+    envVars: Object.freeze(['CAMS_ADS_API_KEY']),
     tier: 'free',
   }),
   Object.freeze({
@@ -118,15 +210,26 @@ export const KEY_SETUP_KEYS = Object.freeze([
   Object.freeze({
     id: 'tomtom',
     title: 'TOMTOM', // i18n-ignore: provider product name
-    unlocks: msg('Real live traffic (keyless runs a simulation)'),
+    unlocks: msg('Real live traffic'),
     getUrl: 'https://my.tomtom.com/keys',
     envVars: Object.freeze(['TOMTOM_API_KEY']),
     tier: 'free',
   }),
   Object.freeze({
+    id: 'maptiler',
+    title: 'MAPTILER', // i18n-ignore: provider product name
+    unlocks: msg(
+      'MapTiler Streets — free personal-use tier with monthly tile limits',
+    ),
+    getUrl: 'https://cloud.maptiler.com/account/keys/',
+    envVars: Object.freeze(['MAPTILER_API_KEY']),
+    tier: 'free',
+    clientExposed: true,
+  }),
+  Object.freeze({
     id: 'cesium-ion',
     title: 'CESIUM ION', // i18n-ignore: provider product name
-    unlocks: msg('Bing imagery map stacks + world terrain'),
+    unlocks: msg('Google 3D fallback + world terrain'),
     getUrl: 'https://ion.cesium.com/tokens',
     envVars: Object.freeze(['CESIUM_ION_TOKEN']),
     tier: 'free',
@@ -143,6 +246,7 @@ export const KEY_SETUP_KEYS = Object.freeze([
     tier: 'free',
     clientExposed: true,
   }),
+  ...TRAVEL_SETUP_KEYS,
 ]);
 
 /** Hostnames a Provider Settings request may arrive under or originate from. */

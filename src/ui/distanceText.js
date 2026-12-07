@@ -1,9 +1,8 @@
 import { formatNumber, t } from '../i18n/index.js';
 import { distanceParts } from '../data/distanceFormat.js';
 
-// iNaturalist privacy cells and Acartia observations rounded to 0.01°.
 export const approximatePosition = (record) =>
-  record?.obscured === true || record?.source === 'Acartia';
+  record?.obscured === true;
 
 /**
  * A distance as a list row shows it: metres under a kilometre, one decimal

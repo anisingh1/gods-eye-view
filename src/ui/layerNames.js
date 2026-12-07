@@ -16,10 +16,9 @@ export const LAYER_NAME_KEYS = Object.freeze({
   earthquakes: msg('Earthquakes (24h)'),
   traffic: msg('Street Traffic'),
   radio: msg('Radio'),
-  'military-installations': msg('Mapped Installations'),
+
   'local-datacenters': msg('Datacenters'),
-  'local-dams': msg('Dams'),
-  'telegeography-submarine-cables': msg('Submarine Cables'),
+
   'local-firms': msg('FIRMS Active Fires'),
   'osm-places': msg('OSM Places'),
   transit: msg('Transit'),
@@ -27,8 +26,7 @@ export const LAYER_NAME_KEYS = Object.freeze({
   'recent-imagery': msg('Recent Imagery'),
   'fire-perimeters': msg('Fire Perimeters'),
   'gnss-integrity': msg('GNSS Integrity'),
-  'drone-airspace': msg('Prohibited & Restricted Airspace'),
-  'wildlife-sightings': msg('Wildlife Sightings'),
+
   's2-ghostmaps': msg('S2 GhostMaps'),
   news: msg('News'),
   shipwrecks: msg('Shipwrecks'),
@@ -39,8 +37,6 @@ export const LAYER_NAME_KEYS = Object.freeze({
   'weather-cyclones': msg('Cyclone advisories'),
   'air-quality': msg('Air quality'),
   directions: msg('Directions'),
-  'sea-marks': msg('Sea Marks'),
-  'ski-pistes': msg('Ski Pistes'),
 });
 
 /** The layer panel's own English names, where they differ from the module's. */

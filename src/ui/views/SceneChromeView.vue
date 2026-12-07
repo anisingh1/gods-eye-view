@@ -7,8 +7,6 @@ import { useStatusStore } from '../stores/status.js';
 import { useWorldOverlayActionsStore } from '../stores/worldOverlayActions.js';
 import { vClassToggle } from '../rail/classToggle.js';
 import ImagerySplitView from './panels/ImagerySplitView.vue';
-import DataPacks from './panels/DataPacks.vue';
-import SceneInteractions from './panels/SceneInteractions.vue';
 import SplitFlapText from './panels/SplitFlapText.vue';
 import WindInspectionMarker from './panels/WindInspectionMarker.vue';
 import ScreenAnnotations from './panels/ScreenAnnotations.vue';
@@ -71,7 +69,7 @@ const vToastText = {
     <div v-if="fps" class="frame-rate-readout scene-text-holdout" :hidden="!fps.visible" :title="t('Rendered globe frames per second · toggle with `')">{{ fps.text }}</div>
   </div>
 
-  <!-- Top-center layer clear, compass and current location -->
+  <!-- Top-right compass and current location -->
   <GlobeActions />
   <Omnibar />
   <div id="global-loading-status" role="status" aria-live="polite" aria-atomic="true" :hidden="loading ? loading.hidden : true" :data-state="loading?.state ?? undefined">
@@ -96,8 +94,6 @@ const vToastText = {
   </Teleport>
 
   <ImagerySplitView />
-  <DataPacks />
-  <SceneInteractions />
   <WindInspectionMarker />
   <ScreenAnnotations />
   <WorldTimeline />

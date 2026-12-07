@@ -46,6 +46,23 @@ test('weather tile URLs are same origin and ignore upstream templates', async ()
         ...snapshot(),
         tileTemplate: 'https://example.invalid/{z}',
       });
+
+      test('EUMETSAT accepts a bounded three-day manifest and uses its own image route', async () => {
+        const times = Array.from({ length: 25 }, (_, i) =>
+          new Date(Date.parse(time) - (24 - i) * 3 * 3600_000).toISOString());
+        const manifest = { ...snapshot(), product: 'clouds-eumetsat', times, latest: times.at(-1) };
+        const source = createWeatherSource({
+          fetchImpl: async (url) => {
+            assert.equal(url, '/api/weather/manifest?product=clouds-eumetsat');
+            return Response.json(manifest);
+          },
+        });
+        assert.deepEqual(await source.getSnapshot({ product: 'clouds-eumetsat' }), manifest);
+        assert.match(weatherImageUrl(manifest.product, times[0]), /^\/api\/weather\/image\?product=clouds-eumetsat&/);
+        assert.throws(() => validateWeatherSnapshot({
+          ...manifest, times: [new Date(Date.parse(times[0]) - 3 * 3600_000).toISOString(), ...times],
+        }, manifest.product), /Malformed/);
+      });
     },
   });
   const result = await source.getSnapshot({ product: 'radar' });

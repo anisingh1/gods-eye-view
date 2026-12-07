@@ -10,6 +10,8 @@ import {
   realtimeInstructions,
 } from '../openai/instructions.js';
 import { TEXT_WORDING, textInstructions } from './textInstructions.js';
+import { connectChatMcp } from './mcpChat.js';
+import { createLocalMcpServer } from '../../mcp/server.js';
 
 const tools = [
   {
@@ -81,6 +83,591 @@ const providers = {
     }),
   },
 };
+
+for (const [name, provider] of Object.entries(providers)) {
+  test(`${name}: transport MCP receipts reach both the next agent round and browser Context`, async (t) => {
+    const place = {
+      id: 'ChI_airport',
+      name: 'Example Airport',
+      lat: 30,
+      lon: 78,
+      type: 'airport',
+      types: ['airport'],
+    };
+    const bodies = [];
+    const f = await fixture(
+      t,
+      provider,
+      async (_url, init) => {
+        bodies.push(JSON.parse(init.body));
+        return Response.json(
+          agentReply(
+            name,
+            bodies.length === 1
+              ? [
+                  {
+                    name: 'get_transport_details',
+                    args: { place_id: place.id, sources: ['google'] },
+                  },
+                ]
+              : [],
+          ),
+        );
+      },
+      {
+        connectMcp: (options) =>
+          connectChatMcp({
+            ...options,
+            createServer: (settings) =>
+              createLocalMcpServer({
+                ...settings,
+                fetchImpl: async () => Response.json({ place }),
+              }),
+          }),
+      },
+    );
+    const response = await f.send();
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.deepEqual(result.toolTrace, [
+      { tool: 'get_transport_details', transport: 'mcp', ok: true },
+    ]);
+    assert.equal(result.mapResults[0].tool, 'get_transport_details');
+    assert.equal(result.mapResults[0].data.place.id, place.id);
+    assert.ok(JSON.stringify(bodies[1]).includes('aircraft_jet_approval'));
+  });
+  test(`${name}: a genuine MCP drawing call returns a browser command and tool receipt`, async (t) => {
+    let rounds = 0;
+    const f = await fixture(t, provider, async () =>
+      Response.json(
+        agentReply(
+          name,
+          ++rounds === 1
+            ? [
+                {
+                  name: 'draw_map',
+                  args: {
+                    action: 'upsert',
+                    shapes: [
+                      {
+                        id: 'airport-buffer',
+                        type: 'circle',
+                        center: { lat: 31, lon: 77 },
+                        radius_m: 200000,
+                      },
+                    ],
+                  },
+                },
+              ]
+            : [],
+        ),
+      ),
+    );
+    const response = await f.send();
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.deepEqual(result.toolTrace, [
+      { tool: 'draw_map', transport: 'mcp', ok: true },
+    ]);
+    assert.equal(result.mapResults[0].data.shapes[0].radius_m, 200000);
+    assert.equal(result.mapResults[0].data.requires_browser_render, true);
+    assert.equal(rounds, 2);
+  });
+
+  test(`${name}: all earlier chat messages reach every backend LLM round beyond 96 messages`, async (t) => {
+    const protocol = (await import('../../../src/voice/textProtocol.js'))
+      .textProtocols[name];
+    const history = Array.from({ length: 55 }, (_, i) => [
+      protocol.user(i === 0 ? 'Find hotels in Delhi' : `Follow-up ${i}`),
+      protocol.note(i === 0 ? 'Hotel Star Villa is in Delhi.' : `Answer ${i}`),
+    ]).flat();
+    history.push(protocol.user('Give me directions to that hotel'));
+    const bodies = [];
+    const f = await fixture(t, provider, async (_url, init) => {
+      const body = JSON.parse(init.body);
+      bodies.push(body);
+      const conversation =
+        name === 'openai' ? body.messages.slice(1) : body.contents;
+      assert.deepEqual(conversation.slice(0, history.length), history);
+      return Response.json(
+        agentReply(
+          name,
+          bodies.length === 1
+            ? [
+                {
+                  name: 'list_data_sources',
+                  args: {},
+                },
+              ]
+            : [],
+        ),
+      );
+    });
+    const response = await f.send(protocol.request(history));
+    assert.equal(response.status, 200);
+    await response.json();
+    assert.equal(bodies.length, 2);
+    const conversation =
+      name === 'openai' ? bodies[1].messages.slice(1) : bodies[1].contents;
+    assert.ok(
+      conversation.length > history.length,
+      'the next model round also includes the current MCP exchange',
+    );
+  });
+
+  test(`${name}: successful MCP directions reach the browser with source geometry`, async (t) => {
+    let rounds = 0;
+    const geometry = [
+      [77.2197, 28.6328],
+      [77.218, 28.64],
+      [77.217754, 28.642178],
+    ];
+    const f = await fixture(
+      t,
+      provider,
+      async () =>
+        Response.json(
+          agentReply(
+            name,
+            ++rounds === 1
+              ? [
+                  {
+                    name: 'plan_route',
+                    args: {
+                      from: { lat: 28.6328, lon: 77.2197 },
+                      to: { lat: 28.642178, lon: 77.217754 },
+                      mode: 'drive',
+                    },
+                  },
+                ]
+              : [],
+          ),
+        ),
+      {
+        connectMcp: (options) =>
+          connectChatMcp({
+            ...options,
+            createServer: (settings) =>
+              createLocalMcpServer({
+                ...settings,
+                fetchImpl: async (url) => {
+                  assert.equal(new URL(url).pathname, '/api/route');
+                  return Response.json({
+                    ok: true,
+                    geometry,
+                    distanceM: 1612,
+                    durationS: 152,
+                  });
+                },
+              }),
+          }),
+      },
+    );
+    const response = await f.send();
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.mapResults[0].tool, 'plan_route');
+    assert.deepEqual(result.mapResults[0].data.path_lon_lat, [
+      [77.2197, 28.6328],
+      [77.218, 28.64],
+      [77.21775, 28.64218],
+    ]);
+    assert.equal(result.mapResults[0].data.distance_m, 1612);
+    assert.equal(rounds, 2);
+  });
+
+  test(`${name}: successful MCP place searches reach the browser as map results`, async (t) => {
+    let rounds = 0;
+    const f = await fixture(
+      t,
+      provider,
+      async () =>
+        Response.json(
+          agentReply(
+            name,
+            ++rounds === 1
+              ? [
+                  {
+                    name: 'search_places',
+                    args: {
+                      query: 'hotels',
+                      area: { lat: 29.47, lon: 79.65, radius_km: 5 },
+                    },
+                  },
+                ]
+              : [],
+          ),
+        ),
+      {
+        connectMcp: (options) =>
+          connectChatMcp({
+            ...options,
+            createServer: (settings) =>
+              createLocalMcpServer({
+                ...settings,
+                fetchImpl: async (url) => {
+                  assert.equal(
+                    new URL(url).pathname,
+                    '/api/google/text-search',
+                  );
+                  return Response.json({
+                    places: [
+                      {
+                        id: 'hotel',
+                        name: 'Hotel',
+                        latitude: 29.47,
+                        longitude: 79.65,
+                      },
+                    ],
+                  });
+                },
+              }),
+          }),
+      },
+    );
+    const response = await f.send();
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.mapResults[0].tool, 'search_places');
+    assert.equal(result.mapResults[0].data.rows[0].id, 'hotel');
+    assert.equal(result.mapResults[0].data.rows[0].lat, 29.47);
+    assert.equal(rounds, 2);
+  });
+}
+
+function agentReply(name, calls = [], text = 'Answer from source data') {
+  const response = providers[name].reply();
+  if (name === 'openai') {
+    response.choices[0] = {
+      message: {
+        role: 'assistant',
+        content: calls.length ? null : text,
+        ...(calls.length
+          ? {
+              tool_calls: calls.map((call, index) => ({
+                id: `agent-${index}`,
+                type: 'function',
+                function: {
+                  name: call.name,
+                  arguments: JSON.stringify(call.args),
+                },
+              })),
+            }
+          : {}),
+      },
+      finish_reason: calls.length ? 'tool_calls' : 'stop',
+    };
+  } else
+    response.candidates[0] = {
+      content: {
+        role: 'model',
+        parts: calls.length
+          ? calls.map((call, index) => ({
+              functionCall: { ...call, id: `agent-${index}` },
+            }))
+          : [{ text }],
+      },
+      finishReason: 'STOP',
+    };
+  return response;
+}
+
+for (const [name, provider] of Object.entries(providers)) {
+  test(`${name}: each backend model round consumes the existing cost throttle`, async (t) => {
+    let requests = 0;
+    const f = await fixture(
+      t,
+      provider,
+      async () => {
+        requests++;
+        return Response.json(
+          agentReply(name, [{ name: 'list_data_sources', args: {} }]),
+        );
+      },
+      { resolveRateLimit: () => '1' },
+    );
+    const response = await f.send();
+    assert.equal(response.status, 429);
+    const body = await response.json();
+    assert.equal(body.code, 'RATE_LIMITED');
+    assert.equal(body.usage.totalTokens, 10);
+    assert.equal(
+      requests,
+      1,
+      'internal rounds cannot amplify the provider request allowance',
+    );
+  });
+  test(`${name}: backend MCP call budget stops oversized plans before execution`, async (t) => {
+    const f = await fixture(t, provider, async () =>
+      Response.json(
+        agentReply(
+          name,
+          Array.from({ length: 17 }, () => ({
+            name: 'list_data_sources',
+            args: {},
+          })),
+        ),
+      ),
+    );
+    const response = await f.send();
+    assert.equal(response.status, 422);
+    assert.equal((await response.json()).code, 'TOOL_LIMIT');
+  });
+
+  test(`${name}: cancellation interrupts an MCP call even when its transport never settles`, async (t) => {
+    let started = false;
+    let sourceSignal;
+    const f = await fixture(
+      t,
+      provider,
+      async () =>
+        Response.json(
+          agentReply(name, [{ name: 'list_data_sources', args: {} }]),
+        ),
+      {
+        timeoutMs: 40,
+        connectMcp: (options) =>
+          connectChatMcp({
+            ...options,
+            createServer(settings) {
+              const server = createLocalMcpServer(settings);
+              return {
+                handle(message, context) {
+                  if (message.method !== 'tools/call')
+                    return server.handle(message, context);
+                  started = true;
+                  sourceSignal = context.signal;
+                  return new Promise(() => {});
+                },
+              };
+            },
+          }),
+      },
+    );
+    const response = await f.send();
+    assert.equal(response.status, 504);
+    assert.equal(started, true);
+    assert.equal(sourceSignal.aborted, true);
+  });
+
+  test(`${name}: backend discovers MCP tools and completes a multi-source-tool turn without browser execution`, async (t) => {
+    const methods = [];
+    const sourceRequests = [];
+    const bodies = [];
+    const calls = [
+      { name: 'list_data_sources', args: { source: 'gnss-integrity' } },
+      {
+        name: 'read_data_source',
+        args: {
+          source: 'gnss-integrity',
+          operation: 'snapshot',
+          parameters: { lat: 10, lon: 20 },
+        },
+      },
+    ];
+    const f = await fixture(
+      t,
+      provider,
+      async (_url, init) => {
+        const body = JSON.parse(init.body);
+        bodies.push(body);
+        return Response.json(
+          agentReply(
+            name,
+            bodies.length <= 2 ? [calls[bodies.length - 1]] : [],
+          ),
+        );
+      },
+      {
+        connectMcp: (options) =>
+          connectChatMcp({
+            ...options,
+            createServer(settings) {
+              const server = createLocalMcpServer({
+                ...settings,
+                fetchImpl: async (url) => {
+                  sourceRequests.push(String(url));
+                  return Response.json({
+                    rows: [{ lat: 10, lon: 20, score: 0.3 }],
+                    stale: true,
+                  });
+                },
+              });
+              return {
+                handle(message, context) {
+                  methods.push(message.method);
+                  return server.handle(message, context);
+                },
+              };
+            },
+          }),
+      },
+    );
+    const response = await f.send();
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(bodies.length, 3);
+    const offered =
+      name === 'openai'
+        ? bodies[0].tools.map(({ function: tool }) => tool.name)
+        : bodies[0].tools[0].functionDeclarations.map(({ name }) => name);
+    assert.ok(offered.includes('read_data_source'));
+    assert.ok(
+      !offered.includes('panel_request'),
+      'app-only MCP tools cannot be invoked by the model',
+    );
+    assert.equal(body.exchanges.length, 4);
+    assert.equal(body.usage.totalTokens, 30);
+    assert.deepEqual(
+      body.toolTrace,
+      calls.map(({ name: tool }) => ({ tool, transport: 'mcp', ok: true })),
+    );
+    assert.deepEqual(methods, [
+      'initialize',
+      'notifications/initialized',
+      'tools/list',
+      'tools/call',
+      'tools/call',
+    ]);
+    assert.deepEqual(sourceRequests, [
+      `${f.origin}/api/gnss-integrity?lat=10&lon=20`,
+    ]);
+    assert.match(JSON.stringify(bodies[2]), /"stale\\?":true/);
+    const followup =
+      name === 'openai'
+        ? {
+            messages: [
+              ...provider.input.messages,
+              ...body.exchanges,
+              body.content,
+              { role: 'user', content: 'And now?' },
+            ],
+          }
+        : {
+            contents: [
+              ...provider.input.contents,
+              ...body.exchanges,
+              body.content,
+              { role: 'user', parts: [{ text: 'And now?' }] },
+            ],
+          };
+    assert.equal(
+      (await f.send(followup)).status,
+      200,
+      'server-owned exchanges remain valid conversation history',
+    );
+  });
+
+  test(`${name}: the backend agent reads wildlife through MCP without a map layer`, async (t) => {
+    const bodies = [];
+    const f = await fixture(
+      t,
+      provider,
+      async (_url, init) => {
+        bodies.push(JSON.parse(init.body));
+        return Response.json(
+          agentReply(
+            name,
+            bodies.length === 1
+              ? [
+                  {
+                    name: 'read_data_source',
+                    args: {
+                      source: 'wildlife-sightings',
+                      operation: 'observations',
+                      area: { bbox: [-124, 47, -122, 49] },
+                      parameters: { taxon_name: 'Orcinus orca' },
+                    },
+                  },
+                ]
+              : [],
+          ),
+        );
+      },
+      {
+        connectMcp: (options) =>
+          connectChatMcp({
+            ...options,
+            createServer: (settings) =>
+              createLocalMcpServer({
+                ...settings,
+                fetchImpl: async (url) => {
+                  assert.equal(
+                    new URL(url).origin,
+                    'https://api.inaturalist.org',
+                  );
+                  const time = new Date(Date.now() - 3_600_000).toISOString();
+                  return Response.json({
+                    total_results: 1,
+                    results: [
+                      {
+                        id: 123,
+                        geojson: { type: 'Point', coordinates: [-123, 48] },
+                        quality_grade: 'research',
+                        observed_on: time.slice(0, 10),
+                        time_observed_at: time,
+                        taxon: { name: 'Orcinus orca' },
+                        private_location: 'never expose',
+                      },
+                    ],
+                  });
+                },
+              }),
+          }),
+      },
+    );
+    const response = await f.send();
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.deepEqual(result.toolTrace, [
+      { tool: 'read_data_source', transport: 'mcp', ok: true },
+    ]);
+    assert.equal(bodies.length, 2);
+    assert.match(JSON.stringify(bodies[1]), /inaturalist:123/);
+    assert.doesNotMatch(JSON.stringify(bodies[1]), /never expose/);
+    assert.equal(result.exchanges.length, 2);
+    assert.equal(
+      result.toolResults,
+      undefined,
+      'no wildlife action needs browser execution',
+    );
+  });
+
+  test(`${name}: mixed UI and MCP calls execute data only on the backend and return receipts`, async (t) => {
+    const f = await fixture(t, provider, async () =>
+      Response.json(
+        agentReply(name, [
+          { name: 'list_data_sources', args: { source: 'news' } },
+          { name: 'fly_to', args: { lat: 1 } },
+        ]),
+      ),
+    );
+    const response = await f.send();
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.toolResults.length, 1);
+    assert.equal(result.toolResults[0].index, 0);
+    assert.equal(result.toolResults[0].result.ok, true);
+    assert.deepEqual(
+      result.toolTrace.map(({ tool }) => tool),
+      ['list_data_sources'],
+    );
+  });
+
+  test(`${name}: invalid mixed batches cannot execute their valid MCP calls`, async (t) => {
+    const f = await fixture(t, provider, async () =>
+      Response.json(
+        agentReply(name, [
+          { name: 'list_data_sources', args: { source: 'news' } },
+          { name: 'fly_to', args: { lat: 100 } },
+        ]),
+      ),
+    );
+    const result = await (await f.send()).json();
+    assert.equal(result.invalidCalls.length, 1);
+    assert.deepEqual(result.toolTrace, []);
+  });
+}
 async function fixture(t, provider, fetchImpl, overrides = {}) {
   const calls = [];
   const handler = provider.create({
@@ -512,7 +1099,7 @@ for (const [name, provider] of Object.entries(providers)) {
     assert.equal((await (await unread.send()).json()).code, 'API_KEY_REJECTED');
     assert.equal(cancelled, true);
   });
-  test(`${name} offers osm_query, and names it, only with Overpass, as voice does`, async (t) => {
+  test(`${name} uses Google Places for place searches even when Overpass is configured`, async (t) => {
     for (const overpass of [false, true]) {
       const f = await fixture(t, provider, undefined, {
         tools: GEV_REALTIME_TOOLS,
@@ -528,8 +1115,16 @@ for (const [name, provider] of Object.entries(providers)) {
         name === 'openai'
           ? body.messages[0].content
           : body.systemInstruction.parts[0].text;
-      assert.equal(offered.includes('osm_query'), overpass);
-      assert.equal(prompt.includes('osm_query'), overpass);
+      assert.equal(offered.includes('osm_query'), false);
+      assert.equal(prompt.includes('osm_query'), false);
+      assert.ok(offered.includes('search_places'));
+      assert.ok(offered.includes('places_nearby'));
+      assert.match(prompt, /ALL place\/POI searches/);
+      assert.match(prompt, /airports in Himachal Pradesh/);
+      assert.match(
+        prompt,
+        /never describe a limited search as a complete regional inventory/,
+      );
       assert.ok(offered.includes('resolve_area'));
       // Chat Completions answers 400 invalid_function_parameters for a
       // pattern with Unicode property classes, as resolve_area's area ids
@@ -657,6 +1252,205 @@ test('chat throttles read their own variables and fall back per provider', async
   process.env.GEV_RATELIMIT_GEMINI_CHAT_PER_MIN = '0';
   assert.equal(await allowed(providers.openai, 6), 4);
   assert.equal(await allowed(providers.gemini, 6), 6);
+});
+
+const AZURE_CHAT_ENV = {
+  AZURE_OPENAI_API_KEY: 'azure-fixture-key',
+  AZURE_OPENAI_ENDPOINT: 'https://fixture.openai.azure.com',
+  AZURE_OPENAI_DEPLOYMENT: 'agent-deployment',
+};
+
+test('Azure chat completes backend MCP source calls without an OpenAI key on the same connection', async (t) => {
+  const environment = { ...AZURE_CHAT_ENV };
+  const upstreams = [];
+  const sourceRequests = [];
+  const planned = [
+    { name: 'list_data_sources', args: {} },
+    {
+      name: 'read_data_source',
+      args: {
+        source: 'gnss-integrity',
+        operation: 'snapshot',
+        parameters: { lat: 10, lon: 20 },
+      },
+    },
+  ];
+  const f = await fixture(
+    t,
+    providers.openai,
+    async (url, init) => {
+      upstreams.push({
+        url,
+        headers: init.headers,
+        body: JSON.parse(init.body),
+      });
+      Object.assign(environment, {
+        AZURE_OPENAI_API_KEY: 'rotated-fixture-key',
+        AZURE_OPENAI_ENDPOINT: 'https://next.services.ai.azure.com',
+        AZURE_OPENAI_DEPLOYMENT: 'next-deployment',
+      });
+      return Response.json(
+        agentReply(
+          'openai',
+          planned[upstreams.length - 1] ? [planned[upstreams.length - 1]] : [],
+        ),
+      );
+    },
+    {
+      environment,
+      resolveApiKey: () => '',
+      connectMcp: (options) =>
+        connectChatMcp({
+          ...options,
+          createServer: (settings) =>
+            createLocalMcpServer({
+              ...settings,
+              fetchImpl: async (url) => {
+                sourceRequests.push(String(url));
+                return Response.json({
+                  rows: [{ lat: 10, lon: 20, score: 0.3 }],
+                });
+              },
+            }),
+        }),
+    },
+  );
+  const history = Array.from({ length: 55 }, (_, i) => [
+    {
+      role: 'user',
+      content: i === 0 ? 'Find hotels in Delhi' : `Follow-up ${i}`,
+    },
+    {
+      role: 'assistant',
+      content: i === 0 ? 'Hotel Star Villa is in Delhi.' : `Answer ${i}`,
+    },
+  ]).flat();
+  history.push({ role: 'user', content: 'Give me directions to that hotel' });
+  const response = await f.send({ messages: history });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(upstreams.length, 3);
+  for (const { url, headers, body } of upstreams) {
+    assert.equal(
+      url,
+      'https://fixture.openai.azure.com/openai/v1/chat/completions',
+    );
+    assert.equal(headers['api-key'], AZURE_CHAT_ENV.AZURE_OPENAI_API_KEY);
+    assert.equal(headers.Authorization, undefined);
+    assert.equal(body.model, AZURE_CHAT_ENV.AZURE_OPENAI_DEPLOYMENT);
+    assert.deepEqual(
+      body.messages.slice(1, history.length + 1),
+      history,
+      'every Azure model round carries the complete prior conversation',
+    );
+    assert.ok(
+      body.tools.some(({ function: tool }) => tool.name === 'read_data_source'),
+    );
+  }
+  assert.deepEqual(
+    result.toolTrace,
+    planned.map(({ name }) => ({
+      tool: name,
+      transport: 'mcp',
+      ok: true,
+    })),
+  );
+  assert.deepEqual(sourceRequests, [
+    `${f.origin}/api/gnss-integrity?lat=10&lon=20`,
+  ]);
+  assert.equal(result.usage.totalTokens, 30);
+  assert.ok(
+    !JSON.stringify(result).includes(AZURE_CHAT_ENV.AZURE_OPENAI_API_KEY),
+  );
+});
+
+test('Azure accepts resource and v1 base endpoints and uses deployment names verbatim', async (t) => {
+  for (const endpoint of [
+    'https://fixture.openai.azure.com/',
+    'https://fixture.openai.azure.com/openai/v1/',
+    'https://fixture.services.ai.azure.com/openai/v1',
+  ]) {
+    const f = await fixture(t, providers.openai, undefined, {
+      environment: {
+        ...AZURE_CHAT_ENV,
+        AZURE_OPENAI_ENDPOINT: endpoint,
+        AZURE_OPENAI_DEPLOYMENT: 'realtime-team-text-chat',
+      },
+    });
+    assert.equal((await f.send()).status, 200);
+    assert.equal(f.calls[0].body.model, 'realtime-team-text-chat');
+    assert.equal(
+      new URL(f.calls[0].url).pathname,
+      '/openai/v1/chat/completions',
+    );
+  }
+});
+
+test('incomplete or unsafe Azure configuration never falls back to the OpenAI key', async (t) => {
+  for (const override of [
+    { AZURE_OPENAI_ENDPOINT: '' },
+    { AZURE_OPENAI_DEPLOYMENT: '' },
+    { AZURE_OPENAI_DEPLOYMENT: 'not a deployment' },
+    ...[
+      'not-a-url',
+      'http://fixture.openai.azure.com',
+      'https://api.openai.com',
+      'https://fixture.openai.azure.com.attacker.test',
+      'https://user:password@fixture.openai.azure.com',
+      'https://fixture.openai.azure.com:8443',
+      'https://fixture.openai.azure.com/other/path',
+      'https://fixture.openai.azure.com/?api-version=old',
+      'https://fixture.openai.azure.com/#fragment',
+    ].map((endpoint) => ({ AZURE_OPENAI_ENDPOINT: endpoint })),
+  ]) {
+    const f = await fixture(t, providers.openai, undefined, {
+      environment: { ...AZURE_CHAT_ENV, ...override },
+    });
+    const response = await f.send();
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'AZURE_OPENAI_CONFIG_INVALID');
+    assert.equal(f.calls.length, 0);
+  }
+});
+
+test('an absent Azure key preserves the existing OpenAI route and authorization', async (t) => {
+  const f = await fixture(t, providers.openai, undefined, {
+    environment: { ...AZURE_CHAT_ENV, AZURE_OPENAI_API_KEY: ' ' },
+  });
+  assert.equal((await f.send()).status, 200);
+  assert.equal(f.calls[0].url, 'https://api.openai.com/v1/chat/completions');
+  assert.equal(f.calls[0].options.headers.Authorization, 'Bearer fixture-only');
+  assert.equal(f.calls[0].options.headers['api-key'], undefined);
+});
+
+test('a rejected Azure key fails closed and uses the existing rejected-key cooldown', async (t) => {
+  const upstreams = [];
+  const f = await fixture(
+    t,
+    providers.openai,
+    async (url) => {
+      upstreams.push(url);
+      return Response.json({}, { status: 401 });
+    },
+    { environment: { ...AZURE_CHAT_ENV } },
+  );
+  assert.equal((await f.send()).status, 502);
+  const cooling = await f.send();
+  assert.equal(cooling.status, 502);
+  assert.equal((await cooling.json()).code, 'API_KEY_REJECTED');
+  assert.deepEqual(upstreams, [
+    'https://fixture.openai.azure.com/openai/v1/chat/completions',
+  ]);
+});
+
+test('the ChatGPT OAuth lock also refuses Azure chat', async (t) => {
+  const f = await fixture(t, providers.openai, undefined, {
+    environment: { ...AZURE_CHAT_ENV, GEV_PREFER_CODEX_OAUTH: 'true' },
+  });
+  const response = await f.send();
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'CODEX_OAUTH_REQUIRED');
+  assert.equal(f.calls.length, 0);
 });
 
 test('the ChatGPT OAuth lock refuses OpenAI chat but not Gemini chat', async (t) => {

@@ -55,17 +55,13 @@
   background: rgba(255, 88, 88, 0.15);
 }
 
-/* One primary action per group: Authoring's CAPTURE SHOT and PLAY. The panel
-   id keeps those above the shared surface; scenes.css keeps their hover. The
-   kit selector stays at one class's weight. */
-.ui-button--primary:where(:not(:disabled)),
-#scene-panel .scene-btn-primary:not(:disabled) {
+.ui-button--primary:where(:not(:disabled)) {
   color: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
-/* Shot-row actions retain their smaller footprint and quieter hover treatment
+/* Compact actions retain their smaller footprint and quieter hover treatment
    (size="compact", on the action variant only: :where keeps the kit
    selector at one class's weight). */
 .ui-button--compact:where(.ui-button--action),

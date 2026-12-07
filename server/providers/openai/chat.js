@@ -1,7 +1,8 @@
 import { createTextChatHandler } from '../common/textChat.js';
 import { preferCodexOAuth } from './codex-auth.js';
 import { OPENAI_DEFAULT_PER_MIN } from './rate-limit.js';
-import { invalidCalls } from '../common/textTools.js';
+import { invalidCalls, chatSchema } from '../common/textTools.js';
+export { chatSchema } from '../common/textTools.js';
 import { textInstructions } from '../common/textInstructions.js';
 import { GEV_REALTIME_TOOLS, offeredTools } from './tools.js';
 import { resolveOverpassUpstreams } from '../overpass/constants.js';
@@ -38,8 +39,7 @@ function assistantShape(message) {
   );
 }
 function validMessages(messages) {
-  if (!Array.isArray(messages) || !messages.length || messages.length > 96)
-    return false;
+  if (!Array.isArray(messages) || !messages.length) return false;
   let pending = [];
   for (const message of messages) {
     if (!object(message)) return false;
@@ -64,28 +64,24 @@ function validMessages(messages) {
   return !pending.length;
 }
 
-/**
- * A tool schema without the `pattern`s Chat Completions refuses: it answers
- * 400 for a whole request whose tool uses Unicode property classes (`\p{L}`),
- * as `resolve_area`'s area ids do. Every argument is still checked against
- * the action's own contract before the tool runs, so the model loses a hint,
- * not a rule. Realtime voice refuses them too now (#1618) and uses this as well.
- */
-export function chatSchema(schema) {
-  if (Array.isArray(schema)) return schema.map(chatSchema);
-  if (!object(schema)) return schema;
-  return Object.fromEntries(
-    Object.entries(schema)
-      .filter(
-        ([key, value]) =>
-          !(
-            key === 'pattern' &&
-            typeof value === 'string' &&
-            /\\[pP]\{/.test(value)
-          ),
-      )
-      .map(([key, value]) => [key, chatSchema(value)]),
-  );
+function azureChatEndpoint(value) {
+  const endpoint = String(value || '').trim();
+  if (!URL.canParse(endpoint)) return null;
+  const url = new URL(endpoint);
+  if (
+    url.protocol !== 'https:' ||
+    !/^[a-z0-9][a-z0-9-]*\.(?:openai\.azure\.com|services\.ai\.azure\.com)$/.test(
+      url.hostname,
+    ) ||
+    url.port ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    !['/', '/openai/v1', '/openai/v1/'].includes(url.pathname)
+  )
+    return null;
+  return `${url.origin}/openai/v1/chat/completions`;
 }
 
 export function createOpenAiChatHandler({
@@ -104,12 +100,31 @@ export function createOpenAiChatHandler({
     ...options,
     provider: 'openai',
     resolveApiKey,
+    resolveCredentials() {
+      const azureKey = String(environment.AZURE_OPENAI_API_KEY || '').trim();
+      if (!azureKey)
+        return {
+          apiKey: resolveApiKey(),
+          model: resolveChatModel(),
+          endpoint: 'https://api.openai.com/v1/chat/completions',
+          azure: false,
+        };
+      const endpoint = azureChatEndpoint(environment.AZURE_OPENAI_ENDPOINT);
+      const model = String(environment.AZURE_OPENAI_DEPLOYMENT || '').trim();
+      if (!endpoint || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/.test(model))
+        return {
+          error:
+            'Configure AZURE_OPENAI_ENDPOINT as an HTTPS Azure resource URL and AZURE_OPENAI_DEPLOYMENT as a chat deployment name in Provider Settings.',
+          code: 'AZURE_OPENAI_CONFIG_INVALID',
+        };
+      return { apiKey: azureKey, endpoint, model, azure: true };
+    },
     resolveProviderRateLimit,
     providerPerMin: OPENAI_DEFAULT_PER_MIN,
     // Chat can only bill the API key, which this operator lock forbids.
     refuse() {
       let error =
-        'ChatGPT OAuth is required by GEV_PREFER_CODEX_OAUTH, and typed OpenAI chat needs an API key.';
+        'ChatGPT OAuth is required by GEV_PREFER_CODEX_OAUTH, and typed OpenAI/Azure OpenAI chat needs an API key.';
       try {
         if (!preferCodexOAuth(environment)) return null;
       } catch (invalid) {
@@ -117,11 +132,11 @@ export function createOpenAiChatHandler({
       }
       return { error, code: 'CODEX_OAUTH_REQUIRED' };
     },
-    prepare(input) {
-      const model = String(resolveChatModel()).trim();
+    prepare(input, credentials) {
+      const model = String(credentials.model).trim();
       if (
         !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/.test(model) ||
-        /realtime|audio|tts/i.test(model)
+        (!credentials.azure && /realtime|audio|tts/i.test(model))
       )
         return { errorStatus: 503 };
       if (
@@ -132,8 +147,11 @@ export function createOpenAiChatHandler({
         return null;
       const overpass = overpassConfigured();
       return {
-        endpoint: 'https://api.openai.com/v1/chat/completions',
-        headers: (key) => ({ Authorization: `Bearer ${key}` }),
+        endpoint: credentials.endpoint,
+        headers: (key) =>
+          credentials.azure
+            ? { 'api-key': key }
+            : { Authorization: `Bearer ${key}` },
         body: {
           model,
           n: 1,
@@ -161,7 +179,7 @@ export function createOpenAiChatHandler({
         },
       };
     },
-    parse(data) {
+    parse(data, activeTools) {
       const choice = data?.choices?.[0];
       const raw = choice?.message;
       if (!raw) return null;
@@ -190,7 +208,8 @@ export function createOpenAiChatHandler({
         finishReason: choice.finish_reason,
         invalidCalls: invalidCalls(
           calls,
-          offeredTools(tools, { overpass: overpassConfigured() }),
+          activeTools ??
+            offeredTools(tools, { overpass: overpassConfigured() }),
         ),
       };
     },

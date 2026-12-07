@@ -59,7 +59,7 @@ const browserBudget = () => photorealCacheBudget(browserMemoryClass());
  * @param {{googleApiKey?: string, cesiumToken?: string, googleTokens?: {token: Function}|null}} credentials
  * @param {{budget?: {cacheBytes: number, maximumCacheOverflowBytes: number}}} [options]
  *   `budget` defaults to this browser's; tests pass their own.
- * @returns {Promise<{tileset: object|null, route: 'google-direct'|'google-token'|'google-ion'|'osm', errors: Error[]}>}
+ * @returns {Promise<{tileset: object|null, route: 'google-direct'|'google-token'|'google-ion'|'esri-imagery', errors: Error[]}>}
  */
 export async function loadPhotorealisticTileset(
   Cesium,
@@ -96,7 +96,7 @@ export async function loadPhotorealisticTileset(
     }
   }
 
-  return { tileset: null, route: 'osm', errors };
+  return { tileset: null, route: 'esri-imagery', errors };
 }
 
 /** Pass credentials to the source instead of changing SDK-wide defaults. */

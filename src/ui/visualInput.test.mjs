@@ -65,9 +65,9 @@ function shortcuts() {
   return { documentRef, calls, controller, press };
 }
 
-test('retired style shortcuts no longer invoke display actions', () => {
+test('retired style and detection shortcuts no longer invoke display actions', () => {
   const f = shortcuts();
-  for (const key of ['1', '2', '3', '4', '5', '6', '7', '8', 'Space'])
+  for (const key of ['1', '2', '3', '4', '5', '6', '7', '8', 'Space', 'd', 'D'])
     f.press(key);
   assert.deepEqual(f.calls, []);
 });
@@ -77,7 +77,7 @@ test('letter shortcuts retain uppercase handling and existing actions', () => {
   for (const key of ['H', 'o', 'V', 'f', 'D', 'c']) f.press(key);
   assert.deepEqual(
     f.calls,
-    ['toggleOrbit', 'toggleLayers', 'cycleDetection'].map((name) => [name]),
+    ['toggleOrbit', 'toggleLayers'].map((name) => [name]),
   );
 });
 

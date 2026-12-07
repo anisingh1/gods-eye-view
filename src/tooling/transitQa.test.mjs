@@ -3,18 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { getTransitFeed } from '../data/transitFeeds.js';
-import {
-  chooseLiveCities,
-  detectOn,
-} from '../../scripts/qa-transit-controls.mjs';
+import { chooseLiveCities } from '../../scripts/qa-transit-controls.mjs';
 import { createPinia } from 'pinia';
 import { useDisplayStore } from '../ui/stores/display.js';
-import {
-  cycleMode,
-  setMode,
-  getMode,
-  setDetectionTuning,
-} from '../data/detection.js';
 
 const pause = async () => {};
 class Element extends EventTarget {
@@ -115,51 +106,6 @@ test('live visual cities follow local operating hours in summer and winter', () 
       assert.ok(local >= 6 && local < 22);
     }
   }
-});
-
-test('DETECT uses the real OFF/restore button and density input to reach DENSE', async (t) => {
-  const { page, elements } = pageFixture(t);
-  const button = new Element(),
-    slider = new Element();
-  elements.set('detection-toggle', button);
-  elements.set('detection-density-slider', slider);
-  button.getAttribute = (name) =>
-    name === 'aria-pressed'
-      ? String(getMode() !== 'OFF')
-      : `Detection overlay: ${getMode().toLowerCase()}`;
-  setMode('BALANCED');
-  setMode('OFF');
-  const modes = [];
-  // As DisplayPanel does: the toggle and the slider call the Display
-  // controls' actions through the display store.
-  const store = useDisplayStore(createPinia());
-  const token = store.connect({
-    cycleDetection() {
-      cycleMode();
-      modes.push(getMode());
-    },
-    setDensity(value) {
-      setDetectionTuning({ densityPct: Number(value) });
-    },
-  });
-  const onClick = () => store.act('cycleDetection');
-  const onInput = () => store.act('setDensity', slider.value);
-  button.addEventListener('click', onClick);
-  slider.addEventListener('input', onInput);
-  t.after(() => {
-    button.removeEventListener('click', onClick);
-    slider.removeEventListener('input', onInput);
-    store.detach(token);
-    setMode('OFF');
-  });
-  assert.equal(await detectOn(page, pause), 'DENSE');
-  assert.deepEqual(modes, ['BALANCED', 'OFF', 'DENSE']);
-  const template = readFileSync(
-    new URL('../ui/views/panels/DisplayPanel.vue', import.meta.url),
-    'utf8',
-  );
-  assert.match(template, /id="detection-density-slider"/);
-  assert.match(template, /id="detection-toggle"/);
 });
 
 test('city motion checks load deterministic playback before reading rendered samples', () => {
@@ -490,17 +436,6 @@ test('framebuffer sampler waits for postRender and reads framebuffer pixels; sto
   });
   assert.equal((await sampleTransitPixels(page, {})).length, 0);
   document.getElementById = () => null;
-  window.__godsEyeView.styleManager = {
-    getDetectionDiagnostics: () => ({
-      calloutRects: [{ x: 205, y: 195, w: 10, h: 10, alpha: 1 }],
-    }),
-  };
-  assert.equal(
-    (await sampleTransitPixels(page, {})).length,
-    0,
-    'plate over the edge excludes the whole sprite even with a clear centre',
-  );
-  delete window.__godsEyeView.styleManager;
   document.getElementById = () => ({
     width: 400,
     clientWidth: 400,
@@ -623,7 +558,7 @@ test('allocation accounting includes Cesium render aliases and excludes QA helpe
     head: node('(root)', '', 0, [
       node('render2', 'cesium.js', 0, [
         node('Scene4.render', 'cesium.js', 10, [
-          node('_drawOverlay', '/src/data/detection.js', 100),
+          node('paintCards', '/src/overlays/worldOverlayDraw.js', 100),
           node('', '/src/layers/transit/testing.js', 200, [
             node('hypot', '', 300),
             node('onPreRender', '/src/layers/transit/rendering.js', 20, [

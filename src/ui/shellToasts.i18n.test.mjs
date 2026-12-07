@@ -22,8 +22,6 @@ const KEYS = [
   'Tilted view',
   'Straight-down view',
   'North up',
-  'New scene name',
-  'Delete scene "{scene}" and all shots?',
   'Detailed outline unavailable',
 ];
 

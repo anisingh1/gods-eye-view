@@ -1,4 +1,12 @@
-import { weatherTileUrl, closeWeatherPixels } from './source.js';
+import {
+  weatherTileUrl,
+  weatherImageUrl,
+  closeWeatherPixels,
+  isGlobalInfrared,
+  isInfrared,
+  WEATHER_IMAGE_SIZES,
+} from './source.js';
+import { createWeatherHistoryCache } from './historyCache.js';
 import { WEATHER_IMAGERY_SHOWS, WEATHER_IMAGERY_Z } from './imageryOrder.js';
 import { imageryHostStatus } from '../../maps/imageryHost.js';
 import { createPrefetchSlot, createWeatherShell } from './shellRendering.js';
@@ -35,27 +43,24 @@ const MAX_PREFETCH_TILES = 8;
 export const READY_WAKE_MS = 150;
 
 /**
- * A degrees rectangle's overlap with another, or null; either may cross the
+ * Whether degree rectangles overlap; either may cross the
  * antimeridian (`west > east`), as a view rectangle can.
  */
 function rectangleOverlap(a, b) {
-  let aEast = a.east;
-  let aWest = a.west;
-  let bEast = b.east;
-  let bWest = b.west;
-  if (aEast < aWest && bEast > 0) aEast += 360;
-  else if (bEast < bWest && aEast > 0) bEast += 360;
-  if (aEast < aWest && bWest < 0) bWest += 360;
-  else if (bEast < bWest && aWest < 0) aWest += 360;
-  const wrap = (lon) =>
-    lon >= -180 && lon <= 180 ? lon : ((((lon + 180) % 360) + 360) % 360) - 180;
-  const west = wrap(Math.max(aWest, bWest));
-  const east = wrap(Math.min(aEast, bEast));
-  if ((a.west < a.east || b.west < b.east) && east <= west) return null;
-  const south = Math.max(a.south, b.south);
-  const north = Math.min(a.north, b.north);
-  if (south >= north) return null;
-  return { west, south, east, north };
+  if (Math.max(a.south, b.south) >= Math.min(a.north, b.north)) return false;
+  const segments = ({ west, east }) =>
+    west > east
+      ? [
+          [west, 180],
+          [-180, east],
+        ]
+      : [[west, east]];
+  return segments(a).some(([west, east]) =>
+    segments(b).some(
+      ([otherWest, otherEast]) =>
+        Math.max(west, otherWest) < Math.min(east, otherEast),
+    ),
+  );
 }
 
 /** HTTP statuses a weather tile is fetched again for, rather than failing. */
@@ -78,6 +83,7 @@ function createGlobeRendering({
   decodeImage,
   createCanvas,
   frameSource,
+  historyCache,
 }) {
   const requestRender = () => frameOf(viewer)?.requestRender('weather');
   const onPostRender = (cb) => frameOf(viewer).on('postRender', cb);
@@ -88,6 +94,8 @@ function createGlobeRendering({
   let frameHidden = false;
   let lastError = null;
   const mosaics = new Map();
+  const historyTiles = new Map();
+  let historyNotifyQueued = false;
   const prefetches = createPrefetchSlot(timeoutMs);
   const cancelPrefetch = prefetches.cancel;
 
@@ -109,7 +117,7 @@ function createGlobeRendering({
 
   /** Global clouds come from one mosaic unless the feed tiles them itself. */
   function fromMosaic(product) {
-    return product === 'clouds' && suppliedLevel(product) === null;
+    return isGlobalInfrared(product) && suppliedLevel(product) === null;
   }
 
   function profile(product) {
@@ -117,13 +125,15 @@ function createGlobeRendering({
       tileSize: 256,
       maximumLevel:
         suppliedLevel(product) ??
-        (product === 'clouds' ? GLOBAL_TILE_MAXIMUM_LEVEL : TILE_MAXIMUM_LEVEL),
+        (isGlobalInfrared(product)
+          ? GLOBAL_TILE_MAXIMUM_LEVEL
+          : TILE_MAXIMUM_LEVEL),
     };
   }
 
-  async function mosaic(time, mode, signal, onFetched) {
+  async function mosaic(product, time, mode, signal, onFetched) {
     signal.throwIfAborted();
-    const key = `${time}|${mode}`;
+    const key = `${product}|${time}|${mode}`;
     const texture = mosaics.get(key);
     if (texture) {
       mosaics.delete(key);
@@ -131,6 +141,7 @@ function createGlobeRendering({
       return { texture, decodeMs: 0, cached: true };
     }
     const result = await acquireInfraredMosaic(time, {
+      product,
       signal,
       mode,
       createCanvas,
@@ -153,13 +164,17 @@ function createGlobeRendering({
   function prefetchTiles(snapshot) {
     const bounds = snapshot.bounds;
     const view = cameraOf(viewer)?.viewRectangle?.();
-    const coverage = view ? rectangleOverlap(bounds, view) : bounds;
-    if (!coverage) return [];
+    if (view && !rectangleOverlap(bounds, view)) return [];
     const tiles = [];
     for (let z = 0; z <= 1; z++) {
       for (let y = 0; y < 2 ** z; y++) {
         for (let x = 0; x < 2 ** (z + 1); x++) {
-          if (!rectangleOverlap(coverage, geographicTile(x, y, z))) continue;
+          const tile = geographicTile(x, y, z);
+          if (
+            !rectangleOverlap(bounds, tile) ||
+            (view && !rectangleOverlap(view, tile))
+          )
+            continue;
           tiles.push({ z, x, y });
           if (tiles.length === MAX_PREFETCH_TILES) return tiles;
         }
@@ -292,6 +307,29 @@ function createGlobeRendering({
     return Boolean(changed || visibilityChanged);
   }
   return {
+    getHistoryKey: () => [...historyTiles.keys()].join(','),
+    historyUrls(snapshot) {
+      const coverage = cameraOf(viewer)?.viewRectangle?.() ?? snapshot.bounds;
+      const tiles = new Map(
+        prefetchTiles(snapshot).map((tile) => [
+          `${tile.z}/${tile.x}/${tile.y}`,
+          tile,
+        ]),
+      );
+      for (const [key, tile] of historyTiles) {
+        if (
+          rectangleOverlap(
+            snapshot.bounds,
+            geographicTile(tile.x, tile.y, tile.z),
+          ) &&
+          rectangleOverlap(coverage, geographicTile(tile.x, tile.y, tile.z))
+        )
+          tiles.set(key, tile);
+      }
+      return snapshot.times.flatMap((time) =>
+        tileUrls(snapshot, time, [...tiles.values()]),
+      );
+    },
     rehome,
     cancelPrefetch,
     updateSnapshot,
@@ -309,12 +347,12 @@ function createGlobeRendering({
         const supplied = !global && Boolean(frameSource?.getTile);
         const urls = global || supplied ? [] : tileUrls(snapshot, time, tiles);
         const key = global
-          ? `${time}|${infrared}`
+          ? `${snapshot.product}|${time}|${infrared}`
           : supplied
             ? `${snapshot.product}|${time}|${tiles.map(({ z, x, y }) => `${z}/${x}/${y}`).join('|')}`
             : urls.join('|');
         return await prefetches.run(key, async (signal) => {
-          if (global) await mosaic(time, infrared, signal);
+          if (global) await mosaic(snapshot.product, time, infrared, signal);
           else if (supplied)
             await prefetchFrameTiles(snapshot, time, tiles, signal);
           else
@@ -451,6 +489,24 @@ function createGlobeRendering({
         /** Readiness accounting: each own tile the renderer issues or defers. */
         const admit = (tile, issue) => {
           if (frame.closed) return undefined;
+          if (!global && !frameSource?.getTile) {
+            const key = `${tile.level}/${tile.x}/${tile.y}`;
+            const added = !historyTiles.has(key);
+            historyTiles.set(key, {
+              z: tile.level,
+              x: tile.x,
+              y: tile.y,
+            });
+            if (historyTiles.size > 128)
+              historyTiles.delete(historyTiles.keys().next().value);
+            if (added && !historyNotifyQueued) {
+              historyNotifyQueued = true;
+              queueMicrotask(() => {
+                historyNotifyQueued = false;
+                if (current || incoming) onChange();
+              });
+            }
+          }
           const result = issue();
           const tileKey = `${tile.level}/${tile.x}/${tile.y}`;
           if (!result) {
@@ -509,11 +565,36 @@ function createGlobeRendering({
                     }),
                     maxConcurrentRequests: 6,
                   }
-                : {}),
+                : historyCache &&
+                    tileUrls(snapshot, time, prefetchTiles(snapshot)).some(
+                      historyCache.has,
+                    )
+                  ? {
+                      async fetchTile({ tile, signal }) {
+                        const url = tileUrls(snapshot, time, [
+                          {
+                            z: tile.level,
+                            x: tile.x,
+                            y: tile.y,
+                          },
+                        ])[0];
+                        const response = await historyCache.fetch(url, {
+                          signal: AbortSignal.any([
+                            signal,
+                            frame.controller.signal,
+                          ]),
+                        });
+                        return {
+                          bytes: await response.arrayBuffer(),
+                          contentType: 'image/png',
+                        };
+                      },
+                      maxConcurrentRequests: 6,
+                    }
+                  : {}),
               // Infrared tiles get the display transfer the mosaic already
               // carries.
-              ...(snapshot.product === 'clouds-regional' ||
-              snapshot.product === 'clouds'
+              ...(isInfrared(snapshot.product)
                 ? {
                     // The transfer runs on the upright tile the renderer
                     // decoded.
@@ -584,9 +665,15 @@ function createGlobeRendering({
         onChange();
       };
       if (global) {
-        void mosaic(time, infrared, frame.controller.signal, () => {
-          frame.mosaic.fetched = true;
-        })
+        void mosaic(
+          snapshot.product,
+          time,
+          infrared,
+          frame.controller.signal,
+          () => {
+            frame.mosaic.fetched = true;
+          },
+        )
           .then(({ texture, decodeMs, cached }) => {
             frame.mosaic.decodeMs = decodeMs;
             frame.mosaic.cached = cached;
@@ -628,6 +715,7 @@ function createGlobeRendering({
       frameHidden = false;
       lastError = null;
       mosaics.clear();
+      historyTiles.clear();
       requestRender();
     },
     getDiagnostics() {
@@ -672,16 +760,18 @@ export function createWeatherRendering({
   createCanvas = () => document.createElement('canvas'),
   frameSource = null,
 }) {
+  const historyCache = createWeatherHistoryCache({ fetchImpl, timeoutMs });
   const shared = {
     viewer,
     getHost,
     onChange,
     timeoutMs,
     now,
-    fetchImpl,
+    fetchImpl: historyCache.fetch,
     decodeImage,
     createCanvas,
     frameSource,
+    historyCache,
   };
   const globe = createGlobeRendering({
     ...shared,
@@ -771,6 +861,45 @@ export function createWeatherRendering({
         return Promise.resolve(false);
       return renderer().prefetch(snapshot, time, options);
     },
+    getHistoryKey() {
+      return JSON.stringify([
+        active,
+        cameraOf(viewer)?.viewRectangle?.() ?? null,
+        renderer()?.getDiagnostics().shell?.detail?.bbox ?? null,
+        renderer()?.getDiagnostics().imageSize ?? null,
+        active === 'globe' ? globe.getHistoryKey() : null,
+      ]);
+    },
+    prefetchHistory(snapshot, options) {
+      if (frameSource?.getImage || frameSource?.getTile)
+        return Promise.resolve();
+      if (active !== 'shell' && !isGlobalInfrared(snapshot.product))
+        return historyCache.preloadUrls(globe.historyUrls(snapshot), options);
+      const diagnostics = renderer()?.getDiagnostics();
+      const size =
+        diagnostics?.imageSize ?? WEATHER_IMAGE_SIZES[snapshot.product];
+      const detail = diagnostics?.shell?.detail;
+      if (!isGlobalInfrared(snapshot.product)) {
+        const box = detail?.bbox
+          ? Object.fromEntries(
+              ['west', 'south', 'east', 'north'].map((key, index) => [
+                key,
+                detail.bbox[index],
+              ]),
+            )
+          : null;
+        return historyCache.preloadUrls(
+          snapshot.times.flatMap((time) => [
+            weatherImageUrl(snapshot.product, time, size),
+            ...(box
+              ? [weatherImageUrl(snapshot.product, time, detail.size, box)]
+              : []),
+          ]),
+          options,
+        );
+      }
+      return historyCache.preload(snapshot, size, options);
+    },
     async setFrame(snapshot, time, options = {}) {
       options.signal?.throwIfAborted();
       switchHost();
@@ -818,6 +947,7 @@ export function createWeatherRendering({
       shell?.clear();
       shell = null;
       globe.clear();
+      historyCache.clear();
     },
     getDiagnostics() {
       const diagnostics =
@@ -839,8 +969,12 @@ export function createWeatherRendering({
             : globe.getDiagnostics();
       // A host switch restages the retained frame; keep reporting its time.
       return restaging && !hidden && diagnostics.time === null
-        ? { ...diagnostics, time: restaging.time }
-        : diagnostics;
+        ? {
+            ...diagnostics,
+            time: restaging.time,
+            historyCache: historyCache.getDiagnostics(),
+          }
+        : { ...diagnostics, historyCache: historyCache.getDiagnostics() };
     },
   };
 }

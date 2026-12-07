@@ -39,6 +39,20 @@ const PRODUCTS = Object.freeze({
       'Longwave infrared cloud and land/sea temperature patterns, approximately 3 km; hourly updates with 2–3 hour source latency. Not a cloud-only mask.',
     image: Object.freeze({ width: 2048, height: 1024 }),
   }),
+  'clouds-eumetsat': Object.freeze({
+    service: 'eumetsat',
+    endpoint: 'https://view.eumetsat.int/geoserver/wms',
+    layer: 'mumi:worldcloudmap_ir108',
+    style: 'raster',
+    title: 'EUMETSAT global satellite infrared',
+    coverage: 'Global geostationary composite including India; polar gaps.',
+    description:
+      'Multimission infrared cloud and surface temperature patterns every 3 hours; trailing 72 hours of advertised observations. Not a cloud-only mask.',
+    source: 'EUMETSAT EUMETView',
+    attribution: 'EUMETSAT / global satellite partners',
+    historyMs: 72 * HOUR,
+    image: Object.freeze({ width: 2048, height: 1024 }),
+  }),
   'clouds-regional': Object.freeze({
     service: 'satellite',
     layer: 'goes_longwave_imagery',
@@ -63,7 +77,7 @@ function failure(code, status = 503) {
   return Object.assign(new Error(code), { code, status });
 }
 
-/** Canonicalize only explicit UTC observations; never expand time intervals. */
+/** Canonicalize only explicit UTC observations. */
 function observationTime(value) {
   if (
     typeof value !== 'string' ||
@@ -153,7 +167,32 @@ export function parseWeatherCapabilities(xml, product, nowMs = Date.now()) {
   const raw = dimensions[0][2].trim().split(',');
   if (!raw.length || raw.length > 512)
     throw failure('invalid_weather_metadata');
-  const times = raw.map((value) => observationTime(value.trim()));
+  let times;
+  if (product === 'clouds-eumetsat') {
+    // This product advertises a regular three-hour archive, not a list.
+    // Expand only its trailing 72 hours, never the entire multi-year range.
+    const [start, end, period, extra] =
+      raw.length === 1 ? raw[0].split('/') : [];
+    const first = observationTime(start);
+    const last = observationTime(end);
+    if (
+      !first ||
+      !last ||
+      period !== 'PT3H' ||
+      extra !== undefined ||
+      first > last ||
+      (Date.parse(last) - Date.parse(first)) % (3 * HOUR) !== 0
+    )
+      throw failure('invalid_weather_metadata');
+    if (nowMs - Date.parse(last) > 24 * HOUR)
+      throw failure('weather_observations_expired');
+    const from = Math.max(Date.parse(first), Date.parse(last) - spec.historyMs);
+    times = [];
+    for (let at = from; at <= Date.parse(last); at += 3 * HOUR)
+      times.push(new Date(at).toISOString());
+  } else {
+    times = raw.map((value) => observationTime(value.trim()));
+  }
   if (times.some((value) => !value || Date.parse(value) > nowMs + 5 * 60_000))
     throw failure('invalid_weather_metadata');
   const defaultTime = observationTime(
@@ -161,6 +200,8 @@ export function parseWeatherCapabilities(xml, product, nowMs = Date.now()) {
   );
   if (!defaultTime || !times.includes(defaultTime))
     throw failure('invalid_weather_metadata');
+  if (product === 'clouds-eumetsat')
+    return { bounds, times, allowedTimes: times };
   const recent = [...new Set(times)]
     .filter((value) => nowMs - Date.parse(value) <= 24 * HOUR)
     .sort()
@@ -348,7 +389,7 @@ export function weatherProxy({
       )
         throw failure('weather_upstream_unavailable');
       attempts.set(product, now());
-      const url = `${BASE}${spec.service}/ows?service=WMS&version=1.3.0&request=GetCapabilities`;
+      const url = `${spec.endpoint ?? `${BASE}${spec.service}/ows`}?service=WMS&version=1.3.0&request=GetCapabilities`;
       const xml = await shared(
         `metadata:${spec.service}`,
         (activeSignal) => upstream(url, activeSignal),
@@ -388,8 +429,16 @@ export function weatherProxy({
       title: spec.title,
       coverage: spec.coverage,
       description: spec.description,
-      source: 'NOAA nowCOAST',
+      source: spec.source ?? 'NOAA nowCOAST',
       attribution: spec.attribution ?? 'NOAA/NWS/NESDIS nowCOAST',
+      ...(spec.source
+        ? {
+            display: {
+              source: spec.source,
+              credit: spec.attribution,
+            },
+          }
+        : {}),
       bounds: value?.bounds ?? null,
       times: value?.times ?? [],
       latest: time,
@@ -496,7 +545,10 @@ export function weatherProxy({
       controller.signal.throwIfAborted();
       if (
         !value.allowedTimes.includes(time) ||
-        now() - Date.parse(time) > 24 * HOUR
+        (PRODUCTS[product].historyMs
+          ? Date.parse(value.times.at(-1)) - Date.parse(time) >
+            PRODUCTS[product].historyMs
+          : now() - Date.parse(time) > 24 * HOUR)
       )
         throw failure('unknown_weather_time', 400);
       if (
@@ -543,7 +595,9 @@ export function weatherProxy({
         if (now() - (tileFailures.get(key) ?? -Infinity) < 30_000)
           throw failure('weather_upstream_unavailable');
         const spec = PRODUCTS[product];
-        const upstreamUrl = new URL(`${BASE}${spec.service}/ows`);
+        const upstreamUrl = new URL(
+          spec.endpoint ?? `${BASE}${spec.service}/ows`,
+        );
         upstreamUrl.search = new URLSearchParams({
           service: 'WMS',
           version: '1.1.1',

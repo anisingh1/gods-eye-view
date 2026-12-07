@@ -16,6 +16,25 @@
  */
 
 /**
+ * Bound a base source's work without queuing stale tiles or changing Cesium's
+ * global scheduler. Availability retries reuse their existing request slot.
+ */
+export function limitTileRequests() {
+  const active = new Set();
+  return ({ request }, issue) => {
+    const key = request ?? {};
+    if (active.has(key)) return issue();
+    // Keep room for visible imagery when the lowest-priority look-ahead runs.
+    const limit = request?.priority === Number.MAX_VALUE ? 4 : 8;
+    if (active.size >= limit) return undefined;
+    const result = issue();
+    if (!result) return result;
+    active.add(key);
+    return Promise.resolve(result).finally(() => active.delete(key));
+  };
+}
+
+/**
  * @typedef {object} TileRequest
  * @property {number} x
  * @property {number} y
