@@ -16,6 +16,7 @@ const LIVE_EDGE_MAX_MS = 2 * 60_000;
 /** World ms per real ms. */
 const PLAYBACK_RATE = 7_200;
 const EUMETSAT_PLAYBACK_RATE = 21_600;
+const AIR_QUALITY_PLAYBACK_RATE = PLAYBACK_RATE * 3;
 
 /**
  * The world clock as the timeline shows it: `{live, playing, stepping,
@@ -30,11 +31,15 @@ const EUMETSAT_PLAYBACK_RATE = 21_600;
  */
 export const useWorldTimeStore = defineStore('gev-world-time', () => {
   let satelliteProduct = null;
+  let airQualityEnabled = false;
   const playbackRate = () =>
     worldClock.playbackRate(
-      satelliteProduct === 'clouds-eumetsat'
-        ? EUMETSAT_PLAYBACK_RATE
-        : PLAYBACK_RATE,
+      Math.max(
+        satelliteProduct === 'clouds-eumetsat'
+          ? EUMETSAT_PLAYBACK_RATE
+          : PLAYBACK_RATE,
+        airQualityEnabled ? AIR_QUALITY_PLAYBACK_RATE : PLAYBACK_RATE,
+      ),
     );
   const preparing = shallowRef(false);
   const playbackError = shallowRef(null);
@@ -75,15 +80,14 @@ export const useWorldTimeStore = defineStore('gev-world-time', () => {
       Math.max(LIVE_EDGE_MS, Math.min(LIVE_EDGE_MAX_MS, length * LIVE_EDGE))
     );
   };
-  // Whether the track ends at now (and moves on with it), not past it.
+  // Whether coverage ends in the past or at now, rather than in the future.
   const endsAtNow = (covered) =>
     covered.end - worldClock.wallNow() <= LIVE_EDGE_MS;
   // Play, or a cursor left beyond shrinking coverage, stops at the endpoint:
   // historical coverage goes live; future coverage holds there.
   let stopping = false;
   const stopAtEnd = (state) => {
-    if (stopping || state.live || !state.supported)
-      return false;
+    if (stopping || state.live || !state.supported) return false;
     const covered = reach();
     if (
       !covered ||
@@ -154,8 +158,14 @@ export const useWorldTimeStore = defineStore('gev-world-time', () => {
       const state = worldClock.getState();
       if (state.playing && !state.stepping) worldClock.setRate(playbackRate());
     },
+    setAirQualityEnabled(enabled) {
+      if (airQualityEnabled === enabled) return;
+      airQualityEnabled = enabled;
+      const state = worldClock.getState();
+      if (state.playing && !state.stepping) worldClock.setRate(playbackRate());
+    },
     /**
-     * Play runs at six world hours per second for EUMETSAT, otherwise two,
+     * Play runs at six world hours per second for Air Quality or EUMETSAT, otherwise two,
      * from where the
      * clock is, or from the start when it is paused
      * at the track's end, including Live when the track ends at now. It

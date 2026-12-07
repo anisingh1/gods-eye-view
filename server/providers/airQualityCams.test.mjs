@@ -8,8 +8,25 @@ import { createCamsField } from './airQualityCams.js';
 import { camsGribFixture } from './airQualityCamsFixtures.mjs';
 
 const RUN = '2026-12-06T00:00:00.000Z';
+const CONSTRAINTS =
+  'https://object-store.os-api.ecmwf.int/cams-constraints.json';
 const json = (value, status = 200) =>
   new Response(JSON.stringify(value), { status });
+const catalogue = (run) => ({
+  extent: { temporal: { interval: [[null, run]] } },
+  links: [{ rel: 'constraints', href: CONSTRAINTS }],
+});
+const availability = (run) => [
+  {
+    date: [
+      `${new Date(Date.parse(run) - 86400_000).toISOString().slice(0, 10)}/${run.slice(0, 10)}`,
+    ],
+    time: [run.slice(11, 16)],
+    type: ['forecast'],
+    variable: ['particulate_matter_2.5um', 'particulate_matter_10um'],
+    leadtime_hour: Array.from({ length: 9 }, (_, i) => String(i * 3)),
+  },
+];
 async function waitFor(read, predicate) {
   for (let attempt = 0; attempt < 200; attempt++) {
     const value = await read();
@@ -29,7 +46,11 @@ async function harness(t, options = {}) {
     assert.equal(options.redirect, 'error');
     if (url.includes('/catalogue/')) {
       assert.equal(options.headers?.['PRIVATE-TOKEN'], undefined);
-      return json({ extent: { temporal: { interval: [[null, run]] } } });
+      return json(catalogue(run));
+    }
+    if (url === CONSTRAINTS) {
+      assert.equal(options.headers?.['PRIVATE-TOKEN'], undefined);
+      return json(availability(run));
     }
     if (url.includes('/execution')) {
       assert.equal(options.headers['PRIVATE-TOKEN'], 'test-token');
@@ -53,7 +74,7 @@ async function harness(t, options = {}) {
         inputs.date,
         `${new Date(Date.parse(run) - 86400_000).toISOString().slice(0, 10)}/${run.slice(0, 10)}`,
       );
-      assert.deepEqual(inputs.time, ['00:00']);
+      assert.deepEqual(inputs.time, [run.slice(11, 16)]);
       return json({ jobID: 'fixture-job', status: 'accepted' }, 201);
     }
     if (url.endsWith('/results'))
@@ -143,6 +164,91 @@ test('native acquisition queues without holding manifest requests, publishes com
     !(await readFile(path.join(h.root, 'job.json'), 'utf8')).includes(
       'test-token',
     ),
+  );
+});
+
+test('published availability selects a current run when the catalogue extent is a day behind', async (t) => {
+  const h = await harness(t);
+  const source = h.create({
+    fetchImpl: (url, options) =>
+      url.includes('/catalogue/')
+        ? Promise.resolve(json(catalogue('2026-12-05T00:00:00.000Z')))
+        : h.fetchImpl(url, options),
+  });
+  await source.getDirectory();
+  const ready = await waitFor(
+    () => source.getDirectory(),
+    (state) => Boolean(state.directory) || state.issue === 'unavailable',
+  );
+  assert.ok(
+    ready.directory,
+    'uses advertised forecasts instead of rejecting an expired catalogue date',
+  );
+  const manifest = JSON.parse(
+    await readFile(path.join(ready.directory, 'manifest.json'), 'utf8'),
+  );
+  assert.equal(manifest.run, RUN);
+  assert.equal(
+    h.requests.filter(([url]) => url.includes('/execution')).length,
+    1,
+  );
+});
+
+for (const hour of ['00', '12']) {
+  test(`availability date ranges select the latest published ${hour} UTC cycle without using future cycles`, async (t) => {
+    const h = await harness(t);
+    const run = RUN.replace('T00:', `T${hour}:`);
+    h.setRun(run);
+    const source = h.create({
+      fetchImpl: (url, options) =>
+        url === CONSTRAINTS
+          ? Promise.resolve(
+              json(
+                availability(run).map((entry) => ({
+                  ...entry,
+                  time: ['00:00', '12:00'],
+                })),
+              ),
+            )
+          : h.fetchImpl(url, options),
+    });
+    await source.getDirectory();
+    const ready = await waitFor(
+      () => source.getDirectory(),
+      (state) => Boolean(state.directory) || state.issue === 'unavailable',
+    );
+    assert.ok(ready.directory);
+    const manifest = JSON.parse(
+      await readFile(path.join(ready.directory, 'manifest.json'), 'utf8'),
+    );
+    assert.equal(manifest.run, run);
+  });
+}
+
+test('unpublished cycles and missing preceding-day PM history do not submit retrieval jobs', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const h = await harness(t);
+  for (const date of ['2026-12-07', '2026-12-06']) {
+    const source = h.create({
+      fetchImpl: (url, options) =>
+        url === CONSTRAINTS
+          ? Promise.resolve(
+              json(
+                availability(RUN).map((entry) => ({ ...entry, date: [date] })),
+              ),
+            )
+          : h.fetchImpl(url, options),
+    });
+    await source.getDirectory();
+    await waitFor(
+      () => source.getDirectory(),
+      (state) => state.issue === 'unavailable',
+    );
+    await source.close();
+  }
+  assert.equal(
+    h.requests.filter(([url]) => url.includes('/execution')).length,
+    0,
   );
 });
 
@@ -259,9 +365,9 @@ test('missing tokens cause no network requests; rejected tokens, dataset access 
     [403, 'terms_required'],
   ]) {
     const source = h.create({
-      fetchImpl: async (url) =>
-        url.includes('/catalogue/')
-          ? json({ extent: { temporal: { interval: [[null, RUN]] } } })
+      fetchImpl: async (url, options) =>
+        url.includes('/catalogue/') || url === CONSTRAINTS
+          ? h.fetchImpl(url, options)
           : json(
               {
                 detail:
@@ -281,9 +387,9 @@ test('missing tokens cause no network requests; rejected tokens, dataset access 
   }
   let downloaded = false;
   const unsafe = h.create({
-    fetchImpl: async (url) => {
-      if (url.includes('/catalogue/'))
-        return json({ extent: { temporal: { interval: [[null, RUN]] } } });
+    fetchImpl: async (url, options) => {
+      if (url.includes('/catalogue/') || url === CONSTRAINTS)
+        return h.fetchImpl(url, options);
       if (url.includes('/execution')) return json({ jobID: 'unsafe-job' });
       if (url.endsWith('/results'))
         return json({

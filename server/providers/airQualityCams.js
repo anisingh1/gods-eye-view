@@ -27,6 +27,98 @@ const FOLDER = /^cams-run-[a-f0-9-]{36}$/;
 const failure = (code) =>
   Object.assign(new Error(`CAMS forecast: ${code}`), { code });
 
+function assetUrl(href, base) {
+  let url;
+  try {
+    if (typeof href !== 'string' || !href) throw failure('invalid_asset');
+    url = new URL(href, base);
+  } catch {
+    throw failure('invalid_asset');
+  }
+  if (
+    url.protocol !== 'https:' ||
+    !(
+      url.hostname.endsWith('.ecmwf.int') || url.origin === new URL(API).origin
+    ) ||
+    url.username ||
+    url.password ||
+    (url.port && url.port !== '443')
+  )
+    throw failure('invalid_asset');
+  return url.href;
+}
+
+function availableRun(constraints, nowMs) {
+  if (!Array.isArray(constraints) || constraints.length > 1024)
+    throw failure('invalid_availability');
+  const dayMs = 24 * HOUR;
+  const dayOf = (value) => {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+      return NaN;
+    const at = Date.parse(`${value}T00:00:00Z`);
+    return Number.isFinite(at) &&
+      new Date(at).toISOString().slice(0, 10) === value
+      ? at
+      : NaN;
+  };
+  const ranges = [];
+  for (const entry of constraints) {
+    if (
+      !['date', 'time', 'type', 'variable', 'leadtime_hour'].every((key) =>
+        Array.isArray(entry?.[key]),
+      ) ||
+      !entry.type.includes('forecast') ||
+      !['particulate_matter_2.5um', 'particulate_matter_10um'].every((id) =>
+        entry.variable.includes(id),
+      ) ||
+      !CAMS_STEPS.every((hour) => entry.leadtime_hour.includes(String(hour)))
+    )
+      continue;
+    const hours = entry.time
+      .filter((time) => time === '00:00' || time === '12:00')
+      .map((time) => Number(time.slice(0, 2)));
+    for (const interval of entry.date) {
+      if (typeof interval !== 'string') continue;
+      const [first, last = first, extra] = interval.split('/');
+      const start = dayOf(first),
+        end = dayOf(last);
+      if (
+        Number.isFinite(start) &&
+        Number.isFinite(end) &&
+        start <= end &&
+        extra === undefined
+      )
+        ranges.push({ start, end, hours });
+    }
+  }
+  const covers = (at) => {
+    const day = Math.floor(at / dayMs) * dayMs;
+    const hour = (at - day) / HOUR;
+    return ranges.some(
+      (range) =>
+        day >= range.start && day <= range.end && range.hours.includes(hour),
+    );
+  };
+  let latest = -Infinity;
+  for (const { start, end, hours } of ranges) {
+    const day = Math.min(end, Math.floor(nowMs / dayMs) * dayMs);
+    for (const date of [day, day - dayMs])
+      for (const hour of hours) {
+        const at = date + hour * HOUR;
+        if (
+          date >= start &&
+          at <= nowMs &&
+          nowMs - at < dayMs &&
+          at > latest &&
+          covers(at - dayMs)
+        )
+          latest = at;
+      }
+  }
+  if (!Number.isFinite(latest)) throw failure('outdated_run');
+  return new Date(latest).toISOString();
+}
+
 export function bakeCamsInWorker(bytes, run, signal) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(
@@ -192,26 +284,10 @@ export function createCamsField({
     }
     const result = await jobRequest(saved.jobID, '/results');
     const href = result.asset?.href ?? result.asset?.value?.href;
-    let url;
-    try {
-      url = new URL(href, `${endpoint}/results`);
-    } catch {
-      throw failure('invalid_asset');
-    }
-    if (
-      url.protocol !== 'https:' ||
-      !(
-        url.hostname.endsWith('.ecmwf.int') ||
-        url.origin === new URL(API).origin
-      ) ||
-      url.username ||
-      url.password ||
-      (url.port && url.port !== '443')
-    )
-      throw failure('invalid_asset');
+    const url = assetUrl(href, `${endpoint}/results`);
     // The personal token never follows the download to its object store.
     const active = AbortSignal.any([signal, AbortSignal.timeout(120_000)]);
-    const response = await fetchImpl(url.href, {
+    const response = await fetchImpl(url, {
       signal: active,
       redirect: 'error',
     });
@@ -235,16 +311,12 @@ export function createCamsField({
       ]);
       await mkdir(root, { recursive: true });
       const metadata = await request(CATALOG, signal);
-      const end = metadata.extent?.temporal?.interval?.at(-1)?.[1];
-      const at = Date.parse(end);
-      if (
-        !Number.isFinite(at) ||
-        at > now() ||
-        now() - at >= 24 * HOUR ||
-        ![0, 12].includes(new Date(at).getUTCHours())
-      )
-        throw failure('outdated_run');
-      const run = new Date(at).toISOString();
+      const constraintsUrl = assetUrl(
+        metadata.links?.find((link) => link.rel === 'constraints')?.href,
+        CATALOG,
+      );
+      // The collection extent can lag its published forecast cycles.
+      const run = availableRun(await request(constraintsUrl, signal), now());
       if (ready?.run === run) return;
       const bytes = await retrieve(run, key, signal);
       const result = await bake(bytes, run, signal);

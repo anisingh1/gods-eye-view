@@ -600,6 +600,68 @@ test('EUMETSAT plays and resumes at six hours per second, with immediate source-
   assert.equal(worldClock.getRate(), 7_200, 'disabled satellite returns to the normal speed');
 });
 
+test('Air Quality plays and resumes at three times normal speed, with enable/disable updates', async (t) => {
+  const bar = mount(t);
+  const store = useWorldTimeStore();
+  const now = Date.now();
+  const start = now - 24 * 3_600_000;
+  const release = worldClock.hold('air-quality');
+  const unregister = worldClock.register({
+    id: 'air-quality',
+    coverage: () => ({ start, end: now + 24 * 3_600_000 }),
+  });
+  t.after(() => {
+    unregister();
+    release();
+  });
+  let monotonic = 0;
+  t.mock.method(globalThis.performance, 'now', () => monotonic);
+  store.setAirQualityEnabled(true);
+  worldClock.seek(start);
+  await nextTick();
+  const play = bar().querySelector('.world-timeline-play');
+  play.click();
+  assert.equal(worldClock.getRate(), 21_600);
+  monotonic += 1_000;
+  assert.equal(
+    worldClock.now(),
+    start + 21_600_000,
+    'six world hours per real second',
+  );
+  play.click();
+  const paused = worldClock.now();
+  worldClock.setRate(60);
+  play.click();
+  assert.equal(
+    worldClock.getRate(),
+    21_600,
+    'resume restores the faster Air Quality rate',
+  );
+  monotonic += 1_000;
+  assert.equal(worldClock.now(), paused + 21_600_000);
+  store.setAirQualityEnabled(false);
+  assert.equal(
+    worldClock.getRate(),
+    7_200,
+    'disabling Air Quality restores the normal rate',
+  );
+  store.setAirQualityEnabled(true);
+  assert.equal(
+    worldClock.getRate(),
+    21_600,
+    'enabling during playback updates immediately',
+  );
+  store.setSatelliteProduct('clouds-eumetsat');
+  store.setAirQualityEnabled(false);
+  assert.equal(
+    worldClock.getRate(),
+    21_600,
+    'EUMETSAT retains its existing faster rate',
+  );
+  store.setSatelliteProduct(null);
+  assert.equal(worldClock.getRate(), 7_200);
+});
+
 test('seeking during EUMETSAT playback keeps playing at six hours per second; a paused seek stays paused', async (t) => {
   const bar = mount(t);
   const store = useWorldTimeStore();

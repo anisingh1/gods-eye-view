@@ -1242,9 +1242,11 @@ frames within 24 hours; actual source retention may be shorter. The alternative
 EUMETSAT source provides 25 advertised observations over 72 hours at three-hour
 spacing, holding each image between observations without interpolation.
 The timeline's Play requests two hours per
-real second (rate 7200), or six hours per second (rate 21600) while EUMETSAT
-Satellite clouds is enabled. Switching sources during continuous playback updates
-the rate immediately; disabling Satellite clouds restores the normal requested rate.
+real second (rate 7200), or six hours per second (rate 21600) while Air Quality
+or EUMETSAT Satellite clouds is enabled. Air Quality therefore plays at three
+times its former speed. Source changes during continuous playback update the
+rate immediately; the normal requested rate returns when neither faster source
+is enabled.
 Dense weather observations cap it to at least 500 ms per advertised frame.
 There is no speed dropdown. Prepared playback keeps decoding ahead; if a changed
 view or slow renderer still leaves a prior frame loading at the next observation,
@@ -1272,7 +1274,7 @@ covered time when invoked at Live or at the end. It runs at the world clock's
 rate and does nothing when every product the layer shows is suspended or when
 there is no covered time. The clock retains its rate while paused and live.
 A host may still set the world-clock rate through its API; the next timeline
-Play resets it to two hours per second, or six for enabled EUMETSAT clouds.
+Play resets it to two hours per second, or six for enabled Air Quality or EUMETSAT clouds.
 A weather layer built without a
 shared clock builds one of its own on the page's world clock when first
 enabled (`createWeatherClock({ shared: false })`) and keeps it for its
@@ -6035,8 +6037,11 @@ and CO views are not offered by the native PM source. The optional manifest
 `availableFields` array advertises supported views; older full-field manifests
 remain compatible.
 
-Native acquisition uses the verified latest catalogue run, requests steps
-0–24 every three hours, and shares one background job per refresh. Job IDs
+Native acquisition selects the latest published 00/12 UTC run from the catalogue's
+linked availability constraints, not its potentially delayed collection time
+extent. Both PM variables, every requested forecast step and the same-hour
+preceding-day run must be advertised; future cycles are never guessed. It requests
+steps 0–24 every three hours and shares one background job per refresh. Job IDs
 persist across server restarts without credentials; processing is bounded at
 eight hours, individual HTTP requests/downloads have deadlines and byte caps,
 and ecCodes decoding runs in a cancellable worker. Complete runs are published

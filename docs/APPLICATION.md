@@ -311,7 +311,7 @@ and has no time controls of its own: move time with the world clock's `seek`,
 `play`, `pause` and `goLive` (`weatherClock.world` is the one it follows).
 The bottom timeline has no Live button or speed selector: each press of Play that starts or
 resumes historical playback requests two world hours per real second (rate 7200),
-or six hours per real second (rate 21600) while EUMETSAT Satellite clouds is
+or six hours per real second (rate 21600) while Air Quality or EUMETSAT Satellite clouds is
 enabled. Dense weather observations cap that rate to at least 500 ms per
 advertised frame so decoding and rendering can keep ahead. Switching cloud
 sources during playback updates the rate immediately.
@@ -319,10 +319,13 @@ At the end (including Live on a track ending at now), Play restarts from the
 beginning; elsewhere it plays from the current cursor.
 Seeking on the timeline preserves playback: a running track continues from the
 selected time, while a paused track stays paused.
-While Satellite clouds is enabled, the track ends at the latest available
-covered observation rather than extending through source latency to wall time.
-Live pins the seeker to that endpoint; scrubbing or playing to the historical
-endpoint returns to Live automatically.
+For every historical layer, the track ends at the latest available covered time
+rather than extending through source latency to wall time. Multiple enabled
+sources share their combined coverage; forecast and orbital ranges may still
+extend into the future. Live pins the seeker to the endpoint for historical
+coverage; scrubbing or playing to that endpoint returns to Live automatically.
+New observations advance the endpoint. Removing a newer source contracts it to
+the remaining coverage and returns an out-of-range historical cursor to Live.
 Weather history is limited to exact observation times advertised by the source,
 not a guaranteed number of days. The current NOAA proxy additionally bounds
 observations to 24 hours and advertises at most 13 frames; extending those limits

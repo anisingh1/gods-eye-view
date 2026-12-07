@@ -128,12 +128,17 @@ export class LayerBindings {
     this._mapLegendLocaleUnsubscribe?.();
     this._mapLegendLocaleUnsubscribe = null;
     controls._contextControls.connect(this._dataManager);
-    const syncPlaybackSource = () =>
-      useWorldTimeStore(applicationPinia()).setSatelliteProduct(
+    const syncPlaybackSource = () => {
+      const timeline = useWorldTimeStore(applicationPinia());
+      timeline.setSatelliteProduct(
         this._dataManager?.isEnabled?.('weather-satellite')
           ? this._dataManager.getLayerParams('weather-satellite')?.product
           : null,
       );
+      timeline.setAirQualityEnabled(
+        Boolean(this._dataManager?.isEnabled?.('air-quality')),
+      );
+    };
     const legendsByLayer = new Map();
     const syncMapLegends = (layerId) => {
       const rows = this._dataManager?.getAll?.() || [];
@@ -226,6 +231,7 @@ export class LayerBindings {
     this._directionsShellModule = null;
     this._dataManager = null;
     useWorldTimeStore(applicationPinia()).setSatelliteProduct(null);
+    useWorldTimeStore(applicationPinia()).setAirQualityEnabled(false);
     useMapLegendsStore(applicationPinia()).publish(null);
     this._connectWeatherCamera();
   }
