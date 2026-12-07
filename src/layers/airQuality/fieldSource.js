@@ -102,7 +102,7 @@ export function createLocalAirQualityFieldSource({
         { signal, timeoutMs },
       );
     },
-    /** Every grid of `step`: global, and Europe where the manifest has it. */
+    /** Every global grid of `step`. */
     async getStep(step, { signal, run } = {}) {
       if (!manifest || (run && run !== manifest.run))
         await source.getManifest({ signal });
@@ -114,12 +114,8 @@ export function createLocalAirQualityFieldSource({
         );
       if (!held.global.steps.includes(step))
         throw new Error('Air-quality field has no such step');
-      const inset = held.europe?.steps.includes(step) ? held.europe : null;
       const stepBytes =
-        FIELD_IDS.length *
-        2 *
-        (held.global.width * held.global.height +
-          (inset ? inset.width * inset.height : 0));
+        FIELD_IDS.length * 2 * (held.global.width * held.global.height);
       const folder = String(step).padStart(3, '0');
       const query = `run=${encodeURIComponent(held.run)}`;
       return requestWithDeadline(
@@ -146,11 +142,7 @@ export function createLocalAirQualityFieldSource({
             return Object.fromEntries(grids);
           };
           try {
-            const [global, europe] = await Promise.all([
-              region('global', held.global),
-              inset ? region('europe', inset) : null,
-            ]);
-            return { global, ...(europe ? { europe } : {}) };
+            return { global: await region('global', held.global) };
           } catch (error) {
             if (error?.status !== 409) throw error;
             if (manifest === held) manifest = null;

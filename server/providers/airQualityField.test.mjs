@@ -100,6 +100,7 @@ test('without AIR_QUALITY_FIELD_DIR the field route says it is not configured', 
 
 test('a configured folder is served: its manifest and its grids, nothing else', async () => {
   const request = harness(FIXTURE);
+  assert.equal((await request('/grid/europe/024/aqi.u16')).status, 404);
   const manifest = await request('/manifest');
   assert.equal(manifest.status, 200);
   assert.equal(manifest.head['Cache-Control'], 'no-store');
@@ -108,19 +109,19 @@ test('a configured folder is served: its manifest and its grids, nothing else', 
     JSON.parse(readFileSync(`${FIXTURE}manifest.json`, 'utf8')),
   );
   assert.equal(
-    (await request('/grid/europe/024/aqi.u16?run=other')).status,
+    (await request('/grid/global/024/aqi.u16?run=other')).status,
     409,
   );
   const grid = await request(
-    `/grid/europe/024/aqi.u16?run=${encodeURIComponent(json(manifest).run)}`,
+    `/grid/global/024/aqi.u16?run=${encodeURIComponent(json(manifest).run)}`,
   );
   assert.equal(grid.status, 200);
   assert.equal(grid.head['Content-Type'], 'application/octet-stream');
   assert.ok(
-    Buffer.from(grid.body).equals(readFileSync(`${FIXTURE}europe/024/aqi.u16`)),
+    Buffer.from(grid.body).equals(readFileSync(`${FIXTURE}global/024/aqi.u16`)),
   );
   assert.match(grid.head.ETag, /^"[^"]+"$/);
-  const again = await request('/grid/europe/024/aqi.u16', {
+  const again = await request('/grid/global/024/aqi.u16', {
     headers: { 'if-none-match': grid.head.ETag },
   });
   assert.equal(again.status, 304);

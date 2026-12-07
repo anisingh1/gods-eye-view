@@ -2,7 +2,7 @@ import { defineStore } from 'pinia';
 import { onScopeDispose, shallowRef } from 'vue';
 import { worldClock } from '../../time/worldClock.js';
 
-/** How often a shown timeline moves its readout and its end on with now. */
+/** How often a shown timeline refreshes its coverage and live readout. */
 const LIVE_TICK_MS = 1000;
 /** A scrub this close to now, as a share of the track, is a scrub to live. */
 const LIVE_EDGE = 0.005;
@@ -21,12 +21,12 @@ const EUMETSAT_PLAYBACK_RATE = 21_600;
  * The world clock as the timeline shows it: `{live, playing, stepping,
  * buffering, timeMs, supported, span}`, where `supported` says a layer that moves with the clock
  * has time to show and `span` is the stretch the timeline runs over: the
- * time those layers cover, reaching to now and to the world time, with their
+ * time those layers cover, ending at their newest available time, with their
  * marks (`marks`, their times; `markDetails`, each `{time, label?, id?,
  * kind?}`, as the world clock's coverage gives them). It follows the page's world clock, which tells it of every move, and
  * of the time a few times a second while it plays on its own. While a
- * timeline shows, it reads the clock each second itself, so live and the
- * track's end keep up with now.
+ * timeline shows, it reads the clock each second itself, so live follows the
+ * newest available data without extending through source delivery delays.
  */
 export const useWorldTimeStore = defineStore('gev-world-time', () => {
   let satelliteProduct = null;
@@ -44,15 +44,13 @@ export const useWorldTimeStore = defineStore('gev-world-time', () => {
     preparation = null;
     preparing.value = false;
   };
-  // Cloud history ends at the newest available observation, not the wall clock.
-  const cloudTimeline = () => worldClock.follows('weather-satellite');
   const reach = () => {
     const coverage = worldClock.coverage();
     if (!coverage) return null;
     const now = worldClock.wallNow();
     return {
       start: Math.min(coverage.start, now),
-      end: cloudTimeline() ? coverage.end : Math.max(coverage.end, now),
+      end: coverage.end,
       marks: coverage.marks,
       markDetails: coverage.markDetails,
     };
@@ -63,17 +61,14 @@ export const useWorldTimeStore = defineStore('gev-world-time', () => {
     if (!covered) return null;
     return Object.freeze({
       start: Math.min(covered.start, state.timeMs),
-      end:
-        cloudTimeline() && state.live
-          ? covered.end
-          : Math.max(covered.end, state.timeMs),
+      end: covered.end,
       marks: covered.marks,
       markDetails: covered.markDetails,
     });
   };
   const nearNow = (ms, length) => {
     const covered = reach();
-    if (cloudTimeline() && covered && endsAtNow(covered))
+    if (covered && covered.end < worldClock.wallNow() - LIVE_EDGE_MS)
       return ms >= covered.end;
     return (
       Math.abs(ms - worldClock.wallNow()) <=
@@ -83,14 +78,19 @@ export const useWorldTimeStore = defineStore('gev-world-time', () => {
   // Whether the track ends at now (and moves on with it), not past it.
   const endsAtNow = (covered) =>
     covered.end - worldClock.wallNow() <= LIVE_EDGE_MS;
-  // Play stops at the end of the track: at now it goes live, past now (a
-  // satellite's future) it holds there.
+  // Play, or a cursor left beyond shrinking coverage, stops at the endpoint:
+  // historical coverage goes live; future coverage holds there.
   let stopping = false;
   const stopAtEnd = (state) => {
-    if (stopping || !state.playing || state.live || !state.supported)
+    if (stopping || state.live || !state.supported)
       return false;
     const covered = reach();
-    if (!covered || state.timeMs < covered.end) return false;
+    if (
+      !covered ||
+      state.timeMs < covered.end ||
+      (!state.playing && state.timeMs === covered.end)
+    )
+      return false;
     stopping = true;
     try {
       if (endsAtNow(covered)) worldClock.goLive();
@@ -112,10 +112,7 @@ export const useWorldTimeStore = defineStore('gev-world-time', () => {
       playing: state.playing,
       stepping: state.stepping,
       buffering: state.buffering,
-      timeMs:
-        cloudTimeline() && state.live && span && endsAtNow(span)
-          ? span.end
-          : state.timeMs,
+      timeMs: span ? Math.min(state.timeMs, span.end) : state.timeMs,
       supported: state.supported,
       span,
     });
@@ -206,19 +203,20 @@ export const useWorldTimeStore = defineStore('gev-world-time', () => {
       worldClock.goLive();
     },
     /**
-     * Scrub to `ms`, preserving play or pause; at now, return to live.
-     * How near now counts as now goes by `length`, the stretch the track
-     * shows, all of the span unless it is zoomed.
+     * Scrub to `ms`, preserving play or pause; at the latest observation,
+     * return to live. For coverage reaching now, how near now counts as now
+     * goes by `length`, the stretch the track shows.
      */
     scrub(ms, length) {
       cancelPreparation();
       const span = time.value.span;
       length ??= span ? span.end - span.start : 0;
-      if (nearNow(ms, length)) {
+      const target = span ? Math.min(ms, span.end) : ms;
+      if (nearNow(target, length)) {
         worldClock.goLive();
         return;
       }
-      worldClock.seek(ms);
+      worldClock.seek(target);
     },
   };
 });

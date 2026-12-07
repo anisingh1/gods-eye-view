@@ -1,6 +1,6 @@
 // Air-quality model field from a local folder (/api/air-quality/field/*), a
 // development and self-hosting option. With AIR_QUALITY_FIELD_DIR naming a
-// folder of baked grids (manifest.json, then <region>/<step>/<id>.u16, as
+// folder of baked global grids (manifest.json, then global/<step>/<id>.u16, as
 // src/layers/airQuality/field.js describes them), the layer draws that field
 // and puts its forecast on the timeline. Unset (the default), the manifest
 // route uses an injected native CAMS source, or answers "not configured".
@@ -15,8 +15,7 @@ import { open, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 const ROUTE = '/api/air-quality/field';
-const GRID =
-  /^\/grid\/(global|europe)\/(\d{3})\/(pm25|pm10|o3|no2|so2|co|aqi)\.u16$/;
+const GRID = /^\/grid\/(global)\/(\d{3})\/(pm25|pm10|o3|no2|so2|co|aqi)\.u16$/;
 const MAX_MANIFEST_BYTES = 256 * 1024;
 const MAX_GRID_BYTES = 64 * 1024 * 1024;
 const NOT_CONFIGURED = Object.freeze({
@@ -81,7 +80,7 @@ async function readManifest(root) {
 
 /**
  * The local field routes: `GET manifest` (the folder's manifest.json, or an
- * `unavailable` answer) and `GET grid/<region>/<step>/<id>.u16` (one grid's
+ * `unavailable` answer) and `GET grid/global/<step>/<id>.u16` (one grid's
  * bytes). Every other path under the route is not found.
  * @param {{dir?: () => string | undefined, cams?: {getDirectory: () => Promise<{directory?: string, issue?: string}>, close: () => void | Promise<void>} | null}} [options]
  */

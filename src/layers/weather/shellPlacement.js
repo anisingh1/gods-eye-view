@@ -16,19 +16,15 @@ export function globeImageryHost(viewer) {
 }
 
 /**
- * Metres above the ellipsoid. Lower shells draw first, so lightning draws
- * last; an air-quality model field (its Europe inset over it) draws under
- * wind.
+ * Metres above the ellipsoid. Lower shells draw first; precipitation draws
+ * over clouds, wind and the air-quality model field.
  */
 export const WEATHER_SHELL_HEIGHTS = Object.freeze({
   'air-quality': 4_700,
-  'air-quality-inset': 4_850,
   wind: 5_000,
   clouds: 5_500,
   'clouds-eumetsat': 5_500,
-  'clouds-regional': 5_800,
   radar: 6_200,
-  lightning: 6_600,
 });
 // From far away Google's coarse 3D tiles rise tens of kilometres above the
 // ground and hide the shells, so the shells rise with the camera: 4 m per

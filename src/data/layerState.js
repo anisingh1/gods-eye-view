@@ -291,12 +291,6 @@ const OPTION_GROUPS = Object.freeze({
     booleanOption('lines', 'l', false),
     booleanOption('dots', 'd', true),
   ]),
-  'weather-lightning': Object.freeze([
-    enumOption('opacity', 'o', 'strong', ['strong'], {
-      light: 'l',
-      strong: 's',
-    }),
-  ]),
   'weather-radar': Object.freeze([
     enumOption('opacity', 'o', 'strong', ['light', 'strong'], {
       light: 'l',
@@ -508,11 +502,6 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
 
   Object.freeze({ id: 'earthquakes', token: 'e', disposition: 'enabled-only' }),
   Object.freeze({
-    id: 'fire-perimeters',
-    token: '2',
-    disposition: 'enabled-only',
-  }),
-  Object.freeze({
     id: 'gnss-integrity',
     token: '3',
     disposition: 'enabled-only',
@@ -575,12 +564,6 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     id: 'weather-cyclones',
     token: 'y',
     disposition: 'enabled-only',
-  }),
-  Object.freeze({
-    id: 'weather-lightning',
-    token: 'l',
-    disposition: 'enabled+options',
-    optionOwner: 'weather-lightning',
   }),
   Object.freeze({
     id: 'weather-radar',

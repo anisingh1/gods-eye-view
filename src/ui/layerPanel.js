@@ -58,7 +58,6 @@ const PANEL_GROUPS = [
     ids: [
       'earthquakes',
       'local-firms',
-      'fire-perimeters',
       'gnss-integrity',
       's2-ghostmaps',
       'shipwrecks',
@@ -209,7 +208,6 @@ const WEATHER_PANEL_IDS = Object.freeze([
   'wind',
   'weather-radar',
   'weather-satellite',
-  'weather-lightning',
   'weather-cyclones',
   'air-quality',
 ]);

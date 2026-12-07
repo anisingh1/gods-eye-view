@@ -15,17 +15,14 @@ test('reference factories retain compatibility without starting acquisition or s
   assert.deepEqual(Object.keys(first), [
     'earthquakes',
     'air-quality-field',
-    'fire-perimeters',
     'gnss-integrity',
   ]);
   assert.notEqual(first.earthquakes, second.earthquakes);
   assert.notEqual(first['air-quality-field'], second['air-quality-field']);
-  assert.notEqual(first['fire-perimeters'], second['fire-perimeters']);
   assert.notEqual(first['gnss-integrity'], second['gnss-integrity']);
   assert.equal(typeof first.earthquakes.getSnapshot, 'function');
   assert.equal(typeof first['air-quality-field'].getManifest, 'function');
   assert.equal(typeof first['air-quality-field'].getStep, 'function');
-  assert.equal(typeof first['fire-perimeters'].getSnapshot, 'function');
   assert.equal(typeof first['gnss-integrity'].getSnapshot, 'function');
   assert.equal(requests, 0);
 });

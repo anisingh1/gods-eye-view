@@ -42,7 +42,6 @@ import {
   fakeRenderer,
   fakeThumbnails,
 } from '../layers/recentImagery/testDoubles.mjs';
-import { firePerimeterSnapshot } from '../layers/perimeters/records.js';
 import { setLocale } from '../i18n/index.js';
 import { applicationI18n } from './i18n.js';
 
@@ -383,55 +382,6 @@ test('Nearby traffic card footer localizes the flow source and preserves provide
     cards.sourceOf({ layerId: 'other', source: 'simulated-keyless' }),
     'simulated-keyless',
   );
-});
-
-test('Nearby fire cards localize the last growth fact', async (t) => {
-  t.after(() => setLocale('en'));
-  setLocale('fr');
-  const growth = Date.UTC(2026, 6, 15);
-  const {
-    fires: [fire],
-  } = firePerimeterSnapshot(
-    [
-      {
-        stableId: 'fixture-fire',
-        name: 'Fixture Fire',
-        polygonTime: growth,
-        polygons: [
-          [
-            [
-              [-97.75, 30.26],
-              [-97.73, 30.26],
-              [-97.73, 30.28],
-              [-97.75, 30.26],
-            ],
-          ],
-        ],
-      },
-    ],
-    { now: growth + 60_000 },
-  );
-  const { anchor, ...record } = fire;
-  const { $, cards } = fixture(t, [
-    {
-      id: 'fire-perimeters',
-      name: 'Fire Perimeters',
-      enabled: true,
-      records: [{ ...record, ...anchor }],
-    },
-  ]);
-  cards.setView({ center: HERE, heightM: 40_000 });
-  await nextTick();
-  $('.nearby-lists [data-row-layer="fire-perimeters"]').click();
-  await nextTick();
-
-  const facts = $('.entity-card__facts');
-  assert.ok(facts);
-  const growthLabel = [...facts.querySelectorAll('dt')].find(
-    (part) => part.textContent === 'Dernière progression',
-  );
-  assert.ok(growthLabel);
-  assert.equal(growthLabel.nextElementSibling.textContent, '15 juil. 2026');
 });
 
 test('the radius sits above the counts it sets; a layer with nothing in range shows only its 0', async (t) => {

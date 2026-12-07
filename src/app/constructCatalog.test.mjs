@@ -36,7 +36,7 @@ test('catalogs construct distinct retained layers and weather clocks', async (t)
     signal: b.signal,
     surface: fixtureSurface(b.signal),
   });
-  assert.equal(first.layers.length, 24);
+  assert.equal(first.layers.length, 22);
   for (const id of [
     'flights',
     'military',
@@ -71,12 +71,13 @@ test('catalogs construct distinct retained layers and weather clocks', async (t)
     /Forecast · does not follow history/,
   );
   assert.equal(second.get('wind').getRowControls().summary.status, null);
-  for (const id of ['weather-radar', 'weather-satellite', 'weather-lightning'])
+  for (const id of ['weather-radar', 'weather-satellite'])
     assert.equal(
       first.get(id).getDiagnostics().clock.target,
       '2026-09-21T12:00:00.000Z',
     );
-  assert.ok(first.get('fire-perimeters'));
+  assert.equal(first.get('fire-perimeters'), undefined);
+  assert.equal(first.get('weather-lightning'), undefined);
   assert.ok(first.get('gnss-integrity'));
   assert.ok(first.get('s2-ghostmaps'));
   assert.equal(first.get('drone-airspace'), undefined);
@@ -171,7 +172,7 @@ test('Mapillary can be omitted or replaced without changing catalog membership',
     surface: fixtureSurface(lifetime.signal),
   };
   const catalog = createApplicationCatalog(options);
-  assert.equal(catalog.layers.length, 24);
+  assert.equal(catalog.layers.length, 22);
   assert.deepEqual(catalog.get('street-level').providerIds, []);
   assert.equal(
     catalogControlServices(catalog).streetLevelLayer,
@@ -295,50 +296,5 @@ test("a host's air-quality field source reaches the layer; standalone asks its o
   assert.throws(
     () => airQuality({ getManifest: async () => ({}) }),
     /Invalid catalog source: air-quality-field/,
-  );
-});
-
-test('perimeterOptions reach Fire Perimeters: inciweb false never asks InciWeb', async (t) => {
-  const lifetime = new AbortController();
-  const { signal } = lifetime;
-  const sources = fixtureSources([], []);
-  sources['fire-perimeters'] = {
-    getSnapshot: async () => ({
-      at: null,
-      fetchedAt: null,
-      stale: false,
-      revision: 'r',
-      note: null,
-      fires: [],
-      pieces: [],
-    }),
-  };
-  const requested = [];
-  t.mock.method(globalThis, 'fetch', async (url) => {
-    requested.push(String(url));
-    return Response.json([]);
-  });
-  const viewer = { scene: { pick: () => null } };
-  bindFakeDraw(viewer);
-  const input = fakeInput(viewer);
-  const layer = createApplicationCatalog({
-    sources,
-    signal,
-    surface: fixtureSurface(signal),
-    perimeterOptions: { inciweb: false, inputFor: () => input.input },
-  }).get('fire-perimeters');
-  t.after(() => {
-    layer.destroy();
-    input.destroy();
-    lifetime.abort();
-    worldClock.goLive();
-  });
-  layer.init(viewer);
-  layer.enable(viewer);
-  assert.equal(await layer.update(viewer), true);
-  await new Promise(setImmediate);
-  assert.deepEqual(
-    requested.filter((url) => url.includes('inciweb')),
-    [],
   );
 });

@@ -66,7 +66,6 @@ test('tool enums are generated from the manifest', () => {
     'wind',
     'weather-radar',
     'weather-satellite',
-    'weather-lightning',
     'weather-cyclones',
     'local-datacenters',
     'directions',
@@ -164,16 +163,12 @@ test('spoken aliases resolve to retained layers, keep retained legacy phrases an
     hurricanes: 'weather-cyclones',
     cyclones: 'weather-cyclones',
     'weather radar': 'weather-radar',
-    lightning: 'weather-lightning',
     'recent imagery': 'recent-imagery',
     'street level': 'street-level',
     mapillary: 'street-level',
     'street view': 'street-level',
     wind: 'wind',
     directions: 'directions',
-    'fire perimeters': 'fire-perimeters',
-    'wildfire perimeters': 'fire-perimeters',
-    'burn areas': 'fire-perimeters',
   };
   for (const [phrase, id] of Object.entries(added))
     assert.equal(aliases.get(phrase), id, phrase);

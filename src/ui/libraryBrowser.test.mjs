@@ -19,17 +19,26 @@ const all = { query: '', family: '', availableOnly: false };
 
 test('Browse filters by text, theme and what this instance serves', () => {
   assert.ok(
-    libraryRowMatches(row('eia-power-plants'), { ...all, query: 'eia' }),
+    libraryRowMatches(row('wri-global-power-plants'), { ...all, query: 'wri' }),
   );
   assert.ok(
-    libraryRowMatches(row('eia-power-plants'), { ...all, query: 'us' }),
+    libraryRowMatches(row('wri-global-power-plants'), {
+      ...all,
+      query: 'global',
+    }),
   );
   assert.equal(
-    libraryRowMatches(row('eia-power-plants'), { ...all, query: 'volcano' }),
+    libraryRowMatches(row('wri-global-power-plants'), {
+      ...all,
+      query: 'volcano',
+    }),
     false,
   );
   assert.equal(
-    libraryRowMatches(row('eia-power-plants'), { ...all, family: 'events' }),
+    libraryRowMatches(row('wri-global-power-plants'), {
+      ...all,
+      family: 'events',
+    }),
     false,
   );
   assert.equal(
@@ -59,7 +68,7 @@ test('library features show their manifest card lines on the map', () => {
       name: 'Grand Coulee',
       __gevDetails: ['PrimSource: hydroelectric', 'Total_MW: 6809', 'extra'],
     },
-    'lib-eia-power-plants',
+    'lib-wri-global-power-plants',
   );
   assert.deepEqual(copy, {
     title: 'Grand Coulee',
@@ -71,11 +80,11 @@ test('Browse lists what a viewer can add before unavailable entries', () => {
   const order = sortLibraryRows([
     row('nasa-eonet-events'),
     row('gvp-holocene-volcanoes', { available: false }),
-    row('eia-power-plants'),
+    row('wri-global-power-plants'),
   ]).map(({ entry }) => entry.id);
   assert.deepEqual(order, [
+    'wri-global-power-plants',
     'nasa-eonet-events',
-    'eia-power-plants',
     'gvp-holocene-volcanoes',
   ]);
 });
@@ -141,8 +150,8 @@ test('an imagery card lists type, resolution, years flown and refresh', async ()
   assert.equal(specs[0].value, 'True orthophoto');
   assert.equal(specs[1].value, '5 cm');
   assert.equal(
-    imagerySpecs(libraryEntry('ign-orthophotos-france'))[0].value,
+    imagerySpecs({ imagery: { type: 'ortho' } })[0].value,
     'Orthophoto',
   );
-  assert.deepEqual(imagerySpecs(libraryEntry('eia-power-plants')), []);
+  assert.deepEqual(imagerySpecs(libraryEntry('wri-global-power-plants')), []);
 });

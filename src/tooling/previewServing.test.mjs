@@ -12,7 +12,10 @@ test.after(() => rm(nominatimStorageDir, { recursive: true, force: true }));
 
 test('data providers have both hooks; credential editing stays development-only', () => {
   const plugins = localProviderPlugins({ nominatimStorageDir });
-  assert.ok(plugins.some(({ name }) => name === 'fire-perimeters'));
+  assert.equal(
+    plugins.some(({ name }) => name === 'fire-perimeters'),
+    false,
+  );
   assert.ok(plugins.some(({ name }) => name === 'gnss-integrity'));
   assert.ok(plugins.some(({ name }) => name === 'ghostmaps'));
   for (const name of ['drone-airspace', 'military-installations-proxy'])
@@ -98,7 +101,7 @@ test('real dev and built-preview servers serve provider JSON and terminate unkno
         ['/api/military', 404],
         ['/api/adsbdb/type/invalid', 404],
         ['/api/firms/status', 200],
-        ['/api/fire-perimeters/inciweb/publication/invalid', 400],
+        ['/api/fire-perimeters/inciweb/publication/invalid', 404],
         ['/api/gnss-integrity?lat=invalid', 400],
         ['/api/ghostmaps/unknown', 404],
         ['/api/inaturalist/observations', 404],

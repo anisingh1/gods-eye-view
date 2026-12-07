@@ -37,7 +37,6 @@ const WEATHER = [
   'wind',
   'weather-radar',
   'weather-satellite',
-  'weather-lightning',
   'weather-cyclones',
 ];
 
@@ -111,11 +110,7 @@ const snapshot = (page) =>
     const t = gev.tileset;
     const dm = gev.dataManager;
     const weather = {};
-    for (const id of [
-      'weather-radar',
-      'weather-satellite',
-      'weather-lightning',
-    ]) {
+    for (const id of ['weather-radar', 'weather-satellite']) {
       const d = dm.layers.get(id)?.module?.getDiagnostics?.();
       if (d)
         weather[id] = {
@@ -232,14 +227,12 @@ try {
   const weatherReady = await a.page
     .waitForFunction(
       () =>
-        ['weather-radar', 'weather-satellite', 'weather-lightning'].every(
-          (id) => {
-            const d = window.__godsEyeView.dataManager.layers
-              .get(id)
-              ?.module?.getDiagnostics?.();
-            return d && !d.loading && d.time;
-          },
-        ),
+        ['weather-radar', 'weather-satellite'].every((id) => {
+          const d = window.__godsEyeView.dataManager.layers
+            .get(id)
+            ?.module?.getDiagnostics?.();
+          return d && !d.loading && d.time;
+        }),
       { timeout: 120_000 },
     )
     .then(

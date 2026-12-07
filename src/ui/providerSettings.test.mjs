@@ -9,7 +9,6 @@ import { createApp, defineComponent, h, nextTick } from 'vue';
 import { initKeySetup } from '../keySetup.js';
 import { CLOUD_VOICE_AUTH_STORAGE_KEY } from '../voice/cloudVoiceAuth.js';
 import { useProviderSettingsStore } from './stores/providerSettings.js';
-import { useLightningLegendStore } from './stores/lightningLegend.js';
 import { useMapLegendsStore } from './stores/mapLegends.js';
 import { useLocaleStore } from './stores/locale.js';
 import ProviderSettingsView from './views/ProviderSettingsView.vue';
@@ -98,42 +97,9 @@ async function fixture(t, { status = STATUS, respond = null } = {}) {
   return { $, text, store, setup, requests, toolbar, pinia };
 }
 
-test('the lightning scale appears above corner controls independently of provider setup', async (t) => {
-  const { $, text, pinia } = await fixture(t, { status: null });
-  const legend = useLightningLegendStore(pinia);
-  useLocaleStore(pinia).publishPicker({ current: 'en', onSelect() {} });
-  assert.equal($('#lightning-legend'), null);
-  legend.publish({
-    units: 'source flashes/km²/min',
-    unitsVerbatim: true,
-    stops: [
-      { label: '0.1', color: '#FFFFCC' },
-      { label: '300+', color: '#00FF00' },
-    ],
-  });
-  await nextTick();
-  assert.equal($('#lightning-legend').parentElement, $('#map-legends'));
-  assert.equal($('#map-legends').parentElement, $('#corner-actions'));
-  assert.ok($('#locale-picker'));
-  assert.equal(text('.lightning-legend-units'), 'source flashes/km²/min');
-  assert.deepEqual(
-    [...document.querySelectorAll('.lightning-legend-step')].map((step) =>
-      step.textContent.trim(),
-    ),
-    ['0.1', '300+'],
-  );
-  assert.equal($('.lightning-legend-color').style.background, '#FFFFCC');
-  legend.publish(null);
-  await nextTick();
-  assert.equal($('#lightning-legend'), null);
-  assert.ok($('#locale-picker'));
-});
-
-test('elevation legends share the corner stack with lightning and disappear when their layer is removed', async (t) => {
+test('elevation legends occupy the corner stack and disappear when their layer is removed', async (t) => {
   const { $, pinia } = await fixture(t, { status: null });
   const elevation = useMapLegendsStore(pinia);
-  const lightning = useLightningLegendStore(pinia);
-  lightning.publish({ stops: [{ label: '1', color: '#ffffff' }], units: 'u' });
   elevation.publish([
     {
       id: 'library:mapterhorn-terrain',
@@ -149,11 +115,9 @@ test('elevation legends share the corner stack with lightning and disappear when
   assert.equal($('.elevation-legend').parentElement, $('#map-legends'));
   assert.match($('.elevation-legend').textContent, /Below 250 m/);
   assert.equal($('.elevation-legend-color').style.background, '#fee1d6');
-  assert.equal($('#lightning-legend').parentElement, $('#map-legends'));
   elevation.publish([]);
   await nextTick();
   assert.equal($('.elevation-legend'), null);
-  assert.ok($('#lightning-legend'));
 });
 
 test('corner legends retain quantitative units, categorical counts, tooltips and the temperature zero marker', async (t) => {

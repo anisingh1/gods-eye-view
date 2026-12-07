@@ -1082,34 +1082,6 @@ test('manifest refresh during a history stage restages the same time and does no
   h.layer.destroy();
 });
 
-test('historical observations do not relabel a fresh lightning feed as stale', async () => {
-  const now = Date.now();
-  const old = new Date(now - 90 * 60_000).toISOString();
-  const recent = new Date(now - 5 * 60_000).toISOString();
-  const h = layerHarness({
-    id: 'weather-lightning',
-    feed: {
-      getSnapshot: async () => ({
-        ...snapshot,
-        product: 'lightning',
-        times: [old, recent],
-        latest: recent,
-      }),
-    },
-  });
-  const first = h.layer.update();
-  await flush();
-  h.stages[0].finish();
-  await first;
-  worldClock.seek(Date.parse(old));
-  await flush();
-  h.stages[1].finish();
-  await flush();
-  assert.equal(h.layer.getStats().stale, false);
-  assert.match(h.layer.getRowControls().summary.detail, /History/);
-  h.layer.destroy();
-});
-
 test('history loading updates an existing info line and preserves summary status', async (t) => {
   t.mock.method(Date, 'now', () => Date.parse(times[2]));
   const h = layerHarness();
@@ -1141,16 +1113,16 @@ test('no host cancels a globe stage and hides the frame; weather keeps its order
   const other = (zOrder) =>
     h.globe.imagery.add({ kind: 'xyz', url: 'https://o.invalid', zOrder });
   const cloud = other(WEATHER_IMAGERY_Z.clouds);
-  const lightning = other(WEATHER_IMAGERY_Z.lightning);
+  const above = other(4);
   const overlay = other(undefined);
   assert.equal(radar.drapeOn, 'surface');
-  assert.deepEqual(h.layers, [overlay, cloud, radar, lightning]);
-  assert.deepEqual(h.credits.owed, [{ text: 'NOAA nowCOAST · NWS/OAR MRMS' }]);
+  assert.deepEqual(h.layers, [overlay, cloud, radar, above]);
+  assert.deepEqual(h.credits.owed, [{ text: 'NASA GPM IMERG / GIBS' }]);
   const incoming = h.rendering.setFrame(snapshot, times[1]);
   host = { collection: null, kind: 'none' };
   assert.equal(h.rendering.rehome(), true);
   assert.equal(await incoming, false);
-  assert.deepEqual(h.layers, [overlay, cloud, radar, lightning]);
+  assert.deepEqual(h.layers, [overlay, cloud, radar, above]);
   assert.equal(radar.show, false, 'nothing draws without a host');
   assert.deepEqual(h.credits.owed, [], 'nor is its credit owed');
   assert.equal(await h.rendering.setFrame(snapshot, times[2]), false);
@@ -1160,10 +1132,10 @@ test('no host cancels a globe stage and hides the frame; weather keeps its order
   h.rendering.rehome();
   assert.equal(radar.show, true);
   assert.equal(h.credits.owed.length, 1);
-  assert.deepEqual(h.layers, [overlay, cloud, radar, lightning]);
+  assert.deepEqual(h.layers, [overlay, cloud, radar, above]);
   assert.equal(h.rendering.getDiagnostics().error, null);
   h.rendering.clear();
-  assert.deepEqual(h.layers, [overlay, cloud, lightning]);
+  assert.deepEqual(h.layers, [overlay, cloud, above]);
   assert.equal(radar.removed, true);
   assert.deepEqual(h.credits.owed, []);
 });
@@ -1380,15 +1352,15 @@ test('each product owns its shell height; a product change replaces the shell', 
   assert.equal(h.rendering.getDiagnostics().height, 5_500);
   width = 4096;
   const lightning = h.rendering.setFrame(
-    { ...snapshot, product: 'lightning' },
+    { ...snapshot, product: "radar" },
     times[0],
   );
   assert.equal(first.destroyed, true);
   await flush();
   h.renderShells();
   assert.equal(await lightning, true);
-  assert.equal(h.rendering.getDiagnostics().height, 6_600);
-  assert.equal(h.rendering.getDiagnostics().product, 'lightning');
+  assert.equal(h.rendering.getDiagnostics().height, 6_200);
+  assert.equal(h.rendering.getDiagnostics().product, "radar");
   assert.equal(h.shells().length, 1);
   h.rendering.clear();
 });
@@ -1412,7 +1384,7 @@ test('a stage without a current frame is cancelled on host change and detached f
   assert.equal(layer.removed, true);
 });
 
-for (const product of ['clouds', 'clouds-regional', 'radar', 'lightning']) {
+for (const product of ['clouds', 'radar',]) {
   test(`${product} does not use a hard layer alpha cut on the globe host`, async () => {
     const collection = new ImageryLayerCollection();
     const h = renderingHarness({
@@ -1561,7 +1533,6 @@ for (const product of ['clouds', 'clouds-eumetsat']) {
 for (const [id, product] of [
   ['weather-radar', 'radar'],
   ['weather-satellite', 'clouds'],
-  ['weather-lightning', 'lightning'],
 ]) {
   test(`${product} shows on 3D Tiles at street level and keeps its history through host changes`, async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -1711,66 +1682,6 @@ for (const outcome of [
   });
 }
 
-test('regional transfer preserves deferrals, original Request, rejection and cancellation', async () => {
-  const h = renderingHarness();
-  const stage = h.rendering.setFrame(
-    { ...snapshot, product: 'clouds-regional' },
-    times[0],
-  );
-  const provider = h.providers[0];
-  const request = {};
-  assert.equal(provider.requestImage(1, 2, 3, request), undefined);
-  assert.deepEqual(provider.requestArgs, [1, 2, 3, request]);
-  const image = { width: 256, height: 256 };
-  provider.response = { promise: Promise.resolve(image) };
-  const processed = await provider.requestImage(1, 2, 3, request);
-  assert.equal(processed.source, image);
-  assert.deepEqual([...processed.pixels], [122, 100, 0, 98]);
-  const error = new Error('cancelled upstream');
-  provider.response = { promise: Promise.reject(error) };
-  await assert.rejects(
-    provider.requestImage(0, 0, 0, request),
-    (cause) => cause === error,
-  );
-  provider.response = deferred();
-  const late = provider.requestImage(0, 0, 0, request);
-  h.rendering.clear();
-  assert.equal(provider.layer.removed, true, 'its requests are cancelled');
-  provider.response.resolve(image);
-  assert.equal(await late, image, 'closed frames do not process late images');
-  assert.equal(await stage, false);
-});
-
-test('regional tiles are processed upright, as the renderer hands them over', async () => {
-  const hadBitmap = Object.hasOwn(globalThis, 'ImageBitmap');
-  const previous = globalThis.ImageBitmap;
-  globalThis.ImageBitmap = class ImageBitmap {
-    width = 256;
-    height = 256;
-  };
-  try {
-    const h = renderingHarness();
-    void h.rendering.setFrame(
-      { ...snapshot, product: 'clouds-regional' },
-      times[0],
-    );
-    const provider = h.providers[0];
-    // `tileTransform` is given the tile upright, whatever it was decoded as.
-    provider.response = { promise: Promise.resolve(new ImageBitmap()) };
-    const bitmapTile = await provider.requestImage(0, 0, 0, {});
-    assert.equal(bitmapTile.drawnWith, null);
-    provider.response = {
-      promise: Promise.resolve({ width: 256, height: 256 }),
-    };
-    const imageTile = await provider.requestImage(1, 0, 0, {});
-    assert.equal(imageTile.drawnWith, null);
-    h.rendering.clear();
-  } finally {
-    if (hadBitmap) globalThis.ImageBitmap = previous;
-    else delete globalThis.ImageBitmap;
-  }
-});
-
 for (const kind of ['globe']) {
   test(`infrared mode restages the same time on ${kind}, retaining the old layer for one rendered frame`, async () => {
     let host,
@@ -1895,7 +1806,6 @@ test('satellite history starts preloading after its first image, not Play, and s
 test('radar and lightning preload their whole advertised history before Play and cancel on disable', async () => {
   for (const [id, product] of [
     ['weather-radar', 'radar'],
-    ['weather-lightning', 'lightning'],
   ]) {
     const requests = [];
     const h = layerHarness({
@@ -2051,7 +1961,7 @@ test('history warms both sides of a viewport crossing the date line', async () =
   await h.rendering.prefetchHistory(
     {
       ...snapshot,
-      product: 'lightning',
+      product: "radar",
       bounds: { west: -180, south: -90, east: 180, north: 90 },
     },
     { signal: new AbortController().signal },
@@ -2101,21 +2011,6 @@ test('satellite inline info shows just its source heading in Live and history, b
   }
 });
 
-test('lightning fixes Vivid opacity and moves its scale out of the row', () => {
-  const h = layerHarness({ id: 'weather-lightning' });
-  assert.equal(h.getAlpha(), 0.8);
-  h.layer.setParams({ opacity: 'light' });
-  assert.equal(h.layer.getParams().opacity, 'strong');
-  assert.equal(h.getAlpha(), 0.8);
-  const controls = h.layer.getRowControls();
-  assert.deepEqual(controls.chips, []);
-  assert.deepEqual(controls.summary.settings, []);
-  assert.deepEqual(controls.summary.actions, []);
-  assert.deepEqual(controls.legend, []);
-  assert.equal(controls.mapLegend.stops.length, 8);
-  h.layer.destroy();
-});
-
 test('satellite Clouds only is fixed without mode buttons or a filter slider', () => {
   const h = layerHarness({ id: 'weather-satellite' });
   assert.equal(h.layer.getParams().infrared, 100);
@@ -2149,7 +2044,7 @@ test('satellite clouds keep Global and Vivid without redundant UI controls and m
   const h = layerHarness({
     id: 'weather-satellite',
     enable: false,
-    params: { product: 'clouds-regional', opacity: 'light', infrared: 53 },
+    params: { product: "radar", opacity: 'light', infrared: 53 },
     feed: {
       getSnapshot: async ({ product }) => {
         products.push(product);
@@ -2184,7 +2079,7 @@ test('satellite clouds keep Global and Vivid without redundant UI controls and m
       ['source-clouds', 'source-clouds-eumetsat'],
     );
   }
-  h.layer.setParams({ product: 'clouds-regional', opacity: 'light' });
+  h.layer.setParams({ product: "radar", opacity: 'light' });
   assert.equal(h.layer.getParams().product, 'clouds');
   assert.equal(h.getAlpha(), 0.7);
   assert.equal(
@@ -2517,7 +2412,7 @@ test('satellite Global uses the three-hour gap and preserves the shared target f
   const h = layerHarness({
     clock,
     id: 'weather-satellite',
-    params: { product: 'clouds-regional' },
+    params: { product: "radar" },
     feed: {
       getSnapshot: async ({ product }) => ({
         ...snapshot,
@@ -2539,7 +2434,7 @@ test('satellite Global uses the three-hour gap and preserves the shared target f
   await flush();
   h.stages.at(-1).finish();
   await seek;
-  h.layer.setParams({ product: 'clouds-regional' });
+  h.layer.setParams({ product: "radar" });
   await flush();
   assert.equal(h.stages.at(-1).time, earlier);
   assert.equal(clock.getState().target, times[0]);
@@ -2563,7 +2458,7 @@ test('satellite clouds from an hourly feed draw all through each hour and read l
   const h = layerHarness({
     clock,
     id: 'weather-satellite',
-    params: { product: 'clouds-regional' },
+    params: { product: "radar" },
     feed: {
       getSnapshot: async ({ product }) => ({
         ...snapshot,
@@ -2640,9 +2535,8 @@ test('switching to history cancels a still-loading latest refresh and a later ta
 
 test('observed descriptors keep configuration only and label satellite clouds by coverage', () => {
   for (const [id, coverage] of [
-    ['weather-radar', 'CONUS'],
+    ['weather-radar', 'Global'],
     ['weather-satellite', 'Global · 60°S–60°N'],
-    ['weather-lightning', 'Americas + Pacific'],
   ]) {
     const h = layerHarness({ id });
     const controls = h.layer.getRowControls();
@@ -3021,7 +2915,7 @@ test('as the world plays, the layer warms the next advertised observation after 
   world.goLive();
 });
 
-for (const product of ['radar', 'clouds-regional', 'lightning']) {
+for (const product of ['radar',]) {
   test(`${product} on the globe host uses 256 px tiles to level 6`, async (t) => {
     const collection = new ImageryLayerCollection();
     const h = renderingHarness({
@@ -3270,47 +3164,6 @@ test('a failed supplied tile fails the staged frame through the tile error', asy
   h.rendering.clear();
 });
 
-test("supplied regional infrared tiles get the transfer upright, as the route's do", async () => {
-  const hadBitmap = Object.hasOwn(globalThis, 'ImageBitmap');
-  const previous = globalThis.ImageBitmap;
-  globalThis.ImageBitmap = class ImageBitmap {
-    width = 256;
-    height = 256;
-    close() {}
-  };
-  try {
-    const h = renderingHarness({
-      frameSource: { getTile: async () => new globalThis.ImageBitmap() },
-    });
-    void h.rendering.setFrame(
-      { ...snapshot, product: 'clouds-regional' },
-      times[0],
-    );
-    const [provider] = h.providers;
-    const decoded = await provider.requestImage(0, 0, 0, {});
-    const tile = await provider.spec.tileTransform(
-      { x: 0, y: 0, level: 0 },
-      decoded,
-    );
-    assert.equal(tile.drawnWith, null, 'drawn upright, not flipped');
-    assert.ok(tile.pixels, 'the infrared transfer ran');
-    const empty = renderingHarness({
-      frameSource: { getTile: async () => null },
-    });
-    void empty.rendering.setFrame(
-      { ...snapshot, product: 'clouds-regional' },
-      times[0],
-    );
-    const transparent = await empty.providers[0].requestImage(0, 0, 0, {});
-    assert.equal(transparent.width, 256, 'a null tile is still a drawn tile');
-    h.rendering.clear();
-    empty.rendering.clear();
-  } finally {
-    if (hadBitmap) globalThis.ImageBitmap = previous;
-    else delete globalThis.ImageBitmap;
-  }
-});
-
 test('global clouds tiles get the infrared transfer, and prefetch asks for tiles, not the image', async () => {
   const hadBitmap = Object.hasOwn(globalThis, 'ImageBitmap');
   const previous = globalThis.ImageBitmap;
@@ -3478,8 +3331,8 @@ test('the layer hands rendering a frame source only when its feed is one', () =>
 });
 
 test('at a past time a frame is aged and its source judged delayed from the timeline time', async (t) => {
-  // Live at twenty minutes past the newest frame: the source is late.
-  t.mock.method(Date, 'now', () => Date.parse(times[2]) + 25 * 60_000);
+  // IMERG is delayed only beyond its expected multi-hour delivery window.
+  t.mock.method(Date, 'now', () => Date.parse(times[2]) + 13 * 3600_000);
   const clock = createWeatherClock();
   const h = layerHarness({ clock });
   t.after(() => {
@@ -3495,7 +3348,7 @@ test('at a past time a frame is aged and its source judged delayed from the time
     h.layer.getRowControls().summary.status,
     'Source observations delayed',
   );
-  assert.match(h.layer.getRowControls().summary.detail, /25m ago/);
+  assert.match(h.layer.getRowControls().summary.detail, /13h 0m ago/);
 
   // Years later, the world clock is moved back to the newest frame.
   Date.now.mock.mockImplementation(() => Date.parse('2032-01-01T00:00:00Z'));
@@ -3541,26 +3394,24 @@ test('a feed names the source behind each product, before any manifest does', (t
   assert.equal(stats.sourceVerbatim, true);
   // A name a manifest could not carry, or a failing call, leaves nowCOAST, as
   // does a feed with no names.
-  for (const id of ['weather-lightning', 'weather-satellite']) {
+  for (const id of ['weather-satellite']) {
     const layer = createWeatherLayer({ ...quiet, feed, id });
     assert.equal(layer.source, 'NOAA nowCOAST · OBSERVED', id);
     assert.equal(layer.getStats().source, 'NOAA nowCOAST', id);
     assert.equal(layer.getStats().sourceVerbatim, undefined, id);
   }
-  assert.deepEqual(asked, ['radar', 'lightning', 'satellite']);
+  assert.deepEqual(asked, ['radar', 'satellite']);
   const unnamed = createWeatherLayer({
     ...quiet,
     feed: { getSnapshot: async () => snapshot },
   });
-  assert.equal(unnamed.source, 'NOAA nowCOAST · OBSERVED');
+  assert.equal(unnamed.source, 'NASA GPM IMERG · OBSERVED');
 });
 
 const SATELLITE_CREDIT =
   'NOAA nowCOAST · NESDIS GOES / global satellite partners';
 const BUILT_IN_CREDIT = {
-  radar: 'NOAA nowCOAST · NWS/OAR MRMS',
-  lightning: 'NOAA/NWS lightning density · derived from Vaisala NLDN/GLD360',
-  'clouds-regional': SATELLITE_CREDIT,
+  radar: 'NASA GPM IMERG / GIBS',
   clouds: SATELLITE_CREDIT,
 };
 const creditBase = {
@@ -3588,7 +3439,7 @@ async function shownFrame(manifest) {
 }
 
 test('the imagery credit uses the source credit as plain text, else the built-in one', async () => {
-  for (const product of ['radar', 'lightning', 'clouds-regional', 'clouds']) {
+  for (const product of ['radar', 'clouds']) {
     for (const display of [undefined, { credit: 42 }]) {
       const h = await shownFrame({
         ...creditBase,
@@ -3613,7 +3464,7 @@ test('the imagery credit uses the source credit as plain text, else the built-in
 });
 
 test('a refreshed manifest updates the credit of the frame already shown', async () => {
-  for (const product of ['lightning', 'clouds']) {
+  for (const product of [ 'clouds']) {
     const h = await shownFrame({
       ...creditBase,
       product,
@@ -3668,7 +3519,7 @@ test('a refreshed manifest leaves the shown snapshot for a host switch to restag
   host = { collection: h.viewer.imageryLayers, kind: 'globe' };
   const first = {
     ...creditBase,
-    product: 'lightning',
+    product: "radar",
     display: { credit: 'First credit' },
   };
   const shown = h.rendering.setFrame(first, times[0]);
@@ -3718,7 +3569,7 @@ test('a refresh during a host-switch restage keeps the newest credit', async () 
   host = { collection: h.viewer.imageryLayers, kind: 'globe' };
   const first = {
     ...creditBase,
-    product: 'lightning',
+    product: "radar",
     display: { credit: 'First credit' },
   };
   const shown = h.rendering.setFrame(first, times[0]);
@@ -3759,7 +3610,7 @@ test('a refresh while a frame loads survives a later host switch', async () => {
   host = { collection: h.viewer.imageryLayers, kind: 'globe' };
   const first = {
     ...creditBase,
-    product: 'lightning',
+    product: "radar",
     display: { credit: 'First credit' },
   };
   const shown = h.rendering.setFrame(first, times[0]);
@@ -3782,7 +3633,7 @@ test('a refresh while a frame loads survives a later host switch', async () => {
 });
 
 test('a refresh before a frame is installed gives it the newest credit', async () => {
-  for (const product of ['lightning', 'clouds']) {
+  for (const product of [ 'clouds']) {
     const h = renderingHarness();
     const first = {
       ...creditBase,
@@ -3808,11 +3659,11 @@ test('a layer refresh with the same latest frame updates the imagery credit', as
   bindRenderer(h.viewer, { camera: cameraOver(h.viewer) });
   let manifest = {
     ...creditBase,
-    product: 'lightning',
+    product: "radar",
     display: { credit: 'First credit' },
   };
   const layer = createWeatherLayer({
-    id: 'weather-lightning',
+    id: "weather-radar",
     feed: { getSnapshot: async () => manifest },
     documentRef: target({ hidden: false }),
     eventTarget: target(),
@@ -3829,8 +3680,8 @@ test('a layer refresh with the same latest frame updates the imagery credit', as
   await layer.update();
   assert.equal(h.providers.length, 1, 'the frame is not restaged');
   assert.equal(creditOf(h), 'Second credit');
-  manifest = { ...creditBase, product: 'lightning' };
+  manifest = { ...creditBase, product: "radar" };
   await layer.update();
-  assert.equal(creditOf(h), BUILT_IN_CREDIT.lightning);
+  assert.equal(creditOf(h), BUILT_IN_CREDIT.radar);
   layer.destroy();
 });

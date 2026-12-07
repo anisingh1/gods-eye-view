@@ -14,7 +14,6 @@ export function createFieldHistory(source) {
         next.run,
         fieldLayout(next),
         next.global.steps,
-        next.europe?.steps,
       ]);
       if (key === layout) return;
       cache?.clear();
@@ -26,12 +25,7 @@ export function createFieldHistory(source) {
         maxEntries: held.global.steps.length,
         timeoutMs: (step) =>
           45_000 +
-          (FIELD_IDS.length *
-            2 *
-            (held.global.width * held.global.height +
-              (held.europe?.steps.includes(step)
-                ? held.europe.width * held.europe.height
-                : 0))) /
+          (FIELD_IDS.length * 2 * (held.global.width * held.global.height)) /
             125,
         sizeOf: (grids) =>
           Object.values(grids).reduce(

@@ -5,7 +5,7 @@
  *   npm run qa:data-library -- --url http://localhost:4173
  *
  * Every upstream a library entry names is answered from fixtures in the
- * browser (EONET, the EIA ArcGIS pages, the GIBS tiles and the proxied
+ * browser (EONET, the WRI CSV, the GIBS tiles and the proxied
  * volcano route), so the gate is deterministic and offline apart from the
  * app itself. It drives the real panel and dialog: Browse opens a modal,
  * Add registers a layer under the Library heading and switches it on, the
@@ -34,10 +34,9 @@ const PNG = Buffer.from(
 
 const seen = {
   eonet: 0,
-  arcgisPages: [],
+  powerPlants: 0,
   tiles: 0,
   proxied: 0,
-  structureBoxes: [],
 };
 function fixtureFor(url) {
   const cors = { 'Access-Control-Allow-Origin': '*' };
@@ -60,57 +59,20 @@ function fixtureFor(url) {
     };
   }
   if (
-    url.hostname === 'services2.arcgis.com' &&
-    url.pathname.includes('USA_Structures')
+    url.hostname === 'raw.githubusercontent.com' &&
+    url.pathname.endsWith('/global_power_plant_database.csv')
   ) {
-    seen.structureBoxes.push(url.searchParams.get('geometry'));
-    const square = (lon, lat) => ({
-      type: 'Feature',
-      geometry: {
-        type: 'Polygon',
-        coordinates: [
-          [
-            [lon, lat],
-            [lon + 0.0004, lat],
-            [lon + 0.0004, lat + 0.0003],
-            [lon, lat + 0.0003],
-            [lon, lat],
-          ],
-        ],
-      },
-      properties: { OCC_CLS: 'Government', HEIGHT: 30 },
-    });
+    seen.powerPlants += 1;
     return {
       status: 200,
       headers: cors,
-      contentType: 'application/json',
-      body: collection([
-        square(-77.035, 38.892),
-        square(-77.03, 38.893),
-        square(-77.025, 38.894),
-      ]),
-    };
-  }
-  if (url.hostname === 'services2.arcgis.com') {
-    const offset = Number(url.searchParams.get('resultOffset'));
-    seen.arcgisPages.push(offset);
-    const features =
-      offset === 0
-        ? [
-            point(-118.9, 47.9, { Plant_Name: 'Fixture Dam', Total_MW: 6809 }),
-            point(-112.9, 33.4, {
-              Plant_Name: 'Fixture Nuclear',
-              Total_MW: 3937,
-            }),
-          ]
-        : [point(-97.6, 28.8, { Plant_Name: 'Fixture Coast', Total_MW: 2560 })];
-    return {
-      status: 200,
-      headers: cors,
-      contentType: 'application/json',
-      body: collection(features, {
-        properties: { exceededTransferLimit: offset === 0 },
-      }),
+      contentType: 'text/csv',
+      body: [
+        'name,latitude,longitude,capacity_mw,primary_fuel',
+        'Fixture Dam,47.9,-118.9,6809,Hydro',
+        'Fixture Nuclear,33.4,-112.9,3937,Nuclear',
+        'Fixture Coast,28.8,-97.6,2560,Gas',
+      ].join('\n'),
     };
   }
   if (url.hostname === 'gibs.earthdata.nasa.gov') {
@@ -250,7 +212,7 @@ try {
 
   for (const [id, expected] of [
     ['nasa-eonet-events', '2'],
-    ['eia-power-plants', '3'],
+    ['wri-global-power-plants', '3'],
     ['gvp-holocene-volcanoes', '1'],
     ['nasa-black-marble', 'DRAPED'],
   ])
@@ -283,7 +245,7 @@ try {
     'the fixtures were reached the way each manifest says',
     async () => {
       assert.ok(seen.eonet >= 1);
-      assert.deepEqual(seen.arcgisPages.slice(0, 2), [0, 2]);
+      assert.ok(seen.powerPlants >= 1);
       assert.ok(seen.proxied >= 1);
       const draped = await page.evaluate(
         () =>
@@ -335,14 +297,14 @@ try {
       assert.equal(strip.label, 'Data Library at a glance');
       // Counted from the shipped catalog, so a new entry does not break this.
       const kinds = await page.evaluate(() => {
-        const counts = { dataset: 0, tiles: 0, pack: 0 };
+        const counts = { dataset: 0, tiles: 0 };
         for (const { entry } of window.__gevDataLibrary.library.list())
           counts[entry.kind] += 1;
         return counts;
       });
       assert.deepEqual(strip.entries, [
-        String(kinds.dataset + kinds.tiles + kinds.pack),
-        `${kinds.dataset} datasets · ${kinds.tiles} tile layers · ${kinds.pack} packs`,
+        String(kinds.dataset + kinds.tiles),
+        `${kinds.dataset} datasets · ${kinds.tiles} tile layers`,
       ]);
       assert.deepEqual(strip.added, ['4', '4 on the map']);
       // Fixtures: 2 EONET events, 3 power plants, 1 volcano.
@@ -393,7 +355,7 @@ try {
       );
       const rows = await libraryRows(page);
       assert.deepEqual(rows.map(({ id, on }) => [id, on]).sort(), [
-        ['eia-power-plants', true],
+        ['wri-global-power-plants', true],
         ['gvp-holocene-volcanoes', false],
         ['nasa-black-marble', true],
         ['nasa-eonet-events', true],
@@ -421,12 +383,12 @@ try {
     'Zoom to layer on the row works while off: it switches on and flies',
     async () => {
       const chip =
-        '#data-toggles [data-layer-id="lib-eia-power-plants"] [data-chip-id="zoom"]';
+        '#data-toggles [data-layer-id="lib-wri-global-power-plants"] [data-chip-id="zoom"]';
       await openDataLayers(page);
       // The icons work while the layer is off; Zoom switches it back on.
       await page.evaluate(() =>
         window.__godsEyeView.dataManager.setEnabled(
-          'lib-eia-power-plants',
+          'lib-wri-global-power-plants',
           false,
           { origin: 'user' },
         ),
@@ -438,7 +400,9 @@ try {
       );
       await page.waitForFunction(
         () =>
-          window.__godsEyeView.dataManager.isEnabled('lib-eia-power-plants'),
+          window.__godsEyeView.dataManager.isEnabled(
+            'lib-wri-global-power-plants',
+          ),
         { timeout: 30_000 },
       );
       await new Promise((resolve) => setTimeout(resolve, 300));
@@ -497,10 +461,10 @@ try {
       });
       await openDataLayers(page);
       const chip =
-        '#data-toggles [data-layer-id="lib-eia-power-plants"] [data-chip-id="remove"]';
+        '#data-toggles [data-layer-id="lib-wri-global-power-plants"] [data-chip-id="remove"]';
       await page.evaluate(() =>
         window.__godsEyeView.dataManager.setEnabled(
-          'lib-eia-power-plants',
+          'lib-wri-global-power-plants',
           false,
           { origin: 'user' },
         ),
@@ -523,65 +487,12 @@ try {
       await page.waitForFunction(
         () =>
           !window.__godsEyeView.dataManager.layers.has(
-            'lib-eia-power-plants',
+            'lib-wri-global-power-plants',
           ) &&
           !document.querySelector(
-            '#data-toggles [data-layer-id="lib-eia-power-plants"]',
+            '#data-toggles [data-layer-id="lib-wri-global-power-plants"]',
           ),
         { timeout: 30_000 },
-      );
-    },
-  );
-
-  await step(
-    'a view-bounded layer asks to zoom in, then loads only what is in view',
-    async () => {
-      await page.evaluate(() =>
-        window.__gevDataLibrary.library.add('fema-usa-structures'),
-      );
-      const row = '#data-toggles [data-layer-id="lib-fema-usa-structures"]';
-      await page.waitForFunction(
-        (selector) =>
-          /zoom in to load this layer/.test(
-            document.querySelector(`${selector} .data-toggle-meta`)
-              ?.textContent || '',
-          ),
-        { timeout: 30_000 },
-        row,
-      );
-      assert.equal(seen.structureBoxes.length, 0, 'nothing loads from orbit');
-      await page.evaluate(() =>
-        window.__gevDataLibrary.library.zoom('fema-usa-structures'),
-      );
-      await page.waitForFunction(
-        () =>
-          window.__godsEyeView.dataManager.layers
-            .get('lib-fema-usa-structures')
-            .module.getDiagnostics().count === 3,
-        { timeout: 60_000, polling: 250 },
-      );
-      const altitude = (await cameraCenter()).height;
-      assert.ok(altitude <= 4000, `landed at ${Math.round(altitude)} m`);
-      const [west, south, east, north] = seen.structureBoxes
-        .at(-1)
-        .split(',')
-        .map(Number);
-      assert.ok(east - west < 0.2 && north - south < 0.2, 'a view-sized box');
-      assert.ok(
-        west < -77.03 && east > -77.03 && south < 38.893 && north > 38.893,
-      );
-      // Climbing back out clears the buildings and shows the guidance again.
-      await page.evaluate(() => {
-        const { viewer, requestRender } = window.__godsEyeView;
-        viewer.camera.zoomOut(60_000);
-        requestRender?.('qa-data-library');
-      });
-      await page.waitForFunction(
-        () =>
-          window.__godsEyeView.dataManager.layers
-            .get('lib-fema-usa-structures')
-            .module.getDiagnostics().tooHigh,
-        { timeout: 30_000, polling: 250 },
       );
     },
   );

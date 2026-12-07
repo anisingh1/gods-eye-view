@@ -2,7 +2,6 @@ import { getWeatherMap, getWind } from './queries/atmosphere.js';
 import { situationBrief } from './queries/brief.js';
 import {
   getCyclones,
-  getFirePerimeters,
   getMapFeatures,
   getRegionalBrief,
   getTerrainHeight,
@@ -91,7 +90,6 @@ export const coreTools = Object.freeze([
   getBhoteKoshiFlood,
   getRegionalBrief,
   getCyclones,
-  getFirePerimeters,
   getTerrainHeight,
   getMapFeatures,
   situationBrief,

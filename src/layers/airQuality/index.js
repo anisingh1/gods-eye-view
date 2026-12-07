@@ -232,7 +232,7 @@ export function createAirQualityLayer({
   const paintKey = (data, id) =>
     `${data.run}|${data.step}|${id}|${data.layout}|${gridFingerprint(
       data.grids.global[id],
-    )}|${gridFingerprint(data.grids.europe?.[id])}`;
+    )}`;
 
   const shownStepFailed = () =>
     field.manifest !== null &&

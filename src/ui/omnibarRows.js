@@ -153,12 +153,11 @@ const POPULAR_LAYERS = [
 // Everyday words for layers whose names do not contain them.
 export const ALIASES = Object.freeze({
   quakes: ['earthquakes'],
-  fires: ['local-firms', 'fire-perimeters'],
-  wildfires: ['local-firms', 'fire-perimeters'],
+  fires: ['local-firms'],
+  wildfires: ['local-firms'],
   rain: ['weather-radar'],
   weather: ['weather-radar', 'weather-satellite'],
   clouds: ['weather-satellite'],
-  lightning: ['weather-lightning'],
   storms: ['weather-cyclones'],
   hurricanes: ['weather-cyclones'],
   trains: ['rail'],

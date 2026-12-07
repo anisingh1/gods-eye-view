@@ -231,9 +231,7 @@ export const SOURCE_READS = Object.freeze({
           enum: [
             'radar',
             'clouds',
-            'clouds-regional',
             'clouds-eumetsat',
-            'lightning',
           ],
         },
       },
@@ -247,9 +245,7 @@ export const SOURCE_READS = Object.freeze({
           enum: [
             'radar',
             'clouds',
-            'clouds-regional',
             'clouds-eumetsat',
-            'lightning',
           ],
         },
         time: { type: 'string', minLength: 24, maxLength: 24 },
@@ -314,12 +310,11 @@ export const DATA_SOURCE_CATALOG = Object.freeze(
     ['wind', ['wind'], ['get_wind']],
     [
       'weather',
-      ['weather-radar', 'weather-satellite', 'weather-lightning'],
+      ['weather-radar', 'weather-satellite'],
       ['get_weather_map', 'read_data_source'],
     ],
     ['cyclones', ['weather-cyclones'], ['get_cyclones']],
     ['earthquakes', ['earthquakes'], ['get_earthquakes']],
-    ['fire-perimeters', ['fire-perimeters'], ['get_fire_perimeters']],
     ['air-quality-field', ['air-quality'], ['read_data_source']],
     ['wildlife-sightings', [], ['read_data_source']],
     ['gnss-integrity', ['gnss-integrity'], ['read_data_source']],

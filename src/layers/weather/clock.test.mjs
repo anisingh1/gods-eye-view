@@ -3,9 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createWeatherClock,
   RADAR_MAX_GAP_MS,
-  REGIONAL_INFRARED_MAX_GAP_MS,
   GLOBAL_INFRARED_MAX_GAP_MS,
-  LIGHTNING_MAX_GAP_MS,
   PLAY_WAIT_MS,
   frameSpacingMs,
   atLeastFrameSpacing,
@@ -92,8 +90,6 @@ test('union excludes suspended products; nearest selection never uses future or 
   assert.equal(clock.selectFor('global', time(120)), time(-60));
   assert.equal(clock.selectFor('global', time(121)), null);
   assert.equal(clock.selectFor('missing', time(10)), null);
-  assert.equal(REGIONAL_INFRARED_MAX_GAP_MS, 30 * 60_000);
-  assert.equal(LIGHTNING_MAX_GAP_MS, 30 * 60_000);
 });
 
 test('a feed’s frame spacing is the median of its latest frames', () => {
@@ -127,17 +123,17 @@ test('a product’s gap is at least one and a half of its feed’s frame spacing
   const tenMinutes = [0, 10, 20, 30].map(time);
   const hourly = [0, 60, 120].map(time);
   assert.equal(
-    atLeastFrameSpacing(REGIONAL_INFRARED_MAX_GAP_MS, tenMinutes),
-    REGIONAL_INFRARED_MAX_GAP_MS,
+    atLeastFrameSpacing(RADAR_MAX_GAP_MS, tenMinutes),
+    RADAR_MAX_GAP_MS,
     'frames minutes apart keep the product’s own gap',
   );
   assert.equal(
-    atLeastFrameSpacing(REGIONAL_INFRARED_MAX_GAP_MS, hourly),
+    atLeastFrameSpacing(RADAR_MAX_GAP_MS, hourly),
     90 * 60_000,
   );
   assert.equal(
-    atLeastFrameSpacing(REGIONAL_INFRARED_MAX_GAP_MS, [time(0)]),
-    REGIONAL_INFRARED_MAX_GAP_MS,
+    atLeastFrameSpacing(RADAR_MAX_GAP_MS, [time(0)]),
+    RADAR_MAX_GAP_MS,
   );
   assert.equal(
     atLeastFrameSpacing(GLOBAL_INFRARED_MAX_GAP_MS, hourly),
@@ -149,7 +145,7 @@ test('a product’s gap is at least one and a half of its feed’s frame spacing
   const clouds = product(
     'clouds',
     [0, 60, 120],
-    atLeastFrameSpacing(REGIONAL_INFRARED_MAX_GAP_MS, hourly),
+    atLeastFrameSpacing(RADAR_MAX_GAP_MS, hourly),
   );
   clock.register(clouds);
   assert.equal(clock.selectFor('clouds', time(45)), time(0));

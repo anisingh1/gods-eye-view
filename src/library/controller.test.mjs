@@ -730,7 +730,7 @@ test('the summary counts entries by kind, availability and what is added and on'
   });
 });
 
-test('every shipped entry kind registers, view-bounded datasets included', async (t) => {
+test('shipped dataset and tile entries register, retired regional entries do not', async (t) => {
   const manager = sealedManager(t);
   const library = createDataLibrary({
     entries: LIBRARY_ENTRIES,
@@ -758,10 +758,8 @@ test('every shipped entry kind registers, view-bounded datasets included', async
     },
   });
   await library.start();
-  assert.equal(await library.add('fema-usa-structures'), true);
-  const module = manager.layers.get('lib-fema-usa-structures').module;
-  // No camera to read: the layer waits for one rather than loading.
-  assert.equal(module.getDiagnostics().tooHigh, true);
+  assert.equal(await library.add('fema-usa-structures'), false);
+  assert.equal(await library.add('wri-global-power-plants'), true);
   assert.equal(await library.add('nasa-black-marble'), true);
 });
 

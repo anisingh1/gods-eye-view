@@ -1,7 +1,7 @@
 # Data Library
 
 DATA LAYERS is the curated set of core layers. The Data Library holds
-everything else: regional sources, niche themes and community contributions.
+additional global sources, niche themes and community contributions.
 A viewer opens it from **DATA LAYERS ▸ Browse data library**, adds what they
 want, and the entry appears in the panel under **Library**. Nothing in the
 library is on until someone adds it.
@@ -24,20 +24,13 @@ The current library entries with explicit colour scales or categories are:
 
 | Entry | Colour index |
 | --- | --- |
-| US power plants, 100 MW and up (EIA) | Fuel categories |
 | Global power plants (WRI) | Fuel categories |
-| Home energy ratings, England and Wales (EPC) | Energy ratings |
-| US building footprints (FEMA USA Structures) | Building categories |
 | Biodiversity records (GBIF) | Record density |
 | Disaster alerts (GDACS) | Alert levels |
 | Port disruptions (IMF PortWatch) | Disruption levels |
 | Surface water occurrence (JRC) | Water occurrence |
-| Norway counties and municipalities (Kartverket) | Administrative categories |
-| Norway sea depths (Kartverket) | Depth bands |
 | Geologic map (Macrostrat) | Geologic periods |
 | NASA EONET open natural events | Event categories |
-| US bridges and their condition (NBI) | Bridge condition |
-| US weather alerts with drawn areas (NWS) | Alert severity |
 
 Global terrain shaded relief (Mapterhorn) additionally derives its six-class
 elevation index from `source.encoding: "terrarium"`. Entries with
@@ -51,6 +44,11 @@ data is never copied into this repository. If the upstream goes away, the
 entry goes stale; this project never becomes the host of record. That is what
 lets every self-hosted instance serve the whole library with no data of its
 own.
+
+The shipped catalog contains only globally intended offerings. Country-only
+and subnational entries are retired; their share tokens remain permanently
+reserved in the append-only ledger. Generic acquisition formats remain
+supported even when no current offering uses them.
 
 It also keeps the existing rule in [CONTRIBUTING.md](../CONTRIBUTING.md): do
 not add data you have no right to redistribute. A live source still needs a
@@ -90,32 +88,30 @@ are hidden from Browse unless a viewer already added them.
 
 ```json
 {
-  "id": "eia-power-plants",
+  "id": "wri-global-power-plants",
   "kind": "dataset",
   "family": "infrastructure",
-  "title": "US power plants, 100 MW and up (EIA)",
-  "provider": "EIA",
-  "description": "Operating US power plants with at least 100 MW of capacity.",
+  "title": "Global power plants (WRI)",
+  "provider": "WRI",
+  "description": "The largest power plants worldwide, ranked by capacity.",
   "icon": "ϟ",
   "maintainer": "github:your-handle",
-  "coverage": { "countries": ["US"], "bbox": [-180, 13, -64, 72] },
+  "coverage": { "global": true },
   "source": {
-    "format": "arcgis",
-    "url": "https://services2.arcgis.com/…/Power_Plants_in_the_US/FeatureServer/0",
-    "query": { "where": "Total_MW >= 100", "outFields": "Plant_Name,PrimSource,Total_MW" },
+    "format": "csv",
+    "url": "https://raw.githubusercontent.com/wri/global-power-plant-database/master/output_database/global_power_plant_database.csv",
     "fetch": "browser-direct",
     "cacheSeconds": 86400,
-    "maxFeatures": 4000,
-    "maxPages": 3
+    "maxFeatures": 10000
   },
   "display": {
     "color": "#ffc23d",
-    "label": "Plant_Name",
-    "fields": ["PrimSource", "Total_MW"],
-    "rank": { "field": "Total_MW", "order": "desc" }
+    "label": "name",
+    "fields": ["primary_fuel", "capacity_mw"],
+    "rank": { "field": "capacity_mw", "order": "desc" }
   },
-  "licence": { "name": "EIA data: public domain", "url": "https://www.eia.gov/about/copyrights_reuse.php" },
-  "attribution": { "text": "U.S. Energy Information Administration", "url": "https://atlas.eia.gov/" },
+  "licence": { "name": "CC BY 4.0", "url": "https://creativecommons.org/licenses/by/4.0/" },
+  "attribution": { "text": "World Resources Institute, Global Power Plant Database (2021)", "url": "https://datasets.wri.org/dataset/globalpowerplantdatabase" },
   "status": "community",
   "reviewed": "2026-10-21"
 }
@@ -140,7 +136,7 @@ Unknown fields are errors, so a typo cannot silently drop a cap or a licence.
 | `source.view` | no | `{ "maxAltitudeM": 300–50000, "sample": [w, s, e, n] }`. Makes a huge ArcGIS layer view-bounded: below that camera height it loads what is in view, one page at a time; above it the row asks the viewer to zoom in. Needs `arcgis` or `geoparquet`, and `browser-direct`. `sample` is where Zoom to layer lands and what `library:probe` queries. |
 | `source.partitions` | no | GeoParquet only: `{ "listUrl": "<S3 ListObjectsV2 URL with prefix>", "keyBase": "<URL keys are relative to>" }`, both on the source host. Needs `source.view`. The library indexes each file by its footer bbox and reads only the files in view. |
 | `source.minZoom`, `source.maxZoom` | no | Tiles only, 0–22. |
-| `source.encoding` | no | Tiles (`xyz`): `terrarium` when the pixels are elevation as terrain-RGB (height = R × 256 + G + B / 256 − 32768 m). The browser draws them as shaded relief: one orange ramp in six elevation classes (legend in metres), lit from the north-west; sea (exactly 0 m) is transparent. The elevation legend appears in the bottom-right map corner alongside Lightning Density, rather than in the Data Layers row, while the layer is enabled and available. |
+| `source.encoding` | no | Tiles (`xyz`): `terrarium` when the pixels are elevation as terrain-RGB (height = R × 256 + G + B / 256 − 32768 m). The browser draws them as shaded relief: one orange ramp in six elevation classes (legend in metres), lit from the north-west; sea (exactly 0 m) is transparent. The elevation legend appears in the bottom-right map corner alongside the other global layer legends, rather than in the Data Layers row, while the layer is enabled and available. |
 | `source.tileSize` | no | Tiles: 256 (default) or 512 px. |
 | `source.bounded` | no | Tiles with `coverage.bbox`: `true` requests tiles inside the bbox only. Required for aerial imagery, whose servers paint a fill (white, a flat ocean, a coarse world mosaic) everywhere they have no photos. A 4xx tile answer is treated as "no imagery here", never retried or counted as an error. |
 | `source.key` | no | `{ "id": "<key registry id>", "in": "query" \| "header", "name": "…" }`. The id must exist in `src/keySetupCore.mjs`. A keyed entry must be `proxied`, so the key never reaches the browser. |
@@ -158,32 +154,12 @@ Unknown fields are errors, so a typo cannot silently drop a cap or a licence.
 | `regionsServed` | no | ISO codes, when the upstream only answers from some countries. |
 | `reviewed` | no | `YYYY-MM-DD` of the last licence and endpoint review. |
 
-## Aerial imagery from the Open Imagery Register
+## Retired regional imagery
 
-The aerial photo entries came from the [Open Imagery Register](https://imagery-registry.netlify.app/)
-on 2026-10-23: every register source with a map preview, less the ones that
-fail the library's rules. Each entry keeps the register's resolution, product
-type, true-ortho flag, years flown and refresh cycle in `imagery`. Before an
-entry was written, a tile inside its coverage was fetched in a browser from
-the app's origin: it had to be a real photo (not a blank fill), and the
-provider had to send CORS headers (or the entry would be `proxied`). The
-fill a provider paints at its coverage corners became `display.noDataColor`.
-
-Left out, with the reason:
-
-| Register source | Why |
-| --- | --- |
-| NASA GIBS true colour | Already in core (Recent imagery). |
-| Sentinel-2 cloudless (EOX) | CC BY-NC-SA: non-commercial. |
-| SWISSIMAGE Bern and Marion County PMTiles | Extracts hosted by the register, not the provider. |
-| Cabarrus County NC, Hawaii, Nashville, Sioux Falls | Credit a commercial imagery vendor (EagleView, Maxar WorldView, Pictometry, Nearmap). |
-| DVRPC, Missouri, Washington | The preview serves a blank white tile across the coverage centre. |
-| Sarasota County FL | The service now requires a token. |
-
-Entries whose register licence reads "see publisher terms" or "verify portal
-terms" are `licence.operatorOptIn: true`: an operator reads the publisher's
-terms and lists the id in `GEV_LIBRARY_ENABLE`. Re-check an entry's terms and
-drop the opt-in when its publisher states an open licence.
+Country-only and subnational aerial imagery entries, including the former Open
+Imagery Register additions, are no longer offered. Their ledger allocations
+remain reserved. Generic bounded imagery, nodata handling and coverage outlines
+remain supported and covered by synthetic test entries.
 
 ## Choosing a fetch mode
 

@@ -9,7 +9,6 @@ import { registerNavigationAuthorityListener } from '../navigationPolicy.js';
 import { WEATHER_PANEL_LAYER_IDS } from './weatherPanel.js';
 import { applicationPinia } from './vueRuntime.js';
 import { useWorldTimeStore } from './stores/worldTime.js';
-import { useLightningLegendStore } from './stores/lightningLegend.js';
 import { useMapLegendsStore } from './stores/mapLegends.js';
 import { onLocaleChange } from '../i18n/index.js';
 import { presentLayerToggle } from './layerPanel.js';
@@ -135,27 +134,13 @@ export class LayerBindings {
           ? this._dataManager.getLayerParams('weather-satellite')?.product
           : null,
       );
-    const syncLightningLegend = () => {
-      const lightning = this._dataManager
-        ?.getAll?.()
-        .find(({ id }) => id === 'weather-lightning');
-      useLightningLegendStore(applicationPinia()).publish(
-        lightning && presentLayerToggle(lightning).feedState === 'nominal'
-          ? (this._dataManager.layers
-              .get('weather-lightning')
-              ?.module?.getRowControls?.()?.mapLegend ?? null)
-          : null,
-      );
-    };
     const legendsByLayer = new Map();
     const syncMapLegends = (layerId) => {
-      if (!layerId || layerId === 'weather-lightning') syncLightningLegend();
       const rows = this._dataManager?.getAll?.() || [];
       if (layerId) legendsByLayer.delete(layerId);
       else legendsByLayer.clear();
       for (const row of rows) {
-        if ((layerId && row.id !== layerId) || row.id === 'weather-lightning')
-          continue;
+        if (layerId && row.id !== layerId) continue;
         const feedState = presentLayerToggle(row).feedState;
         if (
           !row.enabled ||
@@ -241,7 +226,6 @@ export class LayerBindings {
     this._directionsShellModule = null;
     this._dataManager = null;
     useWorldTimeStore(applicationPinia()).setSatelliteProduct(null);
-    useLightningLegendStore(applicationPinia()).publish(null);
     useMapLegendsStore(applicationPinia()).publish(null);
     this._connectWeatherCamera();
   }

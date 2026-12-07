@@ -50,7 +50,7 @@ function harness(dir) {
 }
 
 test('a current symlink switched mid-request still serves one run', async (t) => {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'aq-field-runs-'));
+  const root = mkdtempSync(path.join(process.cwd(), 'aq-field-runs-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   // Two runs side by side; `current` points at the first.
   const runA = path.join(root, 'run-a');
@@ -62,7 +62,7 @@ test('a current symlink switched mid-request still serves one run', async (t) =>
   );
   manifestB.run = `${manifestB.run}-b`;
   writeFileSync(path.join(runB, 'manifest.json'), JSON.stringify(manifestB));
-  const grid = 'europe/024/aqi.u16';
+  const grid = 'global/024/aqi.u16';
   const bytesA = readFileSync(path.join(runA, grid));
   // The second run's grid differs in every byte.
   writeFileSync(

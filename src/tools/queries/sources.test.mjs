@@ -57,6 +57,27 @@ test('MCP validates source operations before requests and keeps requests on fixe
     requests.push(String(url));
     return Response.json({ feeds: [{ id: 'public-rail' }] });
   });
+
+  test('MCP rejects retired regional weather products without requesting upstream', async () => {
+    const rpc = await client(() => assert.fail('retired products must not fetch'));
+    for (const product of ['lightning', 'clouds-regional']) {
+      for (const operation of ['history', 'image']) {
+        const result = await rpc('tools/call', {
+          name: 'read_data_source',
+          arguments: {
+            source: 'weather',
+            operation,
+            parameters: {
+              product,
+              ...(operation === 'image' ? { time: '2026-11-20T00:00:00.000Z' } : {}),
+            },
+          },
+        });
+        assert.equal(result.isError, true);
+        assert.equal(result.structuredContent.error, 'invalid_arguments');
+      }
+    }
+  });
   for (const args of [
     { source: 'rail', operation: '__proto__' },
     {

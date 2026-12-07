@@ -5,7 +5,7 @@
  *
  * Starts at the Earth view, opens Data Layers, switches Wind on from its real
  * row button, cycles the wind fields/models, switches radar, satellite clouds,
- * lightning and cyclones on, follows "View storm" and "View US radar", zooms
+ * and cyclones on, follows "View storm" and "View global precipitation", zooms
  * into a regional view, a city view and a street view, replays history, and
  * ends with real wheel/drag input. Every step records the enabled layers'
  * diagnostics (imagery tiles loaded, shown observation time, wind geometry)
@@ -39,7 +39,7 @@ const label = arg('--label', 'journey');
 const outDir = path.resolve(arg('--out', 'qa-shots/weather-journey'), label);
 mkdirSync(outDir, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const WEATHER = ['weather-radar', 'weather-satellite', 'weather-lightning'];
+const WEATHER = ['weather-radar', 'weather-satellite'];
 
 const browser = await puppeteer.launch({
   headless: flag('--headless') ? 'new' : false,
@@ -300,7 +300,7 @@ try {
   await sleep(2500);
   await shot(
     'globe-all-weather',
-    'Wind speed + radar + regional IR + lightning + cyclones',
+    'Wind speed + global precipitation + global infrared + cyclones',
   );
   await clickChip('weather-satellite', 'clouds');
   await waitReady(['weather-satellite']);
@@ -340,10 +340,10 @@ try {
     }
   } else console.log('  (no active cyclone advisories to follow)');
 
-  // 5. US radar, then regional → city → street over the same spot.
+  // 5. global precipitation, then regional → city → street over the same spot.
   await clickChip('weather-radar', 'coverage');
   await sleep(6000);
-  await shot('us-radar', 'View US radar');
+  await shot('us-radar', 'View global precipitation');
   await fly(-94.6, 37.5, 600_000);
   await shot('regional-600km', 'Regional 600 km');
   await fly(-94.6, 37.5, 120_000);

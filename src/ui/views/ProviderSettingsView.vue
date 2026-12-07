@@ -7,7 +7,6 @@ import { vFieldValue } from '../rail/fieldValue.js';
 import { vStatusText } from '../rail/statusText.js';
 import { useLocaleStore } from '../stores/locale.js';
 import { useProviderSettingsStore } from '../stores/providerSettings.js';
-import { useLightningLegendStore } from '../stores/lightningLegend.js';
 import { useMapLegendsStore } from '../stores/mapLegends.js';
 import { FEED_STATE_LABEL_KEYS } from '../layerRowState.js';
 import { formatCount, formatScaleLabel, scaleTicks, unitLabel } from '../unitLabels.js';
@@ -17,14 +16,12 @@ import UiCloseButton from '../kit/UiCloseButton.vue';
 import UiIcon from '../kit/UiIcon.vue';
 
 const { picker } = storeToRefs(useLocaleStore());
-const { legend: lightningLegend } = storeToRefs(useLightningLegendStore());
 const { legends: mapLegends } = storeToRefs(useMapLegendsStore());
 const displayedLegends = computed(() => (mapLegends.value ?? []).map(legend => ({
   ...legend,
   ticks: legend.categorical === false ? legend.ticks ?? scaleTicks(legend.stops) : [],
 })));
 const legendTitles = computed(() => [
-  ...(lightningLegend.value ? [t('Lightning density · 15 min')] : []),
   ...(mapLegends.value ?? []).map(legend => legend.title),
 ].join(', '));
 function zeroStyle(legend) {
@@ -67,17 +64,7 @@ const removeTitle = (title) =>
   <!-- Bottom-right HUD row: the POWER UP chip (while keys are missing) and
        the language picker, once the shell publishes it. -->
   <div id="corner-actions">
-    <div v-if="lightningLegend || mapLegends?.length" id="map-legends" tabindex="0" role="region" :aria-label="legendTitles">
-    <aside v-if="lightningLegend" id="lightning-legend" class="map-legend" aria-labelledby="lightning-legend-title">
-      <h3 id="lightning-legend-title">{{ t('Lightning density · 15 min') }}</h3>
-      <div class="lightning-legend-scale">
-        <div v-for="(stop, index) in lightningLegend.stops" :key="index" class="lightning-legend-step" :title="stop.blurb">
-          <span class="lightning-legend-color" :style="{ background: stop.color }" aria-hidden="true"></span>
-          <span>{{ formatScaleLabel(stop.label) }}</span>
-        </div>
-      </div>
-      <div class="lightning-legend-units">{{ lightningLegend.unitsVerbatim ? lightningLegend.units : t(lightningLegend.units) }}</div>
-    </aside>
+    <div v-if="mapLegends?.length" id="map-legends" tabindex="0" role="region" :aria-label="legendTitles">
     <aside v-for="legend in displayedLegends" :key="legend.id" class="map-legend" :class="{ 'elevation-legend': legend.kind === 'elevation' }" :data-layer="legend.id" :aria-labelledby="`map-legend-title-${legend.id}`">
       <h3 :id="`map-legend-title-${legend.id}`">{{ legend.title }}</h3>
       <div v-if="legend.feedState && legend.feedState !== 'nominal'" class="map-legend-status">{{ t(FEED_STATE_LABEL_KEYS[legend.feedState]) }}</div>

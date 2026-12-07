@@ -12,7 +12,11 @@ import { useDataLibraryStore } from '../../stores/dataLibrary.js';
 import { applicationI18n } from '../../i18n.js';
 import DataLibraryDialog from './DataLibraryDialog.vue';
 
-const IDS = ['nasa-eonet-events', 'eia-power-plants', 'gvp-holocene-volcanoes'];
+const IDS = [
+  'nasa-eonet-events',
+  'wri-global-power-plants',
+  'gvp-holocene-volcanoes',
+];
 
 /** A library with three entries; Add and Remove change what it lists. */
 function fakeLibrary() {
@@ -94,7 +98,8 @@ function mount(t_) {
   const Host = defineComponent({
     setup() {
       const { view } = storeToRefs(store);
-      return () => (view.value ? h(DataLibraryDialog, { view: view.value }) : null);
+      return () =>
+        view.value ? h(DataLibraryDialog, { view: view.value }) : null;
     },
   });
   // The page's i18n, as mountApplicationViews installs it: the locale views
@@ -125,11 +130,13 @@ test('Browse opens a modal on the search field, unavailable entries last; Escape
   assert.equal($('#data-library-title').textContent.trim(), 'DATA LIBRARY');
   assert.equal(shownIds().at(-1), 'gvp-holocene-volcanoes');
   assert.match(
-    $('[data-library-id="gvp-holocene-volcanoes"] .data-library-reason').textContent,
+    $('[data-library-id="gvp-holocene-volcanoes"] .data-library-reason')
+      .textContent,
     /GEV_LIBRARY_ENABLE/,
   );
   assert.equal(
-    $('[data-library-id="gvp-holocene-volcanoes"] .data-library-action').disabled,
+    $('[data-library-id="gvp-holocene-volcanoes"] .data-library-action')
+      .disabled,
     true,
     'an unavailable entry cannot be added',
   );
@@ -205,7 +212,9 @@ test('Add becomes Remove on the same focused button; Zoom closes first', async (
   const { owner, library } = mount(t_);
   owner.open();
   await settle();
-  const add = $('button[data-library-id="nasa-eonet-events"][data-library-action="add"]');
+  const add = $(
+    'button[data-library-id="nasa-eonet-events"][data-library-action="add"]',
+  );
   add.focus();
   add.click();
   await settle();
@@ -215,8 +224,13 @@ test('Add becomes Remove on the same focused button; Zoom closes first', async (
   );
   assert.equal(remove.dataset.libraryAction, 'remove');
   assert.equal(document.activeElement, remove, 'focus stays on the button');
-  assert.equal($('[data-stat="added"] .data-library-stat-value').textContent, '1');
-  $('button[data-library-id="nasa-eonet-events"][data-library-action="zoom"]').click();
+  assert.equal(
+    $('[data-stat="added"] .data-library-stat-value').textContent,
+    '1',
+  );
+  $(
+    'button[data-library-id="nasa-eonet-events"][data-library-action="zoom"]',
+  ).click();
   await settle();
   assert.equal($('#data-library').open, false);
   assert.deepEqual(library.calls, [['zoom', 'nasa-eonet-events']]);
@@ -225,7 +239,7 @@ test('Add becomes Remove on the same focused button; Zoom closes first', async (
 test('Remove all asks twice, then focuses the search field', async (t_) => {
   const { owner, library } = mount(t_);
   await library.add('nasa-eonet-events');
-  await library.add('eia-power-plants');
+  await library.add('wri-global-power-plants');
   owner.open();
   await settle();
   const reset = () => $('#data-library .data-library-reset');

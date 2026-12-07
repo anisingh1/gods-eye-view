@@ -392,12 +392,12 @@ test('a layer named in full leads a feature topic its words also hold', () => {
     layers: [
       ...layers(),
       { id: 'recent-imagery', name: 'Recent Imagery', enabled: false },
-      { id: 'weather-lightning', name: 'Lightning density', enabled: false },
+      { id: 'weather-satellite', name: 'Satellite clouds', enabled: false },
     ],
   });
   for (const [text, id] of [
     ['how do I see recent imagery', 'recent-imagery'],
-    ['how do I see lightning density', 'weather-lightning'],
+    ['how do I see satellite clouds', 'weather-satellite'],
   ]) {
     const { rows, defaultIndex } = all.rows(text);
     assert.equal(rows[defaultIndex].guide.layer?.id, id, text);

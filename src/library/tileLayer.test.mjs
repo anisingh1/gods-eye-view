@@ -7,7 +7,8 @@ import {
   libraryImagerySpec,
   minimumTerrainLevelFor,
 } from './layers.js';
-import { LIBRARY_ENTRIES, libraryEntry } from './catalog.js';
+import { LIBRARY_ENTRIES } from './catalog.js';
+import { libraryEntry } from '../testSupport/libraryEntries.mjs';
 import { libraryTileUrl } from './manifest.js';
 import { createLibrarySource } from './source.js';
 import { layerOptions } from '../render/cesium/imagery.js';
@@ -80,10 +81,9 @@ test('aerial imagery drapes above every other imagery layer', async (t) => {
   const base = globe.imagery.add(
     xyz('https://base.example.org/{z}/{x}/{y}.png'),
   );
-  const photos = createLibraryTileLayer(
-    entryWithoutOutline('ign-orthophotos-france'),
-    { source },
-  );
+  const photos = createLibraryTileLayer(entryWithoutOutline('test-aerial'), {
+    source,
+  });
   await photos.init(viewer);
   await photos.enable(viewer);
   const top = () => globe.layers.at(-1);
@@ -134,7 +134,7 @@ test('the no-data fill clears as a colour-to-alpha threshold does', () => {
 
 test('a non-aerial tile layer keeps its place and its own colours', async (t) => {
   const { viewer, globe } = globeViewer(t);
-  const topo = createLibraryTileLayer(entryWithoutOutline('usgs-topo'), {
+  const topo = createLibraryTileLayer(entryWithoutOutline('test-topo'), {
     source,
   });
   await topo.init(viewer);
@@ -150,7 +150,7 @@ test('a non-aerial tile layer keeps its place and its own colours', async (t) =>
 
 test('tile errors count toward unavailable, but a provider 4xx does not', async (t) => {
   const { viewer, globe } = globeViewer(t);
-  const topo = createLibraryTileLayer(entryWithoutOutline('usgs-topo'), {
+  const topo = createLibraryTileLayer(entryWithoutOutline('test-topo'), {
     source,
   });
   await topo.init(viewer);
@@ -169,7 +169,7 @@ test('tile errors count toward unavailable, but a provider 4xx does not', async 
 test('with no globe shown there is nowhere to drape', async (t) => {
   const { viewer, globe } = globeViewer(t);
   globe.setGlobeVisible(false);
-  const topo = createLibraryTileLayer(entryWithoutOutline('usgs-topo'), {
+  const topo = createLibraryTileLayer(entryWithoutOutline('test-topo'), {
     source,
   });
   await topo.init(viewer);
@@ -181,7 +181,7 @@ test('with no globe shown there is nowhere to drape', async (t) => {
 
 test('a bbox outline draws on the ground with the drape, and goes with it', async (t) => {
   const { viewer, draw } = globeViewer(t);
-  const entry = libraryEntry('usgs-topo');
+  const entry = libraryEntry('test-topo');
   const outlined = {
     ...entry,
     coverage: { ...entry.coverage, bbox: [1, 2, 3, 4] },
@@ -191,7 +191,7 @@ test('a bbox outline draws on the ground with the drape, and goes with it', asyn
   await layer.init(viewer);
   await layer.enable(viewer);
   await new Promise((resolve) => setImmediate(resolve));
-  const set = draw.find('lib-usgs-topo:outline');
+  const set = draw.find('lib-test-topo:outline');
   assert.ok(set, 'an outline set is drawn');
   const [ring] = [...set.items.values()];
   assert.equal(ring.mode, 'draped');
@@ -204,7 +204,7 @@ test('a bbox outline draws on the ground with the drape, and goes with it', asyn
 
 test('every shipped aerial photo entry is clipped to its coverage', () => {
   const aerial = LIBRARY_ENTRIES.filter((entry) => entry.display.aerial);
-  assert.ok(aerial.length >= 60, 'the Open Imagery Register entries ship');
+  assert.equal(aerial.length, 0, 'regional aerial imagery entries are retired');
   for (const entry of aerial) {
     // Kept on top, an unclipped drape would cover the whole globe with the
     // provider's out-of-area fill.
@@ -249,18 +249,15 @@ test('bbox and TMS templates become the URLs Cesium and the proxy request', () =
 });
 
 test('an entry too dense to draw zoomed out is hidden below its scale', async (t) => {
-  const cadastre = entryWithoutOutline('kartverket-cadastre');
+  const cadastre = entryWithoutOutline('test-dense-tiles');
   assert.equal(cadastre.source.minZoom, 14);
   assert.equal(minimumTerrainLevelFor(cadastre), 13);
   // Small coverage, or a low minimum zoom, draws at every scale.
   assert.equal(
-    minimumTerrainLevelFor(libraryEntry('lee-county-fl')),
+    minimumTerrainLevelFor(libraryEntry('test-local-aerial')),
     undefined,
   );
-  assert.equal(
-    minimumTerrainLevelFor(libraryEntry('ign-orthophotos-france')),
-    undefined,
-  );
+  assert.equal(minimumTerrainLevelFor(libraryEntry('test-aerial')), undefined);
 
   // It keeps its minimum level and is hidden where the view is coarser, as
   // Cesium's own layer was (minimumTerrainLevel z13 on the geographic globe).
@@ -274,7 +271,7 @@ test('an entry too dense to draw zoomed out is hidden below its scale', async (t
   assert.equal(imagery.spec.admit, undefined);
   assert.deepEqual(layerOptions(imagery.spec), { minimumTerrainLevel: 13 });
   // An entry that is not dense keeps its minimum level.
-  const lee = libraryEntry('lee-county-fl');
+  const lee = libraryEntry('test-local-aerial');
   const spec = libraryImagerySpec(lee, lee.source.url);
   assert.equal(spec.minLevel, lee.source.minZoom ?? 0);
   assert.equal(spec.hiddenBelowMinLevel, undefined);

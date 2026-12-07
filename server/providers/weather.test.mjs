@@ -11,7 +11,7 @@ import {
 const NOW = Date.UTC(2026, 8, 16, 2, 12);
 const TIME = '2026-09-16T02:08:00.000Z';
 const NAMES = [
-  'conus_base_reflectivity_mosaic',
+  'IMERG_Precipitation_Rate_30min',
   'global_longwave_imagery_mosaic',
   'goes_longwave_imagery',
   'ldn_lightning_strike_density',
@@ -78,39 +78,46 @@ function fakeFetch(calls = []) {
 const body = (res) => JSON.parse(res.body);
 const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
 
-test('lightning density uses a fixed observed WMS product with attribution and ten-minute metadata TTL', async () => {
-  let clock = NOW;
+test('global rain expands only advertised half-hour slots and preserves missing intervals', async () => {
+  const range = '1998-01-01T00:00:00Z/2026-09-16T00:00:00Z/PT30M,2026-09-16T01:00:00Z/2026-09-16T02:00:00Z/PT30M';
+  const capabilities = `<WMS_Capabilities><Layer>${leaf(
+    NAMES[0], ['2026-09-16T02:00:00Z'],
+    {west:-180,east:180,south:-90,north:90},
+  ).replace('>2026-09-16T02:00:00Z</Dimension>', `>${range}</Dimension>`)}</Layer></WMS_Capabilities>`;
+  const parsed = parseWeatherCapabilities(capabilities, 'radar', NOW);
+  assert.equal(parsed.times.length, 13);
+  assert.equal(parsed.times.at(-1), '2026-09-16T02:00:00.000Z');
+  assert.ok(!parsed.allowedTimes.includes('2026-09-16T00:30:00.000Z'));
+  assert.deepEqual(parsed.bounds, {west:-180,east:180,south:-90,north:90});
+  const padded = capabilities.replace('<Layer>', `<Layer><!--${'x'.repeat(600 * 1024)}-->`);
+  assert.deepEqual(parseWeatherCapabilities(padded, 'radar', NOW), parsed);
+  assert.throws(() => parseWeatherCapabilities('x'.repeat(4 * 1024 * 1024 + 1), 'radar', NOW));
+  for (const invalid of [
+    capabilities.replace('PT30M', 'PT5M'),
+    capabilities.replace('2026-09-16T01:00:00Z/', '2026-09-16T01:01:00Z/'),
+  ]) assert.throws(() => parseWeatherCapabilities(invalid, 'radar', NOW));
   const calls = [];
-  const { request } = install({
-    now: () => clock,
-    fetchImpl: fakeFetch(calls),
-  });
-  const manifest = body(await request('/manifest?product=lightning'));
-  assert.equal(manifest.product, 'lightning');
-  assert.match(manifest.title, /density/);
-  assert.match(manifest.description, /not individual GLM flashes/);
-  assert.match(manifest.coverage, /not global/);
-  assert.match(manifest.attribution, /Vaisala/);
-  assert.equal(manifest.observedAt, TIME);
-  assert.equal(
-    manifest.imageUrl,
-    `/api/weather${wholeImage(TIME, 'lightning')}`,
-  );
-  assert.deepEqual(manifest.imageSize, { width: 4096, height: 2048 });
-  assert.equal((await request(tile({ product: 'lightning' }))).statusCode, 200);
-  const map = calls[1].url;
-  assert.equal(map.origin, 'https://nowcoast.noaa.gov');
-  assert.equal(map.pathname, '/geoserver/observations/lightning_detection/ows');
-  assert.equal(map.searchParams.get('layers'), NAMES[3]);
-  assert.equal(map.searchParams.get('styles'), 'lightning_density');
-  assert.equal(map.searchParams.get('time'), TIME);
-  assert.equal(map.searchParams.get('width'), '256');
-  clock += 599_000;
-  await request('/manifest?product=lightning');
-  assert.equal(calls.length, 2);
-  clock += 2000;
-  await request('/manifest?product=lightning');
-  assert.equal(calls.length, 3);
+  const {request} = install({fetchImpl:async(url) => {
+    calls.push(new URL(url));
+    return url.includes('GetCapabilities') ? new Response(capabilities) : image();
+  }});
+  const manifest = body(await request('/manifest?product=radar'));
+  assert.equal(manifest.source, 'NASA GPM IMERG');
+  assert.equal(manifest.unavailable, false);
+  assert.match(manifest.description, /not live radar/);
+  assert.equal((await request(tile({time:'2026-09-16T00:30:00.000Z'}))).statusCode,400);
+  assert.equal(calls.length, 1, 'a missing slot never silently resolves to a nearest image');
+  assert.equal((await request(tile({time:manifest.latest}))).statusCode,200);
+  assert.equal(calls.at(-1).searchParams.get('time'), '2026-09-16T02:00:00Z');
+});
+
+test('regional-only weather products are rejected without upstream acquisition', async () => {
+  const {request} = install({fetchImpl:() => assert.fail('retired source fetched')});
+  for (const product of ['lightning','clouds-regional']) {
+    const response = await request(`/manifest?product=${product}`);
+    assert.equal(response.statusCode,400);
+    assert.equal(body(response).error,'unknown_weather_product');
+  }
 });
 
 test('capabilities select exact leaves and preserve irregular observation times', () => {
@@ -225,7 +232,7 @@ test('geographic tile coordinates use a 2x1 root and reject wrapping/out-of-rang
 test('manifest provides honest coverage, actual frame times and a same-origin tile template', async () => {
   const calls = [];
   const { request } = install({ fetchImpl: fakeFetch(calls) }, true);
-  for (const product of ['radar', 'clouds', 'clouds-regional']) {
+  for (const product of ['radar', 'clouds',]) {
     const value = body(await request(`/manifest?product=${product}`));
     assert.equal(value.product, product);
     assert.equal(value.latest, TIME);
@@ -244,7 +251,7 @@ test('manifest provides honest coverage, actual frame times and a same-origin ti
     );
     assert.match(
       value.description,
-      product === 'radar' ? /not a rainfall forecast/ : /Not a cloud-only mask/,
+      product === 'radar' ? /not live radar or a forecast/ : /Not a cloud-only mask/,
     );
     if (product === 'clouds') assert.match(value.description, /2–3 hour/);
     assert.equal(value.imageUrl, `/api/weather${wholeImage(TIME, product)}`);
@@ -256,7 +263,7 @@ test('manifest provides honest coverage, actual frame times and a same-origin ti
     );
   }
   for (const call of calls) {
-    assert.equal(call.url.hostname, 'nowcoast.noaa.gov');
+    assert.ok(['nowcoast.noaa.gov', 'gibs.earthdata.nasa.gov'].includes(call.url.hostname));
     assert.equal(call.options.redirect, 'error');
   }
 });
@@ -303,21 +310,21 @@ test('tile fixes upstream host/layer/style/size/projection/time and caches exact
   const map = calls.find(
     (call) => call.url.searchParams.get('request') === 'GetMap',
   );
-  assert.equal(map.url.origin, 'https://nowcoast.noaa.gov');
-  assert.equal(map.url.pathname, '/geoserver/observations/weather_radar/ows');
+  assert.equal(map.url.origin, 'https://gibs.earthdata.nasa.gov');
+  assert.equal(map.url.pathname, '/wms/epsg4326/best/wms.cgi');
   assert.deepEqual(Object.fromEntries(map.url.searchParams), {
     service: 'WMS',
     version: '1.1.1',
     request: 'GetMap',
     layers: NAMES[0],
-    styles: 'weather_radar_base_reflectivity',
+    styles: 'default',
     srs: 'EPSG:4326',
     bbox: '0,-90,90,0',
     width: '256',
     height: '256',
     format: 'image/png',
     transparent: 'true',
-    time: TIME,
+    time: TIME.replace('.000Z', 'Z'),
   });
   assert.equal(map.options.redirect, 'error');
   assert.deepEqual(
@@ -407,30 +414,6 @@ test('new metadata revokes removed times before any WMS nearestValue request', a
   assert.equal((await request(tile({ x: 1 }))).statusCode, 400);
   assert.equal(maps, 1);
   assert.equal(body(await request('/manifest?product=radar')).latest, times[0]);
-});
-
-test('simultaneous metadata coalesces service acquisition without mixing product metadata', async () => {
-  let release;
-  let calls = 0;
-  const gate = new Promise((resolve) => {
-    release = resolve;
-  });
-  const { request } = install({
-    fetchImpl: async () => {
-      calls++;
-      await gate;
-      return new Response(xml());
-    },
-  });
-  const a = request('/manifest?product=clouds');
-  const b = request('/manifest?product=clouds-regional');
-  await nextTurn();
-  release();
-  const [one, two] = await Promise.all([a, b]);
-  assert.equal(calls, 1);
-  assert.equal(body(one).product, 'clouds');
-  assert.equal(body(two).product, 'clouds-regional');
-  assert.notEqual(body(one).title, body(two).title);
 });
 
 test('shared tile survives one disconnected consumer but aborts when all leave', async () => {
@@ -819,7 +802,7 @@ test('whole-image PNG bounds reject wrong dimensions and cap declared or streame
         : image(png(4096, 2048, 6 * 1024 * 1024)),
   });
   assert.equal(
-    (await valid.request(wholeImage(TIME, 'clouds-regional'))).statusCode,
+    (await valid.request(wholeImage(TIME, 'radar'))).statusCode,
     200,
     'a whole regional frame may exceed the 4 MiB tile cap',
   );
@@ -839,8 +822,6 @@ test('every product serves one whole-extent image at its advertised bounds, size
   });
   for (const [product, name, width] of [
     ['radar', NAMES[0], 4096],
-    ['clouds-regional', NAMES[2], 4096],
-    ['lightning', NAMES[3], 4096],
     ['clouds', NAMES[1], 2048],
   ]) {
     maps.length = 0;
@@ -887,8 +868,6 @@ test('detail windows take a rounded 2:1 bbox inside the product bounds, cached b
     `${wholeImage(TIME, product)}&bbox=${bbox}${extra}`;
   for (const [product, name] of [
     ['radar', NAMES[0]],
-    ['clouds-regional', NAMES[2]],
-    ['lightning', NAMES[3]],
     ['clouds', NAMES[1]],
   ]) {
     maps.length = 0;
@@ -901,7 +880,7 @@ test('detail windows take a rounded 2:1 bbox inside the product bounds, cached b
     assert.equal(response.body.readUInt32BE(16), 4096, 'every product');
     assert.equal(response.body.readUInt32BE(20), 2048);
     assert.equal(maps[0].get('layers'), name);
-    assert.equal(maps[0].get('time'), TIME);
+    assert.equal(maps[0].get('time'), product === 'radar' ? TIME.replace('.000Z', 'Z') : TIME);
     assert.deepEqual(
       ['bbox', 'width', 'height'].map((key) => maps[0].get(key)),
       ['-102,34,-96,37', '4096', '2048'],
@@ -1095,7 +1074,7 @@ test('exact frame tiles and images are immutable for a day; manifests and errors
       );
     }
   }
-  for (const product of ['radar', 'clouds', 'clouds-regional', 'lightning']) {
+  for (const product of ['radar', 'clouds',]) {
     const response = await request(`/manifest?product=${product}`);
     assert.equal(response.statusCode, 200);
     assert.equal(response.headers['Cache-Control'], 'no-store');
@@ -1123,7 +1102,7 @@ test('exact frame tiles and images are immutable for a day; manifests and errors
   }
 });
 
-for (const product of ['radar', 'clouds-regional', 'lightning']) {
+for (const product of ['radar',]) {
   test(`${product} sizes select WMS dimensions and distinct immutable cache entries`, async () => {
     const maps = [];
     const { request } = install({

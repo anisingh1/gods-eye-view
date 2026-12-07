@@ -7,9 +7,9 @@ import {
   partitionsForBox,
 } from './parquet.js';
 import { createLibrarySource, robustExtent } from './source.js';
-import { libraryEntry } from './catalog.js';
+import { libraryEntry } from '../testSupport/libraryEntries.mjs';
 
-const epc = libraryEntry('epc-england-wales');
+const epc = libraryEntry('test-energy-ratings');
 
 test('partitions rank by how specific their bbox is, not by name order', () => {
   const index = [
@@ -107,9 +107,9 @@ test('a partitioned view reads candidates in batches until one finds features', 
     'https://h/B.parquet',
   ]);
   // The index is kept in this browser; extents are learned per partition.
-  assert.ok(store.get('gev:library:index:epc-england-wales'));
+  assert.ok(store.get('gev:library:index:test-energy-ratings'));
   const learned = JSON.parse(
-    store.get('gev:library:extent:v2:epc-england-wales'),
+    store.get('gev:library:extent:v2:test-energy-ratings'),
   );
   assert.ok(learned['https://h/A.parquet'].full);
   assert.ok(learned['https://h/A.parquet'].trimmed);
@@ -142,7 +142,7 @@ test('a revisit still finds homes at the edge of a partition', async () => {
   const store = new Map([
     // A v1 extent (trimmed only) from an older build: never read again.
     [
-      'gev:library:extent:epc-england-wales',
+      'gev:library:extent:test-energy-ratings',
       JSON.stringify({ 'https://h/Edge.parquet': [-1.42, 53.4, -1.4, 53.4] }),
     ],
   ]);
@@ -169,7 +169,7 @@ test('a revisit still finds homes at the edge of a partition', async () => {
   // First visit: the old v1 extent would have skipped the partition.
   const first = await visit().loadDataset(epc, { bbox: edgeBox });
   assert.equal(first.features.length, 1);
-  assert.equal(store.has('gev:library:extent:epc-england-wales'), false);
+  assert.equal(store.has('gev:library:extent:test-energy-ratings'), false);
   // A later visit (new page, nothing decoded) reads the learned v2 extents.
   const later = await visit().loadDataset(epc, { bbox: edgeBox });
   assert.equal(later.features.length, 1);
@@ -250,7 +250,10 @@ test('a view that moves on does not cancel the index build the next view waits f
   await tick();
   first.abort();
   await assert.rejects(a);
-  const b = source.loadDataset(epc, { bbox: box, signal: new AbortController().signal });
+  const b = source.loadDataset(epc, {
+    bbox: box,
+    signal: new AbortController().signal,
+  });
   await tick();
   release();
   const view = await b;
@@ -266,8 +269,8 @@ test('a footer that keeps failing leaves the index incomplete, and a retry recov
     source: {
       ...epc.source,
       partitions: {
-        listUrl: 'https://s3.us-west-2.amazonaws.com/bucket?list-type=2',
-        keyBase: 'https://s3.us-west-2.amazonaws.com/bucket/',
+        listUrl: 'https://data.example.org/bucket?list-type=2',
+        keyBase: 'https://data.example.org/bucket/',
       },
     },
   };
@@ -305,8 +308,8 @@ test('a footer whose body fails mid-stream is retried, not left out', async () =
     source: {
       ...epc.source,
       partitions: {
-        listUrl: 'https://s3.us-west-2.amazonaws.com/bucket?list-type=2',
-        keyBase: 'https://s3.us-west-2.amazonaws.com/bucket/',
+        listUrl: 'https://data.example.org/bucket?list-type=2',
+        keyBase: 'https://data.example.org/bucket/',
       },
     },
   };
@@ -347,7 +350,7 @@ test('the browser keeps a complete index over an incomplete rebuild and retries 
   const complete = [{ url: 'https://h/A.parquet', bbox: [-2, 53, -1, 54] }];
   const store = new Map([
     [
-      'gev:library:index:epc-england-wales',
+      'gev:library:index:test-energy-ratings',
       // Past cacheSeconds: due for a rebuild.
       JSON.stringify({ savedAt: 0, complete: true, partitions: complete }),
     ],
@@ -378,7 +381,7 @@ test('the browser keeps a complete index over an incomplete rebuild and retries 
   assert.equal(builds, 1);
   // The old complete index stays stored; the incomplete one is not saved.
   assert.equal(
-    JSON.parse(store.get('gev:library:index:epc-england-wales')).savedAt,
+    JSON.parse(store.get('gev:library:index:test-energy-ratings')).savedAt,
     0,
   );
   // Within the retry pause the incomplete result is reused, not rebuilt.
@@ -390,7 +393,7 @@ test('the browser keeps a complete index over an incomplete rebuild and retries 
   await source.loadDataset(epc, { bbox: box });
   assert.equal(builds, 2);
   assert.equal(
-    JSON.parse(store.get('gev:library:index:epc-england-wales')).savedAt,
+    JSON.parse(store.get('gev:library:index:test-energy-ratings')).savedAt,
     clock,
   );
 });

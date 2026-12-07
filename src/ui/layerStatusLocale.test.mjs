@@ -84,7 +84,7 @@ test('a source a layer marks as data is shown untranslated in the row', () => {
   try {
     const row = (stats) =>
       LayerPanel.prototype._buildMetaText({
-        id: 'weather-lightning',
+        id: 'weather-satellite',
         enabled: true,
         stats: { count: 1, lastUpdate: Date.now(), ...stats },
       });

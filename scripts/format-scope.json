@@ -140,7 +140,6 @@
   "server/providers/tapAddress.test.mjs",
   "server/providers/tapAddress.js",
   "server/providers/local.js",
-
   "server/providers/openai.js",
   "server/providers/openai/constants.js",
   "server/providers/openai/debug-log.js",
@@ -223,7 +222,6 @@
   "scripts/qa-layer-panel.mjs",
   "scripts/qa-directions.mjs",
   "src/loadingFeedback.js",
-
   "src/ui/location.js",
   "src/ui/locationControls.js",
   "src/ui/locationSearch.js",
@@ -285,25 +283,11 @@
   "src/layers/earthquakes/source.js",
   "src/layers/earthquakes/ownership.test.mjs",
   "src/layers/earthquakes/selection.test.mjs",
-
   "src/ui/entityContextBridge.test.mjs",
   "src/app/layers/earthquakeRipples.js",
   "src/app/layers/earthquakeRipples.test.mjs",
-  "src/layers/perimeters/index.js",
-  "src/layers/perimeters/records.js",
-  "src/layers/perimeters/source.js",
-  "src/layers/perimeters/cards.js",
-  "src/layers/perimeters/inciweb.js",
-  "src/layers/perimeters/records.test.mjs",
-  "src/layers/perimeters/source.test.mjs",
-  "src/layers/perimeters/cards.test.mjs",
-  "src/layers/perimeters/inciweb.test.mjs",
-  "src/layers/perimeters/ownership.test.mjs",
-  "src/app/layers/perimeters.test.mjs",
   "src/ui/spotConditions.test.mjs",
-
   "src/sources/proxyRows.js",
-
   "src/data/fireAnchors.js",
   "src/layers/firms/anchors.js",
   "src/layers/firms/cards.js",
@@ -322,7 +306,6 @@
   "src/layers/firms/source.test.mjs",
   "src/data/localGeojson.analyst.test.mjs",
   "src/data/layerSnapshot.test.mjs",
-
   "src/layers/traffic/flow.js",
   "src/layers/traffic/lifecycle.js",
   "src/layers/traffic/viewport.js",
@@ -380,11 +363,9 @@
   "src/data/radio.js",
   "src/layers/radio/source.test.mjs",
   "src/layers/radio/lifecycle.test.mjs",
-
   "src/data/naturalEarthRegions.js",
   "src/data/neighborhoodPolygons.js",
   "src/data/bundledJson.js",
-
   "src/maps/availability.js",
   "src/maps/catalog.js",
   "src/maps/streetMaps.js",
@@ -452,14 +433,10 @@
   "src/app/catalog.js",
   "src/standalone/catalog.js",
   "src/app/catalog.test.mjs",
-
   "src/app/layers/traffic.js",
-
   "src/app/mapStackEvents.js",
   "src/app/layers/radio.js",
   "src/app/layers/earthquakes.js",
-  "src/app/layers/perimeters.js",
-
   "src/app/layers/firms.js",
   "src/app/layers/overlayHost.js",
   "src/app/constructCatalog.js",
@@ -638,10 +615,7 @@
   "src/layers/weather/imageryOrder.js",
   "src/layers/weather/imageryOrder.test.mjs",
   "server/providers/cyclones.js",
-  "server/providers/firePerimeters.js",
-
   "server/providers/cyclones.test.mjs",
-  "server/providers/firePerimeters.test.mjs",
   "server/providers/gnssIntegrity.js",
   "server/providers/gnssIntegrity.test.mjs",
   "src/layers/gnss/index.js",
@@ -663,7 +637,6 @@
   "src/layers/ghostMaps/records.test.mjs",
   "src/layers/ghostMaps/lifecycle.test.mjs",
   "scripts/qa-ghostmaps.mjs",
-
   "src/layers/cyclones/index.js",
   "src/layers/cyclones/rendering.js",
   "src/layers/cyclones/labels.js",
@@ -806,7 +779,6 @@
   "server/providers/overpass/overpassOffload.test.mjs",
   "src/sources/openFreeMap.test.mjs",
   "src/sources/vectorTiles.test.mjs",
-
   "src/layers/traffic/surface.test.mjs",
   "src/layers/traffic/roadModes.test.mjs",
   "scripts/qa-traffic-motion.mjs",
@@ -829,7 +801,6 @@
   "src/tools/localRoute.test.mjs",
   "src/tools/queries/atmosphere.test.mjs",
   "src/tools/queries/imagery.test.mjs",
-
   "src/tools/queries/infrastructure.test.mjs",
   "src/tools/queries/events.test.mjs",
   "src/tools/functions.test.mjs",
@@ -1137,13 +1108,11 @@
   "src/ui/stores/layerCounts.js",
   "src/ui/contextTime.test.mjs",
   "src/layers/traffic/records.test.mjs",
-
   "src/layers/traffic/records.js",
   "src/ui/contextTime.js",
   "src/ui/layerSuggestions.js",
   "src/ui/layerSuggestions.test.mjs",
   "src/data/youtubeApi.test.mjs",
-
   "src/render/cesium/draw.test.mjs",
   "src/layers/airQuality/interpretation.js",
   "src/layers/airQuality/interpretation.test.mjs",
@@ -1161,7 +1130,6 @@
   "src/layers/wind/valueAt.test.mjs",
   "src/layers/gnss/valueAt.test.mjs",
   "src/layers/recentImagery/valueAt.test.mjs",
-
   "src/data/bhoteKoshiRecords.test.mjs",
   "src/ui/viewWeather.test.mjs",
   "src/ui/viewWeather.js",
@@ -1198,7 +1166,6 @@
   "src/tools/sourceCatalog.js",
   "src/tools/queries/sources.js",
   "src/tools/queries/sources.test.mjs",
-
   "server/mcp/sourceData.js",
   "server/providers/common/mcpChat.js",
   "server/mcp/wildlife.js"

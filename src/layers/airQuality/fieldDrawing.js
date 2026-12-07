@@ -13,10 +13,9 @@ import {
 } from '../weather/shellPlacement.js';
 import { FIELD_FADE } from './field.js';
 
-/** The global image's and the Europe inset's slots, under wind's. */
+/** The global image's slot, under wind's. */
 const SLOTS = Object.freeze({
   global: 'air-quality',
-  europe: 'air-quality-inset',
 });
 /** New globe images replace the old ones once drawn, or after this long. */
 const SWAP_AFTER_MS = 1500;
@@ -51,7 +50,7 @@ function canvasFor({ width, height, rgba }, limit, canvas = pageCanvas()) {
  * The colour field on whichever surface the map shows, as wind's colour
  * field is: one `single-image` imagery layer per image on the globe, or over
  * 3D tiles a raised shell per image that rises with the camera, each in the
- * air-quality slot under wind (the Europe inset over the global field).
+ * air-quality slot under wind.
  *
  * A new step never blinks and never doubles: shells take the new image in
  * place (the port keeps drawing the old one until the new one can be drawn

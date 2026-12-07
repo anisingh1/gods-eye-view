@@ -17,7 +17,6 @@ const SITES = [
     '../layers/streetLevel/providers/mapillary/policy.js',
     'Coverage requests are being rate-limited — they resume on their own',
   ],
-  ['../layers/perimeters/index.js', 'Perimeter source unavailable'],
   ['../layers/recentImagery/index.js', 'Imagery catalog unavailable'],
   ['../layers/earthquakes/index.js', 'Earthquake source unavailable'],
   ['../layers/wind/index.js', 'Wind unavailable'],

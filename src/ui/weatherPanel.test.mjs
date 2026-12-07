@@ -125,7 +125,7 @@ test('the frame time shows with any observed product; the panel has no time cont
     products: [
       { id: radar.id, shown: ticks[1], selected: ticks[1], suspended: true },
       {
-        id: 'weather-lightning',
+        id: 'weather-satellite',
         shown: null,
         selected: ticks[0],
         suspended: true,
@@ -483,13 +483,8 @@ const satellite = {
   icon: '☁',
   summary: { label: 'Satellite clouds' },
 };
-const lightning = {
-  id: 'weather-lightning',
-  icon: 'ϟ',
-  summary: { label: 'Lightning density' },
-};
 const opened = (f) =>
-  [cyclone, wind, radar, satellite, lightning]
+  [cyclone, wind, radar, satellite]
     .filter(({ id }) => card(f, id)?.dataset.open === 'true')
     .map(({ id }) => id);
 const clickHeader = (f, id) => card(f, id).children[0].click();
@@ -497,7 +492,7 @@ const clickHeader = (f, id) => card(f, id).children[0].click();
 test('cyclones lead, and observed history owns one bordered group with only active products in scope', () => {
   const f = fixture();
   const view = createWeatherPanel(f);
-  view.update([lightning, radar, wind, cyclone, satellite]);
+  view.update([radar, wind, cyclone, satellite]);
   const root = f.container.children[0];
   assert.deepEqual(
     [...root.children[0].children].map((n) => n.dataset.cardId),
@@ -506,14 +501,11 @@ test('cyclones lead, and observed history owns one bordered group with only acti
   const group = f.find((n) => n.className === 'weather-observed-group');
   assertSameNode(root.children[1], group);
   assert.equal(group.children[0].textContent, 'Observed history');
-  assert.equal(
-    group.children[1].textContent,
-    'Rain radar · Satellite clouds · Lightning density',
-  );
+  assert.equal(group.children[1].textContent, 'Rain · Satellite clouds');
   assertSameNode(group.children[2], frameTime(f));
   assert.deepEqual(
     [...group.children[3].children].map((n) => n.dataset.cardId),
-    ['weather-radar', 'weather-satellite', 'weather-lightning'],
+    ['weather-radar', 'weather-satellite'],
   );
   assert.deepEqual(opened(f), ['weather-cyclones']);
   assert.equal(
@@ -556,9 +548,9 @@ test('accordion changes only on headers, newly enabled layers and loss of the op
     radar,
   ]);
   assert.deepEqual(opened(f), [wind.id]);
-  view.update([wind, cyclone, radar, lightning, satellite]);
+  view.update([wind, cyclone, radar, satellite]);
   assert.deepEqual(opened(f), [satellite.id], 'last newly enabled entry wins');
-  view.update([wind, cyclone, radar, lightning]);
+  view.update([wind, cyclone, radar]);
   assert.deepEqual(
     opened(f),
     [cyclone.id],
@@ -646,7 +638,7 @@ test('compact lines show observation age, forecast validity, storm selection or 
 test('all five headers retain descriptor icons and disclosure state when opened or compact', () => {
   const f = fixture();
   const view = createWeatherPanel(f);
-  const entries = [cyclone, wind, radar, satellite, lightning];
+  const entries = [cyclone, wind, radar, satellite];
   view.update(entries);
   for (const active of entries) {
     clickHeader(f, active.id);
@@ -755,13 +747,13 @@ test('a change of open card scrolls its header into view once; refreshes never m
   assert.equal(writes.length, 3);
 
   // A newly enabled layer opens and is revealed the same way.
-  place(lightning.id, 190, 60);
-  view.update([cyclone, wind, radar, lightning]);
-  assert.deepEqual(opened(f), [lightning.id]);
+  place(satellite.id, 190, 60);
+  view.update([cyclone, wind, radar, satellite]);
+  assert.deepEqual(opened(f), [satellite.id]);
   assert.deepEqual(writes.slice(3), [290 + 50]);
 
   f.state({ mode: 'latest' });
-  view.update([cyclone, wind, radar, lightning]);
+  view.update([cyclone, wind, radar, satellite]);
   assert.equal(writes.length, 4, 'refresh after a reveal leaves it alone');
   assert.deepEqual(intoView, [], 'ancestor scrollers are never moved');
   view.destroy();

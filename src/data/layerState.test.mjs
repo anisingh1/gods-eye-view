@@ -130,8 +130,8 @@ function encode(state) {
 
 test('production registry is exact, canonical, and rejects incomplete contracts', async () => {
   assert.equal(validateLayerStateRegistry(), true);
-  assert.equal(REGISTERED_LAYER_IDS.length, 23);
-  assert.equal(new Set(REGISTERED_LAYER_IDS).size, 23);
+  assert.equal(REGISTERED_LAYER_IDS.length, 21);
+  assert.equal(new Set(REGISTERED_LAYER_IDS).size, 21);
   assert.ok(REGISTERED_LAYER_IDS.includes('transit'));
   assert.deepEqual(REGISTERED_LAYER_IDS, [...REGISTERED_LAYER_IDS].sort());
   assert.deepEqual(LEGACY_LAYER_STATE_TOKENS, {
@@ -699,26 +699,6 @@ test('EUMETSAT satellite selection persists locally and in long-form share links
   );
 });
 
-test('retired lightning Soft settings restore as Vivid from storage and links', () => {
-  const state = normalizeLayerState({
-    enabledLayerIds: ['weather-lightning'],
-    options: { 'weather-lightning': { opacity: 'light' } },
-  });
-  assert.equal(state.options['weather-lightning'].opacity, 'strong');
-  assert.equal(
-    parseStoredLayerState(serializeStoredLayerState(state)).options[
-      'weather-lightning'
-    ].opacity,
-    'strong',
-  );
-  assert.equal(
-    decodeLayerStateParams(new URLSearchParams('v=2&l=l&lo=l.o.l')).options[
-      'weather-lightning'
-    ].opacity,
-    'strong',
-  );
-});
-
 test('satellite filter strengths and legacy mode codes restore as Clouds only', () => {
   const state = normalizeLayerState({
     enabledLayerIds: ['weather-satellite'],
@@ -936,10 +916,10 @@ test('the recent-imagery split is share-link only: never stored locally, and a s
 
 test('retired wildlife state is discarded without reusing its published token', () => {
   const state = normalizeLayerState({
-    enabledLayerIds: ['wildlife-sightings', 'weather-lightning'],
+    enabledLayerIds: ['wildlife-sightings', 'weather-satellite'],
     options: { 'wildlife-sightings': { confirmed: true, taxa: 'whales' } },
   });
-  assert.deepEqual(state.enabledLayerIds, ['weather-lightning']);
+  assert.deepEqual(state.enabledLayerIds, ['weather-satellite']);
   assert.equal(state.options['wildlife-sightings'], undefined);
   assert.equal(LAYER_STATE_TOKEN_RESERVATIONS['wildlife-sightings'], '9');
   assert.equal(decodeLayerStateParams(new URLSearchParams('v=2&l=9')), null);
@@ -950,33 +930,29 @@ test('retired drone restrictions keeps digit 8 reserved and rejects old URLs', (
   assert.equal(decodeLayerStateParams(new URLSearchParams('v=2&l=8.2')), null);
 });
 
+test('regional weather and fire layers are discarded without freeing published tokens', () => {
+  const ids = ['weather-lightning', 'fire-perimeters'];
+  const state = normalizeLayerState({
+    enabledLayerIds: [...ids, 'weather-satellite'],
+    options: { 'weather-lightning': { opacity: 'strong' } },
+  });
+  assert.deepEqual(state.enabledLayerIds, ['weather-satellite']);
+  assert.equal(state.options['weather-lightning'], undefined);
+  assert.equal(LAYER_STATE_TOKEN_RESERVATIONS['weather-lightning'], 'l');
+  assert.equal(LAYER_STATE_TOKEN_RESERVATIONS['fire-perimeters'], '2');
+  assert.ok(ids.every((id) => !REGISTERED_LAYER_IDS.includes(id)));
+  assert.equal(decodeLayerStateParams(new URLSearchParams('v=2&l=l.2')), null);
+});
+
 test('GNSS interference uses digit 3 without colliding with other digit tokens', () => {
-  const decoded = decodeLayerStateParams(new URLSearchParams('v=2&l=3.2.1'));
+  const decoded = decodeLayerStateParams(new URLSearchParams('v=2&l=3.1'));
   assert.deepEqual(decoded.enabledLayerIds, [
-    'fire-perimeters',
     'gnss-integrity',
     'recent-imagery',
   ]);
   assert.equal(
     LAYER_STATE_REGISTRY.find(({ id }) => id === 'gnss-integrity').token,
     '3',
-  );
-  assert.deepEqual(
-    decodeLayerStateParams(new URLSearchParams(encode(decoded))),
-    decoded,
-  );
-});
-
-test('fire perimeters uses digit 2 without colliding with wind or recent imagery', () => {
-  const decoded = decodeLayerStateParams(new URLSearchParams('v=2&l=2.k.1'));
-  assert.deepEqual(decoded.enabledLayerIds, [
-    'fire-perimeters',
-    'recent-imagery',
-    'wind',
-  ]);
-  assert.equal(
-    LAYER_STATE_REGISTRY.find(({ id }) => id === 'fire-perimeters').token,
-    '2',
   );
   assert.deepEqual(
     decodeLayerStateParams(new URLSearchParams(encode(decoded))),

@@ -1,9 +1,7 @@
 import { createWorldClock } from '../../time/worldClock.js';
 
 export const RADAR_MAX_GAP_MS = 30 * 60_000;
-export const REGIONAL_INFRARED_MAX_GAP_MS = 30 * 60_000;
 export const GLOBAL_INFRARED_MAX_GAP_MS = 3 * 60 * 60_000;
-export const LIGHTNING_MAX_GAP_MS = 30 * 60_000;
 /** How many of a feed's latest frames say how far apart its frames come. */
 const SPACING_FRAMES = 12;
 /** A frame holds this many of its feed's frame spacings before it lapses. */

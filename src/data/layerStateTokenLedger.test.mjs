@@ -51,7 +51,7 @@ function withPublishedBase(
   { rows, source = 'export const changed = true;\n' },
   check,
 ) {
-  const cwd = mkdtempSync(path.join(tmpdir(), 'gev-layer-token-ledger-'));
+  const cwd = mkdtempSync(path.join(process.cwd(), 'gev-layer-token-ledger-'));
   try {
     git(cwd, 'init', '-q');
     mkdirSync(path.join(cwd, 'src/data'), { recursive: true });
@@ -399,7 +399,7 @@ test('an isolated valid two-character fixture round-trips an l field beyond the 
     const params = new URLSearchParams([['v', '2']]);
     codec.encodeLayerStateParams(params, state);
     assert.ok(params.get('l').length > 64, 'fixture must cross the old cap');
-    assert.equal(params.get('l').length, 99);
+    assert.equal(params.get('l').length, 95);
     const restored = codec.decodeLayerStateParams(params);
     assert.deepEqual(restored?.enabledLayerIds, expectedLayerIds);
     assert.deepEqual(restored?.options, state.options);

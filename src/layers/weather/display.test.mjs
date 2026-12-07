@@ -88,7 +88,6 @@ async function shownLayer(id, manifest, params, view = {}) {
 
 const PRODUCTS = [
   ['weather-radar', 'radar', undefined],
-  ['weather-lightning', 'lightning', undefined],
   ['weather-satellite', 'clouds', { product: 'clouds' }],
   ['weather-satellite', 'clouds-eumetsat', { product: 'clouds-eumetsat' }],
 ];
@@ -111,53 +110,27 @@ const SATELLITE_TITLE =
 // derived from the code under test.
 const BUILT_IN = {
   radar: {
-    units: 'dBZ',
-    coverage: 'CONUS',
+    units: 'mm/h',
+    coverage: 'Global',
     legend: [
-      ['10', '#00ecec'],
-      ['20', '#0000f6'],
-      ['30', '#00c800'],
-      ['40', '#ffff00'],
-      ['50', '#ff9000'],
-      ['60', '#dc0000'],
-      ['70', '#ff00ff'],
-      ['80', '#05ede0'],
+      ['0.2', '#009424'],
+      ['0.5', '#45c000'],
+      ['1', '#c3e400'],
+      ['2', '#ffb006'],
+      ['5', '#ff4730'],
+      ['10', '#e70000'],
+      ['20', '#9c0000'],
     ].map(([label, color]) => ({
       label,
       color,
-      blurb: `${label} dBZ radar reflectivity`,
+      blurb: `${label} mm/h rain rate`,
     })),
-    heading: 'RADAR REFLECTIVITY · dBZ',
-    infoCoverage: 'Contiguous US · gaps ≠ no rain',
+    heading: 'PRECIPITATION RATE · mm/h',
+    infoCoverage: 'Global · half-hourly · several hours delayed',
     infoTitle:
-      'NOAA MRMS radar echoes indicate precipitation patterns, not rain rate, a storm warning or a future forecast. Native source approximately 1 km; display is limited to level 6. Frames use exact advertised observation times.',
-    chip: 'View US radar',
+      'NASA GPM IMERG global satellite precipitation estimates, including India and oceans. Half-hourly observations on a 0.1-degree grid, several hours delayed; not live radar or a forecast. Green to red: rain rate; blue to purple: liquid-equivalent snow rate. Polar retrieval gaps and transparent values below 0.1 mm/h do not prove no precipitation.',
+    chip: 'View global precipitation',
     focus: [-180, -60, 180, 80],
-  },
-  lightning: {
-    units: 'strikes/km²/min ×10³',
-    coverage: 'Americas + Pacific',
-    legend: [
-      ['0.1', '#FFFFCC'],
-      ['1', '#FFA400'],
-      ['5', '#FF4500'],
-      ['10', '#FF0000'],
-      ['50', '#FF00FF'],
-      ['100', '#4000C0'],
-      ['200', '#00C7FF'],
-      ['300+', '#00FF00'],
-    ].map(([label, color]) => ({
-      label,
-      color,
-      blurb: `${label} strikes/km²/min ×10³ (15-minute density)`,
-    })),
-    heading: 'LIGHTNING DENSITY · 15 min accumulation',
-    infoCoverage:
-      'Americas + Pacific · not individual strikes\nColor: strikes/km²/min ×10³',
-    infoTitle:
-      'NOAA/NWS 15-minute lightning density derived from Vaisala NLDN/GLD360. Coverage 110°E across the Pacific/Americas to 0°, 25°S–80°N. Not a live strike count, global coverage or a safety warning.',
-    chip: 'View Americas & Pacific',
-    focus: [110, -25, 0, 80],
   },
   'clouds-eumetsat': {
     units: '',
@@ -187,7 +160,7 @@ function assertBuiltIn(layer, product) {
   assert.equal(controls.summary.unitsVerbatim, undefined);
   assert.equal(controls.summary.coverage, expected.coverage);
   assert.deepEqual(
-    product === 'lightning' ? controls.mapLegend.stops : controls.legend,
+    controls.legend,
     expected.legend,
   );
   if (product.startsWith('clouds'))
@@ -205,17 +178,13 @@ function assertBuiltIn(layer, product) {
   assert.equal(controls.infoTitle, expected.infoTitle);
   if (product.startsWith('clouds'))
     assert.deepEqual(controls.chips.map(({ label }) => label), ['NOAA', 'EUMETSAT']);
-  else if (product === 'lightning') {
-    assert.deepEqual(controls.chips, []);
-    assert.deepEqual(controls.legend, []);
-  }
   else
     assert.equal(
       controls.chips.find(({ id }) => id === 'coverage').label,
       expected.chip,
     );
   const stats = layer.getStats();
-  assert.equal(stats.source, product === 'clouds-eumetsat' ? 'EUMETSAT EUMETView' : 'NOAA nowCOAST');
+  assert.equal(stats.source, product === 'radar' ? 'NASA GPM IMERG' : product === 'clouds-eumetsat' ? 'EUMETSAT EUMETView' : 'NOAA nowCOAST');
   assert.equal(stats.sourceVerbatim, undefined);
 }
 
@@ -277,24 +246,24 @@ const EXAMPLE = {
 
 test('valid display metadata describes the product in the row, legend and stats', async (t) => {
   t.mock.method(Date, 'now', () => Date.parse(times[1]));
-  const { layer, flights } = await shownLayer('weather-lightning', {
+  const { layer, flights } = await shownLayer("weather-radar", {
     ...base,
-    product: 'lightning',
+    product: "radar",
     display: EXAMPLE,
   });
   const controls = layer.getRowControls();
   assert.equal(controls.summary.units, 'flashes/km²/min');
   assert.equal(controls.summary.unitsVerbatim, true);
   assert.equal(controls.summary.coverage, '52°S–52°N');
-  assert.deepEqual(controls.mapLegend.stops, [
+  assert.deepEqual(controls.legend, [
     { label: '0.5', color: '#112233', blurb: '0.5 flashes/km²/min' },
     { label: '2', color: '#445566', blurb: '2 flashes/km²/min' },
     { label: '8+', color: '#AABBCC', blurb: '8+ flashes/km²/min' },
   ]);
-  assert.match(controls.info, /^LIGHTNING DENSITY · 15 min accumulation\n/);
-  assert.match(controls.info, /\n52°S–52°N\nColor: flashes\/km²\/min$/);
+  assert.match(controls.info, /^PRECIPITATION · flashes\/km²\/min\n/);
+  assert.match(controls.info, /\n52°S–52°N$/);
   assert.equal(controls.infoTitle, EXAMPLE.info);
-  assert.deepEqual(controls.chips, []);
+  assert.ok(controls.chips.some(({id}) => id === 'coverage'));
   const stats = layer.getStats();
   assert.equal(stats.source, 'Example network');
   assert.equal(stats.sourceVerbatim, true);
@@ -313,7 +282,6 @@ test('units and legend apply only as a valid pair', async (t) => {
     { label: 10, color: '#ffffff' },
   ];
   for (const [id, product] of [
-    ['weather-lightning', 'lightning'],
     ['weather-radar', 'radar'],
   ])
     for (const display of [
@@ -339,7 +307,7 @@ test('units and legend apply only as a valid pair', async (t) => {
     { label: '1', color: '#000000', blurb: '1 mm/h' },
     { label: '10', color: '#ffffff', blurb: '10 mm/h' },
   ]);
-  assert.match(controls.info, /^RADAR · mm\/h\n/);
+  assert.match(controls.info, /^PRECIPITATION · mm\/h\n/);
   assert.match(controls.info, /\nEurope$/);
   radar.layer.destroy();
   const clouds = await shownLayer('weather-satellite', {
@@ -363,16 +331,16 @@ test('units and legend apply only as a valid pair', async (t) => {
 
 test('other display fields fall back on their own', async (t) => {
   t.mock.method(Date, 'now', () => Date.parse(times[1]));
-  const { layer } = await shownLayer('weather-lightning', {
+  const { layer } = await shownLayer("weather-radar", {
     ...base,
-    product: 'lightning',
+    product: "radar",
     display: { ...INVALID, coverage: 'Example coverage', source: 'Example' },
   });
   const controls = layer.getRowControls();
   assert.equal(controls.summary.coverage, 'Example coverage');
-  assert.equal(controls.summary.units, BUILT_IN.lightning.units);
-  assert.deepEqual(controls.mapLegend.stops, BUILT_IN.lightning.legend);
-  assert.equal(controls.infoTitle, BUILT_IN.lightning.infoTitle);
+  assert.equal(controls.summary.units, BUILT_IN.radar.units);
+  assert.deepEqual(controls.legend, BUILT_IN.radar.legend);
+  assert.equal(controls.infoTitle, BUILT_IN.radar.infoTitle);
   assert.equal(layer.getStats().source, 'Example');
   layer.destroy();
 });
@@ -397,25 +365,25 @@ test('the map centre is checked against the source extent when one is given', as
     h.layer.destroy();
     return result;
   };
-  // Without an extent: the manifest bounds, plus lightning's built-in gap.
+  // Without an extent, use the manifest bounds.
   assert.equal(
-    await at('weather-lightning', 'lightning', null, [50, 10]),
-    true,
+    await at("weather-radar", "radar", null, [50, 10]),
+    false,
   );
   assert.equal(
-    await at('weather-lightning', 'lightning', null, [-100, 10]),
+    await at("weather-radar", "radar", null, [-100, 10]),
     false,
   );
   assert.equal(await at('weather-radar', 'radar', null, [50, 10]), false);
   assert.equal(await at('weather-radar', 'radar', null, [50, -70]), true);
-  // An extent replaces the built-in gap.
+  // A supplied extent further restricts the manifest bounds.
   const global = { extent: { west: -180, south: -52, east: 180, north: 52 } };
   assert.equal(
-    await at('weather-lightning', 'lightning', global, [50, 10]),
+    await at("weather-radar", "radar", global, [50, 10]),
     false,
   );
   assert.equal(
-    await at('weather-lightning', 'lightning', global, [50, 60]),
+    await at("weather-radar", "radar", global, [50, 60]),
     true,
   );
   const europe = { extent: { west: -10, south: 35, east: 30, north: 70 } };
@@ -459,16 +427,16 @@ test('switching to a product without display metadata restores its built-ins', a
 
 test('a refresh that drops display metadata restores the built-ins', async (t) => {
   t.mock.method(Date, 'now', () => Date.parse(times[1]));
-  const h = await shownLayer('weather-lightning', {
+  const h = await shownLayer("weather-radar", {
     ...base,
-    product: 'lightning',
+    product: "radar",
     display: EXAMPLE,
   });
   assert.equal(h.layer.getStats().source, 'Example network');
-  const plain = { ...base, product: 'lightning' };
-  h.manifests.lightning = plain;
+  const plain = { ...base, product: "radar" };
+  h.manifests.radar = plain;
   await h.layer.update();
-  assertBuiltIn(h.layer, 'lightning');
+  assertBuiltIn(h.layer, "radar");
   assert.equal(h.snapshots.at(-1), plain, 'the renderer sees the refresh');
   h.layer.destroy();
 });

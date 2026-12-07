@@ -1,5 +1,5 @@
 /**
- * Environment queries: weather, regional briefs, cyclones, fire perimeters,
+ * Environment queries: weather, regional briefs, cyclones,
  * terrain height and map features.
  */
 
@@ -9,7 +9,6 @@ import {
   AREA_SCHEMA,
   POINT_SCHEMA,
   areaContains,
-  polygonsTouchArea,
   resolveArea,
   resolvePoint,
 } from '../area.js';
@@ -237,81 +236,6 @@ export const getCyclones = defineTool({
         source: snapshot.source ?? null,
         attribution: snapshot.attribution ?? null,
         stale: snapshot.stale === true,
-      },
-    };
-  },
-});
-
-export const getFirePerimeters = defineTool({
-  name: 'get_fire_perimeters',
-  title: 'Wildfire perimeters',
-  description:
-    'Mapped wildfire perimeters from the US WFIGS service in an area, ' +
-    'largest first, with size, containment, cause, personnel, and ' +
-    "`last_growth`: when each was last mapped (WFIGS mapping time, else the record's last edit).",
-  inputSchema: {
-    type: 'object',
-    properties: { area: AREA_SCHEMA, limit: LIMIT_SCHEMA },
-    required: ['area'],
-    additionalProperties: false,
-  },
-  requires: ['perimeters'],
-  async run(args, { services, signal }) {
-    const area = await resolveArea(args.area, { services, signal });
-    const snapshot = await services.perimeters.getSnapshot({ signal });
-    if (!Array.isArray(snapshot?.fires) || !Array.isArray(snapshot.pieces))
-      throw new ToolError('malformed', 'The perimeter snapshot is malformed');
-    const at = isoTime(snapshot.at);
-    // A time after the moment shown is not known at it.
-    const timeAt = (ms) =>
-      at !== null && ms > snapshot.at ? null : isoTime(ms);
-    // The proxy answers from its last snapshot, marked stale, while WFIGS is
-    // unreachable.
-    const stale = snapshot.stale === true;
-    // A fire is in the area when a piece of its burned area is.
-    const touching = new Set();
-    for (const piece of snapshot.pieces)
-      if (
-        !touching.has(piece.fireId) &&
-        polygonsTouchArea(piece.polygons, area)
-      )
-        touching.add(piece.fireId);
-    const rows = snapshot.fires
-      .filter(
-        (fire) =>
-          touching.has(fire.id) &&
-          Number.isFinite(fire.anchor?.lat) &&
-          Number.isFinite(fire.anchor?.lon),
-      )
-      .map((fire) => ({
-        id: fire.id,
-        name: fire.name,
-        acres: round(fire.acres, 0),
-        contained_pct: fire.containedPct,
-        state: fire.state,
-        county: fire.county,
-        category: fire.category,
-        cause: fire.cause,
-        behavior: fire.behavior,
-        personnel: fire.personnel,
-        discovered: timeAt(fire.discoveredTime),
-        updated: timeAt(fire.updatedTime),
-        last_growth: timeAt(fire.lastGrowthTime),
-        lat: round(fire.anchor.lat, 5),
-        lon: round(fire.anchor.lon, 5),
-      }))
-      .sort((a, b) => (b.acres ?? 0) - (a.acres ?? 0));
-    return {
-      summary:
-        `${countNoun(rows.length, 'mapped wildfire perimeter')} in ${area.label}` +
-        (at ? ` as of ${at}` : '') +
-        (stale ? ' (data may be stale).' : '.'),
-      data: {
-        view: suggestView(services, { area, layers: ['fire-perimeters'] }),
-        stale,
-        retrieved_at: isoTime(snapshot.fetchedAt),
-        ...(at && { snapshot_at: at }),
-        ...capRows(rows, args.limit),
       },
     };
   },

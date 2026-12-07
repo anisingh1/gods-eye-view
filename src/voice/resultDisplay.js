@@ -108,8 +108,6 @@ function shownCount(count, noun) {
       return tn(count, '{n} earthquakes', '{n} earthquakes', values);
     case 'fires':
       return tn(count, '{n} fires', '{n} fires', values);
-    case 'fire perimeters':
-      return tn(count, '{n} fire perimeters', '{n} fire perimeters', values);
     case 'cyclones':
       return tn(count, '{n} cyclones', '{n} cyclones', values);
     case 'buses':

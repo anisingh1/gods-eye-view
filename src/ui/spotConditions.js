@@ -6,7 +6,6 @@ import {
 import { formatNumber, msg, t, tn } from '../i18n/index.js';
 import { createUsgsEarthquakeSource } from '../layers/earthquakes/source.js';
 import { createCycloneSource } from '../layers/cyclones/source.js';
-import { createWfigsPerimeterSource } from '../layers/perimeters/source.js';
 import { createFirmsSource } from '../layers/firms/source.js';
 
 // Weather is kept per spot. Hazard feeds are global snapshots shared by
@@ -53,12 +52,6 @@ const quakes = (force) =>
   snapshot('quakes', () => createUsgsEarthquakeSource().getSnapshot(), force);
 const storms = (force) =>
   snapshot('storms', () => createCycloneSource().getSnapshot(), force);
-const perimeters = (force) =>
-  snapshot(
-    'perimeters',
-    () => createWfigsPerimeterSource().getSnapshot(),
-    force,
-  );
 const fires = (force) =>
   snapshot('fires', () => createFirmsSource().getSnapshot(), force);
 
@@ -109,10 +102,9 @@ export async function hazardsNear(
   { fires: withFires = false, force = false } = {},
 ) {
   const here = { lat, lon };
-  const [quakeRows, stormSnap, perimeterSnap, fireSnap] = await Promise.all([
+  const [quakeRows, stormSnap, fireSnap] = await Promise.all([
     quakes(force),
     storms(force),
-    perimeters(force),
     withFires ? fires(force) : null,
   ]);
   const found = [];
@@ -148,30 +140,6 @@ export async function hazardsNear(
       title: stormTitle(storm),
       detail: storm.windKt ? t('{n} kt winds', { n: storm.windKt }) : '',
       time: Date.parse(storm.positionAt) || null,
-      at,
-    });
-  }
-  for (const fire of perimeterSnap?.fires || []) {
-    // The point the fire's card stands on, close enough for "how far".
-    const at = fire.anchor;
-    if (!at || !(greatCircleKm(here, at) <= radiusKm)) continue;
-    const acres = Number(fire.acres);
-    add({
-      kind: 'wildfire',
-      icon: 'local_fire_department',
-      title: fire.name || t('Wildfire'),
-      detail: [
-        Number.isFinite(acres)
-          ? t('{n} acres', { n: formatNumber(Math.round(acres)) })
-          : '',
-        Number.isFinite(fire.containedPct)
-          ? t('{n}% contained', { n: fire.containedPct })
-          : '',
-        fire.category === 'RX' ? t('prescribed burn') : '',
-      ]
-        .filter(Boolean)
-        .join(' · '),
-      time: fire.updatedTime || fire.discoveredTime || null,
       at,
     });
   }

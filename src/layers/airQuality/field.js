@@ -1,7 +1,6 @@
 /**
  * A model field a host supplies: a forecast of the six pollutants and the US
- * AQI on regular grids (such as CAMS: one global grid and a finer one over
- * Europe), read at a place, painted as images and placed in time. Pure and
+ * AQI on a global regular grid (such as CAMS), read at a place, painted as images and placed in time. Pure and
  * portable: no network, scene or UI imports. The standalone Air Quality data
  * layer uses native CAMS or explicitly configured local grids (`fieldSource.js`).
  *
@@ -11,13 +10,11 @@
  *   the newest one, or with `atMs` (a timeline time outside the run the layer
  *   holds) the run that covers that time. A source with no field rejects with
  *   `code: 'not_configured'`, and the layer shows setup guidance without drawing.
- * - `getStep(step, { signal?, run? })` → `Promise<{ global: Grids, europe?:
- *   Grids }>`: one forecast step (hours after `run`) of the run `run`, with
- *   `europe` when `europe.steps` lists the step. A run the host no longer has
- *   rejects with `code: 'run_changed'`, and the layer asks for a run again.
+ * - `getStep(step, { signal?, run? })` → `Promise<{ global: Grids }>`:
+ *   one forecast step (hours after `run`). A retired run rejects with
+ *   `code: 'run_changed'`, and the layer asks for a run again.
  *
- * `Manifest = { source?, sourceShort?, run, scale, global: Region, europe?:
- * Region & { rectangle, blendDeg? } }`:
+ * `Manifest = { source?, sourceShort?, run, scale, global: Region }`:
  * - `source`: the model's name; `sourceShort` a short form of it (e.g.
  *   `'CAMS'`). The card's time line names the model by `sourceShort`, else
  *   `source`.
@@ -26,10 +23,8 @@
  * - `scale`: per field id, what a grid's integers are divided by.
  * - `Region = { width, height, lon0, lat0, step, wrap, steps }`: `width` ×
  *   `height` grid points, the first at (`lon0`, `lat0`) and `step` degrees
- *   apart, rows north first. A full-turn row requires `wrap: true`. Insets cannot
- *   wrap. `steps` lists the forecast hours in ascending order.
- * - `europe.rectangle` gives the outer cell edges, half a step beyond the first
- *   and last grid points. `blendDeg` is the blending band inside those edges.
+ *   apart, rows north first. A full-turn row requires `wrap: true`.
+ *   `steps` lists the forecast hours in ascending order.
  *
  * `Grids = Record<FieldId, Uint16Array>`: each value × `scale[id]`, rounded;
  * `FIELD_MISSING` where there is none. Concentrations in µg/m³, CO in mg/m³,
@@ -52,8 +47,6 @@ export const FIELD_IDS = Object.freeze([
 ]);
 /** A grid value with no data. */
 export const FIELD_MISSING = 65535;
-/** The Europe inset blends into the global field over this many degrees. */
-const EUROPE_BLEND_DEG = 3;
 /**
  * The field's strength by camera height: full (this share of each pixel's
  * own opacity) from `FIELD_FULL_M` up, fading on a log scale to nothing at
@@ -88,7 +81,7 @@ function runTime(run) {
 }
 const malformed = () => new Error('Malformed air-quality field');
 
-function readRegion(raw, { inset = false } = {}) {
+function readRegion(raw) {
   if (!raw || typeof raw !== 'object') throw malformed();
   const { width, height, lon0, lat0, step, wrap, steps } = raw;
   if (
@@ -121,11 +114,10 @@ function readRegion(raw, { inset = false } = {}) {
   const slack = Math.min(step / 2, 0.36);
   if (!wraps && span > 360 - slack) throw malformed();
   // A wrapping region is one whole row of the globe, and its world image
-  // stays within the point budget; an inset never wraps.
+  // stays within the point budget.
   if (
     wraps &&
-    (inset ||
-      Math.abs(span - 360) >= slack ||
+    (Math.abs(span - 360) >= slack ||
       width * Math.round(180 / step) > MAX_REGION_POINTS)
   )
     throw malformed();
@@ -138,28 +130,6 @@ function readRegion(raw, { inset = false } = {}) {
     wrap: wraps,
     steps: Object.freeze([...steps]),
   };
-  if (inset) {
-    const rect = raw.rectangle;
-    if (
-      !rect ||
-      !['west', 'south', 'east', 'north'].every((key) =>
-        Number.isFinite(rect[key]),
-      ) ||
-      rect.south >= rect.north ||
-      rect.west >= rect.east
-    )
-      throw malformed();
-    region.rectangle = Object.freeze({
-      west: rect.west,
-      south: rect.south,
-      east: rect.east,
-      north: rect.north,
-    });
-    region.blendDeg =
-      Number.isFinite(raw.blendDeg) && raw.blendDeg >= 0
-        ? raw.blendDeg
-        : EUROPE_BLEND_DEG;
-  }
   return Object.freeze(region);
 }
 
@@ -184,7 +154,6 @@ export function readFieldManifest(raw) {
   const credit = typeof raw.credit === 'string' ? raw.credit.trim() : '';
   if (credit.length > MAX_CREDIT_CHARS) throw malformed();
   const global = readRegion(raw.global);
-  const europe = raw.europe ? readRegion(raw.europe, { inset: true }) : null;
   const availableFields =
     raw.availableFields === undefined ? FIELD_IDS : raw.availableFields;
   if (
@@ -194,11 +163,7 @@ export function readFieldManifest(raw) {
     new Set(availableFields).size !== availableFields.length
   )
     throw malformed();
-  if (
-    global.width * global.height + (europe ? europe.width * europe.height : 0) >
-    MAX_REGION_POINTS
-  )
-    throw malformed();
+  if (global.width * global.height > MAX_REGION_POINTS) throw malformed();
   return Object.freeze({
     source: text(raw.source, 80),
     sourceShort: text(raw.sourceShort, 24),
@@ -210,7 +175,6 @@ export function readFieldManifest(raw) {
       ? {}
       : { availableFields: Object.freeze([...availableFields]) }),
     global,
-    ...(europe ? { europe } : {}),
   });
 }
 
@@ -231,16 +195,11 @@ function readGrids(region, grids) {
 
 /**
  * A step's grids as a host gave them, checked against `manifest`: every
- * field id, each the size of its region. Europe is kept only where the
- * manifest has it for `step`.
+ * field id, each the size of the global region.
  */
 export function readFieldStep(manifest, step, data) {
   const global = readGrids(manifest.global, data?.global);
-  const europe =
-    manifest.europe?.steps.includes(step) && data?.europe
-      ? readGrids(manifest.europe, data.europe)
-      : null;
-  return Object.freeze({ global, ...(europe ? { europe } : {}) });
+  return Object.freeze({ global });
 }
 
 const layouts = new WeakMap();
@@ -252,8 +211,6 @@ const regionLayout = (region) =>
     region.lat0,
     region.step,
     region.wrap,
-    region.rectangle ?? null,
-    region.blendDeg ?? null,
   ];
 /**
  * What a step's grids are read with besides their values: the scales and
@@ -266,7 +223,6 @@ export function fieldLayout(manifest) {
     layout = JSON.stringify([
       manifest.scale,
       regionLayout(manifest.global),
-      regionLayout(manifest.europe),
       FIELD_IDS.filter((id) => manifest.availableFields?.includes(id) ?? true),
     ]);
     layouts.set(manifest, layout);
@@ -363,56 +319,16 @@ export function sampleRegion(region, values, scale, lon, lat) {
   );
 }
 
-function insideLon(region, lon) {
-  const { west, east } = region.rectangle;
-  const fromWest = eastOf(lon, west);
-  return Math.min(fromWest, east - west - fromWest);
-}
-
-function insideLat(region, lat) {
-  const { south, north } = region.rectangle;
-  return Math.min(lat - south, north - lat);
-}
-
-function weightOf(region, inside) {
-  if (!(inside > 0)) return 0;
-  const band = region.blendDeg ?? EUROPE_BLEND_DEG;
-  if (!(band > 0) || inside >= band) return 1;
-  const w = inside / band;
-  return w * w * (3 - 2 * w);
-}
-
-/** The inset's share rises smoothly from its edge to one blend band inside. */
-export function europeWeight(region, lon, lat) {
-  if (!region?.rectangle) return 0;
-  return weightOf(
-    region,
-    Math.min(insideLon(region, lon), insideLat(region, lat)),
-  );
-}
-
-/**
- * The field's value of `id` at a place, as the map shows it: the global
- * field, and inside the Europe inset the inset's, blended into the global
- * one near its edge (`global + (europe − global) · w`, `europeWeight`).
- * @returns {number | null}
- */
+/** The global field's value of `id` at a place, as the map shows it. */
 export function sampleField(manifest, grids, id, lon, lat) {
   if (!manifest || !grids) return null;
-  const scale = manifest.scale[id];
-  const wide = sampleRegion(
+  return sampleRegion(
     manifest.global,
     grids.global?.[id],
-    scale,
+    manifest.scale[id],
     lon,
     lat,
   );
-  const fine = grids.europe
-    ? sampleRegion(manifest.europe, grids.europe[id], scale, lon, lat)
-    : null;
-  if (fine === null) return wide;
-  if (wide === null) return fine;
-  return wide + (fine - wide) * europeWeight(manifest.europe, lon, lat);
 }
 
 /**
@@ -569,18 +485,6 @@ function gridSampler(region, values, scale, lons, lats) {
  * north-west. A wrapping global region is resampled onto the whole world
  * from 180° W; any other region is one pixel per grid point.
  *
- * Where the Europe inset is drawn, both images carry the value the tiles
- * read there (`sampleField`: the global value blended into the inset's over
- * `blendDeg`), so the map's colour is the tiles' value everywhere. Over the
- * blend band they cross-fade rather than meet at an edge: the inset's
- * opacity is its share `w` of its own, the global image's under it
- * `(1 − w) / (1 − s · w · a)` of its own (`a`). Drawn at the field's full
- * strength `s` (`FIELD_FADE.maxAlpha`, the strength from 600 km up) that
- * makes the pair exactly as opaque as one image of that value; the images
- * are painted once a step, not as the camera fades them, so below 600 km
- * the band is up to 14 % (at 0.44 strength) more opaque than one image. The
- * inset is clear at its edge and the global image clear where `w` is 1, so
- * neither has an edge to show.
  * Colours come from a 4096-interval lookup table, within one per channel of the band formula.
  * Wrapped images sample pixel centres. A single-cell peak can appear diluted.
  * Beside missing data, texture filtering fades the map over one cell.
@@ -589,104 +493,57 @@ function gridSampler(region, values, scale, lons, lats) {
 export function paintField(manifest, grids, id, { bands, limits }) {
   const scale = manifest.scale[id];
   const table = colorTable(bands, limits);
-  const global = manifest.global;
-  const europe = grids.europe ? manifest.europe : null;
-  const wide = grids.global[id];
-  const local = grids.europe?.[id];
-
-  function paintRegion(region, inset) {
-    const wrapped = region.wrap;
-    const width = region.width;
-    const rows = wrapped || inset ? null : imageRows(region);
-    const height = wrapped
-      ? Math.round(180 / region.step)
-      : (rows?.count ?? region.height);
-    if (height <= 0) return null;
-    const firstRow = rows?.first ?? 0;
-    const samplesGrid = wrapped || europe !== null;
-    const lons =
-      samplesGrid &&
-      Float64Array.from({ length: width }, (_, x) =>
-        wrapped
-          ? -180 + ((x + 0.5) / width) * 360
-          : region.lon0 + x * region.step,
+  const region = manifest.global;
+  const values = grids.global[id];
+  const wrapped = region.wrap;
+  const width = region.width;
+  const rows = wrapped ? null : imageRows(region);
+  const height = wrapped ? Math.round(180 / region.step) : rows.count;
+  if (height <= 0) return [];
+  const firstRow = rows?.first ?? 0;
+  const lons =
+    wrapped &&
+    Float64Array.from(
+      { length: width },
+      (_, x) => -180 + ((x + 0.5) / width) * 360,
+    );
+  const lats =
+    wrapped &&
+    Float64Array.from(
+      { length: height },
+      (_, y) => 90 - ((y + 0.5) / height) * 180,
+    );
+  const sample = wrapped && gridSampler(region, values, scale, lons, lats);
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  const pixels = new Uint32Array(rgba.buffer);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const index = y * width + x;
+      const raw = values[index + firstRow * width];
+      const value = wrapped
+        ? sample(x, y)
+        : raw === FIELD_MISSING
+          ? null
+          : raw / scale;
+      if (value === null) continue;
+      const j = Math.min(
+        TABLE_SIZE,
+        Math.max(0, Math.round(value * table.perUnit)),
       );
-    const lats =
-      samplesGrid &&
-      Float64Array.from({ length: height }, (_, y) =>
-        wrapped
-          ? 90 - ((y + 0.5) / height) * 180
-          : region.lat0 - (y + firstRow) * region.step,
-      );
-    const coarseAt =
-      samplesGrid && gridSampler(global, wide, scale, lons, lats);
-    const fineAt =
-      europe && !inset && gridSampler(europe, local, scale, lons, lats);
-    const lonDistance = europe && lons.map((lon) => insideLon(europe, lon));
-    const latDistance = europe && lats.map((lat) => insideLat(europe, lat));
-    const rgba = new Uint8ClampedArray(width * height * 4);
-    const pixels = new Uint32Array(rgba.buffer);
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const index = y * width + x;
-        const w = europe
-          ? weightOf(europe, Math.min(lonDistance[x], latDistance[y]))
-          : 0;
-        if (inset ? w <= 0 : w >= 1) continue;
-        let value;
-        if (inset) {
-          const raw = local[index];
-          value = raw === FIELD_MISSING ? null : raw / scale;
-          if (value === null || w < 1) {
-            const coarse = coarseAt(x, y);
-            if (value === null) value = coarse;
-            else if (coarse !== null) value = coarse + (value - coarse) * w;
-          }
-        } else {
-          if (wrapped) value = coarseAt(x, y);
-          else {
-            const raw = wide[index + firstRow * width];
-            value = raw === FIELD_MISSING ? null : raw / scale;
-          }
-          if (europe && (value === null || w > 0)) {
-            if (!wrapped) value = coarseAt(x, y);
-            const fine = fineAt(x, y);
-            if (fine !== null)
-              value = value === null ? fine : value + (fine - value) * w;
-          }
-        }
-        if (value === null) continue;
-        const j = Math.min(
-          TABLE_SIZE,
-          Math.max(0, Math.round(value * table.perUnit)),
-        );
-        let color = table.packed[j];
-        if (w > 0 && w < 1) {
-          const alpha = fieldOpacity(scalePosition(limits, value));
-          const share = inset
-            ? w
-            : (1 - w) / (1 - FIELD_FADE.maxAlpha * w * alpha);
-          color = (color & 0xffffff) | (Math.round(255 * alpha * share) << 24);
-        }
-        pixels[index] = color;
-      }
+      pixels[index] = table.packed[j];
     }
-    return {
-      name: inset ? 'europe' : 'global',
+  }
+  return [
+    {
+      name: 'global',
       rectangle: wrapped
         ? { west: -180, south: -90, east: 180, north: 90 }
         : regionRectangle(region),
       width,
       height,
       rgba,
-    };
-  }
-
-  const images = [];
-  const world = paintRegion(global, false);
-  if (world) images.push(world);
-  if (europe) images.push(paintRegion(europe, true));
-  return images;
+    },
+  ];
 }
 
 /** The time of a forecast step, epoch ms. */

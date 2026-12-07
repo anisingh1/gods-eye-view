@@ -4,15 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { perfBudgetTestOptions } from '../../../scripts/run-perf-tests.mjs';
 import { createFieldDrawing } from './fieldDrawing.js';
-import {
-  FIELD_IDS,
-  paintField,
-  readFieldManifest,
-} from './field.js';
-import {
-  EEA_HOURLY_BANDS,
-  EEA_HOURLY_LIMITS,
-} from './interpretation.js';
+import { FIELD_IDS, paintField, readFieldManifest } from './field.js';
+import { EEA_HOURLY_BANDS, EEA_HOURLY_LIMITS } from './interpretation.js';
 
 const regionGrids = (r) =>
   Object.fromEntries(
@@ -46,28 +39,18 @@ function camsField() {
     wrap: true,
     steps: [0],
   };
-  const europe = {
-    width: 701,
-    height: 421,
-    lon0: -25,
-    lat0: 72,
-    step: 0.1,
-    steps: [0],
-    rectangle: { west: -25.05, south: 29.95, east: 45.05, north: 72.05 },
-  };
   const manifest = readFieldManifest({
     run: '2026-11-20T00:00:00Z',
     scale: { pm25: 20, pm10: 10, o3: 50, no2: 50, so2: 20, co: 500, aqi: 10 },
     global,
-    europe,
   });
-  const grids = { global: regionGrids(global), europe: regionGrids(europe) };
+  const grids = { global: regionGrids(global) };
   const scale = { bands: EEA_HOURLY_BANDS, limits: EEA_HOURLY_LIMITS['PM2.5'] };
   return { manifest, grids, scale };
 }
 
 test(
-  'CAMS-sized paint (900x451 wrapped + 701x421 inset) takes at most 25 ms',
+  'CAMS-sized paint (900x451 wrapped) takes at most 25 ms',
   perfBudgetTestOptions(),
   () => {
     const { manifest, grids, scale } = camsField();
@@ -123,10 +106,10 @@ test('a cache hit paints nothing and encodes nothing', (t) => {
   const paint = t.mock.fn(() => paintField(manifest, grids, 'pm25', scale));
   for (const key of ['A', 'B', 'A', 'B']) assert.ok(drawing.show(key, paint));
   assert.equal(paint.mock.callCount(), 2);
-  assert.equal(canvases.length, 4);
-  assert.equal(specs.length, 8);
+  assert.equal(canvases.length, 2);
+  assert.equal(specs.length, 4);
   for (const [i, spec] of specs.entries()) {
-    assert.equal(spec.image, canvases[i % 4]);
+    assert.equal(spec.image, canvases[i % 2]);
     assert.equal('url' in spec, false);
   }
 });

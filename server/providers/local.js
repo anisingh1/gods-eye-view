@@ -16,7 +16,6 @@ import { googlePlacesContextProxy } from './places.js';
 import { mapillaryProxy } from './mapillary.js';
 import { keySetupEndpoint } from '../standalone/key-setup.js';
 import { weatherProxy } from './weather.js';
-import { firePerimetersProxy } from './firePerimeters.js';
 import { gnssIntegrityProxy } from './gnssIntegrity.js';
 import { ghostMapsProxy } from './ghostMaps.js';
 import { shipwrecksProxy } from './shipwrecks.js';
@@ -61,7 +60,6 @@ function localProviderPlugins({
     cycloneProxy(),
     airQualityFieldProxy({ cams: createCamsField() }),
     mapillaryProxy(),
-    firePerimetersProxy(),
     gnssIntegrityProxy(),
     libraryProxy(),
     ghostMapsProxy(),

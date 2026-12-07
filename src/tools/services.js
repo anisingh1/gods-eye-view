@@ -11,7 +11,6 @@
 import { createCycloneSource } from '../layers/cyclones/source.js';
 import { createUsgsEarthquakeSource } from '../layers/earthquakes/source.js';
 import { createFirmsSource } from '../layers/firms/source.js';
-import { createWfigsPerimeterSource } from '../layers/perimeters/source.js';
 import { createRadioSource } from '../layers/radio/source.js';
 import { searchHls } from '../layers/recentImagery/catalog.js';
 import { rankLatest, wvsSnapshotUrl } from '../layers/recentImagery/model.js';
@@ -59,7 +58,6 @@ export function createToolServices({
     summary: requests.summary,
     features: requests.features,
     cyclones: createCycloneSource({ fetchImpl }),
-    perimeters: createWfigsPerimeterSource({ fetchImpl }),
     places: createGeocodePlaceService({
       fetchImpl,
       resolveApiKey,

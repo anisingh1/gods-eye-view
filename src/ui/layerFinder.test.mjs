@@ -171,14 +171,14 @@ test('search finds a layer by the name on screen or its English name', async (t)
   setLocale('fr');
   await search('pluie');
   assert.deepEqual(shown(), ['weather-radar']);
-  await search('rain radar');
-  assert.deepEqual(shown(), ['weather-radar']);
-  // The Movement heading has no rows left, so it is hidden too.
+  await search('rain');
+  assert.ok(shown().includes('weather-radar'));
+  // Fuzzy matching also finds Rail, so Movement remains visible.
   assert.equal(
     list
       .querySelector('[data-group="group:Movement"]')
       .classList.contains('is-filtered'),
-    true,
+    false,
   );
   setLocale('en');
   await search('nothing like it');

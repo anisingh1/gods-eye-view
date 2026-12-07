@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLibraryHandler } from './proxy.js';
-import { libraryEntry } from './catalog.js';
+import { libraryEntry } from '../testSupport/libraryEntries.mjs';
 import {
   libraryViewBox,
   parseLibraryViewBox,
@@ -56,7 +56,7 @@ const { entries, errors } = validateLibraryCatalog([
   },
 ]);
 assert.deepEqual(errors, []);
-const view = libraryEntry('fema-usa-structures');
+const view = libraryEntry('test-buildings');
 
 const png = () =>
   new Response(new Uint8Array([137, 80, 78, 71]), {
@@ -139,15 +139,15 @@ test('a routed view-bounded entry needs a snapped box and queries only it', asyn
       );
     },
   });
-  assert.equal((await get(handle, '/data/fema-usa-structures')).status, 400);
+  assert.equal((await get(handle, '/data/test-buildings')).status, 400);
   assert.equal(
-    (await get(handle, '/data/fema-usa-structures?bbox=-77.03,38.89,-77,38.9'))
+    (await get(handle, '/data/test-buildings?bbox=-77.03,38.89,-77,38.9'))
       .status,
     400,
   );
   assert.equal(calls.length, 0);
   const box = libraryViewBox([-77.031, 38.889, -77.02, 38.9]);
-  const ok = await get(handle, `/data/fema-usa-structures?bbox=${box}`);
+  const ok = await get(handle, `/data/test-buildings?bbox=${box}`);
   assert.equal(ok.status, 200);
   assert.equal(
     ok.headers.get('cache-control'),
@@ -210,7 +210,7 @@ test('a tile path has one spelling: no leading zeros, no empty segments, inside 
 });
 
 test('a partitioned dataset reads its index from the given fetch, never builds one, and stays under the subrequest limit', async () => {
-  const epc = libraryEntry('epc-england-wales');
+  const epc = libraryEntry('test-energy-ratings');
   const box = libraryViewBox(epc.source.view.sample);
   const upstream = [];
   const indexes = [];
@@ -233,11 +233,11 @@ test('a partitioned dataset reads its index from the given fetch, never builds o
       indexes.push(entry.id);
       return new Response('', { status: 404 });
     }),
-    `/data/epc-england-wales?bbox=${box}`,
+    `/data/test-energy-ratings?bbox=${box}`,
   );
   assert.equal(missing.status, 503);
   assert.deepEqual(await missing.json(), { error: 'index_unavailable' });
-  assert.deepEqual(indexes, ['epc-england-wales']);
+  assert.deepEqual(indexes, ['test-energy-ratings']);
   assert.deepEqual(upstream, []);
 
   // An index naming partitions in view: reading them would pass the limit.
@@ -247,7 +247,7 @@ test('a partitioned dataset reads its index from the given fetch, never builds o
   }));
   const over = await get(
     handler(async () => Response.json({ partitions, complete: true }), 3),
-    `/data/epc-england-wales?bbox=${box}`,
+    `/data/test-energy-ratings?bbox=${box}`,
   );
   assert.equal(over.status, 503);
   assert.deepEqual(await over.json(), { error: 'subrequest_limit' });

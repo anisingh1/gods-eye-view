@@ -1,4 +1,4 @@
-/** Weather map imagery (radar, satellite, lightning) and wind at a point. */
+/** Weather map imagery (radar, satellite) and wind at a point. */
 
 import { suggestView } from '../views.js';
 import { windFrom } from '../../layers/wind/inspection.js';
@@ -17,16 +17,14 @@ import { toBase64 } from '../results.js';
 /** Map names offered to callers, and the weather products behind them. */
 const MAPS = {
   radar: 'radar',
-  satellite: 'clouds-regional',
+  satellite: 'clouds',
   global_satellite: 'clouds',
-  lightning: 'lightning',
 };
 /** The app layer that shows each map. */
 const MAP_LAYERS = {
   radar: 'weather-radar',
   satellite: 'weather-satellite',
   global_satellite: 'weather-satellite',
-  lightning: 'weather-lightning',
 };
 const IMAGE_SIZE = { width: 1024, height: 512 };
 const SNAP_DEGREES = 0.25;
@@ -86,9 +84,9 @@ export const getWeatherMap = defineTool({
   name: 'get_weather_map',
   title: 'Weather map',
   description:
-    'The latest NOAA weather map image over an area: precipitation radar ' +
-    '(contiguous US), regional or global infrared satellite clouds, or ' +
-    'lightning density (the Americas). Returns the image itself.',
+    'The latest global weather map image over an area: NASA IMERG ' +
+    'satellite precipitation in mm/h (half-hourly estimates, several hours ' +
+    'delayed; not ground radar), or infrared satellite clouds. Returns the image itself.',
   inputSchema: {
     type: 'object',
     properties: {

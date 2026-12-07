@@ -6,7 +6,6 @@ import { weatherDisplay, weatherSourceName, insideExtent } from './display.js';
 import {
   RADAR_MAX_GAP_MS,
   GLOBAL_INFRARED_MAX_GAP_MS,
-  LIGHTNING_MAX_GAP_MS,
   atLeastFrameSpacing,
   createWeatherClock,
 } from './clock.js';
@@ -19,24 +18,13 @@ import { groundAtViewCentre } from '../../render/viewCentre.js';
 import { waitForSignal } from '../../sources/requestDeadline.js';
 
 const STOPS = [
-  [10, '#00ecec'],
-  [20, '#0000f6'],
-  [30, '#00c800'],
-  [40, '#ffff00'],
-  [50, '#ff9000'],
-  [60, '#dc0000'],
-  [70, '#ff00ff'],
-  [80, '#05ede0'],
-];
-const LIGHTNING_STOPS = [
-  ['0.1', '#FFFFCC'],
-  ['1', '#FFA400'],
-  ['5', '#FF4500'],
-  ['10', '#FF0000'],
-  ['50', '#FF00FF'],
-  ['100', '#4000C0'],
-  ['200', '#00C7FF'],
-  ['300+', '#00FF00'],
+  [0.2, '#009424'],
+  [0.5, '#45c000'],
+  [1, '#c3e400'],
+  [2, '#ffb006'],
+  [5, '#ff4730'],
+  [10, '#e70000'],
+  [20, '#9c0000'],
 ];
 // What each product names, paces and says. Text is a thunk so it is
 // translated when the row is built.
@@ -58,45 +46,23 @@ const SATELLITE = {
 const KINDS = Object.freeze({
   radar: Object.freeze({
     feedKind: 'radar',
-    name: 'Rain radar',
+    name: 'Global precipitation',
     icon: '◉',
     updateInterval: 120_000,
     alpha: 0.8,
     gapMs: RADAR_MAX_GAP_MS,
-    delayMs: 20 * 60_000,
-    label: () => t('Rain radar · US'),
-    heading: () => t('RADAR REFLECTIVITY · dBZ'),
-    coverage: () => t('Contiguous US · gaps ≠ no rain'),
-    region: () => 'CONUS',
-    units: () => 'dBZ',
+    delayMs: 12 * 3600_000,
+    label: () => t('Global precipitation'),
+    heading: () => t('PRECIPITATION RATE · mm/h'),
+    coverage: () => t('Global · half-hourly · several hours delayed'),
+    region: () => t('Global'),
+    units: () => 'mm/h',
     stops: STOPS,
-    blurb: (value) => t('{value} dBZ radar reflectivity', { value }),
-    viewCoverage: () => t('View US radar'),
+    blurb: (value) => t('{value} mm/h rain rate', { value }),
+    viewCoverage: () => t('View global precipitation'),
     infoTitle: () =>
       t(
-        'NOAA MRMS radar echoes indicate precipitation patterns, not rain rate, a storm warning or a future forecast. Native source approximately 1 km; display is limited to level 6. Frames use exact advertised observation times.',
-      ),
-  }),
-  lightning: Object.freeze({
-    feedKind: 'lightning',
-    name: 'Lightning density',
-    icon: 'ϟ',
-    updateInterval: 600_000,
-    alpha: 0.8,
-    gapMs: LIGHTNING_MAX_GAP_MS,
-    delayMs: 45 * 60_000,
-    label: () => t('Lightning density · 15 min'),
-    heading: () => t('LIGHTNING DENSITY · 15 min accumulation'),
-    coverage: () => t('Americas + Pacific · not individual strikes'),
-    region: () => t('Americas + Pacific'),
-    units: () => t('strikes/km²/min ×10³'),
-    stops: LIGHTNING_STOPS,
-    blurb: (value) =>
-      t('{value} strikes/km²/min ×10³ (15-minute density)', { value }),
-    viewCoverage: () => t('View Americas & Pacific'),
-    infoTitle: () =>
-      t(
-        'NOAA/NWS 15-minute lightning density derived from Vaisala NLDN/GLD360. Coverage 110°E across the Pacific/Americas to 0°, 25°S–80°N. Not a live strike count, global coverage or a safety warning.',
+        'NASA GPM IMERG global satellite precipitation estimates, including India and oceans. Half-hourly observations on a 0.1-degree grid, several hours delayed; not live radar or a forecast. Green to red: rain rate; blue to purple: liquid-equivalent snow rate. Polar retrieval gaps and transparent values below 0.1 mm/h do not prove no precipitation.',
       ),
   }),
   clouds: Object.freeze({
@@ -182,7 +148,7 @@ const IDLE_CLOCK = Object.freeze({
  * follow `clock`, a weather clock several layers share; without one the layer
  * builds its own on the page's world clock when first enabled and keeps it
  * for its lifetime; that clock never sends the world live. The feed may also
- * name its source with `sourceName(kind)`, `kind` being 'radar', 'lightning'
+ * name its source with `sourceName(kind)`, `kind` being 'radar'
  * or 'satellite'; NOAA nowCOAST is named otherwise. */
 export function createWeatherLayer({
   feed,
@@ -201,13 +167,16 @@ export function createWeatherLayer({
   let clock = sharedClock ?? null;
   // A feed may also supply decoded frames; see weatherFrameSource.
   const radar = id === 'weather-radar';
-  const lightning = id === 'weather-lightning';
-  const satellite = !radar && !lightning;
-  let product = radar ? 'radar' : lightning ? 'lightning' : 'clouds';
+  const satellite = !radar;
+  let product = radar ? 'radar' : 'clouds';
   const kind = () => KINDS[product];
   const defaultSource = () =>
-    product === 'clouds-eumetsat' ? 'EUMETSAT EUMETView' : 'NOAA nowCOAST';
-  // A feed may name the source behind each product ('radar', 'lightning' or
+    radar
+      ? 'NASA GPM IMERG'
+      : product === 'clouds-eumetsat'
+        ? 'EUMETSAT EUMETView'
+        : 'NOAA nowCOAST';
+  // A feed may name the source behind each product ('radar' or
   // 'satellite'); its row then says so before a manifest names it. A name
   // that fails, like a manifest's, leaves the built-in one.
   let sourceName = null;
@@ -491,7 +460,7 @@ export function createWeatherLayer({
     id,
     name: kind().name,
     icon: kind().icon,
-    source: sourceName ?? 'NOAA nowCOAST · OBSERVED',
+    source: sourceName ?? `${defaultSource()} · OBSERVED`,
     updateInterval: kind().updateInterval,
     // The row and the Weather readout read the scene time; the panel reads
     // them again when it moves.
@@ -629,11 +598,7 @@ export function createWeatherLayer({
         manifest?.bounds &&
         runNavigation
       ) {
-        const b =
-          weatherDisplay(manifest).extent ??
-          (lightning
-            ? { west: 110, south: -25, east: 0, north: 80 }
-            : manifest.bounds);
+        const b = weatherDisplay(manifest).extent ?? manifest.bounds;
         runNavigation(() => {
           cameraOf(viewer).flyTo(
             {
@@ -729,9 +694,7 @@ export function createWeatherLayer({
           lon > b.east ||
           lat < b.south ||
           lat > b.north ||
-          (display.extent
-            ? !insideExtent(display.extent, lon, lat)
-            : lightning && lon > 0 && lon < 110));
+          (display.extent && !insideExtent(display.extent, lon, lat)));
       let detail = time
         ? t('{state} · {time} · {lag}', {
             state: followLatest ? t('Observed') : t('History'),
@@ -746,7 +709,7 @@ export function createWeatherLayer({
         detail = t('{detail} · nearest', { detail });
       const infoHeading =
         radar && display.units !== undefined
-          ? t('RADAR · {units}', { units: display.units })
+          ? t('PRECIPITATION · {units}', { units: display.units })
           : kind().heading();
       const infoTime = time
         ? `${t('{state}: {time}', {
@@ -768,13 +731,7 @@ export function createWeatherLayer({
             .filter(Boolean)
             .join(' · ');
       const coverageLine = display.coverage ?? kind().coverage();
-      const infoCoverage = lightning
-        ? `${coverageLine}\n${
-            display.units === undefined
-              ? t('Color: strikes/km²/min ×10³')
-              : t('Color: {units}', { units: display.units })
-          }`
-        : coverageLine;
+      const infoCoverage = coverageLine;
       const stops = display.legend ?? kind().stops;
       const legend = stops.map(([label, color]) => ({
         label: String(label),
@@ -815,7 +772,7 @@ export function createWeatherLayer({
           ...(satellite
             ? ['clouds', 'clouds-eumetsat'].map((value) => ({
                 id: `source-${value}`,
-                label: value === 'clouds' ? 'NOAA' : 'EUMETSAT',
+                label: value === 'clouds' ? msg('NOAA') : msg('EUMETSAT'),
                 active: product === value,
                 params: { product: value },
                 title:
@@ -848,16 +805,7 @@ export function createWeatherLayer({
                 },
               ]),
         ],
-        legend: lightning ? [] : legend,
-        ...(lightning
-          ? {
-              mapLegend: {
-                stops: legend,
-                units: display.units ?? 'strikes/km²/min ×10³',
-                unitsVerbatim: display.units !== undefined,
-              },
-            }
-          : {}),
+        legend,
         info: hostHidden
           ? shownHost
           : satellite

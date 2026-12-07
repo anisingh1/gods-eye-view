@@ -92,7 +92,7 @@ test('weather maps return the latest frame as an image over the area', async () 
     signal: undefined,
   });
   const whole = await catalog.call('get_weather_map', { map: 'satellite' });
-  assert.equal(maps.requests[1].product, 'clouds-regional');
+  assert.equal(maps.requests[1].product, 'clouds');
   assert.equal(maps.requests[1].bbox, null);
   assert.deepEqual(whole.data.box, CONUS);
   await assert.rejects(
@@ -107,7 +107,7 @@ test('weather maps return the latest frame as an image over the area', async () 
     services: { weatherMaps: weatherMaps({ unavailable: true }) },
   });
   await assert.rejects(
-    down.call('get_weather_map', { map: 'lightning' }),
+    down.call('get_weather_map', { map: 'satellite' }),
     (error) => error.code === 'unavailable',
   );
 });

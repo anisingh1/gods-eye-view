@@ -42,3 +42,20 @@ test('nothing in the library is bundled: every source is a live https upstream',
     assert.ok(entry.attribution.text, entry.id);
   }
 });
+
+test('only global offerings ship; retired regional share tokens remain reserved', () => {
+  assert.equal(LIBRARY_ENTRIES.length, 12);
+  assert.ok(LIBRARY_ENTRIES.every((entry) => entry.coverage.global === true));
+  const active = new Set(LIBRARY_ENTRIES.map(({ id }) => id));
+  const retired = LIBRARY_LEDGER.filter(([id]) => !active.has(id));
+  assert.ok(retired.length >= 80);
+  for (const id of [
+    'kartverket-topo',
+    'fema-usa-structures',
+    'epc-england-wales',
+  ])
+    assert.ok(
+      retired.some(([entryId]) => entryId === id),
+      id,
+    );
+});

@@ -60,33 +60,6 @@ const layers = [
     },
   },
   {
-    id: 'fire-perimeters',
-    aliases: [
-      'fire perimeters',
-      'wildfire perimeters',
-      'burn areas',
-      'perimeters',
-    ],
-    context: false,
-    query: {
-      fields: {
-        acres: ['n', 'acres'],
-        containedPct: ['n', '%'],
-        personnel: ['n'],
-        costToDate: ['n', 'USD'],
-        name: ['t'],
-        state: ['t'],
-        county: ['t'],
-        cause: ['t'],
-        behavior: ['t'],
-        complexity: ['t'],
-        discoveredTime: ['ms'],
-        lastGrowthTime: ['ms'],
-      },
-      timeField: 'discoveredTime',
-    },
-  },
-  {
     id: 'weather-cyclones',
     aliases: ['cyclones', 'hurricanes', 'typhoons', 'tropical storms'],
     context: false,
@@ -109,12 +82,6 @@ const layers = [
   {
     id: 'weather-satellite',
     aliases: ['weather satellite', 'clouds', 'cloud imagery'],
-    context: false,
-    noQuery: 'map overlay; no countable records',
-  },
-  {
-    id: 'weather-lightning',
-    aliases: ['lightning', 'lightning strikes'],
     context: false,
     noQuery: 'map overlay; no countable records',
   },

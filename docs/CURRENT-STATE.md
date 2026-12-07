@@ -507,96 +507,16 @@ entry without hosting data. Manifests are validated strictly when
 `src/library/catalog.js` loads (unknown fields are errors), so an invalid entry
 fails the unit suite. Authoring guide: [DATA-LIBRARY.md](DATA-LIBRARY.md).
 
-Three kinds ship. A `dataset` (GeoJSON, GeoJSON Lines, CSV with lat/lon
-columns, a JSON record list read from `source.records` with named or guessed
-lat/lon fields, or a paged ArcGIS FeatureServer query) renders through the same
-GeoJSON layer as Datacenters and Dams, with the manifest's label, up to two
-card fields and an optional `rank` field that orders a capped set and feeds the
-layer's level-of-detail priority (0–600, below the named/unnamed gap). A capped
-dataset reads PARTIAL. A dataset with `source.view` is view-bounded,
-for layers too large to load whole (FEMA USA Structures: ~135 million
-footprints): below `view.maxAltitudeM` it queries ArcGIS for what intersects a
-window around the point the camera looks at (half the camera height each way,
-330 m – 5.5 km, clipped to the visible rectangle), one page per view after the
-camera settles, replacing the previous set only when the new one is ready and
-aborting a superseded request; above it the row reads "zoom in to load this
-layer" and nothing is fetched. Footprints are ground-clamped polygons (draped on
-Google 3D tiles too), without outlines. Zoom to layer lands straight above the
-manifest's `view.sample` area at 60 % of the altitude limit. View-bounded
-entries are ArcGIS or GeoParquet, and browser-direct, in this build.
-
-`geoparquet` datasets are read in the browser with `hyparquet` (with `fzstd`
-for ZSTD), imported lazily on first use; only the columns an entry uses are
-decoded, and WKB geometry arrives as GeoJSON. A partitioned set
-(`source.partitions`: an S3 ListObjectsV2 `listUrl` and a `keyBase`, both on the
-source host) must be view-bounded. Its index — each file's GeoParquet footer
-bbox, read with one range request per file — comes from `/api/library/index/<id>`
-(built once per `cacheSeconds` and shared), or is built in the browser and kept
-in `gev:library:index:<id>` on a static build. Footer bboxes can be stretched
-by stray geocodes, so candidates are ranked by how much of each file's bbox
-the view covers, read in parallel batches of four (up to eight per view)
-until a batch has features in view, and each file read once teaches two
-extents (`gev:library:extent:v2:<id>`): the box of every point rules a file
-out, and the box holding 98 % of its points only ranks it, so later views skip
-files that do not cover them and homes at a partition's edge are found on
-later visits. The retired trimmed-only `gev:library:extent:<id>` key is
-dropped. The last four decoded files
-stay in memory. `display.colorBy` colours each feature by a field's value (a
-dotted path such as `categories.0.title` is flattened into the feature's
-`__gevColorKey`): view-bounded layers draw 6 px dots or filled polygons, other
-datasets keep the GeoJSON layer's stems, cards and level of detail with a
-per-feature colour (`featureColor` in `localGeojsonCore.js`). Values sharing a
-`colorBy.labels` label form one legend group (coal, gas and oil are "Fossil");
-values the manifest does not colour draw in `display.color` and count as
-Other. The corner map legend lists each group with its count (in view, or in the
-loaded set), one item per line as Fire Perimeters' does. Status-like fields
-(GDACS and PortWatch alert levels, NWS severity, bridge condition) use the
-fixed status palette (good #0ca30c, warning #fab219, serious #ec835a,
-critical #d03b3b); categorical ones (fuel, EONET category, building
-occupancy) use at most four hues that pass all-pairs colour-vision checks on
-the dark globe, plus a neutral Other. Tile layers carry a static
-`display.legend` copied from the provider's own scale (GBIF classic.poly,
-JRC occurrence, Macrostrat's ICS period colours). Aerial photo layers (IGN, GSI
-photos, swisstopo SWISSIMAGE) set `display.outline`: their covered countries'
-borders draw as a thin white ground-clamped line, so the imagery's edge is
-plain, with a "Coverage outline" legend item. Borders come from Natural
-Earth's 1:50m admin-0 countries (public domain, fetched live once per page and
-credited); `countries` draws every part (Japan's islands, Liechtenstein beside
-Switzerland), `coverage` only the parts inside `coverage.bbox` (metropolitan
-France). A failed border fetch costs only the
-outline. The same layers set `display.aerial`: they drape above every other
-imagery layer and raise themselves again whenever another drape is added, so a
-basemap or weather overlay switched on later goes underneath. Each is
-`source.bounded` (tiles requested inside `coverage.bbox` only) and names its
-provider's no-imagery fill in `display.noDataColor`, drawn transparent through
-Cesium's colour-to-alpha (max channel distance 0.02): measured fills are
-swisstopo white, IGN's flat ocean blue (#0a3b59) and GSI's ocean grey
-(#343434). Without both, a white fill covers the whole globe. A 4xx tile
-answer counts as "no imagery here", never as a tile error. IGN's overseas
-departments are outside its single bbox and are not shown. The aerial set holds 60
-entries: 57 imported from the Open Imagery Register (national programmes in
-Belgium (Wallonia), Germany, Estonia, Spain, Poland, Portugal, Australia's
-NSW, and 49 US services: NAIP plus state, county and city programmes) plus
-IGN, GSI and SWISSIMAGE, each with an `imagery`
-block (type, published resolution, true ortho, years flown, refresh) that
-Browse shows as a spec list. Tiles take `xyz` (with `{reverseY}` for TMS) or
-`bbox` templates (`{bbox-epsg-3857}`: WMS GetMap and ArcGIS export, filled
-by Cesium in the browser and by the proxy from z/x/y). Sub-national entries
-draw a `bbox` rectangle outline without fetching the country borders. 35
-entries whose licence the register gives only as "see publisher terms" are
-operator opt-in. Norway comes from Kartverket's open
-services (CC BY 4.0, "© Kartverket"; its zoom 12–20 Geovekst data may be shown
-in live services but not copied): the topographic, greyscale, raster-topo and
-nautical-chart caches (`xyz`), and WMS hillshade, DTM colour relief, sea depths
-(from zoom 11, Kartverket's 16-class depth legend), county and municipality
-boundaries, and the cadastre (from zoom 14). Norge i bilder needs
-authentication and is not included. `mapterhorn-terrain` is the first
-`source.encoding: terrarium` entry: Mapterhorn's global 512 px terrain-RGB
-tiles are decoded per tile in the browser (`src/library/relief.js`) into
-shaded relief with a six-class elevation legend in metres. A `tiles` entry (`{z}/{x}/{y}` template) drapes on the
-active imagery host — the globe, or the Google 3D tileset — and follows map
-stack switches; with no host it shows the existing "choose a globe map"
-guidance, and its row reads DRAPED rather than a count. Only `dataset` and `tiles` entries are supported. Host packs and provider entries are not accepted.
+The catalog offers 12 globally intended datasets and tile layers; country-only
+and subnational entries have been retired. Their append-only share-token ledger
+allocations remain reserved. Shared generic acquisition remains available:
+GeoJSON, GeoJSON Lines, CSV, JSON records, paged ArcGIS queries, XYZ/WMS tiles,
+and view-bounded ArcGIS and partitioned GeoParquet. Synthetic unit fixtures cover
+formats no longer represented by a shipped offering. Sources may use browser-direct
+or proxied delivery, bounded acquisition, provider attribution and optional
+categorical palettes. Dataset cards retain labels, details and per-feature colours.
+Mapterhorn's global Terrarium tiles decode to shaded relief with an elevation
+legend in metres; tile entries drape on the globe or photorealistic 3D tiles.
 
 Entries register their layer only when a viewer adds them, after the core
 catalog is sealed: `LayerLifecycle.registerLibraryLayer` accepts only ids in
@@ -685,37 +605,18 @@ owner (open state, filters, the rows they show, Remove all) and the text
 helpers the view renders, so every label follows the locale. Only the modal
 open/close and focus moves are imperative.
 
-Seeds: NASA EONET open events (GeoJSON, browser-direct), EIA US power plants
-≥ 100 MW (ArcGIS, browser-direct, ranked by capacity), Smithsonian GVP Holocene
-volcanoes (WFS GeoJSON, proxied — the upstream sends no CORS headers), NASA
-Black Marble 2016 night lights (tiles), and the NYC,
-operator-restricted sources. From the Ask dataset registry (its live,
-mappable sources that are not core layers): the WRI Global Power Plant Database
-(provider-hosted CSV, the 10,000 largest of ~35,000 by capacity, so it reads
-PARTIAL), NWS active alerts that carry their own polygon (zone-wide alerts have
-no geometry and are dropped), NOAA CO-OPS tide stations (JSON records), and IMF
-PortWatch chokepoints and port disruptions (ArcGIS, operator opt-in until the
-reuse terms are confirmed, as Ask holds them in hosted mode). FEMA/ORNL USA
-Structures (CC BY 4.0) is the first view-bounded entry; its service refuses a
-query page smaller than its own 2,000 records, so the probe asks for a full
-page. Addresscloud's EPC ratings for England and Wales (Source Cooperative,
-read from `s3.us-west-2.amazonaws.com/us-west-2.opendata.source.coop`, 344
-local-authority GeoParquet files, OGL v3.0) are the first partitioned
-GeoParquet entry, coloured by band A–G with the official EPC colours. From an
-open/freemium registry review (commercial sources excluded): GDACS disaster
-alerts; the National Bridge Inventory (view-bounded, coloured Good/Fair/Poor);
-EPA Superfund sites and Toxics Release Inventory facilities (view-bounded); and
-tile overlays for Macrostrat geology, GBIF biodiversity density, USGS
-topographic and hydrography maps, IGN (France) aerial photos, BKG
-TopPlusOpen, GSI Japan map and photos and JRC surface water occurrence.
+The retained global offerings are NASA EONET events, Smithsonian GVP volcanoes,
+NASA Black Marble night lights, WRI global power plants, IMF PortWatch
+chokepoints and disruptions, GDACS disaster alerts, Macrostrat geology, GBIF
+biodiversity density, BKG TopPlusOpen, JRC surface water and Mapterhorn terrain.
+Country-only and subnational sources are no longer offered.
 `npm run library:check` validates manifests,
 the ledger (append-only with `--base-ref`, run in CI on pull requests) and the
 generated DATA_SOURCES.md section; `npm run library:probe` hits every upstream
 once; `npm run qa:data-library` is the browser gate (fixture-backed).
 
 A tile
-entry whose coverage needs more than 256 tiles at its minimum zoom (Norway's
-cadastre from z14, sea depths from z11) is hidden below that scale through
+entry whose coverage needs more than 256 tiles at its minimum zoom is hidden below that scale through
 Cesium's `minimumTerrainLevel`, so zoomed out it requests nothing. A
 partition index whose footers keep failing after two retries is
 `complete: false`: neither the server nor the browser keeps it as whole, a
@@ -851,8 +752,8 @@ again.
 The Radio strip remains in Context. Turning Radio on opens the panel.
 
 Context does its reading while its panel is open. Selected cards use the
-regional brief for weather; earthquakes, tropical storms and
-fire perimeters come from the same feeds as their layers, cached for five
+regional brief for weather; earthquakes and tropical storms
+come from the same global feeds as their layers, cached for five
 minutes; satellite fire hits only while the FIRMS layer is on.
 
 ### Nothing-on count tiles
@@ -973,13 +874,7 @@ pieces on continuous unwrapped longitudes, matching the short-edge convention
 used for boundary intersections: a fire is in the area when one of its pieces
 is. An outline crossing ±180° contains nearby boxes and radius areas without
 also containing their counterparts near Greenwich. A fire is returned at its
-card anchor, which the source gives; for WFIGS it is a circular longitude mean
-over the largest outer ring (excluding its repeated closing vertex), with the
-relative-area comparison following short longitude edges so a small
-dateline-crossing part cannot outweigh a larger ordinary part. Context's
-hazard list measures distance to the same anchor. Tests:
-`src/tools/area.test.mjs`, `src/tools/queries/environment.test.mjs` and
-`src/layers/perimeters/records.test.mjs`.
+card anchor supplied by its source.
 
 ## Bottom-corner placement
 
@@ -1052,7 +947,7 @@ Source acquisition retains deadlines, body budgets, disconnect cancellation,
 per-model/field singleflight caching and one-minute failure backoff. Application
 catalog construction owns each instance.
 
-Separate Weather observation layers provide radar and satellite history; none
+Separate Weather observation layers provide precipitation and satellite history; none
 claims measured cloud volume.
 Weather imagery releases its camera move listener on disable and registers it once on re-enable. Disabling also clears active imagery work.
 A staged weather frame with loaded tiles and no pending requests rechecks
@@ -1061,12 +956,12 @@ The readiness conditions and two settled frames govern promotion;
 completion, cancellation, replacement and teardown clear the wake timer.
 Weather imagery drapes onto the globe basemap. On photorealistic 3D Tiles each
 observed product is instead a raised, translucent shell: one rectangle over the
-product bounds at a fixed height (global infrared 5.5 km, regional infrared
-5.8 km, radar 6.2 km, lightning 6.6 km) showing one full-extent image per frame.
+product bounds at a fixed height (global infrared 5.5 km, precipitation
+6.2 km) showing one full-extent image per frame.
 Shells avoid Cesium's per-primitive texture budget and the per-tile coverage
 rebuild on each change that draping onto 3D Tiles would need, and show at any
 camera height. Shells draw first in the opaque pass, in height order,
-alpha-blended without depth writes: lightning draws over the other products,
+alpha-blended without depth writes: precipitation draws over infrared,
 other map content draws over the shells, and shells are not pickable. A
 map-source change tears down one renderer and restages the shown observation on
 the other. A map without an imagery host pauses history while metadata refresh
@@ -1077,7 +972,7 @@ feed that supplies its own tiles names for the product (`frameMaximumLevel`,
 size=256 (default), 512 or 1024 and keys cached bytes by size, retaining the
 24-hour immutable response and eight upstream slots. The image proxy serves every
 product as one whole-extent PNG at its advertised bounds, up to 4096×2048 for
-radar, regional infrared and lightning and 2048×1024 for global infrared
+precipitation and 2048×1024 for global infrared
 (`size=W×H`, default the maximum), capped at 16 MiB and cached by product, time
 and size. The WMS capabilities advertise no size maximum. Devices whose texture
 limit is below the product size request halved images.
@@ -1137,8 +1032,8 @@ tiles and names a level for global infrared instead has it drawn from its tiles
 to that level,
 each tile given the same display transfer as regional infrared tiles, and no
 mosaic is read.
-On globe hosts, regional infrared retains network tiles and processes each
-decoded tile once; shells process each whole frame once.
+On globe hosts, precipitation retains network tiles; infrared mosaics and
+shells process each whole frame once.
 Exact-time tile and image responses are immutable for 24 hours; manifests and
 errors remain uncached. Each globe renderer retains up to 6 processed global
 mosaics in a least-recently-used cache keyed by product, observation time and infrared
@@ -1150,7 +1045,7 @@ Cache hits skip
 fetch/decode and report `mosaic.cached: true` with zero decode time.
 After an observed weather layer first displays its current frame, two background
 workers preload its advertised history without waiting for Play. Satellite clouds
-retain up to 25 compressed global PNGs. Rain radar and Lightning density retain
+retain up to 25 compressed global PNGs. Global precipitation retains
 full-extent and current detail-window images on 3D tiles; on the globe they preload
 base tiles and actual requested detail tiles intersecting the view, including both
 sides of the date line. New view/detail requests extend the preload. Each layer's
@@ -1196,7 +1091,7 @@ colour scales are in the corner map legend stack. Its heading shows the newest s
 live (each product's newest, suspended products included), or the timeline
 time in history, and each product card shows its
 displayed frame's UTC time and age, marked synced or nearest in history.
-With Rain radar, Satellite clouds or Lightning density on, the world timeline
+With Global precipitation or Satellite clouds on, the world timeline
 appears and moves observation history (drag back, Play, Live); wind alone does
 not show it. Frame selection, eligibility gaps and Play are described under
 Local Weather review candidate below.
@@ -1212,29 +1107,12 @@ reuse native wind geometry when the model, issue/valid time, grid and U/V values
 are identical; new or revised wind rebuilds. Source and renderer clocks
 are independent of the shared Cesium clock.
 
-Weather also offers default-off lightning density and cyclone advisories.
-Lightning uses NOAA/NWS nowCOAST's public derived 15-minute density product from
-Vaisala NLDN/GLD360, with ten-minute metadata refresh and exact source times.
-Coverage is the Americas/Pacific (110°E across the dateline to 0°, 25°S–80°N),
-not worldwide detections; units are strikes/km²/min ×10³. It is neither raw GLM
-flashes nor a live strike counter. Lightning uses fixed Vivid opacity, with no
-Soft/Vivid or coverage-navigation buttons. Its color scale appears above the
-bottom-right language controls only while the layer's displayed status is ON
-(not OFF, UNAVAILABLE, loading or transitioning), rather than
-inside the layer section; source-provided scale labels and units are retained.
-All other layer colour indexes use that same corner stack: Wind, Rain Radar,
-Air Quality, selected cyclone geometry, Active Fires' FRP thresholds, Fire
-Perimeters, GNSS Integrity, Rail, prohibited/restricted airspace, Shipwrecks,
-and library palettes, categories, terrain and coverage outlines. Their source
-descriptors still own colours, labels, counts and units. Their settings and data
-lists stay in their panels; the Active Fires minimum-FRP slider keeps its log
-axis and ticks but no longer doubles as a colour key. Non-lightning keys remain
-available for retained partial, stale, fallback or degraded data, with the feed
-status shown; unavailable, initial-loading and transitioning layers hide them.
-The stack is keyboard- and pointer-scrollable when taller than the available
-viewport. On phones, where corner controls move to the top, it sits below them.
-Weather imagery orders scalar context below
-satellite, radar and lightning consistently across enable and history order.
+Weather also offers default-off global cyclone advisories. Layer colour indexes
+share the scrollable corner legend stack: Wind, Rain, Air Quality, cyclone
+geometry, Active Fires, GNSS Integrity, Rail, Shipwrecks and library palettes.
+Descriptors own colours, labels, counts and units. Settings and data lists stay
+in their panels. Legends remain visible for retained partial, stale, fallback
+or degraded data and hide for unavailable or initial-loading layers.
 
 A weather source can describe its own products (credit, units, coverage,
 legend) through an optional `display` object in each product manifest:
@@ -1315,9 +1193,15 @@ ready wind is still served without the field.
 
 ### Local Weather review candidate
 
-Weather combines the GFS/ECMWF surface forecast with three observation layers:
-NOAA Rain radar (CONUS), Satellite clouds (regional GOES or slower global infrared),
-and lightning density. One transient observed
+Weather combines the GFS/ECMWF surface forecast with global observation layers:
+NASA GPM IMERG precipitation and Satellite clouds (NOAA or EUMETSAT global infrared).
+Precipitation uses keyless NASA GIBS half-hourly estimates on a 0.1-degree grid,
+including India and oceans, several hours delayed; it is not live radar.
+The legend uses mm/h, not dBZ: green/red rain and blue/purple liquid-equivalent snow.
+Thirteen exact advertised frames are preloaded, preserving missing intervals.
+The existing `weather-radar` layer ID and `radar` product ID remain for share-link
+compatibility, but there is no US-only source or fallback.
+One transient observed
 clock moves all enabled observation rows with the world clock; the world
 timeline is the only time control. Each product's advertised times span time on
 that timeline but are not marks on it: the timeline marks only events (earthquakes
@@ -1335,19 +1219,24 @@ scrubs. With the handle on a mark, its label follows the time in the handle's
 coverage contract is in [APPLICATION.md](./APPLICATION.md). Each product selects its
 nearest frame at or before the world time, never a future frame or an
 interpolation.
-The maximum gap is 30 minutes for radar, regional infrared and lightning, and
+The maximum gap is 30 minutes for precipitation, and
 3 hours for hourly global infrared, but never less than one and a half of the
-feed's median frame spacing over its latest frames, so a regional feed whose
+feed's median frame spacing over its latest frames, so a feed whose
 frames come an hour apart holds each for 90 minutes; the latest frame reads late
-after the same floor (20 minutes for radar and regional infrared, 45 for
-lightning, 4 hours for global infrared). A missing eligible frame hides that product
+after a source-specific floor (12 hours for IMERG delivery, 4 hours for NOAA
+global infrared). A missing eligible frame hides that product
 and reports the gap; rows show actual displayed UTC time with synced/nearest labels.
 Manifest rollover preserves the requested history time, even when frames expire.
 
 Live follows each product's own newest frame, so its timestamps can differ.
-With Satellite clouds enabled, the track ends at the newest covered observation
-instead of extending through source latency to wall time. Live pins the seeker
-to that endpoint; playing or scrubbing to it returns to Live automatically.
+For every historical layer, the track ends at the newest available covered time
+instead of extending through source latency to wall time. With multiple layers,
+the track spans their combined coverage; forecast and orbital sources retain
+their advertised future coverage. Live pins the seeker to the endpoint when
+coverage ends in the past; playing or scrubbing to it returns to Live automatically.
+New observations advance the endpoint, but wall time and an out-of-range cursor
+cannot add an empty tail. Disabling a newer source contracts the endpoint to the
+remaining coverage.
 There is no separate Live button. The NOAA proxy exposes at most 13 advertised
 frames within 24 hours; actual source retention may be shorter. The alternative
 EUMETSAT source provides 25 advertised observations over 72 hours at three-hour
@@ -1407,7 +1296,7 @@ in DATA_SOURCES.
 
 Voice and HUD snapshots use the shared feedState classifier. Analyst follow-ups retain their original data provenance; current-view results append provenance alongside the legacy fields. HUD context and deterministic telemetry include non-nominal feed state.
 
-Analyst records come on demand from each layer's `getAnalystRecords`: earthquakes, FIRMS (VIIRS and MODIS, with a `sensor` field), fire perimeters, cyclones, transit, mapped installations, datacenters and dams. `analyst_query` counts the whole loaded set (up to 250,000 records per layer; past that `coverage.records` reports `returned`, `total` and `truncated: true` and the result carries `complete: false`). Ranking keeps a top-k and scans in 20,000-row slices that yield to the page and stop when superseded. It refuses unknown fields, operators, units without a supported conversion, wrong-typed values, invalid centres, unknown scope kinds and sort fields with `code` and `allowed`, refuses a follow-up with no previous answer (`NO_RESULT_CONTEXT`) or naming other layers than that answer (`FOLLOW_UP_MISMATCH`), and tells `LAYER_OFF`, `NOT_READY` and `FEED_UNAVAILABLE` apart from a real zero; when only some layers can answer the result is `partial` with `unanswered` ids. A superseded query never replaces follow-up memory, while sibling analyst calls from one assistant response do not cancel one another. Items carry `lat`/`lon`; the feed window (earthquakes and FIRMS: last 24 h, or for FIRMS the 24 hours to a snapshot's `at`), the precise scope and any caveat sit in `display`, which is on-screen detail rather than something the model recites. "In view" is a radius around the view centre, not the visible footprint.
+Analyst records come on demand from each layer's `getAnalystRecords`: earthquakes, FIRMS (VIIRS and MODIS, with a `sensor` field), cyclones, transit, mapped installations, datacenters and dams. `analyst_query` counts the whole loaded set (up to 250,000 records per layer; past that `coverage.records` reports `returned`, `total` and `truncated: true` and the result carries `complete: false`). Ranking keeps a top-k and scans in 20,000-row slices that yield to the page and stop when superseded. It refuses unknown fields, operators, units without a supported conversion, wrong-typed values, invalid centres, unknown scope kinds and sort fields with `code` and `allowed`, refuses a follow-up with no previous answer (`NO_RESULT_CONTEXT`) or naming other layers than that answer (`FOLLOW_UP_MISMATCH`), and tells `LAYER_OFF`, `NOT_READY` and `FEED_UNAVAILABLE` apart from a real zero; when only some layers can answer the result is `partial` with `unanswered` ids. A superseded query never replaces follow-up memory, while sibling analyst calls from one assistant response do not cancel one another. Items carry `lat`/`lon`; the feed window (earthquakes and FIRMS: last 24 h, or for FIRMS the 24 hours to a snapshot's `at`), the precise scope and any caveat sit in `display`, which is on-screen detail rather than something the model recites. "In view" is a radius around the view centre, not the visible footprint.
 
 An explicit new scope replaces the previous scope. Provider
 instructions require an analyst query for requested lists and use the requested
@@ -1571,7 +1460,7 @@ A press that travels past the tracking click limit is a drag, not a pick: the
 quake handler ignores it, and opening the source or clearing the selection
 also needs a short press (`src/data/trackingClickGesture.js`).
 Quake discs are deliberately not registered in the pick-ownership registry,
-like drone airspace and fire perimeters: sibling layers read a disc as empty
+so sibling layers read a disc as empty
 space, so their near-miss taps and deselection work over a quake as over empty
 space, and a disc yields to another layer's registered pick (a transit vehicle) under it.
 
@@ -3059,7 +2948,6 @@ its criteria cannot be silently ignored.
 | Wind 🌬                               | NOAA GFS 10 m wind (keyless, 0.25°→1° grid; animated particles)                                                                                                                                                                                                                  | `src/data/wind.js`                                                                                                           | `/api/wind`                                                                                                                  | 1 h (forecast cycle)                                                                                               |
 | GNSS Integrity 📡 (`gnss-integrity`) | adsb.lol point snapshot, low navigation accuracy binned per H3 res-4 hexagon (GEV NIC/NACp threshold + gpsjam.org grid, formula and bands, keyless, ODbL)                                                                                                                        | `src/layers/gnss/`                                                                                                           | `/api/gnss-integrity`                                                                                                        | camera-driven (600 ms debounce, minimum 2.5 s between reads) + 60s poll (server cache 60 s; 30 min rolling window) |
 | S2 GhostMaps 👻 (`s2-ghostmaps`)     | S2 Underground's public GhostMaps repository on GitHub (KMZ intel products, keyless, CC BY-NC-SA 4.0)                                                                                                                                                                            | `src/layers/ghostMaps/` via `src/app/layers/ghostMaps.js`                                                                    | `/api/ghostmaps/catalog`, `/api/ghostmaps/events` (server-sent events), `/api/ghostmaps/file/{product}`                      | branch head checked every 15 s; new commits pushed to the page; 5 min catalog backstop                             |
-| Fire Perimeters 🔥                   | NIFC WFIGS current interagency perimeters (keyless, paged past the 2000-record cap); InciWeb catalog + incident page origin and update time checks for verified incident-page links                                                                                              | `src/layers/perimeters/` via `src/app/layers/perimeters.js`                                                                  | `/api/fire-perimeters` + `/api/fire-perimeters/inciweb/*`                                                                    | 5 min (server caches: catalog 1 h; publication 30 min)                                                             |
 | Shipwrecks ⚓ (`shipwrecks`)         | EMODnet Human Activities heritage shipwrecks (European waters, keyless WFS, CC BY 4.0) and Wikidata (notable wrecks worldwide, keyless, CC0)                                                                                                                                     | `src/layers/shipwrecks/` via `src/app/layers/shipwrecks.js`                                                                  | `/api/shipwrecks`                                                                                                            | 6 h page check; server refresh once a day (stale-on-error up to 7 days)                                            |
 | News ◆ (`news`)                      | The last 24 h of reports in two sections, Conflicts and Local, with hotspots, outlines and disputed areas: from a news server (`GEV_NEWS_ORIGIN`), else Core's own reading of GDELT 2.0 events (no key), Liveuamap (`LIVEUAMAP_API_KEY`) and World News API (`WORLDNEWSAPI_KEY`) | `src/layers/news/`; panel `src/ui/newsPanel.js`, `src/ui/news/`; server `server/providers/news.js`, `server/providers/news/` | `/api/news/hotspots`, `/api/news/feed`, `/api/news/outline` (forwarded to `GEV_NEWS_ORIGIN` when set, else answered by Core) | 2 min map refresh; Local re-read when the camera settles 0.8 s in a new half-degree cell below 3,000 km            |
 
@@ -3091,16 +2979,6 @@ MLAT-positioned GPS loss, derived-field exclusions and the NIC 0 exception.
 `scripts/qa-gnss.mjs` covers live freshness, bands, built primitives, camera/globe
 anchors, recovery, keyboard and mobile states; emergency repainting is covered
 by `scripts/qa-emergency-squawk.mjs`. Both accept `--timeout-ms` for slow boot.
-
-Fire Perimeters uses capped, timed server reads with stale-on-error caching and a per-client limit. A stale snapshot is served for at most 24 hours; the layer row then reads STALE, dated by that snapshot's fetch, and `get_fire_perimeters` returns `stale` and `retrieved_at` with "(data may be stale)" in its summary. Link checks cancel on disable or selection change.
-
-Fire Perimeters draws the fires and burned-area pieces of its source's snapshot. The `getSnapshot` contract is documented in the JSDoc of `createFirePerimetersLayer` (`src/layers/perimeters/index.js`). Pieces are coloured by age at `at` (or now). Areas under 6 hours old are yellow, 6–24 hours orange, and 1–3 days red. Older areas, areas of unknown age and areas dated after `at` are dark red. When every piece has its own `id`, each read compares the pieces by id and changes only those added, removed or moved to another age band. A moved piece is recoloured in the draw sets it is in. A new piece goes where the snapshot's order puts it. After every drawn piece, it goes into the newest set, and a new set starts once the newest holds 8,000 fills or 2,000 lines. Ahead of a drawn piece, it goes into that piece's set, which is then written whole. A snapshot with a piece without an `id`, or with an id repeated within a fire or containing a lone UTF-16 surrogate, is drawn whole. It is redrawn when `revision` changes or a piece moves to another age band, and on every read without a string `revision`. `scripts/qa-perimeters-perf.mjs` times an hourly step of a synthetic peak day (1,000 pieces, 0.8 million vertices) on Cesium. The legend counts fires by `lastGrowthTime` at the moment of the last successful read, matching the map, and shows the source's `note`. A failed read keeps the last picture and the row shows the error. For a snapshot with a past `at`, a card can link only to an InciWeb incident that began by that time. Of several same-name incidents in the fire's state, it links the one that began nearest the fire's discovery. If none of them began by then, or the ones that did failed to load, it links the fire's complex page by the same rule. A page that fails to load is skipped until the fire is selected again or a read finds its card without a link. `analyst_query` counts `ageHours` from `at` too and treats times after `at` as unknown.
-
-WFIGS keeps one current perimeter per fire, so each of its polygons is one piece. Colour shows the age of the perimeter based on `poly_PolygonDateTime`. When that field is empty, the source falls back to `poly_DateCurrent`, which changes with any edit to the record. A time more than 10 minutes ahead of the browser clock counts as unknown, a nearer one as now. The `revision` follows fire ids and `poly_DateCurrent`. For a fire without `poly_DateCurrent`, it follows the mapping time and outline. A piece's `id` is that version (else a hash of the mapping time and outline) and the polygon's place in the perimeter. WFIGS snapshots always have `at: null`. The package's `./layers/perimeters/records` export carries `perimeterAnchorDegrees` and the snapshot helpers without rendering code, so a server or worker stands an incident card where the map does.
-
-The incident card rounds the WFIGS size to whole acres, except under one acre,
-where it keeps the reported hundredths: a 0.25-acre fire reads `0.25 ac`, not
-`0 ac`.
 
 Prohibited & Restricted Airspace is off by default (share-link token `8`) and sits in
 Infrastructure. The proxy pages `TYPE_CODE IN ('P','R')` from the FAA SUA
@@ -6080,7 +5958,7 @@ wind speed, temperature, pressure, rain radar and pollutant concentrations, show
 numeric labels below their bars and units on a separate line. Labels follow the
 existing colour positions, preserving nonlinear concentration scales; dense
 ramps use seven evenly spaced, interpolated labels to avoid crowding.
-Categorical legends and lightning's already-labelled scale remain unchanged.
+Categorical legends retain their labels.
 
 The old OpenAQ acquisition route, provider registration and station display
 have been removed. The source contract is `sources['air-quality-field']`
@@ -6091,8 +5969,7 @@ The MCP source catalog maps `air-quality-field` to the Air Quality layer.
 ### Air-quality model field
 
 A host may give the Air quality layer a model field: a forecast of the six
-pollutants and the US AQI on regular grids, one global and an optional finer
-Europe inset (`fieldSource`, `sources['air-quality-field']`; the contract is in
+pollutants and the US AQI on a global regular grid (`fieldSource`, `sources['air-quality-field']`; the contract is in
 `src/layers/airQuality/field.js`: `getManifest({ atMs? })` and `getStep(step)`,
 16-bit grids with a per-id scale and 65535 for no data). The stand-alone app has
 none unless a native CAMS token or local grid folder is configured (below).
@@ -6109,15 +5986,7 @@ step replaces the images without a gap or a moment of both (on the globe the new
 clear and take the old ones' place in one frame). Its strength follows the
 camera: 0.85 of the painted opacity from 600 km up, fading on a log scale to
 nothing at 60 km (`FIELD_FADE`); below that the coarse raster is hidden and
-the card still reads the model. The Europe inset blends into the global field over `blendDeg`
-(default 3°) inside its edge with a smoothstep weight. Where the inset is drawn
-both images carry that blended value, the value the tiles read, so the map's
-colour is the tiles' value everywhere; over the blend band they cross-fade
-(the inset at its share `w` of its opacity, the global image under it at
-`(1 − w) / (1 − s · w · a)` with `s` the full strength 0.85), so neither has an
-edge to show. At full strength (600 km up) the pair is exactly as opaque as one
-image; the images are painted once a step, so while the field fades below
-600 km the band is up to 14 % (at 0.44 strength) more opaque than one image. The map shows
+the card still reads the model. The map shows
 only the step and view the card names: while a step loads, the field drawn
 stays only if it is of the same run and view, and a step that failed is not
 drawn. The forecast is on the timeline: the layer registers the run's first
@@ -6182,13 +6051,13 @@ Server shutdown stops polling and decoding; a submitted ADS job can finish
 remotely and is resumed on restart. CAMS attribution and CC BY 4.0 are retained.
 
 Development and self-hosting option: `AIR_QUALITY_FIELD_DIR` names a local
-folder of baked grids. It holds `manifest.json` and `<region>/<step>/<id>.u16`,
+folder of baked global grids. It holds `manifest.json` and `global/<step>/<id>.u16`,
 with three digits of forecast hours in the step (for example,
 `global/024/pm25.u16`). Each grid stores little-endian uint16 values in rows
 from north to south, as its manifest region describes. Bake each run into a
 new folder and swap it in. These are the files that
 the local server serves under `/api/air-quality/field/manifest` and
-`/api/air-quality/field/grid/<global|europe>/<step>/<id>.u16`
+`/api/air-quality/field/grid/global/<step>/<id>.u16`
 (`server/providers/airQualityField.js`); standalone sources read it through
 `src/layers/airQuality/fieldSource.js`. An explicit directory takes priority over
 native CAMS acquisition. Without a directory the standalone server uses native

@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLibrarySource } from './source.js';
-import { libraryEntry } from './catalog.js';
+import { libraryEntry } from '../testSupport/libraryEntries.mjs';
 import { libraryViewBox } from './manifest.js';
 import { libraryImagerySpec } from './layers.js';
 
-const tiles = libraryEntry('usgs-topo');
-const view = libraryEntry('fema-usa-structures');
+const tiles = libraryEntry('test-topo');
+const view = libraryEntry('test-buildings');
 const entries = [tiles, view];
 
 function serverSaying(rows, calls = []) {

@@ -102,13 +102,6 @@ test('a credit with several links becomes one credit per link, in order', async 
     'HLS product page',
     'https://lpdaac.usgs.gov/products/hlss30v002/',
   ]);
-  assert.deepEqual(read(html('wfigs')), [
-    [
-      'Wildfire perimeters: National Interagency Fire Center (WFIGS)',
-      'https://data-nifc.opendata.arcgis.com/',
-    ],
-    ['Incident information: InciWeb', 'https://inciweb.wildfire.gov/'],
-  ]);
   assert.deepEqual(
     read(BHOTE_KOSHI_CREDIT.html)[1][0].slice(0, 15),
     'and GeoPera (CC',

@@ -5,7 +5,12 @@ import { msg } from '../../i18n/marker.js';
 
 /** Only bounded, explicit observations may become imagery requests. */
 export function validateWeatherSnapshot(value, product) {
-  if (!value || value.schemaVersion !== 1 || value.product !== product)
+  if (
+    !Object.hasOwn(WEATHER_IMAGE_SIZES, product) ||
+    !value ||
+    value.schemaVersion !== 1 ||
+    value.product !== product
+  )
     throw new Error(msg('Malformed weather manifest'));
   if (value.unavailable) return value;
   const { bounds, times } = value;
@@ -43,16 +48,13 @@ export function validateWeatherSnapshot(value, product) {
 /** Largest whole-extent image per product; also the proxy default size. */
 export const WEATHER_IMAGE_SIZES = Object.freeze({
   radar: Object.freeze({ width: 4096, height: 2048 }),
-  'clouds-regional': Object.freeze({ width: 4096, height: 2048 }),
   clouds: Object.freeze({ width: 2048, height: 1024 }),
   'clouds-eumetsat': Object.freeze({ width: 2048, height: 1024 }),
-  lightning: Object.freeze({ width: 4096, height: 2048 }),
 });
 const WEATHER_PRODUCTS = Object.freeze(Object.keys(WEATHER_IMAGE_SIZES));
 export const isGlobalInfrared = (product) =>
   product === 'clouds' || product === 'clouds-eumetsat';
-export const isInfrared = (product) =>
-  isGlobalInfrared(product) || product === 'clouds-regional';
+export const isInfrared = isGlobalInfrared;
 /** Largest detail-window image for every product; also the proxy default. */
 export const WEATHER_DETAIL_SIZE = Object.freeze({ width: 4096, height: 2048 });
 

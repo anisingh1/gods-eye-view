@@ -36,6 +36,13 @@ test('observed source accepts bounded exact times and refuses malformed or unsor
       () => validateWeatherSnapshot({ ...snapshot(), ...bad }, 'radar'),
       /Malformed/,
     );
+  for (const product of ['lightning', 'clouds-regional']) {
+    assert.throws(() => validateWeatherSnapshot({
+      ...snapshot(), product,
+    }, product), /Malformed/);
+    assert.throws(() => weatherTileUrl(product, time), /Invalid weather frame/);
+    assert.throws(() => weatherImageUrl(product, time), /Invalid weather frame/);
+  }
 });
 test('weather tile URLs are same origin and ignore upstream templates', async () => {
   const calls = [];
@@ -98,7 +105,7 @@ test('weather tile URLs carry only supported optional pixel sizes', () => {
   );
   for (const size of [256, 512, 1024]) {
     const url = new URL(
-      weatherTileUrl('lightning', time, { size }),
+      weatherTileUrl("radar", time, { size }),
       'https://example.test',
     );
     assert.equal(url.searchParams.get('size'), String(size));
@@ -111,9 +118,7 @@ test('weather tile URLs carry only supported optional pixel sizes', () => {
 test('whole-extent image URLs are same origin and omit the default largest size', () => {
   for (const [product, width] of [
     ['radar', 4096],
-    ['clouds-regional', 4096],
     ['clouds', 2048],
-    ['lightning', 4096],
   ]) {
     assert.deepEqual(WEATHER_IMAGE_SIZES[product], {
       width,
@@ -141,7 +146,7 @@ test('whole-extent image URLs are same origin and omit the default largest size'
     { width: 512, height: 256 },
     { width: '1024', height: 512 },
   ])
-    assert.throws(() => weatherImageUrl('lightning', time, size), /size/);
+    assert.throws(() => weatherImageUrl("radar", time, size), /size/);
   assert.throws(
     () => weatherImageUrl('clouds', time, { width: 4096, height: 2048 }),
     /size/,
@@ -152,7 +157,7 @@ test('whole-extent image URLs are same origin and omit the default largest size'
 
 test('detail-window image URLs carry the bbox and omit the default detail size', () => {
   const box = { west: -102, south: 34, east: -96, north: 37 };
-  for (const product of ['radar', 'clouds-regional', 'lightning', 'clouds']) {
+  for (const product of ['radar', 'clouds']) {
     const url = `/api/weather/image?product=${product}&time=${encodeURIComponent(time)}&bbox=-102,34,-96,37`;
     assert.equal(weatherImageUrl(product, time, {}, box), url);
     assert.equal(
@@ -248,7 +253,7 @@ test('a frame source forwards exactly the documented requests to its feed', asyn
   await source.getImage({ product: 'radar', time: 't', size, bbox, signal });
   assert.equal(
     await source.getTile({
-      product: 'lightning',
+      product: "radar",
       time: 't',
       z: 1,
       x: 2,
@@ -264,7 +269,7 @@ test('a frame source forwards exactly the documented requests to its feed', asyn
     ['image', { product: 'radar', time: 't', size, bbox, signal }],
     [
       'tile',
-      { product: 'lightning', time: 't', z: 1, x: 2, y: 0, size: 256, signal },
+      { product: "radar", time: 't', z: 1, x: 2, y: 0, size: 256, signal },
     ],
   ]);
   const imagesOnly = weatherFrameSource({ getFrameImage: feed.getFrameImage });

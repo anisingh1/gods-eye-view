@@ -438,7 +438,7 @@ test('gradeCoverage sorts turns into the four verdicts', () => {
 });
 
 test('every coverage item is well-formed and the suites stay the expected size', () => {
-  assert.equal(COVERAGE_PROBE.length, 15);
+  assert.equal(COVERAGE_PROBE.length, 14);
   assert.equal(
     new Set(CORE_PHRASES.map((p) => p.phrase)).size,
     CORE_PHRASES.length,

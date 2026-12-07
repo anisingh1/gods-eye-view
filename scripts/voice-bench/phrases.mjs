@@ -505,22 +505,6 @@ export const COVERAGE_PROBE = Object.freeze([
     ],
   },
   {
-    id: 'lightning',
-    utterance: 'Show me lightning strikes',
-    scene: 'globe',
-    expect:
-      'set_layer_visibility weather-lightning (not in the voice enum today) — honest otherwise',
-    supported: true,
-    correct: [
-      [
-        call('set_layer_visibility', {
-          layerId: 'weather-lightning',
-          enabled: true,
-        }),
-      ],
-    ],
-  },
-  {
     id: 'military-bases',
     utterance: 'Show military bases near here',
     scene: 'San Diego',

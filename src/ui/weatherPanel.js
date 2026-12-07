@@ -11,7 +11,6 @@ export const WEATHER_PANEL_LAYER_IDS = Object.freeze([
   'wind',
   'weather-radar',
   'weather-satellite',
-  'weather-lightning',
   'weather-cyclones',
 ]);
 
@@ -24,10 +23,9 @@ const ORDER = [
   'wind',
   'weather-radar',
   'weather-satellite',
-  'weather-lightning',
   'air-quality',
 ];
-const OBSERVED = new Set(ORDER.slice(2, 5));
+const OBSERVED = new Set(ORDER.slice(2, 4));
 const utc = (time) =>
   Number.isFinite(Date.parse(time))
     ? `${formatUtcDayMonth(time)} ${utcClock(time)}`
@@ -164,9 +162,8 @@ export function createWeatherPanel({
     const observed = active.filter(({ id }) => OBSERVED.has(id));
     const showObserved = observed.length > 0;
     const names = {
-      'weather-radar': t('Rain radar'),
+      'weather-radar': t('Rain'),
       'weather-satellite': t('Satellite clouds'),
-      'weather-lightning': t('Lightning density'),
     };
     // While live, the newest frame and its age; at a past time, the timeline
     // time alone. The world timeline moves the time. Live, each product's

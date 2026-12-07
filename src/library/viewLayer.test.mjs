@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLibraryViewLayer } from './layers.js';
-import { libraryEntry } from './catalog.js';
+import { libraryEntry } from '../testSupport/libraryEntries.mjs';
 import { fromDegrees } from '../geo/ellipsoid.js';
 import { bindFakeDraw } from '../testSupport/fakeDrawPort.mjs';
 import { fakeCameraPort } from '../testSupport/fakeCameraPort.mjs';
 
-const entry = libraryEntry('fema-usa-structures');
+const entry = libraryEntry('test-buildings');
 
 /**
  * A viewer whose renderer has a camera at `height` over (lon, lat), a query
@@ -190,7 +190,7 @@ test('returning to the drawn view clears an error from the view in between', asy
 
 test('the row legend labels each colour and counts what is in view', async (t) => {
   const { colorByLegend } = await import('./layers.js');
-  const bridges = libraryEntry('ntad-national-bridges');
+  const bridges = libraryEntry('test-bridges');
   assert.deepEqual(colorByLegend(bridges.display), [
     { label: 'Good', color: '#0ca30c' },
     { label: 'Fair', color: '#fab219' },

@@ -18,7 +18,6 @@ import { createApplicationRail } from './layers/rail.js';
 import { createApplicationFirms } from './layers/firms.js';
 import { createApplicationEarthquakes } from './layers/earthquakes.js';
 import { createApplicationAirQuality } from './layers/airQuality.js';
-import { createApplicationFirePerimeters } from './layers/perimeters.js';
 import { createGnssIntegrityLayer } from '../layers/gnss/index.js';
 import { createApplicationGhostMaps } from './layers/ghostMaps.js';
 import { createApplicationShipwrecks } from './layers/shipwrecks.js';
@@ -51,15 +50,12 @@ export const APPLICATION_LAYER_METADATA = Object.freeze([
  * `placement`, a host-supplied placement provider (../data/placementProvider.js),
  * places live transit and trains; without one each layer
  * uses its own motion.
- * `perimeterOptions: { inciweb: false }` leaves the Fire Perimeters cards
- * without InciWeb links, and the layer never asks InciWeb.
  */
 export function createApplicationCatalog({
   surface,
   sources,
   signal,
   newsOptions,
-  perimeterOptions,
   resolveAsset,
   nepalBoundaryResolver,
   streetLevelProviders,
@@ -89,10 +85,6 @@ export function createApplicationCatalog({
         createApplicationEarthquakes({ source: sources.earthquakes }),
         createApplicationAirQuality({
           fieldSource: sources['air-quality-field'] ?? null,
-        }),
-        createApplicationFirePerimeters({
-          ...perimeterOptions,
-          source: sources['fire-perimeters'],
         }),
         createGnssIntegrityLayer({
           worldNow: worldClock.timeFor('gnss-integrity'),
@@ -134,11 +126,6 @@ export function createApplicationCatalog({
         createWeatherLayer({
           feed: sources.weather,
           id: 'weather-satellite',
-          clock: weatherClock,
-        }),
-        createWeatherLayer({
-          feed: sources.weather,
-          id: 'weather-lightning',
           clock: weatherClock,
         }),
         createCyclonesLayer({

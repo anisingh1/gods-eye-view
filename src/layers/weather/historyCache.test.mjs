@@ -12,8 +12,8 @@ const url = (time) => weatherImageUrl(snapshot.product, time, size);
 const signal = () => new AbortController().signal;
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
-test('radar and lightning retain full images, detail windows and tiles for repeated playback', async () => {
-  for (const product of ['radar', 'lightning']) {
+test('global precipitation retains full images, detail windows and tiles for repeated playback', async () => {
+  for (const product of ['radar']) {
     const calls = [];
     const cache = createWeatherHistoryCache({
       timeoutMs: 1000,

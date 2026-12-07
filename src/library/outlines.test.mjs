@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { outlineRings } from './outlines.js';
-import { libraryEntry } from './catalog.js';
+import { libraryEntry } from '../testSupport/libraryEntries.mjs';
 
 const square = (lon, lat, size = 1) => [
   [lon, lat],
@@ -46,7 +46,7 @@ test('country outlines keep every part and read the ISO_A2_EH code', () => {
     'metropolitan France and French Guiana',
   );
   // IGN is clipped to metropolitan France, so its outline is too.
-  const ign = outlineRings(features, libraryEntry('ign-orthophotos-france'));
+  const ign = outlineRings(features, libraryEntry('test-aerial'));
   assert.equal(ign.length, 1);
   assert.equal(ign[0][0][0], 2);
   assert.deepEqual(
@@ -56,8 +56,9 @@ test('country outlines keep every part and read the ISO_A2_EH code', () => {
 });
 
 test('a bbox outline is the coverage rectangle, with no border file needed', () => {
-  const rings = outlineRings([], libraryEntry('lawrence-ks'));
-  const [west, south, east, north] = libraryEntry('lawrence-ks').coverage.bbox;
+  const rings = outlineRings([], libraryEntry('test-bbox-aerial'));
+  const [west, south, east, north] =
+    libraryEntry('test-bbox-aerial').coverage.bbox;
   assert.deepEqual(rings, [
     [
       [west, south],
@@ -70,12 +71,11 @@ test('a bbox outline is the coverage rectangle, with no border file needed', () 
 });
 
 test('outlines come from the bundled Natural Earth countries, closed and in coverage', async () => {
-  const { loadCountryOutlines, resetCountryOutlines } = await import(
-    './outlines.js'
-  );
+  const { loadCountryOutlines, resetCountryOutlines } =
+    await import('./outlines.js');
   resetCountryOutlines();
   const countries = await loadCountryOutlines();
-  for (const id of ['ign-orthophotos-france', 'ee-maa-amet-ortofoto']) {
+  for (const id of ['test-aerial', 'test-country-aerial']) {
     const entry = libraryEntry(id);
     const rings = outlineRings(countries, entry);
     assert.ok(rings.length > 0, id);

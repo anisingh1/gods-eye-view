@@ -22,11 +22,6 @@ const KINDS = Object.freeze({
     headline: ['frp', 'confidence'],
     name: msg('Fire detection'),
   },
-  'fire-perimeters': {
-    kind: msg('fire perimeter'),
-    icon: 'local_fire_department',
-    headline: ['acres', 'containedPct'],
-  },
   earthquakes: {
     kind: msg('earthquake'),
     icon: 'earthquake',

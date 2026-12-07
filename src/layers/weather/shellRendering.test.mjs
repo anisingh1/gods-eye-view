@@ -120,13 +120,6 @@ async function show(h, time, options) {
   return pending;
 }
 
-test('shell heights stack every product with lightning highest', () => {
-  assert.equal(
-    Math.max(...Object.values(WEATHER_SHELL_HEIGHTS)),
-    WEATHER_SHELL_HEIGHTS.lightning,
-  );
-});
-
 test('shells rise with the camera over coarse 3D tiles, in steps, up to 60 km', () => {
   assert.equal(shellLift(undefined), 0);
   assert.equal(shellLift(1_200), 0, 'city views keep the shell heights');
@@ -460,11 +453,9 @@ test('prefetch warms a decoded frame without staging and cancels cleanly', async
 
 test('infrared frames get the display transfer; radar and lightning keep their pixels', async () => {
   for (const [product, transfer] of [
-    ['clouds-regional', true],
     ['clouds', true],
     ['clouds-eumetsat', true],
     ['radar', false],
-    ['lightning', false],
   ]) {
     const h = harness({ product });
     const pending = h.shell.setFrame(snapshot(product), times[0]);
@@ -505,10 +496,7 @@ test('an infrared mode change restages the same time with its own cached canvas'
 test('image size follows the product maximum and halves for small texture limits', async () => {
   for (const [product, limit, size, query] of [
     ['radar', 0, [4096, 2048], null],
-    ['clouds-regional', 16_384, [4096, 2048], null],
     ['radar', 2048, [2048, 1024], '2048x1024'],
-    ['lightning', 0, [4096, 2048], null],
-    ['lightning', 4096, [4096, 2048], null],
     ['clouds', 0, [2048, 1024], null],
     ['clouds', 1024, [1024, 512], '1024x512'],
   ]) {

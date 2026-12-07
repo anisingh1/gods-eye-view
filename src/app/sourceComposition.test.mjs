@@ -39,7 +39,7 @@ test('every acquisition source can be omitted without losing catalog membership'
 
 test('all acquisition sources may be absent, and enable fails before initializing or fetching', async (t) => {
   const actual = catalog({}, t);
-  assert.equal(actual.layers.length, 24);
+  assert.equal(actual.layers.length, 22);
   const manager = new LayerLifecycle(
     {},
     { getSourceAvailability: actual.getSourceAvailability },
@@ -208,20 +208,20 @@ test('availability lookup accepts frozen layers and uses their display names', (
     .map((id) =>
       Object.freeze({
         id,
-        name: id === 'fire-perimeters' ? 'Fire perimeters' : id,
+        name: id === 'earthquakes' ? 'Earthquakes' : id,
       }),
     );
   const lookup = composition.createAvailabilityLookup(layers);
   assert.equal(
-    lookup('fire-perimeters').reason,
-    'Fire perimeters: data source not configured',
+    lookup('earthquakes').reason,
+    'Earthquakes: data source not configured',
   );
   assert.equal(Object.hasOwn(layers[0], 'getSourceAvailability'), false);
   const manager = new LayerLifecycle({}, { getSourceAvailability: lookup });
-  manager.register(layers.find(({ id }) => id === 'fire-perimeters'));
+  manager.register(layers.find(({ id }) => id === 'earthquakes'));
   assert.equal(
     manager.getAll()[0].stats.error,
-    'Fire perimeters: data source not configured',
+    'Earthquakes: data source not configured',
   );
 });
 

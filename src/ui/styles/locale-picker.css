@@ -62,28 +62,6 @@
   font-weight: 500;
 }
 
-.lightning-legend-scale {
-  display: flex;
-  direction: ltr;
-}
-
-.lightning-legend-step {
-  flex: 1;
-  min-width: 0;
-  text-align: center;
-}
-
-.lightning-legend-color {
-  display: block;
-  height: 0.5rem;
-  margin-bottom: 0.3rem;
-}
-
-.lightning-legend-units {
-  margin-top: 0.4rem;
-  color: var(--text-secondary);
-}
-
 .map-legend-scale {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

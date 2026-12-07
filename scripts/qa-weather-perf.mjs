@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * qa-weather-perf — matched-route throughput and idle-work measurement for the
- * Weather layers (Wind, Rain radar, Satellite clouds, Lightning density).
+ * Weather layers (Wind, global Rain and Satellite clouds).
  *
  * This is a measurement harness, not a pass/fail gate. It reproduces one fixed
  * camera route per weather state so two builds (or two basemaps) can be
@@ -28,7 +28,7 @@
  *     [--headless] [--no-route] [--no-idle] [--out qa-shots/weather-perf]
  *
  * States: off · history-paused · history-playing · wind · wind+history-paused
- * · wind+history-playing. "history" is radar + regional clouds + lightning
+ * · wind+history-playing. "history" is global precipitation + global clouds
  * together; "wind" is animated GFS wind with the Speed field selected.
  * Requires a running dev server. Screenshots and results.json land in
  * <out>/<label>/.
@@ -80,7 +80,7 @@ const scale = Number(arg('--scale', '1')) || 1;
 const outDir = path.resolve(arg('--out', 'qa-shots/weather-perf'), label);
 mkdirSync(outDir, { recursive: true });
 
-const WEATHER = ['weather-radar', 'weather-satellite', 'weather-lightning'];
+const WEATHER = ['weather-radar', 'weather-satellite'];
 const AUSTIN = { lon: -97.7431, lat: 30.2672 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

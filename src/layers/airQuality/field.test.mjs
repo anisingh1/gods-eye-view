@@ -5,7 +5,6 @@ import {
   FIELD_MISSING,
   fieldIdOf,
   sampleRegion,
-  europeWeight,
   FIELD_FADE,
   fieldOpacity,
   scalePosition,
@@ -43,14 +42,13 @@ const PM25 = {
   limits: EEA_HOURLY_LIMITS['PM2.5'],
 };
 
-/** A manifest around `global` (and `europe`), checked as a host's would be. */
-const manifestOf = (global, europe = null, extra = {}) =>
+/** A manifest around `global`, checked as a host's would be. */
+const manifestOf = (global, extra = {}) =>
   readFieldManifest({
     source: 'CAMS',
     run: '2026-11-20T00:00:00Z',
     scale: SCALE,
     global: { steps: [0], ...global },
-    ...(europe ? { europe: { steps: [0], ...europe } } : {}),
     ...extra,
   });
 /** Grids for `region`: every id from `valueAt(x, y, id)`, or one value. */
@@ -102,50 +100,6 @@ test('sampleField reads a grid value bilinearly', () => {
   assert.equal(sampleField(round, ring, 'pm25', 45, 0), 5);
 });
 
-test("inside Europe's edge band the value blends from global to Europe", () => {
-  const world = { width: 4, height: 3, lon0: 0, lat0: 90, step: 90 };
-  // The inset: 20° by 20°, its points the middles of one-degree cells.
-  const europe = {
-    width: 20,
-    height: 20,
-    lon0: 0.5,
-    lat0: 19.5,
-    step: 1,
-    rectangle: { west: 0, south: 0, east: 20, north: 20 },
-    blendDeg: 3,
-  };
-  const manifest = manifestOf({ ...world, wrap: true }, europe);
-  const grids = { global: gridsOf(world, 10), europe: gridsOf(europe, 50) };
-  const region = manifest.europe;
-  // Weight 0 at the edge and outside it, 1 from blendDeg in, smoothstep
-  // between: 3t² − 2t³ at t = inside / blendDeg.
-  assert.equal(europeWeight(region, 0, 10), 0);
-  assert.equal(europeWeight(region, -1, 10), 0);
-  assert.equal(europeWeight(region, 10, 20), 0);
-  assert.equal(europeWeight(region, 1.5, 10), 0.5);
-  assert.equal(europeWeight(region, 3, 10), 1);
-  assert.equal(europeWeight(region, 10, 10), 1);
-  assert.ok(Math.abs(europeWeight(region, 0.75, 10) - 0.15625) < 1e-12);
-  assert.ok(Math.abs(europeWeight(region, 10, 19.25) - 0.15625) < 1e-12);
-  // The value: global + (europe − global) · w.
-  assert.equal(sampleField(manifest, grids, 'pm25', 10, 10), 50);
-  assert.equal(sampleField(manifest, grids, 'pm25', 1.5, 10), 30);
-  assert.ok(
-    Math.abs(sampleField(manifest, grids, 'pm25', 0.75, 10) - 16.25) < 1e-9,
-  );
-  // Between the edge and the inset's first point Europe has no value.
-  assert.equal(sampleField(manifest, grids, 'pm25', 0.2, 10), 10);
-  // Outside it, the global field alone.
-  assert.equal(sampleField(manifest, grids, 'pm25', 30, 10), 10);
-  // A manifest without blendDeg takes the default 3°.
-  const { blendDeg, ...unbanded } = europe;
-  assert.equal(blendDeg, 3);
-  assert.equal(
-    manifestOf({ ...world, wrap: true }, unbanded).europe.blendDeg,
-    3,
-  );
-});
-
 test('a missing cell gives null', () => {
   const global = { width: 2, height: 2, lon0: 0, lat0: 1, step: 1 };
   const manifest = manifestOf(global);
@@ -154,37 +108,6 @@ test('a missing cell gives null', () => {
   };
   assert.equal(sampleField(manifest, grids, 'pm25', 0.5, 0.5), null);
   assert.equal(sampleField(manifest, grids, 'pm25', 0, 1), 10);
-  // Europe missing there: the global value; global missing: Europe's.
-  const europe = {
-    width: 2,
-    height: 2,
-    lon0: 0,
-    lat0: 1,
-    step: 1,
-    rectangle: { west: -0.5, south: -0.5, east: 1.5, north: 1.5 },
-    blendDeg: 0.1,
-  };
-  const both = manifestOf(global, europe);
-  assert.equal(
-    sampleField(
-      both,
-      { global: gridsOf(global, 10), europe: gridsOf(europe, null) },
-      'pm25',
-      0.5,
-      0.5,
-    ),
-    10,
-  );
-  assert.equal(
-    sampleField(
-      both,
-      { global: gridsOf(global, null), europe: gridsOf(europe, 30) },
-      'pm25',
-      0.5,
-      0.5,
-    ),
-    30,
-  );
 });
 
 // ── painting ───────────────────────────────────────────────────────────────
@@ -228,16 +151,7 @@ test('the colour table and separable sampling paint within 1 of the band formula
     step: 4,
     wrap: true,
   };
-  const europe = {
-    width: 30,
-    height: 20,
-    lon0: 0,
-    lat0: 20,
-    step: 1,
-    rectangle: { west: -0.5, south: 0.5, east: 29.5, north: 20.5 },
-    blendDeg: 3,
-  };
-  const manifest = manifestOf(global, europe, { scale: { ...SCALE, co: 100 } });
+  const manifest = manifestOf(global, { scale: { ...SCALE, co: 100 } });
   const scales = [
     ['aqi', US_AQI_BANDS, US_AQI_LIMITS],
     ...Object.entries(EEA_HOURLY_LIMITS).map(([view, limits]) => [
@@ -265,19 +179,13 @@ test('the colour table and separable sampling paint within 1 of the band formula
         },
       ),
     });
-    const grids = { global: grid(global), europe: grid(europe) };
+    const grids = { global: grid(global) };
     const rgb = bands.map(({ color }) => rgbOf(color));
     for (const image of paintField(manifest, grids, id, { bands, limits })) {
-      const inset = image.name === 'europe';
       for (let y = 0; y < image.height; y++) {
         for (let x = 0; x < image.width; x++) {
-          const lon = inset
-            ? europe.lon0 + x
-            : -180 + ((x + 0.5) / image.width) * 360;
-          const lat = inset
-            ? europe.lat0 - y
-            : 90 - ((y + 0.5) / image.height) * 180;
-          const w = europeWeight(manifest.europe, lon, lat);
+          const lon = -180 + ((x + 0.5) / image.width) * 360;
+          const lat = 90 - ((y + 0.5) / image.height) * 180;
           const coarse = sampleRegion(
             manifest.global,
             grids.global[id],
@@ -285,17 +193,12 @@ test('the colour table and separable sampling paint within 1 of the band formula
             lon,
             lat,
           );
-          const value =
-            w > 0 || coarse === null
-              ? sampleField(manifest, grids, id, lon, lat)
-              : coarse;
+          const value = coarse;
           const p = scalePosition(limits, value);
           const alpha = fieldOpacity(p);
-          const share = inset
-            ? w
-            : (1 - w) / (1 - FIELD_FADE.maxAlpha * w * alpha);
+
           const actual = pixel(image, x, y);
-          if (value === null || share === 0) {
+          if (value === null) {
             assert.deepEqual(actual, [0, 0, 0, 0]);
             continue;
           }
@@ -304,13 +207,12 @@ test('the colour table and separable sampling paint within 1 of the band formula
           const expected = rgb[i].map((c, k) =>
             Math.round(c + (rgb[i + 1][k] - c) * (q - i)),
           );
-          expected.push(Math.round(255 * alpha * share));
+          expected.push(Math.round(255 * alpha));
           for (const [k, channel] of expected.entries())
             assert.ok(
               Math.abs(actual[k] - channel) <= 1,
               `${view} ${image.name} (${x}, ${y}) channel ${k}`,
             );
-          if (w > 0 && w < 1) assert.equal(actual[3], expected[3]);
         }
       }
     }
@@ -392,69 +294,6 @@ test('the field paints each band at its middle, opacity min(0.82, 0.05 + 0.26·p
   );
 });
 
-test('where the Europe inset is drawn the map shows the value the tiles read, with no edge', () => {
-  const global = { width: 21, height: 21, lon0: 0, lat0: 20, step: 1 };
-  const europe = {
-    width: 10,
-    height: 10,
-    lon0: 5,
-    lat0: 14,
-    step: 1,
-    rectangle: { west: 4.5, south: 4.5, east: 14.5, north: 14.5 },
-    blendDeg: 3,
-  };
-  const manifest = manifestOf(global, europe);
-  const grids = { global: gridsOf(global, 10), europe: gridsOf(europe, 40) };
-  const [wide, fine] = paintField(manifest, grids, 'pm25', PM25);
-  assert.equal(fine.name, 'europe');
-  assert.deepEqual(fine.rectangle, europe.rectangle);
-  // At 6° E, 10° N the inset's share is 0.5 (1.5° inside a 3° band): the
-  // tiles read 25 µg/m³ there, half way between 10 and 40.
-  assert.equal(europeWeight(manifest.europe, 6, 10), 0.5);
-  assert.equal(sampleField(manifest, grids, 'pm25', 6, 10), 25);
-  // At every point of the inset, the inset over the global image, both
-  // drawn at the field's strength, is the colour of the value the tiles read
-  // there and, at full strength (0.85, from 600 km up), exactly the opacity
-  // of one image of it: in the band, where both draw it, and deep inside,
-  // where the inset alone does. Fading at 0.44 (about 200 km) the band is at
-  // most 14 % more opaque.
-  for (const strength of [FIELD_FADE.maxAlpha, 0.44])
-    for (let y = 0; y < europe.height; y++)
-      for (let x = 0; x < europe.width; x++) {
-        const lon = europe.lon0 + x * europe.step;
-        const lat = europe.lat0 - y * europe.step;
-        const value = sampleField(manifest, grids, 'pm25', lon, lat);
-        const [r, g, b, a] = paintedColor(value);
-        const over = pixel(fine, x, y);
-        const under = pixel(wide, lon - global.lon0, global.lat0 - lat);
-        const top = (strength * over[3]) / 255;
-        const bottom = (strength * under[3]) / 255;
-        const together = top + bottom * (1 - top);
-        const one = strength * a;
-        const at = `${lon} E ${lat} N at ${strength}`;
-        if (strength === FIELD_FADE.maxAlpha)
-          assert.ok(Math.abs(together - one) < 2 / 255, `opacity at ${at}`);
-        else
-          assert.ok(
-            together > one - 2 / 255 && together < one * 1.14 + 2 / 255,
-            `opacity at ${at}`,
-          );
-        for (const [channel, want] of [r, g, b].entries()) {
-          const mixed =
-            (over[channel] * top + under[channel] * bottom * (1 - top)) /
-            together;
-          assert.ok(Math.abs(mixed - want) <= 1, `colour at ${at}`);
-        }
-        const w = europeWeight(manifest.europe, lon, lat);
-        if (w >= 1) assert.equal(under[3], 0, `global clear at ${at}`);
-      }
-  // The inset fades out to nothing at its edge, so neither image has an
-  // edge to show; outside it the global image shows alone.
-  assert.ok(pixel(fine, 0, 5)[3] < pixel(fine, 2, 5)[3]);
-  assert.equal(pixel(wide, 1, 1)[3], Math.round(255 * 0.44));
-  assert.equal(pixel(wide, 3, 10)[3], Math.round(255 * 0.44));
-});
-
 // ── time ───────────────────────────────────────────────────────────────────
 
 test('a field covers its first step to its last; the step shown is the nearest', () => {
@@ -495,7 +334,6 @@ test('a manifest that is not one is refused', () => {
     { ...good, scale: { ...SCALE, aqi: 0 } },
     { ...good, global: { ...good.global, steps: [3, 0] } },
     { ...good, global: { ...good.global, width: 1e5, height: 1e5 } },
-    { ...good, europe: { ...good.global } },
     { ...good, availableFields: null },
     { ...good, availableFields: [] },
     { ...good, availableFields: ['pm25', 'pm25'] },
@@ -575,30 +413,17 @@ const WORLD = { width: 4, height: 3, lon0: 0, lat0: 90, step: 90, wrap: true };
  */
 function hostField({
   run = Date.now() - 6 * HOUR,
-  europe = false,
   steps = [0, 3, 6, 24],
   failSteps = new Set(),
   hang = new Set(),
   manifest: extra = {},
 } = {}) {
   const calls = { manifest: [], step: [] };
-  const inset = {
-    width: 10,
-    height: 10,
-    lon0: 10.5,
-    lat0: -29.5,
-    step: 1,
-    wrap: false,
-    steps,
-    rectangle: { west: 10, south: -40, east: 20, north: -29 },
-    blendDeg: 3,
-  };
   const manifest = {
     source: 'CAMS',
     run: new Date(run).toISOString(),
     scale: SCALE,
     global: { ...WORLD, steps },
-    ...(europe ? { europe: inset } : {}),
     ...extra,
   };
   const at = (step) => (step === 24 ? LATER_VALUES : NOW_VALUES);
@@ -617,7 +442,6 @@ function hostField({
         const grids = (region) => gridsOf(region, (x, y, id) => at(step)[id]);
         return {
           global: grids(WORLD),
-          ...(europe ? { europe: grids(inset) } : {}),
         };
       },
     },
@@ -1022,9 +846,12 @@ test('the manifest credit joins the data credits, as written and escaped', async
 
 test('readFieldManifest keeps a manifest credit', () => {
   assert.equal(
-    manifestOf({ width: 2, height: 2, lon0: 0, lat0: 1, step: 1 }, null, {
-      credit: '  Some credit ',
-    }).credit,
+    manifestOf(
+      { width: 2, height: 2, lon0: 0, lat0: 1, step: 1 },
+      {
+        credit: '  Some credit ',
+      },
+    ).credit,
     'Some credit',
   );
 });
@@ -1107,7 +934,7 @@ test('with a field the tiles read the model at the view centre, and the time lin
 test('the field draws through the imagery host, under wind: images on the globe, raised shells on 3D tiles', async (t) => {
   fakeDocument(t);
   const shells = [];
-  const host = hostField({ europe: true });
+  const host = hostField();
   const { layer, clock, draw, live, events } = fieldHarness({
     fieldSource: host.source,
   });
@@ -1130,8 +957,7 @@ test('the field draws through the imagery host, under wind: images on the globe,
   };
   await layer.update();
   await settle();
-  // On the globe: the global image, then the Europe inset over it, both in
-  // the air-quality slots just under wind's.
+  // The global image occupies the air-quality slot just under wind.
   assert.deepEqual(
     live().map((entry) => [
       entry.spec.kind,
@@ -1144,27 +970,19 @@ test('the field draws through the imagery host, under wind: images on the globe,
         WEATHER_IMAGERY_Z['air-quality'],
         { west: -180, south: -90, east: 180, north: 90 },
       ],
-      [
-        'single-image',
-        WEATHER_IMAGERY_Z['air-quality-inset'],
-        { west: 10, south: -40, east: 20, north: -29 },
-      ],
     ],
   );
-  assert.ok(
-    WEATHER_IMAGERY_Z['air-quality'] < WEATHER_IMAGERY_Z['air-quality-inset'] &&
-      WEATHER_IMAGERY_Z['air-quality-inset'] < WEATHER_IMAGERY_Z.wind,
-  );
+  assert.ok(WEATHER_IMAGERY_Z['air-quality'] < WEATHER_IMAGERY_Z.wind);
   assert.ok(live().every((entry) => entry.drapeOn === 'surface'));
   // A new step: its images are added before the old ones go, so the field
   // never blinks.
   events.length = 0;
   clock.seek(host.run + 24 * HOUR);
   await settle();
-  assert.equal(live().length, 2);
+  assert.equal(live().length, 1);
   assert.deepEqual(
     events.map(([kind]) => kind),
-    ['add', 'add', 'remove', 'remove'],
+    ['add', 'remove'],
   );
   // On 3D tiles the same images are raised shells under wind's that rise
   // with the camera.
@@ -1185,22 +1003,15 @@ test('the field draws through the imagery host, under wind: images on the globe,
         WEATHER_SHELL_HEIGHTS['air-quality'],
         { west: -180, south: -90, east: 180, north: 90 },
       ],
-      [
-        'rasterShell',
-        WEATHER_SHELL_HEIGHTS['air-quality-inset'],
-        { west: 10, south: -40, east: 20, north: -29 },
-      ],
     ],
   );
-  assert.ok(
-    WEATHER_SHELL_HEIGHTS['air-quality-inset'] < WEATHER_SHELL_HEIGHTS.wind,
-  );
+  assert.ok(WEATHER_SHELL_HEIGHTS['air-quality'] < WEATHER_SHELL_HEIGHTS.wind);
   assert.ok(shells.every((entry) => entry.updates.some((u) => 'liftM' in u)));
   // A new step updates the shells' images in place: no new shell, none
   // disposed, nothing blinks.
   clock.seek(host.run + 6 * HOUR);
   await settle();
-  assert.equal(shells.length, 2);
+  assert.equal(shells.length, 1);
   assert.ok(shells.every((entry) => !entry.disposed));
   assert.ok(shells.every((entry) => entry.updates.some((u) => 'image' in u)));
   layer.disable();
@@ -1295,7 +1106,7 @@ test('the field fades with camera height: full from 600 km, nothing at 60 km', a
 
 test('scrubbing back or switching back paints nothing; 8 images are kept', async (t) => {
   const count = fakeDocument(t);
-  const host = hostField({ europe: true });
+  const host = hostField({});
   const { layer, clock } = fieldHarness({ fieldSource: host.source });
   t.after(() => layer.destroy());
   await layer.update();
@@ -1308,35 +1119,35 @@ test('scrubbing back or switching back paints nothing; 8 images are kept', async
     layer.setParams({ view });
     await settle();
   };
-  assert.equal(count(), 2);
+  assert.equal(count(), 1);
   await seek(24);
   await seek(6);
-  assert.equal(count(), 4);
+  assert.equal(count(), 2);
   await show('PM10');
   await show('aqi');
-  assert.equal(count(), 6);
+  assert.equal(count(), 3);
   for (const view of ['PM2.5', 'O3', 'NO2', 'SO2', 'CO']) await show(view);
-  assert.equal(count(), 16);
+  assert.equal(count(), 8);
   // Refresh +24 h AQI. Adding a ninth key then evicts +6 h PM10.
   await show('aqi');
   await seek(24);
-  assert.equal(count(), 16);
+  assert.equal(count(), 8);
   await show('PM10');
-  assert.equal(count(), 18);
+  assert.equal(count(), 9);
   await seek(6);
-  assert.equal(count(), 20);
+  assert.equal(count(), 10);
   layer.disable();
   layer.enable();
   await layer.update();
   await settle();
-  assert.equal(count(), 22);
+  assert.equal(count(), 11);
 });
 
 test('replacing a manifest releases the previous run’s painted images', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const count = fakeDocument(t);
-  const first = hostField({ europe: true });
-  const second = hostField({ europe: true, run: first.run + HOUR });
+  const first = hostField({});
+  const second = hostField({ run: first.run + HOUR });
   let current = first;
   const { layer } = fieldHarness({
     fieldSource: {
@@ -1347,11 +1158,11 @@ test('replacing a manifest releases the previous run’s painted images', async 
   t.after(() => layer.destroy());
   await layer.update();
   await settle();
-  assert.equal(count(), 2);
+  assert.equal(count(), 1);
   // Both runs cover now at step 6. Returning to the first run must repaint it.
   for (const [host, expected] of [
-    [second, 4],
-    [first, 6],
+    [second, 2],
+    [first, 3],
   ]) {
     current = host;
     t.mock.timers.tick(11 * 60_000);
@@ -1478,7 +1289,7 @@ test('a pollutant left to paint while the field was hidden keeps its own colours
 test('while playing, the next step is fetched and painted ahead', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const count = fakeDocument(t);
-  const host = hostField({ europe: true });
+  const host = hostField({});
   const clock = createWorldClock({
     monotonicNow: () => 0,
     requestFrame: null,
@@ -1507,17 +1318,17 @@ test('while playing, the next step is fetched and painted ahead', async (t) => {
     host.calls.step.map(({ step }) => step),
     [6, 0, 3, 24],
   );
-  assert.equal(count(), 2);
+  assert.equal(count(), 1);
   const shown = live().map(({ spec }) => spec.image);
   t.mock.timers.tick(50);
-  assert.equal(count(), 4);
+  assert.equal(count(), 2);
   assert.deepEqual(
     live().map(({ spec }) => spec.image),
     shown,
   );
   clock.seek(host.run + 16 * HOUR);
   await settle();
-  assert.equal(count(), 4);
+  assert.equal(count(), 2);
   assert.deepEqual(
     host.calls.step.map(({ step }) => step),
     [6, 0, 3, 24],

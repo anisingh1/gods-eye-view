@@ -6,7 +6,7 @@ import {
   parseLibraryTilePath,
 } from './library.js';
 import { validateLibraryCatalog } from '../../src/library/manifest.js';
-import { libraryEntry } from '../../src/library/catalog.js';
+import { libraryEntry } from '../../src/testSupport/libraryEntries.mjs';
 
 const base = {
   family: 'events',
@@ -320,7 +320,7 @@ test('only GET is served', async () => {
 });
 
 test('a partition index is cached only when complete; a complete one outlives failed rebuilds', async () => {
-  const epc = libraryEntry('epc-england-wales');
+  const epc = libraryEntry('test-energy-ratings');
   let clock = 0;
   let footers = 'ok';
   let listings = 0;
@@ -335,7 +335,7 @@ test('a partition index is cached only when complete; a complete one outlives fa
       : new Response('', { status: 503 });
   };
   const request = install({ catalog: [epc], now: () => clock, fetchImpl });
-  const first = await request('/index/epc-england-wales');
+  const first = await request('/index/test-energy-ratings');
   assert.equal(first.status, 200);
   assert.equal(first.body.complete, true);
   const builtAt = first.body.builtAt;
@@ -344,25 +344,25 @@ test('a partition index is cached only when complete; a complete one outlives fa
   // and no rebuild runs again until the partial pause has passed.
   clock += (epc.source.cacheSeconds + 1) * 1000;
   footers = 'fail';
-  const kept = await request('/index/epc-england-wales');
+  const kept = await request('/index/test-energy-ratings');
   assert.equal(kept.body.complete, true);
   assert.equal(kept.body.builtAt, builtAt);
   const listed = listings;
-  await request('/index/epc-england-wales');
+  await request('/index/test-energy-ratings');
   assert.equal(listings, listed);
 
   // A server that never had a complete index serves the partial one as such,
   // and rebuilds after the pause.
   const fresh = install({ catalog: [epc], now: () => clock, fetchImpl });
-  const partial = await fresh('/index/epc-england-wales');
+  const partial = await fresh('/index/test-energy-ratings');
   assert.equal(partial.status, 200);
   assert.equal(partial.body.complete, false);
   const before = listings;
-  await fresh('/index/epc-england-wales');
+  await fresh('/index/test-energy-ratings');
   assert.equal(listings, before);
   clock += 6 * 60_000;
   footers = 'ok';
-  const rebuilt = await fresh('/index/epc-england-wales');
+  const rebuilt = await fresh('/index/test-energy-ratings');
   assert.equal(rebuilt.body.complete, true);
   assert.equal(listings, before + 1);
 });

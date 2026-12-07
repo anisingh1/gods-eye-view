@@ -131,7 +131,6 @@ test('readout rows contain only toggles and metadata; ordinary rows retain contr
     'wind',
     'weather-radar',
     'weather-satellite',
-    'weather-lightning',
     'weather-cyclones',
     'other',
   ];

@@ -95,7 +95,7 @@ const at = computed(() => {
 });
 
 // The track shows the whole span, or zoomed, a stretch of it: `length` long,
-// ending at `end`, or at the span's end (and so at now) while `end` is null.
+// ending at `end`, or at the span's latest available time while `end` is null.
 // Everything still plays together; zooming only changes what the track shows.
 const zoom = shallowRef(null);
 const view = computed(() => {

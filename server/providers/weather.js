@@ -4,28 +4,18 @@ import { readWindBody as readBytesCapped } from '../../src/sources/windBody.js';
 const BASE = 'https://nowcoast.noaa.gov/geoserver/observations/';
 const HOUR = 3600_000;
 const PRODUCTS = Object.freeze({
-  lightning: Object.freeze({
-    service: 'lightning_detection',
-    layer: 'ldn_lightning_strike_density',
-    style: 'lightning_density',
-    title: 'Lightning density · 15 min',
-    coverage:
-      'Pacific and Americas: 110°E across the dateline to 0°, 25°S–80°N; not global coverage.',
-    description:
-      'Observed 15-minute lightning strike density on an approximately 8 km grid, scaled as strikes/km²/min ×10³. Ground-network density, not individual GLM flashes.',
-    attribution: 'NOAA/NWS nowCOAST; derived from Vaisala NLDN/GLD360',
-    metadataTtlMs: 600_000,
-    image: Object.freeze({ width: 4096, height: 2048 }),
-  }),
   radar: Object.freeze({
-    service: 'weather_radar',
-    layer: 'conus_base_reflectivity_mosaic',
-    style: 'weather_radar_base_reflectivity',
-    title: 'CONUS radar reflectivity',
+    service: 'imerg',
+    endpoint: 'https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi',
+    layer: 'IMERG_Precipitation_Rate_30min',
+    style: 'default',
+    source: 'NASA GPM IMERG',
+    attribution: 'NASA GPM IMERG / GIBS',
+    title: 'Global precipitation rate',
     coverage:
-      'Contiguous United States; gaps do not establish absence of precipitation.',
+      'Global satellite precipitation estimates, including oceans; polar retrieval gaps possible.',
     description:
-      'Observed MRMS radar base reflectivity (dBZ), approximately 1 km and 4-minute updates; not a rainfall forecast.',
+      'Half-hourly satellite precipitation estimates on a 0.1-degree grid, several hours delayed. Rain and liquid-equivalent snow rates in mm/h; not live radar or a forecast.',
     image: Object.freeze({ width: 4096, height: 2048 }),
   }),
   clouds: Object.freeze({
@@ -52,17 +42,6 @@ const PRODUCTS = Object.freeze({
     attribution: 'EUMETSAT / global satellite partners',
     historyMs: 72 * HOUR,
     image: Object.freeze({ width: 2048, height: 1024 }),
-  }),
-  'clouds-regional': Object.freeze({
-    service: 'satellite',
-    layer: 'goes_longwave_imagery',
-    style: 'goes-lir',
-    title: 'GOES regional satellite infrared',
-    coverage:
-      'GOES East/West regional North American coverage; not a global image.',
-    description:
-      'GOES-19/18 longwave infrared Band 14 cloud and surface temperature patterns, approximately 2 km and 5-minute updates. Not a cloud-only mask.',
-    image: Object.freeze({ width: 4096, height: 2048 }),
   }),
 });
 
@@ -98,7 +77,7 @@ export function parseWeatherCapabilities(xml, product, nowMs = Date.now()) {
   if (
     !spec ||
     typeof xml !== 'string' ||
-    xml.length > 512 * 1024 ||
+    xml.length > (product === 'radar' ? 4 * 1024 * 1024 : 512 * 1024) ||
     /<!DOCTYPE|<!ENTITY/i.test(xml)
   )
     throw failure('invalid_weather_metadata');
@@ -106,7 +85,8 @@ export function parseWeatherCapabilities(xml, product, nowMs = Date.now()) {
   let leaf = null;
   let tags = 0;
   for (const match of xml.matchAll(/<\/?(?:[\w.-]+:)?Layer\b[^>]*>/g)) {
-    if (++tags > 2048) throw failure('invalid_weather_metadata');
+    if (++tags > (product === 'radar' ? 16384 : 2048))
+      throw failure('invalid_weather_metadata');
     if (!match[0].startsWith('</')) {
       if (stack.length) stack.at(-1).nested = true;
       if (stack.length >= 16 || match[0].endsWith('/>'))
@@ -168,7 +148,32 @@ export function parseWeatherCapabilities(xml, product, nowMs = Date.now()) {
   if (!raw.length || raw.length > 512)
     throw failure('invalid_weather_metadata');
   let times;
-  if (product === 'clouds-eumetsat') {
+  if (product === 'radar' && raw.some((value) => value.includes('/'))) {
+    const advertised = new Set();
+    for (const range of raw) {
+      const [start, end, period, extra] = range.trim().split('/');
+      const first = observationTime(start);
+      const last = observationTime(end);
+      if (
+        !first ||
+        !last ||
+        period !== 'PT30M' ||
+        extra !== undefined ||
+        first > last ||
+        Date.parse(last) > nowMs + 5 * 60_000 ||
+        (Date.parse(last) - Date.parse(first)) % (30 * 60_000) !== 0
+      )
+        throw failure('invalid_weather_metadata');
+      const from = Math.max(
+        Date.parse(first),
+        Date.parse(last) - 25 * 30 * 60_000,
+      );
+      for (let at = from; at <= Date.parse(last); at += 30 * 60_000)
+        if (nowMs - at <= 24 * HOUR) advertised.add(new Date(at).toISOString());
+    }
+    times = [...advertised].sort().slice(-26);
+    if (!times.length) throw failure('weather_observations_expired');
+  } else if (product === 'clouds-eumetsat') {
     // This product advertises a regular three-hour archive, not a list.
     // Expand only its trailing 72 hours, never the entire multi-year range.
     const [start, end, period, extra] =
@@ -351,7 +356,12 @@ export function weatherProxy({
       if (!clientSignal.aborted) operation.waiters--;
     }
   }
-  async function upstream(url, signal, image = null) {
+  async function upstream(
+    url,
+    signal,
+    image = null,
+    metadataLimit = 512 * 1024,
+  ) {
     signal.throwIfAborted();
     const response = await fetchImpl(url, {
       signal,
@@ -372,7 +382,7 @@ export function weatherProxy({
           image.width,
           image.height,
         )
-      : await readResponseTextCapped(response, 512 * 1024, signal);
+      : await readResponseTextCapped(response, metadataLimit, signal);
     signal.throwIfAborted();
     return value;
   }
@@ -392,7 +402,13 @@ export function weatherProxy({
       const url = `${spec.endpoint ?? `${BASE}${spec.service}/ows`}?service=WMS&version=1.3.0&request=GetCapabilities`;
       const xml = await shared(
         `metadata:${spec.service}`,
-        (activeSignal) => upstream(url, activeSignal),
+        (activeSignal) =>
+          upstream(
+            url,
+            activeSignal,
+            null,
+            product === 'radar' ? 4 * 1024 * 1024 : 512 * 1024,
+          ),
         signal,
       );
       const value = {
@@ -610,7 +626,8 @@ export function weatherProxy({
           height: String(imageShape.height),
           format: 'image/png',
           transparent: 'true',
-          time,
+          // GIBS rejects fractional seconds even for an exact advertised slot.
+          time: product === 'radar' ? time.replace('.000Z', 'Z') : time,
         }).toString();
         try {
           const bytes = await shared(

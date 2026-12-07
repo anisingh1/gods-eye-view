@@ -214,11 +214,9 @@ function createGlobeRendering({
     const sourceCredit = weatherDisplay(snapshot).credit;
     return sourceCredit !== undefined
       ? sourceCredit
-      : snapshot.product === 'lightning'
-        ? 'NOAA/NWS lightning density · derived from Vaisala NLDN/GLD360'
-        : snapshot.product === 'radar'
-          ? 'NOAA nowCOAST · NWS/OAR MRMS'
-          : 'NOAA nowCOAST · NESDIS GOES / global satellite partners';
+      : snapshot.product === 'radar'
+        ? 'NASA GPM IMERG / GIBS'
+        : 'NOAA nowCOAST · NESDIS GOES / global satellite partners';
   }
   /**
    * The frame's credit is owed while its layer is drawn (shown, even

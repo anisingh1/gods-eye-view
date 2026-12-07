@@ -145,7 +145,6 @@ function distance({ distanceKm: km, identity }) {
 const HAZARD_LAYER = {
   quake: 'earthquakes',
   storm: 'weather-cyclones',
-  wildfire: 'fire-perimeters',
   hotspots: 'local-firms',
 };
 // Far enough out to see the markers (and pick one), not just the ground.
@@ -193,7 +192,6 @@ const sources = computed(() => {
   if (weather.value) list.push('Open-Meteo');
   if (hazards.value.some((h) => h.kind === 'quake')) list.push('USGS');
   if (hazards.value.some((h) => h.kind === 'storm')) list.push('NOAA NHC');
-  if (hazards.value.some((h) => h.kind === 'wildfire')) list.push('NIFC WFIGS');
   if (hazards.value.some((h) => h.kind === 'hotspots')) list.push('NASA FIRMS');
   return list.join(' · ');
 });

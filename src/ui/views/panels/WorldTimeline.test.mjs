@@ -186,7 +186,7 @@ test('the hidden timeline does not redraw as the world time moves', async (t) =>
   assert.equal(renders, 0, 'nothing drawn, nothing redrawn');
 });
 
-test('the track runs over the time the layers show, to now, and scrubs', async (t) => {
+test('the track runs over the time the layers show and scrubs without an empty tail', async (t) => {
   const bar = mount(t);
   t.mock.method(globalThis.performance, 'now', () => 0);
   const now = Date.now();
@@ -194,7 +194,7 @@ test('the track runs over the time the layers show, to now, and scrubs', async (
   const release = worldClock.hold('test-launches');
   const unregister = worldClock.register({
     id: 'test-launches',
-    coverage: () => ({ start: at - 86_400_000, end: at, marks: [at - 86_400_000, at] }),
+    coverage: () => ({ start: at - 86_400_000, end: at + 3_600_000, marks: [at - 86_400_000, at] }),
   });
   t.after(() => {
     unregister();
@@ -203,7 +203,7 @@ test('the track runs over the time the layers show, to now, and scrubs', async (
   await nextTick();
   const input = bar().querySelector('input[type=range]');
   assert.equal(Number(input.min), at - 86_400_000);
-  assert.ok(Number(input.max) >= now, 'reaches to now');
+  assert.equal(Number(input.max), at + 3_600_000, 'ends at available coverage');
   assert.equal(bar().querySelectorAll('.world-timeline-tick').length, 2);
 
   worldClock.seek(at - 3_600_000);
@@ -363,54 +363,138 @@ test('Play restarts from the exact future endpoint but plays from Live when Live
   assert.equal(worldClock.now(), start + 7_200_000);
 });
 
-test('delayed cloud history replays from Live to its newest observation and returns to Live', async (t) => {
+for (const id of [
+  'weather-radar',
+  'weather-satellite',
+  'archived-observations',
+]) {
+  test(`delayed ${id} history replays only to its newest observation and returns to Live`, async (t) => {
+    const bar = mount(t);
+    const now = Date.now();
+    const end = now - 3 * 3_600_000;
+    const start = end - 6 * 3_600_000;
+    const release = worldClock.hold(id);
+    const unregister = worldClock.register({
+      id,
+      coverage: () => ({ start, end }),
+    });
+    t.after(() => {
+      unregister();
+      release();
+    });
+    let monotonic = 0;
+    t.mock.method(globalThis.performance, 'now', () => monotonic);
+    await nextTick();
+    const input = bar().querySelector('input[type=range]');
+    const play = bar().querySelector('.world-timeline-play');
+    assert.equal(Number(input.max), end, 'no empty source-latency tail');
+    assert.equal(Number(input.value), end, 'Live is at the latest observation');
+    play.click();
+    await nextTick();
+    assert.equal(worldClock.now(), start);
+    assert.equal(worldClock.isPlaying(), true);
+    monotonic += 1_500;
+    worldClock.coverageChanged();
+    await nextTick();
+    assert.equal(worldClock.now(), start + 3 * 3_600_000);
+    play.click();
+    await nextTick();
+    play.click();
+    await nextTick();
+    assert.equal(
+      worldClock.now(),
+      start + 3 * 3_600_000,
+      'resumes from the middle',
+    );
+    monotonic += 1_500;
+    worldClock.coverageChanged();
+    await nextTick();
+    assert.equal(
+      worldClock.isLive(),
+      true,
+      'end automatically returns to Live',
+    );
+    assert.equal(worldClock.isPlaying(), false);
+    assert.equal(Number(input.value), end);
+    input.value = String(end - 1_000);
+    input.dispatchEvent(new Event('input'));
+    await nextTick();
+    assert.equal(worldClock.isLive(), false, 'before endpoint is history');
+    input.value = String(end);
+    input.dispatchEvent(new Event('input'));
+    await nextTick();
+    assert.equal(worldClock.isLive(), true, 'scrubbing to endpoint shows Live');
+  });
+}
+
+test('combined history follows available feed endpoints without extending to wall time or an old cursor', async (t) => {
   const bar = mount(t);
   const now = Date.now();
-  const end = now - 3 * 3_600_000;
-  const start = end - 6 * 3_600_000;
-  const release = worldClock.hold('weather-satellite');
-  const unregister = worldClock.register({
+  const start = now - 12 * 3_600_000;
+  const rainEnd = now - 6 * 3_600_000;
+  let cloudEnd = now - 3 * 3_600_000;
+  const removeRainHold = worldClock.hold('weather-radar');
+  const removeCloudHold = worldClock.hold('weather-satellite');
+  const removeRain = worldClock.register({
+    id: 'weather-radar',
+    coverage: () => ({ start, end: rainEnd }),
+  });
+  const removeCloud = worldClock.register({
     id: 'weather-satellite',
-    coverage: () => ({ start, end }),
+    coverage: () => ({ start, end: cloudEnd }),
   });
   t.after(() => {
-    unregister();
-    release();
+    removeCloud();
+    removeRain();
+    removeCloudHold();
+    removeRainHold();
   });
-  let monotonic = 0;
-  t.mock.method(globalThis.performance, 'now', () => monotonic);
   await nextTick();
   const input = bar().querySelector('input[type=range]');
-  const play = bar().querySelector('.world-timeline-play');
-  assert.equal(Number(input.max), end, 'no empty source-latency tail');
-  assert.equal(Number(input.value), end, 'Live is at the latest observation');
-  play.click();
-  await nextTick();
-  assert.equal(worldClock.now(), start);
-  assert.equal(worldClock.isPlaying(), true);
-  monotonic += 1_500;
+  assert.equal(
+    Number(input.max),
+    cloudEnd,
+    'combined track ends at newest available feed',
+  );
+  cloudEnd += 30 * 60_000;
   worldClock.coverageChanged();
   await nextTick();
-  assert.equal(worldClock.now(), start + 3 * 3_600_000);
-  play.click();
+  assert.equal(
+    Number(input.max),
+    cloudEnd,
+    'new observations advance the endpoint',
+  );
+  assert.equal(Number(input.value), cloudEnd, 'Live follows that endpoint');
+  worldClock.seek(cloudEnd);
+  removeCloud();
+  removeCloudHold();
   await nextTick();
-  play.click();
-  await nextTick();
-  assert.equal(worldClock.now(), start + 3 * 3_600_000, 'resumes from the middle');
-  monotonic += 1_500;
+  assert.equal(
+    Number(input.max),
+    rainEnd,
+    'disabling a newer feed removes its empty tail',
+  );
+  assert.equal(Number(input.value), rainEnd);
+  assert.equal(
+    worldClock.isLive(),
+    true,
+    'remaining layers return to their newest data',
+  );
+  assert.equal(
+    bar().querySelector('time').getAttribute('datetime'),
+    new Date(rainEnd).toISOString(),
+    'the readout agrees with the clamped seeker',
+  );
+  worldClock.goLive();
+  t.mock.method(Date, 'now', () => now + 30 * 60_000);
   worldClock.coverageChanged();
   await nextTick();
-  assert.equal(worldClock.isLive(), true, 'end automatically returns to Live');
-  assert.equal(worldClock.isPlaying(), false);
-  assert.equal(Number(input.value), end);
-  input.value = String(end - 1_000);
-  input.dispatchEvent(new Event('input'));
-  await nextTick();
-  assert.equal(worldClock.isLive(), false, 'before endpoint is history');
-  input.value = String(end);
-  input.dispatchEvent(new Event('input'));
-  await nextTick();
-  assert.equal(worldClock.isLive(), true, 'scrubbing to endpoint shows Live');
+  assert.equal(
+    Number(input.max),
+    rainEnd,
+    'wall time cannot invent newer observations',
+  );
+  assert.equal(Number(input.value), rainEnd);
 });
 
 test('play holds at the end of a track that reaches past now', async (t) => {

@@ -127,7 +127,6 @@ const TILE_ICONS = {
   'recent-imagery': 'satellite_alt',
   'air-quality': 'eco',
   'weather-radar': 'radar',
-  'weather-lightning': 'thunderstorm',
   'weather-satellite': 'cloud',
 };
 const tileIcon = (id) => TILE_ICONS[id] || entityKind(id).icon;
