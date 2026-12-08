@@ -19,7 +19,7 @@ test('the documented outcomes hold: default, stored open, stored shut, and a sha
   );
   assert.match(
     html,
-    /<RailPanel id="radio-panel"[^>]*\bstart-collapsed\b/,
+    /id="radio-panel"[\s\S]*?class="[^"]*\bcollapsed\b/,
     'the Radio panel starts collapsed in the markup',
   );
 

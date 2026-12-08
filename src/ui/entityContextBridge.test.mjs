@@ -40,6 +40,7 @@ test('Context names nothing under a card painted on top, and keeps its card', (t
     if (previous) globalThis.matchMedia = previous;
     else delete globalThis.matchMedia;
   });
+
   const fire = { set: 'test-fires:1', id: 'fire:1' };
   const plane = { set: 'test-planes:1', id: 'plane:1' };
   const route = { set: 'test-route:1', id: 'route:line' };
@@ -102,6 +103,38 @@ test('Context names nothing under a card painted on top, and keeps its card', (t
   const cleared = clears;
   tap(null, null);
   assert.equal(clears, cleared, 'a card over open map is not open map');
+});
+
+test('a radio marker leaves Context selection alone for the station player', (t) => {
+  registerPickOwner('radio', (id) => id === 'radio:station');
+  t.after(() => unregisterPickOwner('radio'));
+  const viewer = {
+    scene: {
+      pick: () => ({ id: { id: 'radio:station' } }),
+      drillPick: () => [],
+    },
+  };
+  const input = fakeInput(viewer);
+  const pinia = createPinia();
+  const disconnect = installEntityContext({
+    viewer,
+    getDataManager: () => ({
+      isEnabled: () => true,
+      layers: new Map(),
+      getAll: () => [],
+    }),
+    pinia,
+  });
+  t.after(() => {
+    disconnect();
+    input.destroy();
+  });
+  const store = useEntityCardStore(pinia);
+  const selected = [];
+  store.select = (identity) => selected.push(identity);
+  store.clear = () => selected.push('cleared');
+  input.click();
+  assert.deepEqual(selected, []);
 });
 
 // A vessel's layer announces its selection with the context store's id; the

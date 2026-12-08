@@ -29,7 +29,7 @@ function node() {
   };
 }
 
-test('all themes keep the same Radio controls nested in Context', () => {
+test('all themes keep the same Radio player beside the color legends', () => {
   const panel = node(),
     context = node(),
     rail = node(),
@@ -42,6 +42,7 @@ test('all themes keep the same Radio controls nested in Context', () => {
     'radio-panel': panel,
     'global-context-panel': context,
     'right-context-rail': rail,
+    'corner-readouts': body,
   };
   const doc = {
     documentElement: { dataset: {} },

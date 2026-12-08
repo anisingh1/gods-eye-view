@@ -499,6 +499,7 @@ export function installEntityContext({
       dataManager: getDataManager(),
     });
     if (identity) {
+      if (identity.layerId === 'radio') return;
       // The layer's own click selects and centres it; the card only opens
       // (src/data/clickSelect.js).
       store.select(identity);

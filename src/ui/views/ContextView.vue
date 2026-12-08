@@ -19,7 +19,6 @@ import { useEntityCardStore } from '../stores/entityCard.js';
 import BhoteKoshiPanel from './panels/BhoteKoshiPanel.vue';
 import EntityCard from './panels/EntityCard.vue';
 import ViewContext from './panels/ViewContext.vue';
-import RadioPanel from './panels/RadioPanel.vue';
 import UiButton from '../kit/UiButton.vue';
 import UiIcon from '../kit/UiIcon.vue';
 import UiSearchField from '../kit/UiSearchField.vue';
@@ -296,7 +295,6 @@ watch(
         <!-- Sections PanelChrome owns sit outside the Inspector view, which mounts
              only while Context is open: PanelChrome finds collapsible panels once,
              at startup. -->
-        <RadioPanel />
         <div class="global-context-actions"> </div>
         <div
           v-if="contextOpen"

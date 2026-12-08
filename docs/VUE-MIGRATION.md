@@ -163,13 +163,11 @@ while a query is typed. The Filter button opens a disclosure and carries
 a `UiIcon` with `:size="null"`, so `layer-finder.css` still sizes them;
 the search field's
 magnifier is `UiSearchField`'s own span.
-The Radio panel's buttons (Enable, PREV, PLAY, NEXT and STOP), the RTL-SDR
-card's (Connect, Change device, Tune and the two seeks) and the key
+The compact Radio player's Play/Pause button, the retained RTL-SDR
+component's (Connect, Change device, Tune and the two seeks) and the key
 setup's (the POWER UP chip, a key's REMOVE, the voice auth toggle and
-SAVE KEYS) are ghost `UiButton`s. Radio's Enable and the card's Connect
-are pressed toggles with `active`; PLAY keeps
-their own `active` class without `aria-pressed`, since their words say
-what they will do or have done. The chip's bolt is a `UiIcon` with
+SAVE KEYS) are ghost `UiButton`s. Radio Play/Pause and the SDR card's Connect
+are pressed toggles with `active`. The chip's bolt is a `UiIcon` with
 `:size="null"`, so provider-settings.css still sizes it.
 The card's FM
 frequency stays a native number field, which the kit has no control for,
@@ -445,15 +443,12 @@ slot whenever its view is drawn.
    and answers controls through DisplayBindings. The Draw controls and imported
    files use the same store's `connect`/`act`; `GeoImport` hands keyboard
    focus on before a focused row goes, through `v-focus-safe-children`),
-   Context and Radio (in progress: `RadioPanel` renders the directory row,
-   station card, transport, volume and playback line from the `gev-radio`
-   store that RadioControls publishes to and whose controls it answers
-   through the store's `connect`/`act` (the shared `createOwners()`; a
-   refused station tag gets the kept tag back from `act`), and `SdrCard` the
-   local RTL-SDR card that LocalSdrControls publishes beside it and answers
-   the same way; fields a person edits take their value through
-   `v-field-value`, which never writes a focused field;
-   `RadioTuner` renders the directory tuner, where RadioControls keeps the
+   Context and Radio (in progress: `RadioPanel` renders the compact station
+   card and right-side Play/Pause from the `gev-radio` store in the
+   bottom-right legend stack, not Context. RadioControls publishes its state
+   and answers playback through the store's `connect`/`act`, using shared
+   `createOwners()`. The RTL-SDR and tuner components are retained but no
+   longer mounted in the Radio UI. In the retained `RadioTuner`, RadioControls keeps the
    drag and its slot, takes the slider's pointer, key and value events
    through the store and publishes the band, readouts, slider and needle,
    and the component lays out the tick tape against the dial's measured

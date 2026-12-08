@@ -70,9 +70,9 @@ test('partial feed controls distinguish incomplete records from stale data and o
   assert.equal(toggle.classes['feed-partial'], true);
   assert.equal(toggle.classes['feed-stale'], false);
   assert.match(toggle.ariaLabel, /PARTIAL/);
-  assert.match(
+  assert.equal(
     panel._buildMetaText(layer),
-    /^PARTIAL · AISStream · 2 of 3 records accepted · /,
+    'PARTIAL · AISStream · 2 of 3 records accepted',
   );
   assert.match(
     panel._buildMetaText({
@@ -99,7 +99,7 @@ test('partial feed controls distinguish incomplete records from stale data and o
   assert.equal(presentLayerToggle(layer).text, 'OFF');
 });
 
-test('a stale row dates cached data by its oldest tile, not the last load', async () => {
+test('layer metadata omits update ages while preserving feed status and retry guidance', async () => {
   const { LayerPanel } = await import('./layerPanel.js');
   const panel = LayerPanel.prototype;
   const layer = {
@@ -115,9 +115,28 @@ test('a stale row dates cached data by its oldest tile, not the last load', asyn
       oldestTileAt: Date.now() - 3 * 3600_000,
     },
   };
-  assert.match(panel._buildMetaText(layer), /^STALE · TomTom · 3h ago$/);
-  delete layer.stats.oldestTileAt;
-  assert.match(panel._buildMetaText(layer), /^STALE · TomTom · just now$/);
+  assert.equal(panel._buildMetaText(layer), 'STALE · TomTom');
+  layer.stats.retryInSec = 10;
+  assert.equal(panel._buildMetaText(layer), 'STALE · TomTom · retrying in 10s');
+  for (const enabled of [true, false]) {
+    for (const lastUpdate of [null, Date.now(), Date.now() - 3 * 3600_000]) {
+      assert.equal(
+        panel._buildMetaText({ ...layer, enabled, stats: { lastUpdate } }),
+        'TomTom',
+      );
+    }
+  }
+  assert.equal(
+    panel._buildMetaText({ ...layer, stats: { fallback: true } }),
+    'FALLBACK · TomTom',
+  );
+  assert.equal(
+    panel._buildMetaText({
+      ...layer,
+      stats: { fallback: true, coverage: 'Regional coverage' },
+    }),
+    'FALLBACK · TomTom · Regional coverage',
+  );
 });
 
 test('readout rows contain only toggles and metadata; ordinary rows retain controls', async () => {
@@ -521,6 +540,10 @@ test('Geo keeps the Day & Night icon and control beside permanent Terrain across
     assert.equal(
       heading.nextElementSibling.querySelector('.data-icon').textContent,
       '◐',
+    );
+    assert.equal(
+      heading.nextElementSibling.querySelector('.data-toggle-meta').textContent,
+      'NASA Black Marble / VEDA',
     );
     button.click();
     await nextTick();

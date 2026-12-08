@@ -20,7 +20,7 @@
   pointer-events: auto;
 }
 
-#map-legends {
+#corner-readouts {
   position: absolute;
   inset-inline-end: 0;
   inset-block-end: calc(100% + 0.65rem);
@@ -36,6 +36,17 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
   pointer-events: auto;
+}
+
+#map-legends {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+#map-legends,
+#radio-panel {
+  flex-shrink: 0;
 }
 
 #map-legends:focus-visible {
@@ -141,7 +152,7 @@
   margin-bottom: 0.4rem;
 }
 
-body.mobile-shell #map-legends {
+body.mobile-shell #corner-readouts {
   inset-block-start: calc(100% + 0.65rem);
   inset-block-end: auto;
   max-block-size: calc(

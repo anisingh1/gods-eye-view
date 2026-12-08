@@ -1,11 +1,54 @@
-/* ── Radio companion section inside Context ── */
+/* Compact station player shares the bottom-right legend stack. */
 #radio-panel {
   position: relative;
   width: 100%;
   min-height: 0;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(65, 220, 231, 0.16);
+}
+#radio-panel[hidden],
+#radio-panel.collapsed {
+  display: none;
+}
+.radio-player-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.radio-player #radio-station-card {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.radio-player #radio-station-name {
+  color: var(--text-primary);
+}
+.radio-player #radio-station-meta {
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+.radio-player #radio-station-tags {
+  font-size: 9px;
+}
+.radio-player #radio-play-btn {
+  flex-shrink: 0;
+  min-width: 48px;
+  min-height: 48px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: #fff;
+  cursor: pointer;
+}
+.radio-player #radio-station-homepage {
+  color: var(--text-secondary);
+  font-size: 8px;
+}
+.radio-player .radio-playback-state {
+  margin-top: 0.5rem;
 }
 .radio-panel-inner {
   position: relative;
@@ -280,12 +323,6 @@ html:not([lang='en']) .radio-transport button {
 }
 #radio-filter:disabled {
   cursor: not-allowed;
-}
-#radio-play-btn.active {
-  color: #fff;
-  border-color: rgba(101, 247, 255, 0.8);
-  background: rgba(65, 220, 231, 0.18);
-  box-shadow: 0 0 12px rgba(65, 220, 231, 0.12);
 }
 .radio-volume-row {
   display: grid;

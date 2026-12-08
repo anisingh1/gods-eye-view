@@ -206,10 +206,6 @@ test('desktop panel lanes use per-panel allocations and presentation-only auto-c
   assert.deepEqual(preferredFirst(['a', 'b', 'c'], 'b'), ['b', 'a', 'c']);
   assert.deepEqual(preferredFirst(['a', 'b'], undefined), ['a', 'b']);
   assert.match(
-    ui,
-    /panelId === 'radio-panel'[\s\S]*?document\.getElementById\('global-context-panel'\)/,
-  );
-  assert.match(
     rightRail,
     /focusedExpandedPanel = expandedPanelsInDomOrder\.find\(\s*\(panel\) =>\s*panel\.contains\(documentRef\.activeElement\),?\s*\)/,
   );

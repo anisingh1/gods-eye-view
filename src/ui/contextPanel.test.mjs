@@ -267,10 +267,7 @@ function contactsFixture(t) {
   return { $, controls, sync };
 }
 
-test('with Context closed, the collapsible sections are already in the page for PanelChrome', (t) => {
-  // PanelChrome finds collapsible panels once, at startup, by their collapse
-  // buttons; Context starts closed, so a section that mounts only while it
-  // is open would never be registered and its +/- would do nothing.
+test('Context does not mount the independent Radio player', (t) => {
   contactsFixture(t);
   assert.equal(
     document
@@ -278,11 +275,7 @@ test('with Context closed, the collapsible sections are already in the page for 
       .classList.contains('collapsed'),
     true,
   );
-  const targets = [
-    ...document.querySelectorAll('.panel-collapse-btn[data-collapse-target]'),
-  ].map((button) => button.dataset.collapseTarget);
-  for (const id of ['radio-panel'])
-    assert.ok(targets.includes(id), `${id} is there to be registered`);
+  assert.equal(document.getElementById('radio-panel'), null);
 });
 
 const NEAREST = '.nearby-lists__row--nearest button';

@@ -743,7 +743,8 @@ including when the page is hidden. Returning to the same point retains
 its successful reading. A due retry waits until the Inspector can read
 again.
 
-The Radio strip remains in Context. Turning Radio on opens the panel.
+The Radio player lives above the bottom-right color legends, independently of
+Context. Turning Radio on reveals the player without opening Context.
 
 Context does its reading while its panel is open. Selected cards use the
 regional brief for weather; earthquakes and tropical storms
@@ -1533,9 +1534,13 @@ default renderer's entity clustering groups them (`geo/screenCluster.js`,
 changes. A caller handing the layer a Cesium viewer, with no
 renderer bound, loads the `./render/cesium/unbound` export once first.
 
-Radio starts collapsed while off and lives only in its
-section inside Context; the detailed panel's normal accordion control
-owns its disclosure and its Enable/Disable action owns power.
+Radio is hidden while off or without a selected station and appears as a compact bottom-right card above the
+color legends. It shows the selected station's name, location, stream format,
+tags, website and playback status, with borderless play/stop icons on the right
+that toggle playback between playing and paused. Data Layers
+owns power; station markers select broadcasters without opening Context.
+The tuner, filter, volume, previous/next, stop and RTL-SDR controls are no longer
+shown in the Radio UI. Voice and tool playback actions remain available.
 
 ## Location controls
 
@@ -4094,11 +4099,9 @@ upstream names are kept unchanged in the directory, player, and search state.
 Fresh Radio sessions open on All stations while enable and restoration remain
 silent. Directory refreshes retain cluster overlay identity for unchanged
 represented membership and discard only identities containing removed stations.
-When the user explicitly clicks Enable inside the expanded Radio section, the
-Context panel performs one internal post-render scroll to reveal the station
-filter and primary transport together without moving keyboard focus, the page,
-or the globe. Compact controls, voice/tools, restoration, Data Layers, and
-programmatic activation do not trigger this reveal.
+The compact station player shares the color legends' scrollable corner stack,
+so both remain accessible without covering one another. Selecting a station
+reveals the player without moving keyboard focus or changing Context's selection.
 
 Radio directory admission is atomic on both sides of the proxy boundary. A
 refresh is healthy only when it reaches the minimum accepted-query and station

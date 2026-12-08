@@ -234,10 +234,10 @@ export function bindRadioControls() {
   const busyTriggers = new Set();
   const toggleRadio = async (trigger) => {
     if (!this.actions.isRegistered()) return;
+    if (!trigger) return;
     if (busyTriggers.has(trigger)) return;
     if (trigger.getAttribute('aria-busy') === 'true') return;
     const enabling = !this.actions.isEnabled();
-    const revealAfterEnable = enabling && trigger === this._radioEnableBtn;
     busyTriggers.add(trigger);
     setTriggerBusy(trigger, true);
     try {
@@ -257,25 +257,15 @@ export function bindRadioControls() {
         },
       );
       if (this.destroyed || toggled === false) return;
-      if (
-        enabling &&
-        trigger === this._radioEnableBtn &&
-        !document
-          .getElementById('global-context-panel')
-          ?.classList.contains('collapsed')
-      ) {
+      if (enabling) {
         this.actions.setPanelCollapsed('radio-panel', false, {
           explicit: true,
         });
       }
-      if (revealAfterEnable)
-        await this._revealRadioControlsAfterExplicitEnable(trigger);
     } finally {
       busyTriggers.delete(trigger);
       if (!this.destroyed) {
         setTriggerBusy(trigger, false);
-        if (revealAfterEnable && trigger.isConnected)
-          trigger.focus({ preventScroll: true });
       }
     }
   };

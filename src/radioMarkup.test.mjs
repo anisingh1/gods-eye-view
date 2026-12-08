@@ -14,11 +14,7 @@ const css = readStylesheet(new URL('../style.css', import.meta.url));
 const bindings = read('./ui/radioBindings.js');
 const presentation = read('./ui/radioPresentation.js');
 
-test('directory and FM volume controls use the shared quantitative slider', () => {
-  assert.match(
-    html,
-    /id="radio-volume"[^>]*class="gev-quantitative-slider"[^>]*type="range"/,
-  );
+test('the retained FM volume component uses the shared quantitative slider', () => {
   assert.match(
     read('./ui/views/panels/LocalSdrPanel.vue'),
     /<UiSlider id="sdr-volume" hold min="0" max="100"/,
@@ -37,41 +33,18 @@ test('directory and FM volume controls use the shared quantitative slider', () =
   );
 });
 
-test('Radio remains nested in Context with explicit directory power and tuner controls', () => {
-  const context = html.indexOf('id="global-context-panel"');
+test('Radio is a compact independent corner readout with one playback control', () => {
+  const corner = html.indexOf('id="corner-readouts"');
   const radio = html.indexOf('id="radio-panel"');
-  assert.ok(
-    context >= 0 &&
-      radio > context &&
-      radio < html.indexOf('id="scene-runtime"'),
-  );
+  assert.ok(corner >= 0 && radio > corner);
   assert.match(html, /id="radio-panel"[^>]*data-panel-id="radio-panel"/);
-  assert.match(html, /aria-label="Radio playback"/);
-  assert.match(
+  assert.match(html, /id="radio-play-btn"/);
+  assert.doesNotMatch(
     html,
-    /<button(?=[^>]*\sid="radio-enable-btn")(?=[^>]*\saria-pressed="false")/,
+    /id="radio-(?:enable-btn|tuner|filter|prev-btn|next-btn|stop-btn|volume)"/,
   );
-  assert.match(html, /id="radio-tuner"[^>]*hidden/);
-  assert.match(html, /id="radio-tuner-band-label">DIRECTORY BAND/);
-  assert.match(html, /id="radio-tuner-slider"[^>]*type="range"/);
-  assert.match(html, /SNAPS TO AVAILABLE STATIONS/);
-  assert.match(html, /DIRECTORY: RADIO BROWSER/);
   assert.match(html, /Audio connects directly to the broadcaster/);
   assert.doesNotMatch(html, /cockpit-radio-|sdr-mode-|sdr-location-/);
-  assert.match(
-    css,
-    /\.radio-tuner-needle\s*\{[\s\S]*?transition: left 0\.18s ease-out;/,
-  );
-  assert.match(
-    css,
-    /\.radio-tuner\.is-dragging \.radio-tuner-needle,[\s\S]*?\.radio-tuner\.is-dragging \.radio-tuner-tick\s*\{\s*transition: none;/,
-  );
-  assert.match(
-    css,
-    /#radio-tuner-slider\s*\{[\s\S]*?max-width: 100%;[\s\S]*?touch-action: none;/,
-  );
-  assert.doesNotMatch(css, /#right-context-rail\s*>\s*#radio-panel/);
-  assert.match(css, /#global-context-panel #radio-panel\.collapsed/);
   assert.match(
     presentation,
     /classList\.toggle\('radio-broadcasting', state\.audioState === 'playing'\)/,

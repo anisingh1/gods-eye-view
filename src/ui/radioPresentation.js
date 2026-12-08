@@ -11,6 +11,7 @@ export function renderRadioState(state) {
     lifecycleState,
     lifecycleUncertain: lifecycle?.uncertain || false,
   };
+  const previous = this._radioState;
   this._radioState = state;
   const enabled = Boolean(state.enabled);
   const transitioning =
@@ -114,7 +115,7 @@ export function renderRadioState(state) {
       t('Directory metadata only')
     : state.loading
       ? t('Loading station directory…')
-      : t('Choose a globe marker or use next.');
+      : '';
   const tags = Array.isArray(selected?.tags) ? selected.tags.slice(0, 8) : [];
 
   const playbackAction = activePlayback
@@ -122,12 +123,8 @@ export function renderRadioState(state) {
     : state.audioState === 'paused'
       ? t('Resume')
       : t('Play');
-  // The transport button is narrow: it gets its own short uppercase labels.
-  const playbackButtonLabel = activePlayback
-    ? t('PAUSE')
-    : state.audioState === 'paused'
-      ? t('RESUME')
-      : t('PLAY');
+  // The compact player uses only Play/Pause, including for a paused stream.
+  const playbackButtonLabel = activePlayback ? t('PAUSE') : t('PLAY');
   const playTargetWord = selected ? t('selected') : t('nearest');
   const playAria = t('{action} {target} radio station', {
     action: playbackAction,
@@ -205,6 +202,7 @@ export function renderRadioState(state) {
   };
   this._radioView = {
     enabled,
+    hasSelection: Boolean(selected),
     uncertain,
     layerState: { active: enabled, text: layerStateText },
     enable,
@@ -223,7 +221,7 @@ export function renderRadioState(state) {
     transport: {
       stepDisabled: !interactive || !hasStations,
       play: {
-        disabled: !interactive || !hasStations,
+        disabled: !interactive || !selected,
         active: activePlayback,
         text: playbackButtonLabel,
         label: playAria,
@@ -234,6 +232,14 @@ export function renderRadioState(state) {
     playback: { text: playbackText, error: playbackError },
   };
   this.store?.publish(this._radioView);
+  if (
+    enabled &&
+    selected &&
+    (!previous?.enabled || selected?.id !== previous?.selected?.id) &&
+    !this.actions.preservePanelStateDuringClear()
+  ) {
+    this.actions.setPanelCollapsed('radio-panel', false);
+  }
   if (
     !enabled &&
     !transitioning &&

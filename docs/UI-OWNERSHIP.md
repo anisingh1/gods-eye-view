@@ -19,7 +19,7 @@ belongs with its owner. There is one application per page.
 | `shareRestoration.js` | Initial share/layer restoration and cancellation |
 | `shellFeedback.js` | Loading feedback, notices and toast lifetime |
 | `contextControls.js` | Nearby installation search and Clear Selected Layers |
-| `radioControls.js` | Radio panel, compact controls and tuner; tuner calculations are pure (`radioTunerModel.js`) |
+| `radioControls.js` | Bottom-right station player presentation and Play/Pause; retained tuner calculations are pure (`radioTunerModel.js`) |
 | `locationControls.js` | City/POI rows, search and reset bindings, location readouts and the orbit indicator |
 | `locationSearch.js` | One lookup at a time: cancels superseded searches, checks camera authority before flight and results |
 | `layerPanel.js` | Renderer-free layer rows, feed feedback, counts, focus-preserving chips and toggle listeners |

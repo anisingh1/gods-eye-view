@@ -243,8 +243,8 @@ export class PanelChrome {
     const nextCollapsed = Boolean(collapsed);
     const wasAutoCollapsed = Boolean(this._shownPanel(panelEl).auto);
     // One panel is open per desktop side: opening a side panel, whether the
-    // user asked or a feature revealed it (Street Level's viewer, a selected
-    // radio station), owns the whole accordion, including peers that were
+    // user asked or a feature revealed it (Street Level's viewer),
+    // owns the whole accordion, including peers that were
     // only presentation-collapsed during a saved-state restore.
     const sideStack = [this._leftPanelStack, this._rightPanelStack].find(
       (stack) => stack && panelEl.parentElement === stack,
@@ -273,12 +273,9 @@ export class PanelChrome {
     const leftOwnerPanel = this._leftPanelStack?.contains(panelEl)
       ? panelEl
       : null;
-    const rightOwnerPanel =
-      panelId === 'radio-panel'
-        ? document.getElementById('global-context-panel')
-        : this._rightPanelStack?.contains(panelEl)
-          ? panelEl
-          : null;
+    const rightOwnerPanel = this._rightPanelStack?.contains(panelEl)
+      ? panelEl
+      : null;
     const priorLeftOwner = this._panelLayout._leftStackPreferredPanelId;
     const priorRightOwner = this._panelLayout._rightStackPreferredPanelId;
     if (!restore && !nextCollapsed && leftOwnerPanel) {
@@ -300,22 +297,6 @@ export class PanelChrome {
       rightOwnerPanel?.id === this._panelLayout._rightStackPreferredPanelId
     ) {
       this._panelLayout._rightStackPreferredPanelId = null;
-    }
-    // Reveal Radio's owner before the no-op check: the nested section may
-    // already be expanded while its Context parent is closed.
-    const contextPanel = document.getElementById('global-context-panel');
-    if (
-      !nextCollapsed &&
-      panelId === 'radio-panel' &&
-      contextPanel &&
-      this._shownPanel(contextPanel).collapsed
-    ) {
-      this.setPanelCollapsed('global-context-panel', false, {
-        explicit,
-        restore,
-        persist,
-        syncShare,
-      });
     }
     if (
       this._shownPanel(panelEl).collapsed === nextCollapsed &&
