@@ -26,6 +26,16 @@ const STOPS = [
   [10, '#e70000'],
   [20, '#9c0000'],
 ];
+// Snow ticks from NASA GIBS GPM_Precipitation_Rate.xml (liquid-equivalent mm/h).
+const SNOW_STOPS = [
+  [0.2, '#8febf1'],
+  [0.5, '#66abdc'],
+  [1, '#4f73c4'],
+  [2, '#4048d2'],
+  [5, '#5f2fe4'],
+  [10, '#770bd1'],
+  [20, '#770792'],
+];
 // What each product names, paces and says. Text is a thunk so it is
 // translated when the row is built.
 const SATELLITE = {
@@ -810,6 +820,23 @@ export function createWeatherLayer({
       controls.summary.actions = controls.chips.filter(
         ({ id }) => id === 'coverage',
       );
+      if (radar && !display.legend)
+        controls.mapLegend = {
+          stops: legend,
+          categorical: false,
+          units: kind().units(),
+          scales: [
+            { id: 'rain', label: t('Rain'), stops: legend },
+            {
+              id: 'snow',
+              label: t('Snow'),
+              stops: SNOW_STOPS.map(([label, color]) => ({
+                label: String(label),
+                color,
+              })),
+            },
+          ],
+        };
       return controls;
     },
     getStats() {

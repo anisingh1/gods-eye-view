@@ -16,6 +16,7 @@ import { keySetupStatus } from '../keySetupCore.mjs';
 import { setLocale } from '../i18n/index.js';
 import { createAirQualityLayer } from '../layers/airQuality/index.js';
 import { createApplicationTerrain } from '../app/layers/terrain.js';
+import { createWeatherLayer } from '../layers/weather/index.js';
 
 const STATUS = Object.freeze({
   total: 3,
@@ -127,6 +128,34 @@ test('terrain shows one colour bar with regular elevation ticks and disappears w
   elevation.publish([]);
   await nextTick();
   assert.equal($('.elevation-legend'), null);
+});
+
+test('precipitation shows separate rain and snow colour scales with matching rate ticks', async (t) => {
+  const { $, pinia } = await fixture(t, { status: null });
+  const layer = createWeatherLayer({
+    feed: { getSnapshot: async () => null },
+  });
+  t.after(() => layer.destroy());
+  useMapLegendsStore(pinia).publish([
+    { id: layer.id, title: 'Rain', ...layer.getRowControls().mapLegend },
+  ]);
+  await nextTick();
+  const legend = $('[data-layer="weather-radar"]');
+  const ramps = [...legend.querySelectorAll('.map-legend-ramp')];
+  assert.equal(ramps.length, 2);
+  assert.match(ramps[0].style.background, /#009424.*#9c0000/);
+  assert.match(ramps[1].style.background, /#8febf1.*#4048d2.*#770792/);
+  assert.deepEqual(
+    [...legend.querySelectorAll('.map-legend-units')].map(node => node.textContent),
+    ['Rain', 'mm/h', 'Snow', 'mm/h'],
+  );
+  const ticks = [...legend.querySelectorAll('.map-legend-ticks')].map(scale =>
+    [...scale.querySelectorAll('.map-legend-tick')].map(tick => tick.textContent),
+  );
+  assert.deepEqual(ticks, [
+    ['0.2', '0.5', '1', '2', '5', '10', '20'],
+    ['0.2', '0.5', '1', '2', '5', '10', '20'],
+  ]);
 });
 
 test('Earthdata shows acquisition progress and distinguishes a completed download from map readiness', async (t) => {

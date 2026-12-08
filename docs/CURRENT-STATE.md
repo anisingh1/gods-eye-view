@@ -1199,6 +1199,9 @@ NASA GPM IMERG precipitation and Satellite clouds (NOAA or EUMETSAT global infra
 Precipitation uses keyless NASA GIBS half-hourly estimates on a 0.1-degree grid,
 including India and oceans, several hours delayed; it is not live radar.
 The legend uses mm/h, not dBZ: green/red rain and blue/purple liquid-equivalent snow.
+The corner legend displays separate Rain and Snow ramps with matching rate ticks;
+snow colours follow the [NASA GIBS precipitation colour map](https://gibs.earthdata.nasa.gov/colormaps/v1.3/GPM_Precipitation_Rate.xml).
+Snow rates are liquid-water equivalents, not accumulated snow depth.
 Precipitation uses fixed Vivid opacity, including for older Soft selections in
 share links; Soft, Vivid and View global precipitation buttons are not shown.
 Thirteen exact advertised frames are preloaded, preserving missing intervals.

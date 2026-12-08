@@ -260,6 +260,7 @@ test('valid display metadata describes the product in the row, legend and stats'
   assert.match(controls.info, /^PRECIPITATION · flashes\/km²\/min\n/);
   assert.match(controls.info, /\n52°S–52°N$/);
   assert.equal(controls.infoTitle, EXAMPLE.info);
+  assert.equal(controls.mapLegend, undefined, 'a source-supplied scale must not inherit NASA snow colours');
   assert.deepEqual(controls.chips, []);
   const stats = layer.getStats();
   assert.equal(stats.source, 'Example network');

@@ -20,7 +20,16 @@ const { picker } = storeToRefs(useLocaleStore());
 const { legends: mapLegends } = storeToRefs(useMapLegendsStore());
 const displayedLegends = computed(() => (mapLegends.value ?? []).map(legend => ({
   ...legend,
-  ticks: legend.categorical === false ? legend.ticks ?? scaleTicks(legend.stops) : [],
+  scales: (legend.scales ?? [legend]).map(scale => {
+    const categorical = scale.categorical ?? legend.categorical;
+    return {
+      ...scale,
+      categorical,
+      units: scale.units ?? legend.units,
+      unitsVerbatim: scale.unitsVerbatim ?? legend.unitsVerbatim,
+      ticks: categorical === false ? scale.ticks ?? scaleTicks(scale.stops) : [],
+    };
+  }),
 })));
 const legendTitles = computed(() => [
   ...(mapLegends.value ?? []).map(legend => legend.title),
@@ -75,20 +84,23 @@ const removeTitle = (title) =>
     <aside v-for="legend in displayedLegends" :key="legend.id" class="map-legend" :class="{ 'elevation-legend': legend.kind === 'elevation' }" :data-layer="legend.id" :aria-labelledby="`map-legend-title-${legend.id}`">
       <h3 :id="`map-legend-title-${legend.id}`">{{ legend.title }}</h3>
       <div v-if="legend.feedState && legend.feedState !== 'nominal'" class="map-legend-status">{{ t(FEED_STATE_LABEL_KEYS[legend.feedState]) }}</div>
-      <div v-if="legend.categorical !== false" class="map-legend-scale">
-        <div v-for="(stop, index) in legend.stops" :key="index" class="map-legend-step" :title="stop.blurb || undefined">
+      <template v-for="(scale, scaleIndex) in legend.scales" :key="scale.id ?? scaleIndex">
+      <div v-if="scale.label" class="map-legend-units">{{ scale.label }}</div>
+      <div v-if="scale.categorical !== false" class="map-legend-scale">
+        <div v-for="(stop, index) in scale.stops" :key="index" class="map-legend-step" :title="stop.blurb || undefined">
           <span class="map-legend-color" :class="{ 'elevation-legend-color': legend.kind === 'elevation' }" :style="{ background: stop.color }" aria-hidden="true"></span>
           <span>{{ stop.count == null ? stop.label : `${stop.label} ${formatCount(stop.count)}` }}</span>
         </div>
       </div>
       <template v-else>
-        <div class="map-legend-ramp" :style="rampStyle(legend)" aria-hidden="true">
-          <span v-if="zeroStyle(legend)" class="map-legend-zero" :style="zeroStyle(legend)"></span>
+        <div class="map-legend-ramp" :style="rampStyle(scale)" aria-hidden="true">
+          <span v-if="zeroStyle(scale)" class="map-legend-zero" :style="zeroStyle(scale)"></span>
         </div>
-        <div v-if="legend.ticks?.length" class="map-legend-ticks">
-          <span v-for="(tick, index) in legend.ticks" :key="index" class="map-legend-tick" :style="{ left: `${tick.at * 100}%` }">{{ formatScaleLabel(tick.label) }}</span>
+        <div v-if="scale.ticks?.length" class="map-legend-ticks">
+          <span v-for="(tick, index) in scale.ticks" :key="index" class="map-legend-tick" :style="{ left: `${tick.at * 100}%` }">{{ formatScaleLabel(tick.label) }}</span>
         </div>
-        <div v-if="legend.units" class="map-legend-units"><bdi>{{ legend.unitsVerbatim ? legend.units : unitLabel(legend.units) }}</bdi></div>
+        <div v-if="scale.units" class="map-legend-units"><bdi>{{ scale.unitsVerbatim ? scale.units : unitLabel(scale.units) }}</bdi></div>
+      </template>
       </template>
     </aside>
     </div>
