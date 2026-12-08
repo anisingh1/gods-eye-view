@@ -1480,7 +1480,7 @@ test('host restore through update stages latest after a no-host start', async ()
   h.layer.destroy();
 });
 
-for (const product of ['clouds', 'clouds-eumetsat']) {
+for (const product of ['clouds']) {
   test(`${product} global infrared mosaic draws through the real Cesium globe port`, async () => {
     const scene = {
       imageryLayers: new Cesium.ImageryLayerCollection(),
@@ -1730,7 +1730,7 @@ test('retired satellite modes keep Clouds only without changing history or lates
   assert.equal(h.layer.getParams().infrared, 100);
   assert.deepEqual(
     h.layer.getRowControls().chips.map(({ id }) => id),
-    ['source-clouds', 'source-clouds-eumetsat'],
+    [],
   );
   assert.equal(h.layer.getDiagnostics().followLatest, false);
   assert.equal(h.layer.getDiagnostics().time, times[1]);
@@ -1762,7 +1762,7 @@ test('satellite loading status is initial-only while historical frames still rep
   h.layer.destroy();
 });
 
-test('satellite history starts preloading after its first image, not Play, and stops on source change or disable', async () => {
+test('satellite history starts preloading after its first image, not Play, and ignores retired sources until disabled', async () => {
   const requests = [];
   const h = layerHarness({
     id: 'weather-satellite',
@@ -1789,13 +1789,11 @@ test('satellite history starts preloading after its first image, not Play, and s
     'unchanged metadata does not restart preloading',
   );
   h.layer.setParams({ product: 'clouds-eumetsat' });
-  assert.equal(requests[0].signal.aborted, true);
   await flush();
-  h.stages.at(-1).finish();
-  await flush();
-  assert.equal(requests[1].product, 'clouds-eumetsat');
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].signal.aborted, false);
   h.layer.disable();
-  assert.equal(requests[1].signal.aborted, true);
+  assert.equal(requests[0].signal.aborted, true);
   h.layer.destroy();
 });
 
@@ -1979,7 +1977,6 @@ test('satellite inline info shows just its source heading in Live and history, b
   t.mock.method(Date, 'now', () => Date.parse(times.at(-1)));
   for (const [product, heading] of [
     ['clouds', 'GLOBAL INFRARED · hourly'],
-    ['clouds-eumetsat', 'GLOBAL INFRARED · every 3 hours'],
   ]) {
     const h = layerHarness({
       id: 'weather-satellite',
@@ -2031,11 +2028,11 @@ test('satellite Clouds only is fixed without mode buttons or a filter slider', (
   assert.equal(h.getAlpha(), 0.7);
   assert.deepEqual(
     h.layer.getRowControls().chips.map(({ id }) => id),
-    ['source-clouds', 'source-clouds-eumetsat'],
+    [],
   );
   assert.deepEqual(
     h.layer.getRowControls().summary.settings.map(({ id }) => id),
-    ['source'],
+    [],
   );
   for (const infrared of ['full', 'filtered', 0, 53, 100, 101]) {
     h.layer.setParams({ infrared });
@@ -2080,7 +2077,7 @@ test('satellite clouds keep Global and Vivid without redundant UI controls and m
   const controls = h.layer.getRowControls();
   assert.deepEqual(
     controls.summary.settings.map(({ id }) => id),
-    ['source'],
+    [],
   );
   assert.deepEqual(controls.summary.actions, []);
   for (const chips of [
@@ -2089,7 +2086,7 @@ test('satellite clouds keep Global and Vivid without redundant UI controls and m
   ]) {
     assert.deepEqual(
       chips.map(({ id }) => id),
-      ['source-clouds', 'source-clouds-eumetsat'],
+      [],
     );
   }
   h.layer.setParams({ product: "radar", opacity: 'light' });
@@ -2103,7 +2100,7 @@ test('satellite clouds keep Global and Vivid without redundant UI controls and m
   h.layer.destroy();
 });
 
-test('satellite source buttons reload imagery, retain the history target and cancel superseded acquisitions', async () => {
+test('retired EUMETSAT selections cannot interrupt NOAA acquisition or history', async () => {
   const pending = [];
   const h = layerHarness({
     id: 'weather-satellite',
@@ -2117,52 +2114,35 @@ test('satellite source buttons reload imagery, retain the history target and can
   });
   const initial = h.layer.update();
   await flush();
-  const eumet = h.layer
-    .getRowControls()
-    .chips.find(({ label }) => label === 'EUMETSAT');
-  h.layer.setParams(eumet.params);
-  assert.equal(pending[0].signal.aborted, true);
-  assert.equal(pending[1].product, 'clouds-eumetsat');
-  assert.equal(
-    h.layer.getRowControls().chips.find(({ label }) => label === 'EUMETSAT')
-      .active,
-    true,
-  );
-  assert.equal(h.layer.getStats().source, 'EUMETSAT EUMETView');
-  pending[1].resolve({ ...snapshot, product: 'clouds-eumetsat' });
+  h.layer.setParams({ product: 'clouds-eumetsat' });
+  assert.equal(pending[0].signal.aborted, false);
+  assert.equal(pending.length, 1);
+  assert.deepEqual(h.layer.getRowControls().chips, []);
+  assert.equal(h.layer.getStats().source, 'NOAA nowCOAST');
+  pending[0].resolve({ ...snapshot, product: 'clouds' });
   await flush();
   h.stages.at(-1).finish();
-  await flush();
+  await initial;
   assert.equal(h.layer.getDiagnostics().time, times.at(-1));
   assert.equal(h.layer.getParams().infrared, 100);
   worldClock.seek(Date.parse(times[1]));
   await flush();
   h.stages.at(-1).finish();
   await flush();
-  h.layer.setParams({ product: 'clouds' });
-  assert.equal(
-    h.layer.getDiagnostics().time,
-    null,
-    'old source is not shown under the new label',
-  );
-  pending[2].resolve(snapshot);
-  await flush();
-  h.stages.at(-1).finish();
-  await flush();
-  assert.equal(worldClock.getState().timeMs, Date.parse(times[1]));
-  assert.equal(h.layer.getDiagnostics().time, times[1]);
-  pending[0].resolve({ ...snapshot, latest: times[0], times: [times[0]] });
-  await initial;
+  h.layer.setParams({ product: 'clouds-eumetsat' });
   assert.equal(
     h.layer.getDiagnostics().time,
     times[1],
-    'superseded source cannot overwrite current frames',
+    'retired selections preserve the displayed NOAA frame',
   );
+  assert.equal(pending.length, 1);
+  assert.equal(worldClock.getState().timeMs, Date.parse(times[1]));
+  assert.equal(h.layer.getDiagnostics().time, times[1]);
   assert.equal(h.layer.getParams().product, 'clouds');
   h.layer.destroy();
 });
 
-test('a saved EUMETSAT selection is applied before the first acquisition', async () => {
+test('a saved EUMETSAT selection acquires NOAA before the first frame', async () => {
   const products = [];
   const h = layerHarness({
     id: 'weather-satellite',
@@ -2181,8 +2161,8 @@ test('a saved EUMETSAT selection is applied before the first acquisition', async
   await flush();
   h.stages.at(-1).finish();
   await update;
-  assert.deepEqual(products, ['clouds-eumetsat']);
-  assert.match(h.layer.getRowControls().infoTitle, /72 hours/);
+  assert.deepEqual(products, ['clouds']);
+  assert.match(h.layer.getRowControls().infoTitle, /NESDIS/);
   h.layer.destroy();
 });
 
@@ -2558,7 +2538,7 @@ test('observed descriptors keep configuration only and label satellite clouds by
     assert.equal(controls.summary.sections, undefined);
     assert.deepEqual(
       controls.summary.settings.map(({ label }) => label),
-      id === 'weather-satellite' ? ['SOURCE'] : [],
+      [],
     );
     assert.deepEqual(
       controls.summary.settings.flatMap(({ chips }) => chips),
@@ -2572,8 +2552,8 @@ test('observed descriptors keep configuration only and label satellite clouds by
       false,
     );
     if (id === 'weather-satellite') {
-      assert.equal(h.layer.name, 'Satellite clouds');
-      assert.equal(controls.summary.label, 'Satellite clouds');
+      assert.equal(h.layer.name, 'Clouds');
+      assert.equal(controls.summary.label, 'Clouds');
       assert.match(
         controls.infoTitle,
         /NESDIS global longwave infrared mosaic/,
@@ -2599,26 +2579,6 @@ async function showMosaic(h, time, infrared = 100, product = 'clouds') {
   assert.equal(await pending, true);
   h.settle();
 }
-
-test('NOAA and EUMETSAT mosaics at the same time never share decoded images', async (t) => {
-  const urls = [];
-  const h = renderingHarness({
-    fetchImpl: async (url) => {
-      urls.push(url);
-      return mockResponse();
-    },
-  });
-  t.after(() => h.rendering.clear());
-  await showMosaic(h, times[0]);
-  await showMosaic(h, times[0], 100, 'clouds-eumetsat');
-  assert.equal(urls.length, 2);
-  assert.match(urls[0], /product=clouds&/);
-  assert.match(urls[1], /product=clouds-eumetsat&/);
-  assert.equal(h.rendering.getDiagnostics().mosaic.cached, false);
-  await showMosaic(h, times[0]);
-  assert.equal(urls.length, 2);
-  assert.equal(h.rendering.getDiagnostics().mosaic.cached, true);
-});
 
 test('mosaic cache skips fetch and decode, separates modes, evicts LRU at 6 and clears per instance', async (t) => {
   let fetches = 0,

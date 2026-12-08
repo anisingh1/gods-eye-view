@@ -16,14 +16,12 @@ test('air quality, wind, infrared and precipitation stay above base imagery, wha
   const radar = add('radar');
   const wind = add('wind');
   const clouds = add('clouds');
-  const eumetsat = add('clouds-eumetsat');
   const field = add('air-quality');
   assert.deepEqual(globe.layers, [
     overlay,
     field,
     wind,
     clouds,
-    eumetsat,
     radar,
   ]);
 });

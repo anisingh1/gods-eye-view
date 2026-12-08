@@ -6,7 +6,7 @@ import { weatherImageUrl, weatherTileUrl } from './source.js';
 const times = Array.from({ length: 25 }, (_, i) =>
   new Date(Date.UTC(2026, 11, 1, i * 3)).toISOString(),
 );
-const snapshot = { product: 'clouds-eumetsat', times, latest: times.at(-1) };
+const snapshot = { product: 'clouds', times, latest: times.at(-1) };
 const size = { width: 2048, height: 1024 };
 const url = (time) => weatherImageUrl(snapshot.product, time, size);
 const signal = () => new AbortController().signal;
@@ -149,7 +149,7 @@ test('failed history preloads are reported, other frames finish, and playback ca
   cache.clear();
 });
 
-test('the compressed history cache evicts old frames after 25 and keeps source URLs separate', async () => {
+test('the compressed history cache evicts old frames after 25 and keeps image sizes separate', async () => {
   let calls = 0;
   const cache = createWeatherHistoryCache({
     timeoutMs: 1000,
@@ -159,9 +159,9 @@ test('the compressed history cache evicts old frames after 25 and keeps source U
     },
   });
   for (const time of times) await cache.fetch(url(time));
-  await cache.fetch(weatherImageUrl('clouds', times[0], size));
+  await cache.fetch(weatherImageUrl('clouds', times[0], { width: 1024, height: 512 }));
   assert.equal(cache.getDiagnostics().frames, 25);
   await cache.fetch(url(times[0]));
-  assert.equal(calls, 27, 'the evicted EUMETSAT image is not the NOAA image');
+  assert.equal(calls, 27, 'the evicted full-size image is not the smaller image');
   cache.clear();
 });

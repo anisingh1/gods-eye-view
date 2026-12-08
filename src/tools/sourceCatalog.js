@@ -227,7 +227,7 @@ export const SOURCE_READS = Object.freeze({
       {
         product: {
           type: 'string',
-          enum: ['radar', 'clouds', 'clouds-eumetsat'],
+          enum: ['radar', 'clouds'],
         },
       },
       ['product'],
@@ -237,7 +237,7 @@ export const SOURCE_READS = Object.freeze({
       {
         product: {
           type: 'string',
-          enum: ['radar', 'clouds', 'clouds-eumetsat'],
+          enum: ['radar', 'clouds'],
         },
         time: { type: 'string', minLength: 24, maxLength: 24 },
       },

@@ -884,8 +884,14 @@ their own responsive positioning and required attribution clearance.
 
 ## Weather, wind and cyclones
 
-Wind, Temperature and Pressure appear as independent layers in the Weather group
-before Audio. The surface-weather prototype
+The Weather data layers appear before Audio in this order: Clouds,
+Rain, Cyclones, Wind, Temperature, Pressure and Air quality.
+Data Layers and matching readout cards use shared monochrome SVG symbols in
+fixed 18×18 px boxes, with a 24-unit viewBox and 1.75-unit rounded strokes.
+Each built-in layer has a distinct symbol; custom library rows use a generic
+stacked-layers symbol. Icons and label alignment do not depend on emoji fonts
+or the interface language.
+The surface-weather prototype
 uses keyless NOAA GFS or ECMWF IFS forecasts on an approximately 1° display grid.
 Wind always shows 10 m wind trails with speed shading, including when restoring
 retired None, Temperature or Pressure field selections. Temperature and Pressure
@@ -894,7 +900,7 @@ its own enabled state and GFS/ECMWF model selection, retained in saved/share sta
 Left weather rows contain only the toggle and one status line with a source
 tooltip. Configuration lives
 in each WEATHER card's Settings section: only GFS and ECMWF buttons for Wind,
-Temperature and Pressure, and NOAA/EUMETSAT source buttons for Satellite clouds.
+Temperature and Pressure. Clouds uses NOAA without a source button or Settings section.
 Wind has no field, units, pause or map-center reading buttons. Cyclone cards carry
 the advisory, position time, wind, pressure and geometry status, a Storms
 section whose entries select and fly to the advisory, and the official
@@ -994,16 +1000,11 @@ image proxy accepts `bbox=west,south,east,north` for every product: inside the
 product bounds, 2:1 within 1 %, rounded to 0.25°, up to 4096×2048 (the
 default), cached by product, time, size and bbox. Diagnostics report
 `shell.detail` (`bbox`, `size`, `ready`, `enabled`).
-Satellite clouds offers NOAA (default, hourly global mosaic, 60°S–60°N) and
-EUMETSAT (global geostationary composite including India, polar gaps,
-three-hour observations spanning 72 hours) source buttons at Vivid opacity (70%).
-The selected source persists locally and in share links. Switching cancels old
-requests and clears old imagery without moving world time.
-EUMETSAT uses the fixed `mumi:worldcloudmap_ir108` WMS layer and `raster` style
-at `https://view.eumetsat.int/geoserver/wms`, with EUMETSAT/partner credit.
-Its advertised `PT3H` archive interval is expanded only for the trailing
-72 hours relative to the latest observation (at most 25 frames), not for the
-entire archive. Arbitrary timestamps and other interval formats are rejected.
+Clouds uses NOAA's hourly global mosaic (60°S–60°N) at Vivid opacity
+(70%). EUMETSAT has been removed because direct image requests intermittently
+exceeded the proxy's 12-second deadline, including an incomplete download after
+20 seconds. Its source button and upstream provider are removed; older saved
+EUMETSAT selections and share links restore NOAA without requesting EUMETSAT.
 North America and Soft are retired;
 older saved selections and share links restore as Global and Vivid.
 It always applies Clouds only, including for older saved Full or partial-filter
@@ -1195,7 +1196,7 @@ ready wind is still served without the field.
 ### Local Weather review candidate
 
 Weather combines the GFS/ECMWF surface forecast with global observation layers:
-NASA GPM IMERG precipitation and Satellite clouds (NOAA or EUMETSAT global infrared).
+NASA GPM IMERG precipitation and Satellite clouds (NOAA global infrared).
 Precipitation uses keyless NASA GIBS half-hourly estimates on a 0.1-degree grid,
 including India and oceans, several hours delayed; it is not live radar.
 The legend uses mm/h, not dBZ: green/red rain and blue/purple liquid-equivalent snow.
@@ -1244,15 +1245,12 @@ New observations advance the endpoint, but wall time and an out-of-range cursor
 cannot add an empty tail. Disabling a newer source contracts the endpoint to the
 remaining coverage.
 There is no separate Live button. The NOAA proxy exposes at most 13 advertised
-frames within 24 hours; actual source retention may be shorter. The alternative
-EUMETSAT source provides 25 advertised observations over 72 hours at three-hour
-spacing, holding each image between observations without interpolation.
+frames within 24 hours; actual source retention may be shorter.
 The timeline's Play requests two hours per
 real second (rate 7200), or six hours per second (rate 21600) while Air Quality
-or EUMETSAT Satellite clouds is enabled. Air Quality therefore plays at three
-times its former speed. Source changes during continuous playback update the
-rate immediately; the normal requested rate returns when neither faster source
-is enabled.
+is enabled. Air Quality therefore plays at three times its former speed.
+Enabling or disabling Air Quality during continuous playback updates the rate
+immediately; disabling it restores the normal requested rate.
 Dense weather observations cap it to at least 500 ms per advertised frame.
 There is no speed dropdown. Prepared playback keeps decoding ahead; if a changed
 view or slow renderer still leaves a prior frame loading at the next observation,
@@ -1280,7 +1278,7 @@ covered time when invoked at Live or at the end. It runs at the world clock's
 rate and does nothing when every product the layer shows is suspended or when
 there is no covered time. The clock retains its rate while paused and live.
 A host may still set the world-clock rate through its API; the next timeline
-Play resets it to two hours per second, or six for enabled Air Quality or EUMETSAT clouds.
+Play resets it to two hours per second, or six for enabled Air Quality.
 A weather layer built without a
 shared clock builds one of its own on the page's world clock when first
 enabled (`createWeatherClock({ shared: false })`) and keeps it for its

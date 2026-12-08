@@ -29,20 +29,6 @@ const PRODUCTS = Object.freeze({
       'Longwave infrared cloud and land/sea temperature patterns, approximately 3 km; hourly updates with 2–3 hour source latency. Not a cloud-only mask.',
     image: Object.freeze({ width: 2048, height: 1024 }),
   }),
-  'clouds-eumetsat': Object.freeze({
-    service: 'eumetsat',
-    endpoint: 'https://view.eumetsat.int/geoserver/wms',
-    layer: 'mumi:worldcloudmap_ir108',
-    style: 'raster',
-    title: 'EUMETSAT global satellite infrared',
-    coverage: 'Global geostationary composite including India; polar gaps.',
-    description:
-      'Multimission infrared cloud and surface temperature patterns every 3 hours; trailing 72 hours of advertised observations. Not a cloud-only mask.',
-    source: 'EUMETSAT EUMETView',
-    attribution: 'EUMETSAT / global satellite partners',
-    historyMs: 72 * HOUR,
-    image: Object.freeze({ width: 2048, height: 1024 }),
-  }),
 });
 
 // Whole-extent images: 2:1 sizes up to each product's largest (the default).
@@ -173,28 +159,6 @@ export function parseWeatherCapabilities(xml, product, nowMs = Date.now()) {
     }
     times = [...advertised].sort().slice(-26);
     if (!times.length) throw failure('weather_observations_expired');
-  } else if (product === 'clouds-eumetsat') {
-    // This product advertises a regular three-hour archive, not a list.
-    // Expand only its trailing 72 hours, never the entire multi-year range.
-    const [start, end, period, extra] =
-      raw.length === 1 ? raw[0].split('/') : [];
-    const first = observationTime(start);
-    const last = observationTime(end);
-    if (
-      !first ||
-      !last ||
-      period !== 'PT3H' ||
-      extra !== undefined ||
-      first > last ||
-      (Date.parse(last) - Date.parse(first)) % (3 * HOUR) !== 0
-    )
-      throw failure('invalid_weather_metadata');
-    if (nowMs - Date.parse(last) > 24 * HOUR)
-      throw failure('weather_observations_expired');
-    const from = Math.max(Date.parse(first), Date.parse(last) - spec.historyMs);
-    times = [];
-    for (let at = from; at <= Date.parse(last); at += 3 * HOUR)
-      times.push(new Date(at).toISOString());
   } else {
     times = raw.map((value) => observationTime(value.trim()));
   }
@@ -205,8 +169,6 @@ export function parseWeatherCapabilities(xml, product, nowMs = Date.now()) {
   );
   if (!defaultTime || !times.includes(defaultTime))
     throw failure('invalid_weather_metadata');
-  if (product === 'clouds-eumetsat')
-    return { bounds, times, allowedTimes: times };
   const recent = [...new Set(times)]
     .filter((value) => nowMs - Date.parse(value) <= 24 * HOUR)
     .sort()

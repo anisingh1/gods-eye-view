@@ -30,9 +30,9 @@ fields cannot restore removed presentation settings.
 Satellite clouds restores retired North America, Soft, Full and partial-filter
 selections as Global, Vivid and Clouds only, while retaining the original wire
 codes and omitted-value meanings.
-The satellite product option additionally accepts `clouds-eumetsat` (wire code
-`e`) for the global EUMETSAT archive. NOAA remains the default; existing `g`/`r`
-codes and frozen absent meanings are unchanged.
+Retired `clouds-eumetsat` selections (wire code `e`) also restore as NOAA
+(`clouds`). The `e`, `g` and `r` codes and frozen absent meanings remain readable;
+new links use NOAA.
 Lightning density restores retired Soft selections as fixed Vivid opacity;
 the original opacity wire codes remain readable.
 Wildlife Sightings has been removed. Its published token `9` stays reserved;

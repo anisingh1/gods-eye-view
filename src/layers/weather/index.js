@@ -40,11 +40,11 @@ const SNOW_STOPS = [
 // translated when the row is built.
 const SATELLITE = {
   feedKind: 'satellite',
-  name: 'Satellite clouds',
+  name: 'Clouds',
   icon: '☁',
   updateInterval: 120_000,
   alpha: 0.7,
-  label: () => t('Satellite clouds'),
+  label: () => t('Clouds'),
   units: () => '',
   stops: [],
   viewCoverage: () => t('View coverage'),
@@ -81,18 +81,6 @@ const KINDS = Object.freeze({
     heading: () => t('GLOBAL INFRARED · hourly'),
     coverage: () => t('60°S–60°N · typically 2–3 h delayed'),
     region: () => t('Global · 60°S–60°N'),
-  }),
-  'clouds-eumetsat': Object.freeze({
-    ...SATELLITE,
-    gapMs: 3 * 3600_000,
-    delayMs: 6 * 3600_000,
-    heading: () => t('GLOBAL INFRARED · every 3 hours'),
-    coverage: () => t('Global · polar gaps · 72 h history'),
-    region: () => t('Global · polar gaps'),
-    infoTitle: () =>
-      t(
-        'EUMETSAT multimission global infrared composite, including India. Observations every 3 hours with 72 hours of history; polar gaps. Clouds only is a brightness filter, not a cloud mask.',
-      ),
   }),
 });
 const utc = (value) =>
@@ -177,14 +165,9 @@ export function createWeatherLayer({
   // A feed may also supply decoded frames; see weatherFrameSource.
   const radar = id === 'weather-radar';
   const satellite = !radar;
-  let product = radar ? 'radar' : 'clouds';
+  const product = radar ? 'radar' : 'clouds';
   const kind = () => KINDS[product];
-  const defaultSource = () =>
-    radar
-      ? 'NASA GPM IMERG'
-      : product === 'clouds-eumetsat'
-        ? 'EUMETSAT EUMETView'
-        : 'NOAA nowCOAST';
+  const defaultSource = () => (radar ? 'NASA GPM IMERG' : 'NOAA nowCOAST');
   // A feed may name the source behind each product ('radar' or
   // 'satellite'); its row then says so before a manifest names it. A name
   // that fails, like a manifest's, leaves the built-in one.
@@ -588,16 +571,6 @@ export function createWeatherLayer({
     },
     setParams(params = {}) {
       if (
-        satellite &&
-        ['clouds', 'clouds-eumetsat'].includes(params.product) &&
-        params.product !== product
-      ) {
-        dropFrames();
-        product = params.product;
-        layer.source = sourceName ?? `${defaultSource()} · OBSERVED`;
-        if (enabled) void layer.update();
-      }
-      if (
         params.focus === true &&
         enabled &&
         manifest?.bounds &&
@@ -773,22 +746,7 @@ export function createWeatherLayer({
           // Source units are data: the panel shows them untranslated.
           ...(display.units !== undefined ? { unitsVerbatim: true } : {}),
         },
-        chips: [
-          ...(satellite
-            ? ['clouds', 'clouds-eumetsat'].map((value) => ({
-                id: `source-${value}`,
-                label: value === 'clouds' ? msg('NOAA') : msg('EUMETSAT'),
-                active: product === value,
-                params: { product: value },
-                title:
-                  value === 'clouds'
-                    ? t('Global NOAA infrared · hourly · recent history')
-                    : t(
-                        'Global EUMETSAT infrared · every 3 hours · 72 h history',
-                      ),
-              }))
-            : []),
-        ],
+        chips: [],
         legend,
         info: hostHidden
           ? shownHost
@@ -806,17 +764,7 @@ export function createWeatherLayer({
             : `${infoHeading}\n${infoTime}${missing ? `\n${missing}` : ''}${manifest?.stale ? `\n${t('STALE · cached source metadata')}` : ''}${shownProblem ? `\n${shownProblem}` : ''}\n${infoCoverage}${outside ? `\n${t('Map center is outside source coverage')}` : ''}${infoMotion ? `\n${infoMotion}` : ''}`,
         infoTitle: display.info ?? kind().infoTitle(),
       };
-      controls.summary.settings = [
-        ...(satellite
-          ? [
-              {
-                id: 'source',
-                label: t('SOURCE'),
-                chips: controls.chips.filter(({ params }) => params.product),
-              },
-            ]
-          : []),
-      ];
+      controls.summary.settings = [];
       controls.summary.actions = controls.chips.filter(
         ({ id }) => id === 'coverage',
       );

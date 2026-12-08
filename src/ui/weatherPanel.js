@@ -7,13 +7,13 @@ import { onPanelOpening } from './rail/panelContent.js';
 
 /** The Weather group's layers, in the order the layer panel lists them. */
 export const WEATHER_PANEL_LAYER_IDS = Object.freeze([
-  'air-quality',
+  'weather-satellite',
+  'weather-radar',
+  'weather-cyclones',
   'wind',
   'temperature',
   'pressure',
-  'weather-radar',
-  'weather-satellite',
-  'weather-cyclones',
+  'air-quality',
 ]);
 
 // Remounting controls must not reopen a panel the user already collapsed.
@@ -168,7 +168,7 @@ export function createWeatherPanel({
     const showObserved = observed.length > 0;
     const names = {
       'weather-radar': t('Rain'),
-      'weather-satellite': t('Satellite clouds'),
+      'weather-satellite': t('Clouds'),
     };
     // While live, the newest frame and its age; at a past time, the timeline
     // time alone. The world timeline moves the time. Live, each product's

@@ -687,22 +687,28 @@ test('observed weather round trips product and presets without persisting histor
   assert.equal(Object.hasOwn(state.options['weather-radar'], 'play'), false);
 });
 
-test('EUMETSAT satellite selection persists locally and in long-form share links', () => {
+test('retired EUMETSAT selections migrate to NOAA locally and in long-form share links', () => {
   const state = normalizeLayerState({
     enabledLayerIds: ['weather-satellite'],
     options: { 'weather-satellite': { product: 'clouds-eumetsat' } },
   });
-  assert.equal(state.options['weather-satellite'].product, 'clouds-eumetsat');
+  assert.equal(state.options['weather-satellite'].product, 'clouds');
   assert.equal(
     parseStoredLayerState(serializeStoredLayerState(state)).options[
       'weather-satellite'
     ].product,
-    'clouds-eumetsat',
+    'clouds',
   );
   const encoded = new URLSearchParams(encode(state));
   assert.equal(
     decodeLayerStateParams(encoded).options['weather-satellite'].product,
-    'clouds-eumetsat',
+    'clouds',
+  );
+  assert.equal(
+    decodeLayerStateParams(new URLSearchParams('v=2&l=o&lo=o.p.e')).options[
+      'weather-satellite'
+    ].product,
+    'clouds',
   );
 });
 

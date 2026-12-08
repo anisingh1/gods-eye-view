@@ -396,18 +396,11 @@ test('every layer option has a frozen absent meaning', () => {
   );
 });
 
-test('compact links preserve the EUMETSAT satellite source', () => {
-  const layerState = createDefaultLayerState();
-  layerState.enabledLayerIds = ['weather-satellite'];
-  layerState.options['weather-satellite'].product = 'clouds-eumetsat';
-  assertRoundTrip({ layerState });
-});
-
 test('compact links migrate omitted and explicit retired satellite settings', () => {
   const layerNumber = layerTokenNumber('o');
   const bitset = new Uint8Array(Math.floor(layerNumber / 8) + 1);
   bitset[Math.floor(layerNumber / 8)] = 1 << (layerNumber % 8);
-  for (const explicit of [false, true]) {
+  for (const explicit of [false, 'r', 'e']) {
     const writer = new WireWriter();
     writer.bytes.push(1);
     writer.bytesField(10, bitset);
@@ -415,7 +408,7 @@ test('compact links migrate omitted and explicit retired satellite settings', ()
       const options = new WireWriter();
       for (const [token, value] of [
         ['o', 'l'],
-        ['p', 'r'],
+        ['p', explicit],
         ['i', 'a'],
       ]) {
         options.varint(layerNumber);

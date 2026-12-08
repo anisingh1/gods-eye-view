@@ -9,7 +9,6 @@
 export const WEATHER_IMAGERY_SHOWS = Object.freeze({
   wind: 'wind',
   clouds: 'clouds',
-  'clouds-eumetsat': 'clouds',
   radar: 'radar',
 });
 
@@ -19,6 +18,5 @@ export const WEATHER_IMAGERY_Z = Object.freeze({
   pressure: 0.9,
   wind: 1,
   clouds: 2,
-  'clouds-eumetsat': 2,
   radar: 3,
 });

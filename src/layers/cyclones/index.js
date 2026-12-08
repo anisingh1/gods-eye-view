@@ -135,7 +135,7 @@ export function createCyclonesLayer({
     context.registerEntityContext(entity, {
       id: contextId,
       layerId: 'weather-cyclones',
-      layerName: 'Cyclone advisories',
+      layerName: 'Cyclones',
       source: sourceOf(storm),
       label: storm.name,
       latitude: storm.position.latitude,
@@ -217,7 +217,7 @@ export function createCyclonesLayer({
   }
   const layer = {
     id: 'weather-cyclones',
-    name: 'Cyclone advisories',
+    name: 'Cyclones',
     icon: '◉',
     source: SOURCE,
     updateInterval: 300_000,

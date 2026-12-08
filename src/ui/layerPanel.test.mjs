@@ -569,9 +569,8 @@ test('Geo keeps the Day & Night icon and control beside permanent Terrain across
     const button =
       heading.nextElementSibling.querySelector('#day-night-toggle');
     assert.ok(button);
-    assert.equal(
-      heading.nextElementSibling.querySelector('.data-icon').textContent,
-      '◐',
+    assert.ok(
+      heading.nextElementSibling.querySelector('svg.data-icon path'),
     );
     assert.equal(
       heading.nextElementSibling.querySelector('.data-toggle-meta').textContent,
@@ -671,10 +670,37 @@ test('the panel lists Transit and Rail between Street Traffic and Bike Share, an
       'rail',
       'earthquakes',
       'news',
-      'air-quality',
       'wind',
+      'air-quality',
     ]);
     assert.deepEqual(headings(container), ['Movement', 'Events', 'Weather']);
+  } finally {
+    restore();
+  }
+});
+
+test('Weather data layers list clouds, rain, cyclones, wind, temperature, pressure and air quality', async () => {
+  const { container, rowIds, restore } = await utilitiesFixture({
+    ids: [
+      'pressure',
+      'air-quality',
+      'weather-cyclones',
+      'temperature',
+      'weather-radar',
+      'wind',
+      'weather-satellite',
+    ],
+  });
+  try {
+    assert.deepEqual(rowIds(container), [
+      'weather-satellite',
+      'weather-radar',
+      'weather-cyclones',
+      'wind',
+      'temperature',
+      'pressure',
+      'air-quality',
+    ]);
   } finally {
     restore();
   }

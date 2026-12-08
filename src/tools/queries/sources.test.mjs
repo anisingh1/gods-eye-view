@@ -179,7 +179,7 @@ test('an area flag never misrepresents a partially filterable source as fully sc
   ]);
 });
 
-test('EUMETSAT image requests use only advertised observation times', async () => {
+test('NOAA image requests use only advertised observation times', async () => {
   const requests = [];
   const time = '2026-12-01T12:00:00.000Z';
   const rpc = await client(async (url) => {
@@ -187,7 +187,7 @@ test('EUMETSAT image requests use only advertised observation times', async () =
     if (new URL(url).pathname === '/api/weather/manifest')
       return Response.json({
         schemaVersion: 1,
-        product: 'clouds-eumetsat',
+        product: 'clouds',
         bounds: { west: -180, south: -60, east: 180, north: 60 },
         times: [time],
         latest: time,
@@ -205,7 +205,7 @@ test('EUMETSAT image requests use only advertised observation times', async () =
       arguments: {
         source: 'weather',
         operation: 'image',
-        parameters: { product: 'clouds-eumetsat', time: at },
+        parameters: { product: 'clouds', time: at },
       },
     });
   assert.equal((await read('2026-12-01T13:00:00.000Z')).isError, true);
@@ -217,7 +217,7 @@ test('EUMETSAT image requests use only advertised observation times', async () =
   const valid = await read(time);
   assert.equal(valid.isError, false);
   assert.equal(requests.at(-1).pathname, '/api/weather/image');
-  assert.equal(requests.at(-1).searchParams.get('product'), 'clouds-eumetsat');
+  assert.equal(requests.at(-1).searchParams.get('product'), 'clouds');
   assert.equal(requests.at(-1).searchParams.get('time'), time);
   assert.equal(valid.content.at(-1).type, 'image');
 });

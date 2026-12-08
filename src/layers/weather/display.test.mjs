@@ -89,7 +89,6 @@ async function shownLayer(id, manifest, params, view = {}) {
 const PRODUCTS = [
   ['weather-radar', 'radar', undefined],
   ['weather-satellite', 'clouds', { product: 'clouds' }],
-  ['weather-satellite', 'clouds-eumetsat', { product: 'clouds-eumetsat' }],
 ];
 const INVALID = {
   source: 42,
@@ -132,15 +131,6 @@ const BUILT_IN = {
     chip: 'View global precipitation',
     focus: [-180, -60, 180, 80],
   },
-  'clouds-eumetsat': {
-    units: '',
-    coverage: 'Global · polar gaps',
-    legend: [],
-    heading: 'GLOBAL INFRARED · every 3 hours',
-    infoCoverage: 'Global · polar gaps · 72 h history',
-    infoTitle: 'EUMETSAT multimission global infrared composite, including India. Observations every 3 hours with 72 hours of history; polar gaps. Clouds only is a brightness filter, not a cloud mask.',
-    focus: [-180, -60, 180, 80],
-  },
   clouds: {
     units: '',
     coverage: 'Global · 60°S–60°N',
@@ -176,12 +166,9 @@ function assertBuiltIn(layer, product) {
     );
   }
   assert.equal(controls.infoTitle, expected.infoTitle);
-  if (product.startsWith('clouds'))
-    assert.deepEqual(controls.chips.map(({ label }) => label), ['NOAA', 'EUMETSAT']);
-  else
-    assert.deepEqual(controls.chips, []);
+  assert.deepEqual(controls.chips, []);
   const stats = layer.getStats();
-  assert.equal(stats.source, product === 'radar' ? 'NASA GPM IMERG' : product === 'clouds-eumetsat' ? 'EUMETSAT EUMETView' : 'NOAA nowCOAST');
+  assert.equal(stats.source, product === 'radar' ? 'NASA GPM IMERG' : 'NOAA nowCOAST');
   assert.equal(stats.sourceVerbatim, undefined);
 }
 
@@ -404,18 +391,14 @@ test('the map centre is checked against the source extent when one is given', as
     );
 });
 
-test('switching to a product without display metadata restores its built-ins', async (t) => {
+test('retired source selections do not replace the current display metadata', async (t) => {
   t.mock.method(Date, 'now', () => Date.parse(times[1]));
   const h = await shownLayer('weather-satellite', {
     ...base,
-    product: 'clouds-eumetsat',
+    product: 'clouds',
     display: EXAMPLE,
   }, { product: 'clouds-eumetsat' });
-  h.manifests.clouds = { ...base, product: 'clouds' };
   assert.equal(h.layer.getStats().source, 'Example network');
-  h.layer.setParams({ product: 'clouds' });
-  await flush();
-  assertBuiltIn(h.layer, 'clouds');
   h.layer.setParams({ product: 'clouds-eumetsat' });
   await flush();
   assert.equal(h.layer.getStats().source, 'Example network');

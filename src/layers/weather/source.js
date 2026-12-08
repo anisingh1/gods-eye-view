@@ -27,7 +27,7 @@ export function validateWeatherSnapshot(value, product) {
     bounds.south >= bounds.north ||
     !Array.isArray(times) ||
     times.length < 1 ||
-    times.length > (product === 'clouds-eumetsat' ? 25 : 13) ||
+    times.length > 13 ||
     times.some(
       (time, i) =>
         typeof time !== 'string' ||
@@ -49,11 +49,9 @@ export function validateWeatherSnapshot(value, product) {
 export const WEATHER_IMAGE_SIZES = Object.freeze({
   radar: Object.freeze({ width: 4096, height: 2048 }),
   clouds: Object.freeze({ width: 2048, height: 1024 }),
-  'clouds-eumetsat': Object.freeze({ width: 2048, height: 1024 }),
 });
 const WEATHER_PRODUCTS = Object.freeze(Object.keys(WEATHER_IMAGE_SIZES));
-export const isGlobalInfrared = (product) =>
-  product === 'clouds' || product === 'clouds-eumetsat';
+export const isGlobalInfrared = (product) => product === 'clouds';
 export const isInfrared = isGlobalInfrared;
 /** Largest detail-window image for every product; also the proxy default. */
 export const WEATHER_DETAIL_SIZE = Object.freeze({ width: 4096, height: 2048 });

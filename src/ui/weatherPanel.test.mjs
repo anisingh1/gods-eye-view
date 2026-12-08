@@ -176,7 +176,7 @@ test('ordered articles omit Controls and retain history labels, forecast dates a
   );
   const global = {
     id: 'weather-satellite',
-    summary: { label: 'Satellite clouds', maxGapMinutes: 180 },
+    summary: { label: 'Clouds', maxGapMinutes: 180 },
   };
   view.update([global]);
   f.state({ products: [{ id: global.id, shown: null, selected: null }] });
@@ -480,7 +480,7 @@ const cyclone = {
 const satellite = {
   id: 'weather-satellite',
   icon: '☁',
-  summary: { label: 'Satellite clouds' },
+  summary: { label: 'Clouds' },
 };
 const opened = (f) =>
   [cyclone, wind, radar, satellite]
@@ -500,7 +500,7 @@ test('cyclones lead, and observed history owns one bordered group with only acti
   const group = f.find((n) => n.className === 'weather-observed-group');
   assertSameNode(root.children[1], group);
   assert.equal(group.children[0].textContent, 'Observed history');
-  assert.equal(group.children[1].textContent, 'Rain · Satellite clouds');
+  assert.equal(group.children[1].textContent, 'Rain · Clouds');
   assertSameNode(group.children[2], frameTime(f));
   assert.deepEqual(
     [...group.children[3].children].map((n) => n.dataset.cardId),
@@ -512,7 +512,7 @@ test('cyclones lead, and observed history owns one bordered group with only acti
     'list',
   );
   view.update([wind, satellite]);
-  assert.equal(group.children[1].textContent, 'Satellite clouds');
+  assert.equal(group.children[1].textContent, 'Clouds');
   view.update([wind]);
   assert.equal(group.hidden, true);
   view.destroy();
@@ -634,7 +634,7 @@ test('compact lines show observation age, forecast validity, storm selection or 
   view.destroy();
 });
 
-test('all five headers retain descriptor icons and disclosure state when opened or compact', () => {
+test('weather headers retain shared SVG icons and disclosure state when opened or compact', () => {
   const f = fixture();
   const view = createWeatherPanel(f);
   const entries = [cyclone, wind, radar, satellite];
@@ -658,9 +658,10 @@ test('all five headers retain descriptor icons and disclosure state when opened 
         true,
       );
       assert.equal(header.children[1].className, 'rail-card-disclosure');
-      assert.equal(heading.children[0].className, 'data-icon');
-      assert.equal(heading.children[0].textContent, entry.icon);
-      assert.equal(heading.children[0].hidden, false);
+      assert.equal(heading.children[0].getAttribute('class'), 'data-icon');
+      assert.equal(heading.children[0].tagName.toLowerCase(), 'svg');
+      assert.ok(heading.children[0].querySelector('path[d]'));
+      assert.equal(heading.children[0].getAttribute('aria-hidden'), 'true');
       assert.equal(heading.children[1].textContent, entry.summary.label);
       assert.equal(
         heading.children[1].getAttribute('title'),

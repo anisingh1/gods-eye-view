@@ -25,7 +25,6 @@ export const WEATHER_SHELL_HEIGHTS = Object.freeze({
   pressure: 4_900,
   wind: 5_000,
   clouds: 5_500,
-  'clouds-eumetsat': 5_500,
   radar: 6_200,
 });
 // From far away Google's coarse 3D tiles rise tens of kilometres above the

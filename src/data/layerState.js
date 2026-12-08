@@ -308,7 +308,7 @@ const OPTION_GROUPS = Object.freeze({
       'product',
       'p',
       'clouds',
-      ['clouds', 'clouds-eumetsat'],
+      ['clouds'],
       { clouds: 'g', 'clouds-regional': 'r', 'clouds-eumetsat': 'e' },
       { absentValue: 'clouds-regional' },
     ),

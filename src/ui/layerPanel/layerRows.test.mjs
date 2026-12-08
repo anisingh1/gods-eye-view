@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { h, render } from 'vue';
 import LayerRows from './LayerRows.vue';
+import { APPLICATION_LAYER_METADATA } from '../../app/constructCatalog.js';
 
 const row = (countLine) => ({
   key: 'flights',
@@ -24,6 +25,45 @@ const row = (countLine) => ({
   },
   count: { countLine, text: '12', empty: false },
   controls: null,
+});
+
+test('every catalog layer renders a distinct monochrome SVG instead of provider emoji', () => {
+  const container = document.body.appendChild(document.createElement('div'));
+  const items = APPLICATION_LAYER_METADATA.map(({ id }) => ({
+    ...row(false),
+    id,
+    key: id,
+    icon: '🚌',
+  }));
+  render(h(LayerRows, { items }), container);
+  const icons = [...container.querySelectorAll('.data-icon')];
+  assert.equal(icons.length, items.length);
+  const paths = [];
+  for (const icon of icons) {
+    assert.equal(icon.tagName.toLowerCase(), 'svg');
+    assert.equal(icon.getAttribute('width'), '18');
+    assert.equal(icon.getAttribute('height'), '18');
+    assert.equal(icon.getAttribute('viewBox'), '0 0 24 24');
+    assert.equal(icon.getAttribute('stroke'), 'currentColor');
+    assert.equal(icon.getAttribute('fill'), 'none');
+    assert.equal(icon.getAttribute('aria-hidden'), 'true');
+    assert.equal(icon.textContent.trim(), '');
+    paths.push(icon.querySelector('path').getAttribute('d'));
+  }
+  assert.equal(new Set(paths).size, items.length);
+  render(null, container);
+  container.remove();
+});
+
+test('custom library rows keep an SVG fallback instead of a platform-specific emoji', () => {
+  const container = document.body.appendChild(document.createElement('div'));
+  render(h(LayerRows, {
+    items: [{ ...row(false), id: 'lib-custom', icon: '🚌' }],
+  }), container);
+  assert.ok(container.querySelector('svg.data-icon path[d]'));
+  assert.equal(container.querySelector('.data-icon').textContent.trim(), '');
+  render(null, container);
+  container.remove();
 });
 
 test('the count-line class toggles without dropping the voice highlight', () => {

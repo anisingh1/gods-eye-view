@@ -15,7 +15,6 @@ const LIVE_EDGE_MS = 5000;
 const LIVE_EDGE_MAX_MS = 2 * 60_000;
 /** World ms per real ms. */
 const PLAYBACK_RATE = 7_200;
-const EUMETSAT_PLAYBACK_RATE = 21_600;
 const AIR_QUALITY_PLAYBACK_RATE = PLAYBACK_RATE * 3;
 
 /**
@@ -34,12 +33,7 @@ export const useWorldTimeStore = defineStore('gev-world-time', () => {
   let airQualityEnabled = false;
   const playbackRate = () =>
     worldClock.playbackRate(
-      Math.max(
-        satelliteProduct === 'clouds-eumetsat'
-          ? EUMETSAT_PLAYBACK_RATE
-          : PLAYBACK_RATE,
-        airQualityEnabled ? AIR_QUALITY_PLAYBACK_RATE : PLAYBACK_RATE,
-      ),
+      airQualityEnabled ? AIR_QUALITY_PLAYBACK_RATE : PLAYBACK_RATE,
     );
   const preparing = shallowRef(false);
   const playbackError = shallowRef(null);
@@ -165,7 +159,7 @@ export const useWorldTimeStore = defineStore('gev-world-time', () => {
       if (state.playing && !state.stepping) worldClock.setRate(playbackRate());
     },
     /**
-     * Play runs at six world hours per second for Air Quality or EUMETSAT, otherwise two,
+     * Play runs at six world hours per second for Air Quality, otherwise two,
      * from where the
      * clock is, or from the start when it is paused
      * at the track's end, including Live when the track ends at now. It

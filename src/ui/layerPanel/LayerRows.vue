@@ -6,6 +6,7 @@ import RowSlider from './RowSlider.vue';
 import RowSwitch from './RowSwitch.vue';
 import RowText from './RowText.vue';
 import UiButton from '../kit/UiButton.vue';
+import LayerIcon from '../kit/LayerIcon.vue';
 import { vClassToggle } from '../rail/classToggle.js';
 import DayNightRow from './DayNightRow.vue';
 import { t } from '../../i18n/index.js';
@@ -30,11 +31,15 @@ defineProps({
 
 <template>
   <template v-for="item in items" :key="item.key"
-    ><template v-if="item.heading"><h3
-      class="data-layer-group-heading"
-      v-class-toggle="{ 'is-filtered': !item.dayNight && filtered?.has(item.key) }"
-      :data-group="item.key"
-      >{{ item.heading }}</h3><DayNightRow v-if="item.dayNight" /></template
+    ><template v-if="item.heading"
+      ><h3
+        class="data-layer-group-heading"
+        v-class-toggle="{
+          'is-filtered': !item.dayNight && filtered?.has(item.key),
+        }"
+        :data-group="item.key"
+        >{{ item.heading }}</h3
+      ><DayNightRow v-if="item.dayNight" /></template
     ><div
       v-else
       class="data-toggle-row"
@@ -47,8 +52,8 @@ defineProps({
       :data-library-entry="item.libraryEntry || undefined"
       ><div class="data-toggle-top"
         ><div class="data-toggle-left"
-          ><span class="data-icon" aria-hidden="true">{{ item.icon }}</span
-          ><RowText class="data-name" :text="item.name" /></div
+          ><LayerIcon :layer-id="item.id" />
+          <RowText class="data-name" :text="item.name" /></div
         ><div class="data-toggle-right"
           ><RowText
             v-if="item.count"
@@ -72,7 +77,8 @@ defineProps({
           class="data-toggle-chip"
           :label="t('Show favorite radio stations')"
           @click="radio.act('openRadioFavorites')"
-        >{{ t('Favorites') }}</UiButton>
+          >{{ t('Favorites') }}</UiButton
+        >
       </div>
       <div
         v-if="item.keyRequirement"

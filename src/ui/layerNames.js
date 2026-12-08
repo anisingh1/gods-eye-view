@@ -34,8 +34,8 @@ export const LAYER_NAME_KEYS = Object.freeze({
   temperature: msg('Temperature'),
   pressure: msg('Pressure'),
   'weather-radar': msg('Rain'),
-  'weather-satellite': msg('Satellite clouds'),
-  'weather-cyclones': msg('Cyclone advisories'),
+  'weather-satellite': msg('Clouds'),
+  'weather-cyclones': msg('Cyclones'),
   'air-quality': msg('Air quality'),
   directions: msg('Directions'),
 });

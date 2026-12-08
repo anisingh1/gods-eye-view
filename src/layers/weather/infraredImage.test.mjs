@@ -47,14 +47,14 @@ test('decoded pixels are processed once on a same-sized canvas', () => {
   );
 });
 
-test('EUMETSAT mosaics use the selected source and the same tuned Clouds only filter', async () => {
+test('NOAA mosaics use the tuned Clouds only filter', async () => {
   const result = await acquireInfraredMosaic('2026-09-15T00:00:00.000Z', {
-    product: 'clouds-eumetsat',
+    product: 'clouds',
     signal: new AbortController().signal,
     mode: 100,
     createCanvas: canvas,
     fetchImpl: async (url) => {
-      assert.match(url, /^\/api\/weather\/image\?product=clouds-eumetsat&/);
+      assert.match(url, /^\/api\/weather\/image\?product=clouds&/);
       return new Response(new Uint8Array([1]));
     },
     decodeImage: async () => ({ width: 2048, height: 1024 }),

@@ -311,10 +311,10 @@ and has no time controls of its own: move time with the world clock's `seek`,
 `play`, `pause` and `goLive` (`weatherClock.world` is the one it follows).
 The bottom timeline has no Live button or speed selector: each press of Play that starts or
 resumes historical playback requests two world hours per real second (rate 7200),
-or six hours per real second (rate 21600) while Air Quality or EUMETSAT Satellite clouds is
+or six hours per real second (rate 21600) while Air Quality is
 enabled. Dense weather observations cap that rate to at least 500 ms per
-advertised frame so decoding and rendering can keep ahead. Switching cloud
-sources during playback updates the rate immediately.
+advertised frame so decoding and rendering can keep ahead. Enabling or disabling
+Air Quality during playback updates the rate immediately.
 At the end (including Live on a track ending at now), Play restarts from the
 beginning; elsewhere it plays from the current cursor.
 Seeking on the timeline preserves playback: a running track continues from the
@@ -330,11 +330,6 @@ Weather history is limited to exact observation times advertised by the source,
 not a guaranteed number of days. The current NOAA proxy additionally bounds
 observations to 24 hours and advertises at most 13 frames; extending those limits
 alone cannot provide a three-day archive when NOAA advertises fewer observations.
-The alternative EUMETSAT global infrared product (`clouds-eumetsat`) exposes
-25 observations every three hours spanning the 72 hours ending at its latest
-advertised observation. Only this fixed product's regular `PT3H` interval is
-expanded, bounded to that window; unavailable frames surface as errors, not
-synthetic observations.
 Satellite clouds preloads historical PNGs in the background after its first
 image displays, using two concurrent requests. Compressed images are retained
 in a per-layer, 25-frame/100 MiB cache, separate from the smaller decoded-canvas
@@ -390,11 +385,11 @@ a manifest names its own, and NOAA nowCOAST when the source names none. The
 name is read once, when the layer is built, and held to the same rule as a
 manifest's `display.source`. The map credit still comes from each manifest's
 `display.credit`, so a source that is not nowCOAST sets that too.
-Satellite clouds offers NOAA (`clouds`, the default) and EUMETSAT
-(`clouds-eumetsat`) source buttons. Both are global infrared composites with
-incomplete polar coverage, at Vivid opacity (70%). The source selection persists
-locally and in shared views; switching cancels the previous source's requests
-and clears its imagery while preserving world time.
+Satellite clouds uses NOAA (`clouds`), a global infrared composite with
+incomplete polar coverage, at Vivid opacity (70%). EUMETSAT was removed after
+intermittent upstream image timeouts; its UI option and proxy product are no
+longer available. Saved `clouds-eumetsat` selections and shared views restore
+NOAA before acquisition, without moving world time.
 Retired North America and Soft selections restore as Global NOAA and Vivid.
 It always applies the Clouds only brightness filter, including for older saved
 Full or partial-filter settings. Its inline source information shows only the

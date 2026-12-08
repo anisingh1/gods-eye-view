@@ -562,7 +562,7 @@ test('every timeline Play starts at two hours per second regardless of the previ
   }
 });
 
-test('EUMETSAT plays and resumes at six hours per second, with immediate source-switch updates', async (t) => {
+test('retired EUMETSAT selections use NOAA playback speed', async (t) => {
   const bar = mount(t);
   const store = useWorldTimeStore();
   const now = Date.now();
@@ -582,20 +582,20 @@ test('EUMETSAT plays and resumes at six hours per second, with immediate source-
   const play = bar().querySelector('.world-timeline-play');
   play.click();
   const start = worldClock.now();
-  assert.equal(worldClock.getRate(), 21_600);
+  assert.equal(worldClock.getRate(), 7_200);
   monotonic += 1_000;
-  assert.equal(worldClock.now(), start + 21_600_000);
+  assert.equal(worldClock.now(), start + 7_200_000);
   play.click();
   worldClock.setRate(60);
   play.click();
-  assert.equal(worldClock.getRate(), 21_600, 'resume restores EUMETSAT speed');
+  assert.equal(worldClock.getRate(), 7_200, 'resume restores NOAA speed');
   const middle = worldClock.now();
   store.setSatelliteProduct('clouds');
   assert.equal(worldClock.getRate(), 7_200);
   monotonic += 1_000;
   assert.equal(worldClock.now(), middle + 7_200_000);
   store.setSatelliteProduct('clouds-eumetsat');
-  assert.equal(worldClock.getRate(), 21_600);
+  assert.equal(worldClock.getRate(), 7_200);
   store.setSatelliteProduct(null);
   assert.equal(worldClock.getRate(), 7_200, 'disabled satellite returns to the normal speed');
 });
@@ -655,14 +655,14 @@ test('Air Quality plays and resumes at three times normal speed, with enable/dis
   store.setAirQualityEnabled(false);
   assert.equal(
     worldClock.getRate(),
-    21_600,
-    'EUMETSAT retains its existing faster rate',
+    7_200,
+    'retired EUMETSAT selections do not retain the faster rate',
   );
   store.setSatelliteProduct(null);
   assert.equal(worldClock.getRate(), 7_200);
 });
 
-test('seeking during EUMETSAT playback keeps playing at six hours per second; a paused seek stays paused', async (t) => {
+test('seeking with a retired EUMETSAT selection uses NOAA speed; a paused seek stays paused', async (t) => {
   const bar = mount(t);
   const store = useWorldTimeStore();
   const now = Date.now();
@@ -684,7 +684,7 @@ test('seeking during EUMETSAT playback keeps playing at six hours per second; a 
   input.dispatchEvent(new Event('input'));
   assert.equal(worldClock.isPlaying(), true);
   monotonic += 1_000;
-  assert.equal(worldClock.now(), middle + 21_600_000);
+  assert.equal(worldClock.now(), middle + 7_200_000);
   play.click();
   store.scrub(middle);
   assert.equal(worldClock.isPlaying(), false);

@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount } from 'vue';
 import RailCardBlocks from './RailCardBlocks.vue';
 import UiBadge from '../kit/UiBadge.vue';
 import UiButton from '../kit/UiButton.vue';
+import LayerIcon from '../kit/LayerIcon.vue';
+import { LAYER_ICON_PATHS } from '../layerIcons.js';
 
 // One keyed card: a disclosure header and its blocks. The owner decides
 // which card is open.
@@ -47,9 +49,15 @@ const nextBodyId = () => ++bodies;
       ><template v-if="redrawWithView" #default
         ><span class="rail-card-labels"
           ><span class="rail-card-heading"
-            ><span class="data-icon" aria-hidden="true" :hidden="!card.icon">{{
-              card.icon || ''
-            }}</span
+            ><LayerIcon
+              v-if="Object.hasOwn(LAYER_ICON_PATHS, card.id)"
+              :layer-id="card.id"
+            /><span
+              v-else
+              class="data-icon"
+              aria-hidden="true"
+              :hidden="!card.icon"
+              >{{ card.icon || '' }}</span
             ><span
               class="rail-card-title rail-card-nowrap"
               :title="card.title"

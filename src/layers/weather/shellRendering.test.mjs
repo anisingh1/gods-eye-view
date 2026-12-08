@@ -83,7 +83,7 @@ function harness({ product = 'radar', camera, ...options } = {}) {
     },
     decodeImage: async () => {
       const size =
-        product === 'clouds' || product === 'clouds-eumetsat'
+        product === 'clouds'
           ? { width: 2048, height: 1024 }
           : { width: 4096, height: 2048 };
       const image = {
@@ -454,7 +454,6 @@ test('prefetch warms a decoded frame without staging and cancels cleanly', async
 test('infrared frames get the display transfer; radar and lightning keep their pixels', async () => {
   for (const [product, transfer] of [
     ['clouds', true],
-    ['clouds-eumetsat', true],
     ['radar', false],
   ]) {
     const h = harness({ product });

@@ -36,7 +36,7 @@ test('observed source accepts bounded exact times and refuses malformed or unsor
       () => validateWeatherSnapshot({ ...snapshot(), ...bad }, 'radar'),
       /Malformed/,
     );
-  for (const product of ['lightning', 'clouds-regional']) {
+  for (const product of ['lightning', 'clouds-regional', 'clouds-eumetsat']) {
     assert.throws(() => validateWeatherSnapshot({
       ...snapshot(), product,
     }, product), /Malformed/);
@@ -53,23 +53,6 @@ test('weather tile URLs are same origin and ignore upstream templates', async ()
         ...snapshot(),
         tileTemplate: 'https://example.invalid/{z}',
       });
-
-      test('EUMETSAT accepts a bounded three-day manifest and uses its own image route', async () => {
-        const times = Array.from({ length: 25 }, (_, i) =>
-          new Date(Date.parse(time) - (24 - i) * 3 * 3600_000).toISOString());
-        const manifest = { ...snapshot(), product: 'clouds-eumetsat', times, latest: times.at(-1) };
-        const source = createWeatherSource({
-          fetchImpl: async (url) => {
-            assert.equal(url, '/api/weather/manifest?product=clouds-eumetsat');
-            return Response.json(manifest);
-          },
-        });
-        assert.deepEqual(await source.getSnapshot({ product: 'clouds-eumetsat' }), manifest);
-        assert.match(weatherImageUrl(manifest.product, times[0]), /^\/api\/weather\/image\?product=clouds-eumetsat&/);
-        assert.throws(() => validateWeatherSnapshot({
-          ...manifest, times: [new Date(Date.parse(times[0]) - 3 * 3600_000).toISOString(), ...times],
-        }, manifest.product), /Malformed/);
-      });
     },
   });
   const result = await source.getSnapshot({ product: 'radar' });
@@ -79,6 +62,20 @@ test('weather tile URLs are same origin and ignore upstream templates', async ()
   );
   assert.equal(calls[0].options.redirect, 'error');
   assert.equal(calls[0].url, '/api/weather/manifest?product=radar');
+});
+test('retired EUMETSAT acquisition is rejected before fetching', async () => {
+  let calls = 0;
+  const source = createWeatherSource({
+    fetchImpl: async () => {
+      calls++;
+      return Response.json(snapshot());
+    },
+  });
+  await assert.rejects(
+    source.getSnapshot({ product: 'clouds-eumetsat' }),
+    /Unknown weather product/,
+  );
+  assert.equal(calls, 0);
 });
 test('source aborts before acquisition and caps streamed manifest bytes', async () => {
   let calls = 0;
