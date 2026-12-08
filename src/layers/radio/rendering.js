@@ -10,6 +10,10 @@ import { horizonFrom } from '../../geo/horizon.js';
 import { distance } from '../../geo/vector.js';
 import { clusterScreenPoints } from '../../geo/screenCluster.js';
 import {
+  loadRadioCountryBorders,
+  radioCountryBorderDetail,
+} from './countryBorders.js';
+import {
   MARKER_LIFT_M,
   RADIO_PREFIX,
   SELECTED_LIFT_M,
@@ -99,6 +103,8 @@ export function createRendering({
    * together, and the selected station's dot and bracket.
    */
   let sets = null;
+  let borderDetail = null;
+  let borderRequest = 0;
   /** The camera subscription that clusters the stations again as it moves. */
   let offCameraChanged = null;
   /** What the last clustering pass leaves for the next. */
@@ -119,6 +125,8 @@ export function createRendering({
   const drawnShow = new Map();
   /** The selected station's items while it has them, and whether shown. */
   let selection = null;
+  let singletonIds = [];
+  let singletonHeight = null;
 
   function markerPosition(station, liftM = MARKER_LIFT_M) {
     const floor = cachedGroundFloor(station.lat, station.lon);
@@ -383,6 +391,27 @@ export function createRendering({
 
     const eye = pose();
     const cameraPosition = eye?.position ?? null;
+    if (
+      singletonHeight === null ||
+      Math.abs((eye?.height ?? 0) - singletonHeight) >
+        Math.max(1, singletonHeight * 0.02)
+    ) {
+      singletonIds = [];
+      singletonHeight = eye?.height ?? 0;
+    }
+    const query = findQuery(layerState._viewer);
+    const canvas = canvasOf(layerState._viewer);
+    const inViewport = (position) => {
+      if (!query || !canvas?.clientWidth || !canvas?.clientHeight) return true;
+      const screen = query.project(position);
+      return (
+        screen &&
+        screen.x >= 0 &&
+        screen.y >= 0 &&
+        screen.x <= canvas.clientWidth &&
+        screen.y <= canvas.clientHeight
+      );
+    };
     const singletonAllowance = Math.min(
       parts.clustering.radioSingletonLabelLimit(eye?.height),
       Math.max(
@@ -395,6 +424,7 @@ export function createRendering({
         .filter(
           (record) =>
             record.visible &&
+            inViewport(record.position) &&
             record.station?.id !== station?.id &&
             !clusteredStationIds.has(record.station?.id),
         )
@@ -405,7 +435,9 @@ export function createRendering({
             : Number.POSITIVE_INFINITY,
         })),
       singletonAllowance,
+      singletonIds,
     );
+    singletonIds = singletonCandidates.map((candidate) => candidate.station.id);
     for (let index = 0; index < singletonCandidates.length; index += 1) {
       const candidate = singletonCandidates[index];
       const singletonEntry = parts.labels.createRadioSingletonOverlayEntry({
@@ -538,6 +570,8 @@ export function createRendering({
     drawnShow.clear();
     clusteredIds = new Set();
     singleIds = null;
+    singletonIds = [];
+    singletonHeight = null;
     const items = [];
     for (const station of stations) {
       const record = { station, position: markerPosition(station) };
@@ -567,10 +601,27 @@ export function createRendering({
       clusters: draw.points({ id: `${prefix}:clusters` }),
       selectedDot: draw.points({ id: `${prefix}:selected` }),
       selectedBracket: draw.icons({ id: `${prefix}:selected-bracket` }),
+      borderShadows: draw.lines({
+        id: `${prefix}:country-border-shadows`,
+        clampTo: 'overlay',
+        drawOrder: -2,
+        pickable: false,
+        show: false,
+      }),
+      borders: draw.lines({
+        id: `${prefix}:country-borders`,
+        clampTo: 'overlay',
+        drawOrder: -1,
+        pickable: false,
+        show: false,
+      }),
     };
     offCameraChanged =
       findCamera(viewer)?.on('changed', () => {
-        if (sets?.stations.show) clusterStations();
+        if (sets?.stations.show) {
+          clusterStations();
+          updateCountryBorders();
+        }
       }) ?? null;
   }
 
@@ -580,6 +631,8 @@ export function createRendering({
     offCameraChanged = null;
     if (sets) for (const set of Object.values(sets)) set.dispose();
     sets = null;
+    borderDetail = null;
+    borderRequest += 1;
     selection = null;
     clusterState = null;
     clusters = [];
@@ -594,10 +647,47 @@ export function createRendering({
     const was = sets.stations.show;
     sets.stations.show = shown;
     sets.clusters.show = shown;
+    sets.borderShadows.show = shown;
+    sets.borders.show = shown;
+    if (shown) updateCountryBorders();
     // Hidden, the stations leave nothing for a later pass to keep, as the
     // default renderer's clustering kept nothing of a hidden source.
     if (!shown) clusterState = null;
     if (shown && !was) clusterStations();
+  }
+
+  function updateCountryBorders() {
+    const detail = radioCountryBorderDetail(
+      pose()?.height ?? Infinity,
+      borderDetail,
+    );
+    if (!sets || borderDetail === detail) return;
+    borderDetail = detail;
+    const request = ++borderRequest;
+    const borders = sets.borders;
+    void loadRadioCountryBorders(detail)
+      .then((items) => {
+        if (sets?.borders !== borders || request !== borderRequest) return;
+        sets.borderShadows.set(
+          items.map((item) => ({
+            ...item,
+            widthPx: 2.5,
+            pixelOffset: { x: 0, y: 2 },
+            style: {
+              kind: 'solid',
+              color: [0, 0, 0, 0.65],
+              outline: { color: [0, 0, 0, 0.25], widthPx: 0.75 },
+            },
+          })),
+        );
+        borders.set(items);
+        governorRequestRender('radio-country-borders');
+      })
+      .catch((error) => {
+        if (sets?.borders !== borders || request !== borderRequest) return;
+        borderDetail = null;
+        console.warn('[Data:Radio] Country borders failed to load:', error);
+      });
   }
 
   /** Take the selected station's dot and bracket down, if it has them. */

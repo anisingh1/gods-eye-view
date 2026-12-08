@@ -18,6 +18,7 @@ export function createInteraction({
     isUnderOtherCard,
     registerPickOwner,
     unregisterPickOwner,
+    clickCard,
   } = services.picking;
   const { setOverlaySourceVisible } = services.overlays;
 
@@ -33,6 +34,18 @@ export function createInteraction({
     // Another layer's card or label painted on top is that layer's click,
     // read once per click so every layer agrees: no station under it acts.
     if (isUnderOtherCard?.(event, [RADIO_OVERLAY_SOURCE_ID])) return [];
+    const card = clickCard(event);
+    if (card?.sourceId === RADIO_OVERLAY_SOURCE_ID)
+      return (card.entry?.metadata?.stationIds || []).filter((id) => {
+        const station = layerState._stationById.get(id);
+        return (
+          station &&
+          parts.categories.stationMatchesRadioCategory(
+            station,
+            layerState._filter,
+          )
+        );
+      });
 
     const stationFromPick = (picked) => {
       return parts.rendering.stationIdsFromPick(picked).filter((id) => {
@@ -95,23 +108,7 @@ export function createInteraction({
     layerState._clickSubscription = inputFor(viewer).onClick((event) => {
       if (!radioPresentationAllowed()) return;
       const stationIds = pickedRadioStationsAt(event);
-      if (!stationIds.length) return;
-      if (stationIds.length > 1) {
-        layerState._stationChoiceIds = [...stationIds];
-        parts.presentation.emitState();
-        return;
-      }
-      const stationId = stationIds[0];
-      parts.playback.clearPlayFallback();
-      parts.selection.selectRadioStation(stationId, {
-        autoplay: true,
-        origin: 'user',
-      });
-      if (typeof document !== 'undefined') {
-        document.dispatchEvent(
-          new CustomEvent('gev:radio-selected', { detail: { stationId } }),
-        );
-      }
+      selectRadioStations(stationIds);
     });
     // Polling remains bounded during flights, but a stationary camera no longer
     // rewrites every station's visibility four times per second while voice and
@@ -122,6 +119,38 @@ export function createInteraction({
     );
   }
 
+  function selectRadioStations(ids) {
+    if (!radioPresentationAllowed()) return false;
+    const stationIds = ids.filter((id) => {
+      const station = layerState._stationById.get(id);
+      return (
+        station &&
+        parts.categories.stationMatchesRadioCategory(
+          station,
+          layerState._filter,
+        )
+      );
+    });
+    if (!stationIds.length) return false;
+    if (stationIds.length > 1) {
+      layerState._stationChoiceIds = [...stationIds];
+      parts.presentation.emitState();
+      return true;
+    }
+    const stationId = stationIds[0];
+    parts.playback.clearPlayFallback();
+    parts.selection.selectRadioStation(stationId, {
+      autoplay: true,
+      origin: 'user',
+    });
+    if (typeof document !== 'undefined') {
+      document.dispatchEvent(
+        new CustomEvent('gev:radio-selected', { detail: { stationId } }),
+      );
+    }
+    return true;
+  }
+
   function removeInteraction() {
     unregisterPickOwner('radio');
     layerState._clickSubscription?.();
@@ -130,6 +159,7 @@ export function createInteraction({
     layerState._horizonTimer = null;
   }
   return {
+    selectRadioStations,
     pickedRadioStationAt: (event) => pickedRadioStationsAt(event)[0] ?? null,
     radioPresentationAllowed,
     syncRadioLifecyclePresentation,

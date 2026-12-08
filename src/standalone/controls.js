@@ -22,5 +22,10 @@ export function createStandaloneControls(options) {
   });
   catalog.get('road').attachMapLabels(labels);
   options.defer(() => labels.destroy());
+  options.defer(
+    catalog.get('radio').subscribe(({ presentationActive }) => {
+      labels.setReducedDetail(presentationActive);
+    }),
+  );
   return controls;
 }

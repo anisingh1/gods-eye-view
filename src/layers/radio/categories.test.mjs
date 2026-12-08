@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createCategories } from './categories.js';
 import { pick, rng } from '../../testSupport/shareViewFixtures.mjs';
 import { CATEGORY_MATCHERS, MUSIC_GENRES } from './policy.js';
+import { isExcludedRadioStation } from '../../sources/radioBrowser.js';
 
 const categories = createCategories({
   state: {},
@@ -23,19 +24,17 @@ const genresOf = (station) =>
     ([genre]) => genre,
   );
 function matchesByRescan(station, categoryId) {
+  if (isExcludedRadioStation(station)) return false;
   if (categoryId === 'all') return true;
   if (categoryId.startsWith('genre:'))
     return genresOf(station).includes(categoryId.slice('genre:'.length));
   if (categoryId === 'music')
     return (
       genresOf(station).length > 0 ||
-      hasTag(station, ['music', 'hits', 'songs'])
-    );
-  if (categoryId === 'other')
-    return (
+      hasTag(station, ['music', 'hits', 'songs']) ||
       !Object.keys(CATEGORY_MATCHERS).some((id) =>
         matchesByRescan(station, id),
-      ) && !matchesByRescan(station, 'music')
+      )
     );
   return hasTag(station, CATEGORY_MATCHERS[categoryId] || []);
 }
@@ -45,7 +44,6 @@ const CATEGORY_IDS = [
   ...Object.keys(CATEGORY_MATCHERS),
   'music',
   ...MUSIC_GENRES.map(([genre]) => `genre:${genre}`),
-  'other',
   'genre:not-a-genre',
   'not-a-category',
 ];
@@ -115,8 +113,26 @@ test('remembered memberships give the counts and filters of a full rescan', () =
       .filter((id) => id !== 'not-a-category')
       .map((id) => [id, expected.get(id).length]),
   );
-  assert.ok(built.find(({ id }) => id === 'other').count > 0);
+  assert.equal(built.some(({ id }) => id === 'other'), false);
   assert.ok(built.find(({ id }) => id === 'genre:hip hop').count > 0);
+});
+
+test('excluded operational broadcasts never appear in any station category', () => {
+  const excluded = ['weather', 'public safety', 'aviation', 'traffic'].map((tag) => ({
+    tags: ['news', 'jazz', tag],
+  }));
+  for (const id of CATEGORY_IDS)
+    assert.deepEqual(categories.filterRadioStations(excluded, id), []);
+  const built = categories.buildRadioCategories([
+    ...excluded,
+    { tags: ['community'] },
+    { tags: [] },
+    { tags: ['jazz'] },
+  ]);
+  assert.equal(built.find(({ id }) => id === 'all').count, 3);
+  assert.equal(built.find(({ id }) => id === 'music').count, 3);
+  for (const id of ['other', 'weather', 'public-safety', 'aviation-marine', 'traffic-transit'])
+    assert.equal(built.some((category) => category.id === id), false);
 });
 
 test('a station has its tags normalised once, however often it is matched', () => {
@@ -156,5 +172,6 @@ test('a station record given new tags is matched on the new tags', () => {
     false,
   );
   station.tags = 'community';
-  assert.equal(categories.stationMatchesRadioCategory(station, 'other'), true);
+  assert.equal(categories.stationMatchesRadioCategory(station, 'music'), true);
+  assert.equal(categories.stationMatchesRadioCategory(station, 'other'), false);
 });

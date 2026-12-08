@@ -306,6 +306,18 @@ https://www.naturalearthdata.com/about/terms-of-use/). We credit anyway: "Made w
 Earth". Registration in the in-app `dataCredits.js` attribution list ships with the resolver
 wiring (see below).
 
+### Natural Earth country-border overlay
+
+Radio's automatic country-border overlay reuses the bundled admin-0 country
+pack described in [the pack README](src/data/local_data/natural_earth/README.md#countries-countriesjson).
+It draws national boundaries and coastlines without fills or labels, omitting
+the additional UK constituent-country annotation features. The data is pinned,
+public domain and loaded locally on first use, without a live boundary API.
+For Kashmir, Radio alone uses Natural Earth's India point-of-view geometries
+for India and the adjoining Pakistan/China outlines, with the standalone
+Siachen outline omitted. The pinned source and reproducible build are recorded
+in the pack README; other country lookups and layers are unchanged.
+
 ### Natural Earth populated places (`natural_earth/populated_places.json`)
 
 Natural Earth 10m populated places (`ne_10m_populated_places_simple`, the same pinned

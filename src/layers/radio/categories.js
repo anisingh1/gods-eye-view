@@ -1,5 +1,6 @@
 import { MUSIC_GENRES, CATEGORY_MATCHERS } from './policy.js';
 import { t } from '../../i18n/index.js';
+import { isExcludedRadioStation } from '../../sources/radioBrowser.js';
 
 export function createCategories({
   state: layerState,
@@ -42,6 +43,7 @@ export function createCategories({
     const known = keyed ? membershipByStation.get(station) : null;
     if (known && known.source === station.tags) return known;
     const tags = stationTags(station);
+    const excluded = isExcludedRadioStation({ tags });
     const genres = MUSIC_GENRES.filter(([genre]) =>
       tagsInclude(tags, [genre]),
     ).map(([genre]) => genre);
@@ -50,8 +52,9 @@ export function createCategories({
       if (tagsInclude(tags, needles)) categories.add(id);
     if (genres.length > 0 || tagsInclude(tags, ['music', 'hits', 'songs']))
       categories.add('music');
-    if (categories.size === 0) categories.add('other');
-    const membership = { source: station?.tags, categories };
+    if (excluded) categories.clear();
+    else if (categories.size === 0) categories.add('music');
+    const membership = { source: station?.tags, categories, excluded };
     if (keyed) membershipByStation.set(station, membership);
     return membership;
   }
@@ -59,8 +62,9 @@ export function createCategories({
   /** Return whether a station belongs in a station-tag category. */
 
   function stationMatchesRadioCategory(station, categoryId) {
-    if (categoryId === 'all') return true;
-    return stationMembership(station).categories.has(categoryId);
+    const membership = stationMembership(station);
+    if (categoryId === 'all') return !membership.excluded;
+    return membership.categories.has(categoryId);
   }
 
   /** Build canonical and detected-genre categories from station-level tags. */
@@ -71,16 +75,6 @@ export function createCategories({
       { id: 'all', label: t('All', { context: 'radio tag' }) },
       { id: 'news', label: t('News') },
       { id: 'talk', label: t('Talk') },
-      { id: 'weather', label: t('Weather / Emergency') },
-      { id: 'public-safety', label: t('Public Safety') },
-      {
-        id: 'aviation-marine',
-        label: t('Aviation / Marine'),
-      },
-      {
-        id: 'traffic-transit',
-        label: t('Traffic / Transit'),
-      },
       { id: 'music', label: t('Music') },
     ];
 
@@ -90,7 +84,6 @@ export function createCategories({
         categories.push({ id, label: t(label) });
       }
     }
-    categories.push({ id: 'other', label: t('Other') });
     return categories.map((category) => ({
       ...category,
       color: parts.model.radioCategoryColor(category.id),

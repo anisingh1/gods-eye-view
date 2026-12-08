@@ -247,7 +247,8 @@ export function createSelection({
     { autoplay = true, origin = 'programmatic' } = {},
   ) {
     if (!parts.interaction.radioPresentationAllowed()) return null;
-    const requestedCategory = String(criteria.categoryId || 'all');
+    const requestedCategory =
+      normalizeRadioFilter(criteria.categoryId || 'all') ?? 'all';
     const categoryId = layerState._categories.some(
       (category) => category.id === requestedCategory,
     )
@@ -276,10 +277,11 @@ export function createSelection({
 
   function setRadioFilter(categoryId) {
     if (!parts.interaction.radioPresentationAllowed()) return false;
+    const normalized = normalizeRadioFilter(categoryId);
     const valid = layerState._categories.some(
-      (category) => category.id === categoryId,
+      (category) => category.id === normalized,
     );
-    const { filterChanged } = applyRadioFilter(valid ? categoryId : 'all');
+    const { filterChanged } = applyRadioFilter(valid ? normalized : 'all');
     parts.rendering.updateRenderVisibility();
     if (filterChanged) parts.rendering.reclusterStations();
     parts.rendering.scheduleRadioOverlayPublish();

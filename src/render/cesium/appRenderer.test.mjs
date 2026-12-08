@@ -105,6 +105,44 @@ test('the default plugin is the Cesium renderer', () => {
   assert.ok(Object.isFrozen(cesiumRenderer));
 });
 
+test('the application starts at native pixel density capped at 2x and leaves explicit quality changes alone', async (t) => {
+  withDocument(t, fakeDocument());
+  const descriptor = Object.getOwnPropertyDescriptor(
+    globalThis,
+    'devicePixelRatio',
+  );
+  t.after(() => {
+    if (descriptor)
+      Object.defineProperty(globalThis, 'devicePixelRatio', descriptor);
+    else delete globalThis.devicePixelRatio;
+  });
+  for (const [density, expected] of [
+    [undefined, 1],
+    [1, 1],
+    [1.5, 1.5],
+    [2, 2],
+    [3, 2],
+  ]) {
+    Object.defineProperty(globalThis, 'devicePixelRatio', {
+      configurable: true,
+      value: density,
+    });
+    const viewer = fakeViewer([]);
+    const plugin = createCesiumRendererPlugin({ createViewer: () => viewer });
+    const renderer = await plugin.create({ container: {} });
+    assert.equal(viewer.resolutionScale, expected);
+    assert.equal(renderer.quality.get().pixelRatio, expected);
+    renderer.quality.set({ pixelRatio: 1 });
+    renderer.resize();
+    assert.equal(
+      viewer.resolutionScale,
+      1,
+      'a later explicit setting is not overwritten',
+    );
+    renderer.destroy();
+  }
+});
+
 test('the plugin wraps the viewer it is given, behind the accessor only', async (t) => {
   const doc = fakeDocument();
   withDocument(t, doc);

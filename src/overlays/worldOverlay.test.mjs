@@ -15,6 +15,7 @@ import {
 
 import { combinedOverlayAlpha } from './worldOverlayDraw.js';
 import { THUMBNAIL_STYLE } from './worldOverlayTokens.js';
+import { createMapLabelPainter } from '../maps/mapLabelPaint.js';
 
 const TEST_CARD_SOURCE_ID = 'test-photo-cards';
 const TEST_LABEL_SOURCE_ID = 'test-ambient-labels';
@@ -147,6 +148,9 @@ function mockContext(target, trace) {
     },
     measureText(text) {
       return { width: String(text).length * 6 };
+    },
+    strokeText(...args) {
+      record('strokeText', ...args);
     },
     setTransform(...args) {
       record('setTransform', ...args);
@@ -1709,6 +1713,144 @@ test('paint lanes are deterministic across all seven binding lanes', () => {
   );
   env.cleanup();
 });
+
+for (const selected of [false, true])
+  test(`map text and ${selected ? 'selected' : 'ambient'} Radio labels share current-frame collision space without covering each other`, (t) => {
+    const env = installMockEnvironment({ width: 1000, height: 600, dpr: 2 });
+    t.after(() => env.cleanup());
+    initWorldOverlay(env.viewer);
+    let cityY = 300;
+    let panX = 0;
+    let cityRect;
+    const painter = createMapLabelPainter(
+      {
+        projectMany(_positions, out) {
+          out.set([500 + panX, cityY]);
+        },
+      },
+      { reducedDetail: () => true },
+    );
+    t.after(() => painter.destroy());
+    painter.setLabels([
+      {
+        id: 'city',
+        title: 'MAP CITY',
+        native: 'Native City',
+        kind: 'city',
+        displayClass: 1,
+        priority: 1,
+        position: { x: 0, y: 0, z: 0 },
+      },
+    ]);
+    const lane = registerWorldOverlayPaintLane(
+      'ambient-label',
+      (frame) => {
+        painter.paint({
+          ...frame,
+          occluder: null,
+          reserveLabelRect(group, rect) {
+            cityRect = { ...rect };
+            frame.reserveLabelRect(group, rect);
+          },
+        });
+      },
+      { id: 'map-collision-test', active: false },
+    );
+    const entry = selectedEntry('RADIO', {
+      selected,
+      protected: selected,
+      stateless: true,
+      collisionGroup: 'ambient-label',
+      yieldToCollisionGroup: 'map-labels',
+      paintLane: selected ? 'selected' : 'ambient-label',
+      gapPx: 8,
+      verticalOnly: true,
+      placement: 'above',
+    });
+    setOverlayEntries(
+      'radio-collision-test',
+      [entry],
+      TEST_LABEL_SOURCE_OPTIONS,
+    );
+    const paint = () => {
+      env.advanceTime(200);
+      env.postRender.raise();
+      return getOverlayPaintRect('radio-collision-test', entry.id);
+    };
+    const original = { ...paint() };
+    const clear = (rect) => {
+      assert.ok(rect, 'station label remains visible');
+      assert.ok(
+        rect.x + rect.w <= cityRect.x ||
+          cityRect.x + cityRect.w <= rect.x ||
+          rect.y + rect.h <= cityRect.y ||
+          cityRect.y + cityRect.h <= rect.y,
+        'station and bilingual city text never overlap',
+      );
+    };
+    lane.setActive(true);
+    const callStart = env.ctx.calls.length;
+    const first = paint();
+    clear(first);
+    const leader = env.ctx.calls
+      .slice(callStart)
+      .filter(([op]) => op === 'moveTo' || op === 'lineTo');
+    assert.ok(leader.length >= 2);
+    const [, startX, startY] = leader[0];
+    const [, , endY] = leader[1];
+    assert.ok(
+      startX < cityRect.x ||
+        startX > cityRect.x + cityRect.w ||
+        Math.max(startY, endY) <= cityRect.y ||
+        Math.min(startY, endY) >= cityRect.y + cityRect.h,
+      'the station leader does not strike through city text',
+    );
+    assert.notEqual(
+      first.y,
+      original.y,
+      'the station label moves instead of obscuring the city',
+    );
+    const retainedY = first.y;
+    cityY = 500;
+    lane.requestPaint();
+    assert.equal(
+      paint().y,
+      retainedY,
+      'a station does not jump back when panning clears its original placement',
+    );
+    for (panX = 2; panX <= 40; panX += 2) {
+      env.viewer.camera.viewMatrix[12] = panX / 500;
+      const rect = paint();
+      clear(rect);
+      assert.equal(rect.y, retainedY, 'panning retains the vertical placement');
+      assert.ok(
+        Math.abs(rect.x - original.x - panX) < 0.001,
+        'the label follows its moving anchor every frame',
+      );
+    }
+    panX = 0;
+    env.viewer.camera.viewMatrix[12] = 0;
+    cityY = first.y + first.h / 2;
+    lane.requestPaint();
+    const moved = { ...paint() };
+    clear(moved);
+    assert.ok(
+      env.ctx.calls.some(
+        ([op, text]) => op === 'fillText' && text === 'MAP CITY',
+      ),
+    );
+    assert.ok(
+      env.ctx.calls.some(([op, text]) => op === 'fillText' && text === 'RADIO'),
+    );
+    lane.setActive(false);
+    const restored = paint();
+    assert.equal(restored.x, original.x);
+    assert.equal(
+      restored.y,
+      moved.y,
+      'a visible station keeps its placement when map text leaves the viewport',
+    );
+  });
 
 test('custom detection lane receives the shared host frame and paints below ordinary entries', () => {
   const env = installMockEnvironment({

@@ -27,6 +27,43 @@ export function normalizeRadioTag(value) {
   );
 }
 
+const EXCLUDED_RADIO_TAGS = Object.freeze([
+  'weather',
+  'emergency',
+  'noaa',
+  'public safety',
+  'scanner',
+  'police',
+  'fire',
+  'ems',
+  'dispatch',
+  'aviation',
+  'air traffic',
+  'atc',
+  'airport',
+  'marine',
+  'maritime',
+  'coast guard',
+  'traffic',
+  'transit',
+  'transport',
+  'rail',
+  'metro',
+]);
+
+/** Exclude operational broadcasts even when a station also carries music/news tags. */
+export function isExcludedRadioStation(station) {
+  const tags = Array.isArray(station?.tags)
+    ? station.tags
+    : String(station?.tags ?? '').split(',');
+  return tags.some((tag) => {
+    const normalized = normalizeRadioTag(tag);
+    return EXCLUDED_RADIO_TAGS.some((excluded) =>
+      normalized.includes(excluded),
+    );
+  });
+}
+
 /**
  * Normalize one Radio Browser station and omit favicons and unsafe streams.
  * @param {object} raw Directory record.
@@ -64,6 +101,7 @@ export function normalizeRadioBrowserStation(
 
   const name = cleanRadioText(raw?.name, 140);
   if (!name) return null;
+  if (isExcludedRadioStation(raw)) return null;
   const tags = String(raw?.tags ?? '')
     .split(',')
     .map(normalizeRadioTag)

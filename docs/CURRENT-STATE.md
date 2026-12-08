@@ -158,6 +158,28 @@ current map rather than requesting a retired OSM basemap.
 ## Satellite and Google 3D labels, and zoom-dependent traffic
 
 Place names are always enabled; there is no Visual dropdown.
+While Radio is active, country names are shown at global zoom. Cities appear
+progressively by OpenMapTiles importance: ranks 0-5 become eligible below
+16,000, 12,000, 8,000, 5,500, 3,500 and 2,000 km camera height respectively.
+Collision spacing still limits the actual visible names. Continents, regions,
+states, smaller settlements, neighbourhoods, POIs, water names, airports, road
+names and shields stay hidden at every zoom.
+Disabling Radio restores normal map labels without changing the basemap or
+Road selection; station names and cluster badges remain available.
+Visible country and city names reserve their text rectangles in the shared
+overlay frame. Radio station names, cluster badges and the selected station
+label try alternate positions and larger vertical gaps around those rectangles,
+without moving or covering place names. Leader lines also stop outside map text.
+Reservations are rebuilt each painted
+frame so camera movement, newly loaded cities and Radio toggles cannot leave
+stale exclusions. Station dots remain visible even if a crowded label cannot fit.
+Radio retains eligible on-screen station-label cohorts and their placement
+preferences during panning, instead of replacing them whenever distance rankings
+change. A zoom change exceeding 2% refreshes the distance-ranked cohort; leaving
+the viewport, horizon, filter or singleton set releases its slot immediately.
+Station labels do not fade with distance from the screen centre. Clicking a
+station label selects and plays it like its dot; clicking a cluster badge opens
+its station chooser.
 Roads, street names and shields are independently controlled by **Movement →
 Road**, initially off. Its selection is included in saved/shared layer state.
 This uses keyless OpenFreeMap vector data over satellite imagery and Google
@@ -1534,6 +1556,38 @@ cannot publish accepted destinations. Each completion carries its own request
 identity so an older completion cannot clear the current search indicator.
 
 ## Radio controls
+
+The application globe starts at the display's native pixel density, capped at
+2×, with the existing multisampling unchanged. Explicit renderer quality
+settings still override this startup default.
+
+Enabling Radio also shows transparent, muted-white 0.5 px country and coastline
+outlines with a stronger, soft-edged 2.5 px dark shadow offset 2 CSS pixels
+downward over the current basemap. The shadow stays below the white stroke in screen space as the globe moves,
+rather than surrounding the stroke with a centered halo.
+They use the existing bundled Natural Earth country pack,
+loaded on first use, with no external boundary service, labels or country fills.
+Three cached detail levels simplify outlines and omit subpixel secondary islands
+at distant views, restoring the bundled detail at close range. Transitions are
+centered on camera heights of 1,000 km and 5,000 km with 10% hysteresis to avoid
+rebuilding while hovering near a threshold. Borders and their downward
+shadows always share the same geometry.
+The outlines do not intercept clicks, follow Radio's lifecycle visibility and
+disappear when Radio is disabled. UK constituent-country annotation features
+are excluded so this overlay draws national rather than internal borders.
+For Kashmir, this overlay uses Natural Earth's India point of view: India,
+Pakistan and China outlines are replaced together, and the standalone Siachen
+outline is removed to avoid conflicting internal borders. This is scoped to
+Radio; country lookup and other layers retain their existing boundary policy.
+
+The directory excludes stations tagged as Weather/Emergency, Public Safety,
+Aviation/Marine or Traffic/Transit, including stations that also have music
+or news tags. The same admission policy applies to client-supplied catalogs.
+Unclassified stations belong to Music rather than a separate Other category,
+using the green music markers and cluster badges. News and Talk retain their
+own colors; music genres remain available. Retired operational-category saved
+filters restore All, and a saved Other filter restores Music.
+Upstream coverage checks require all three retained broad/news/talk queries.
 
 The stations, their clusters and the selected marker draw through the
 renderer's draw port, and the layer does not reach Cesium. Stations drawn

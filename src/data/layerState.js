@@ -56,6 +56,13 @@ export function normalizeRadioFilter(value) {
   const normalized = String(value || '')
     .trim()
     .toLowerCase();
+  if (normalized === 'other') return 'music';
+  if (
+    ['weather', 'public-safety', 'aviation-marine', 'traffic-transit'].includes(
+      normalized,
+    )
+  )
+    return 'all';
   if (Object.hasOwn(RADIO_FILTER_CODES, normalized)) return normalized;
   if (/^genre:[a-z0-9][a-z0-9 &-]{0,31}$/.test(normalized)) return normalized;
   return null;

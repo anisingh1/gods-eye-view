@@ -1,4 +1,5 @@
 import { msg } from '../../i18n/index.js';
+import { isExcludedRadioStation } from '../../sources/radioBrowser.js';
 import {
   RADIO_DIRECTORY_STALE_MS,
   RADIO_DIRECTORY_FUTURE_SKEW_MS,
@@ -81,7 +82,10 @@ export function createIngestion({
         const acceptedRows = rows.filter(
           parts.catalogModel.isValidRadioDirectoryStation,
         );
-        if (!acceptedRows.length)
+        const playableRows = acceptedRows.filter(
+          (station) => !isExcludedRadioStation(station),
+        );
+        if (!playableRows.length)
           throw new Error('Radio directory returned no usable stations');
         const acceptedGeneration = body.acceptedGeneration;
         if (
@@ -123,7 +127,7 @@ export function createIngestion({
           Number.isSafeInteger(currentAcceptedGeneration) &&
           acceptedGeneration === currentAcceptedGeneration;
         if (!preservingWarmCatalog) {
-          const immutableRows = acceptedRows.map(
+          const immutableRows = playableRows.map(
             parts.catalogModel.freezeRadioStation,
           );
           if (repeatingAcceptedGeneration) {

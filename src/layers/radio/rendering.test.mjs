@@ -6,8 +6,17 @@ import {
   radioStationRow,
   withRadioLayer,
 } from '../../testSupport/radioLayerHarness.mjs';
-import { radioLayer } from '../../data/radio.js';
+import {
+  radioLayer,
+  createRadioSingletonOverlayEntry,
+  createRadioClusterOverlayEntry,
+  createRadioSelectedOverlayEntry,
+} from '../../data/radio.js';
+import { setClickCardHitTest } from '../../data/pickRegistry.js';
 import { fakeInput } from '../../input/testDoubles.mjs';
+import { createRendering } from './rendering.js';
+import { createState } from './state.js';
+import { bindFakeDraw } from '../../testSupport/fakeDrawPort.mjs';
 
 const station = (n, lon, lat, tags = ['news']) =>
   radioStationRow({
@@ -25,8 +34,8 @@ const station = (n, lon, lat, tags = ['news']) =>
  */
 function flatRenderer() {
   const listeners = new Set();
-  const view = { pxPerDegree: 1000, height: 1_000_000 };
-  const eye = () => fromDegrees(-97, 30, view.height);
+  const view = { pxPerDegree: 1000, height: 1_000_000, lon: -97, offsetX: 0 };
+  const eye = () => fromDegrees(view.lon, 30, view.height);
   return {
     view,
     listeners,
@@ -44,7 +53,7 @@ function flatRenderer() {
         project(p) {
           const { lon, lat } = toLonLatH(p, WGS84);
           return {
-            x: (lon + 98) * view.pxPerDegree,
+            x: (lon + 98) * view.pxPerDegree - view.offsetX,
             y: (31 - lat) * view.pxPerDegree,
           };
         },
@@ -52,6 +61,205 @@ function flatRenderer() {
     },
   };
 }
+
+test('Radio shows non-interactive country outlines only while the layer is enabled', async () => {
+  await withRadioLayer(
+    { stations: [station(1, -97, 30)] },
+    async ({ draw, playUrls }) => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const borders = [...draw.sets.values()].find((set) =>
+        set.spec.id.endsWith(':country-borders'),
+      );
+      const shadows = [...draw.sets.values()].find((set) =>
+        set.spec.id.endsWith(':country-border-shadows'),
+      );
+      assert.equal(shadows.spec.pickable, false);
+      assert.equal(shadows.spec.clampTo, 'overlay');
+      assert.equal(shadows.show, true);
+      assert.ok(shadows.spec.drawOrder < borders.spec.drawOrder);
+      assert.equal(shadows.items.size, borders.items.size);
+      for (const [id, shadow] of shadows.items) {
+        assert.equal(shadow.positions, borders.items.get(id).positions);
+        assert.equal(shadow.style.kind, 'solid');
+        assert.deepEqual(shadow.style.color.slice(0, 3), [0, 0, 0]);
+        assert.ok(shadow.style.outline.color[3] < shadow.style.color[3]);
+        assert.ok(shadow.widthPx > borders.items.get(id).widthPx);
+        assert.equal(shadow.pixelOffset.x, 0);
+        assert.ok(shadow.pixelOffset.y > shadow.widthPx / 2);
+        assert.equal(borders.items.get(id).pixelOffset, undefined);
+      }
+      assert.equal(borders.kind, 'lines');
+      assert.equal(borders.spec.clampTo, 'overlay');
+      assert.equal(borders.spec.pickable, false);
+      assert.equal(borders.show, true);
+      assert.ok(borders.items.size > 0);
+      assert.ok(
+        [...borders.items.keys()].some((id) => id.startsWith('country:AUS:')),
+      );
+      assert.ok(
+        [...borders.items.keys()].some((id) => id.startsWith('country:JPN:')),
+      );
+      assert.equal(
+        [...borders.items.keys()].some((id) => id.startsWith('country:ENG:')),
+        false,
+      );
+      for (const item of borders.items.values()) {
+        assert.equal(item.mode, 'draped');
+        assert.deepEqual(
+          item.positions[0],
+          item.positions.at(-1),
+          'each outline closes',
+        );
+        assert.equal('fill' in item, false);
+      }
+      const writes = borders.writes;
+      radioLayer.disable();
+      assert.equal(borders.show, false);
+      assert.equal(shadows.show, false);
+      radioLayer.enable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(borders.show, true);
+      assert.equal(shadows.show, true);
+      assert.equal(
+        borders.writes,
+        writes,
+        'toggling does not rebuild the static outlines',
+      );
+      assert.deepEqual(playUrls, [], 'borders do not start playback');
+      radioLayer.destroy();
+      assert.equal(borders.disposed, true);
+      assert.equal(shadows.disposed, true);
+    },
+  );
+});
+
+test('country-border detail follows zoom without same-band or boundary-jitter rewrites and ignores superseded loads', async () => {
+  const flat = flatRenderer();
+  flat.view.height = 8_000_000;
+  await withRadioLayer(
+    { stations: [station(1, -97, 30)], renderer: flat.renderer },
+    async ({ draw }) => {
+      const borders = [...draw.sets.values()].find((set) =>
+        set.spec.id.endsWith(':country-borders'),
+      );
+      const shadows = [...draw.sets.values()].find((set) =>
+        set.spec.id.endsWith(':country-border-shadows'),
+      );
+      const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+      const move = (height) => {
+        flat.view.height = height;
+        for (const cb of flat.listeners) cb();
+      };
+      const vertices = () =>
+        [...borders.items.values()].reduce(
+          (sum, line) => sum + line.positions.length,
+          0,
+        );
+      await settle();
+      const globalVertices = vertices();
+      const globalWrites = borders.writes;
+      for (const height of [7_000_000, 5_100_000, 4_900_000, 5_050_000]) {
+        move(height);
+        await settle();
+      }
+      assert.equal(
+        borders.writes,
+        globalWrites,
+        'camera movement and boundary jitter reuse the current level',
+      );
+      move(3_000_000);
+      await settle();
+      assert.ok(
+        vertices() > globalVertices,
+        'regional zoom restores more detail',
+      );
+      const regionalWrites = borders.writes;
+      move(200_000);
+      move(8_000_000);
+      move(200_000);
+      await settle();
+      const localVertices = vertices();
+      assert.ok(globalVertices < localVertices * 0.4);
+      assert.equal(
+        borders.writes,
+        regionalWrites + 1,
+        'only the latest request writes',
+      );
+      for (const [id, line] of borders.items)
+        assert.equal(shadows.items.get(id).positions, line.positions);
+      const localWrites = borders.writes;
+      radioLayer.disable();
+      move(8_000_000);
+      await settle();
+      assert.equal(
+        borders.writes,
+        localWrites,
+        'hidden camera movements do not rebuild borders',
+      );
+      radioLayer.enable();
+      await settle();
+      assert.equal(
+        vertices(),
+        globalVertices,
+        'enabling picks the current zoom',
+      );
+      assert.equal(borders.show, true);
+      assert.equal(shadows.show, true);
+    },
+  );
+});
+
+test('a late country-border load cannot write into a destroyed or replacement rendering', async () => {
+  const services = {
+    ground: { cachedGroundFloor: () => null },
+    overlays: {
+      clearOverlaySource() {},
+      setOverlaySourceVisible() {},
+      setOverlayEntries() {},
+    },
+    render: { governorRequestRender() {} },
+  };
+  const state = createState({ services });
+  const parts = {
+    interaction: { radioPresentationAllowed: () => false },
+    clustering: {
+      resetRadioClusterOverlayIdentities() {},
+      emptyRadioOverlayDiagnostics: () => ({}),
+    },
+  };
+  const rendering = createRendering({ state, services, parts });
+  const viewer = {};
+  const { draw, unbind } = bindFakeDraw(viewer);
+  state._viewer = viewer;
+  try {
+    rendering.installDataSource(viewer);
+    rendering.setStationsShown(false);
+    rendering.setStationsShown(true);
+    const first = [...draw.sets.values()].find((set) =>
+      set.spec.id.endsWith(':country-borders'),
+    );
+    rendering.removeDataSource();
+    rendering.installDataSource(viewer);
+    rendering.setStationsShown(false);
+    rendering.setStationsShown(true);
+    rendering.setStationsShown(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const replacement = [...draw.sets.values()].find(
+      (set) => !set.disposed && set.spec.id.endsWith(':country-borders'),
+    );
+    assert.equal(first.disposed, true);
+    assert.equal(first.writes, 0);
+    assert.ok(replacement.items.size > 0);
+    assert.equal(
+      replacement.show,
+      false,
+      'a late load never re-enables a hidden layer',
+    );
+  } finally {
+    rendering.removeDataSource();
+    unbind();
+  }
+});
 
 test('stations drawn close together on screen stand behind one cluster dot', async () => {
   const flat = flatRenderer();
@@ -241,6 +449,124 @@ test('clicking a co-located pair offers every member without autoplay and choosi
       },
     );
   } finally {
+    input?.destroy();
+  }
+});
+
+test('Radio label clicks select the station or open cluster choices without picking through other cards', async () => {
+  const flat = flatRenderer();
+  const stations = [station(1, -97, 30), station(2, -96.5, 30)];
+  let input;
+  let hit = null;
+  flat.renderer.query.pick = () => {
+    throw new Error('an overlay label must not pick the scene underneath');
+  };
+  try {
+    await withRadioLayer(
+      {
+        stations,
+        renderer: flat.renderer,
+        beforeInit(viewer) {
+          input = fakeInput(viewer);
+        },
+      },
+      async ({ playUrls }) => {
+        setClickCardHitTest(() => hit);
+        const position = fromDegrees(-97, 30);
+        const clickEntry = (entry, sourceId = 'radio') => {
+          hit = { sourceId, entryId: entry.id, entry };
+          input.click();
+        };
+        clickEntry(
+          createRadioSingletonOverlayEntry({ station: stations[0], position }),
+        );
+        await Promise.resolve();
+        assert.equal(radioLayer.getUIState().selected.id, stations[0].id);
+        assert.equal(playUrls.at(-1), stations[0].streamUrl);
+        const played = playUrls.length;
+        clickEntry(
+          createRadioClusterOverlayEntry({
+            id: 'pair',
+            position,
+            text: '2 NEWS',
+            stationCount: 2,
+            stationIds: stations.map(({ id }) => id),
+          }),
+        );
+        assert.deepEqual(
+          radioLayer.getUIState().stationChoices.map(({ id }) => id),
+          stations.map(({ id }) => id),
+        );
+        assert.equal(
+          playUrls.length,
+          played,
+          'cluster labels do not autoplay a random member',
+        );
+        radioLayer.clearStationChoices();
+        const selected = createRadioSelectedOverlayEntry(stations[1], position);
+        clickEntry(selected, 'another-layer');
+        assert.equal(radioLayer.getUIState().selected.id, stations[0].id);
+        clickEntry(selected);
+        await Promise.resolve();
+        assert.equal(radioLayer.getUIState().selected.id, stations[1].id);
+        radioLayer.disable();
+        const afterDisable = playUrls.length;
+        assert.equal(selected.activate(), false);
+        assert.equal(playUrls.length, afterDisable);
+      },
+    );
+
+    test('panning retains on-screen Radio label cohorts, while zooming and viewport exits refresh them', async () => {
+      const flat = flatRenderer();
+      flat.view.height = 3_000_000;
+      const stations = Array.from({ length: 80 }, (_, i) =>
+        station(
+          i + 1,
+          -97.9 + (i % 10) * 0.18,
+          30.8 - Math.floor(i / 10) * 0.08,
+        ),
+      );
+      await withRadioLayer({ stations, renderer: flat.renderer }, async () => {
+        const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+        const move = async () => {
+          for (const cb of flat.listeners) cb();
+          await settle();
+          return [...radioLayer.getOverlayDiagnostics().singletonIds];
+        };
+        await settle();
+        const original = [...radioLayer.getOverlayDiagnostics().singletonIds];
+        assert.equal(original.length, 64);
+        flat.view.lon = -96.8;
+        flat.view.offsetX = 50;
+        assert.deepEqual(
+          await move(),
+          original,
+          'distance re-ranking during pan does not replace visible labels',
+        );
+        flat.view.height = 3_200_000;
+        const zoomed = await move();
+        assert.notDeepEqual(
+          zoomed,
+          original,
+          'zooming refreshes nearest-first priorities',
+        );
+        flat.view.offsetX = 400;
+        const afterExit = await move();
+        assert.equal(afterExit.length, 64, 'new labels fill vacated slots');
+        assert.notDeepEqual(afterExit, zoomed);
+        for (const id of afterExit) {
+          const row = stations.find(
+            (station) => id === `station:${station.id}`,
+          );
+          assert.ok(
+            (row.lon + 98) * flat.view.pxPerDegree >= flat.view.offsetX,
+            'off-screen stations do not consume the bounded cohort',
+          );
+        }
+      });
+    });
+  } finally {
+    setClickCardHitTest(null);
     input?.destroy();
   }
 });

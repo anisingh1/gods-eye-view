@@ -50,9 +50,11 @@ export function createMapLabels({
   let metadataJob = null;
   let lastMapId = null;
   let roadsEnabled = false;
+  let reducedDetail = false;
   const painter = createMapLabelPainter(query, {
     surface: () => maps.getState().activeId === 'photoreal',
     ground,
+    reducedDetail: () => reducedDetail,
   });
   const lane = registerPaintLane(
     'ambient-label',
@@ -275,6 +277,12 @@ export function createMapLabels({
   sync();
   return {
     getStats: () => painter.getStats(),
+    setReducedDetail(on) {
+      const next = on === true;
+      if (destroyed || reducedDetail === next) return;
+      reducedDetail = next;
+      lane.requestPaint();
+    },
     setRoadsEnabled(on) {
       roadsEnabled = on === true;
       sync();

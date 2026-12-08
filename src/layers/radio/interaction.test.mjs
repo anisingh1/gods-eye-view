@@ -22,6 +22,7 @@ function interaction() {
     state,
     services: {
       picking: {
+        clickCard: () => null,
         resolvePickId: (picked) => picked?.id ?? null,
         isOwnedByOtherLayer: (layer, id) => id === 'flight-1',
         registerPickOwner() {},
@@ -89,6 +90,7 @@ test("a station under another layer's card does not act", () => {
     },
     services: {
       picking: {
+        clickCard: () => top,
         resolvePickId: (picked) => picked?.id ?? null,
         isOwnedByOtherLayer: () => false,
         // The card on top at a click, as the registry answers from the host.
@@ -117,6 +119,16 @@ test("a station under another layer's card does not act", () => {
     'another contact station',
   );
   assert.equal(radio.pickedRadioStationAt(tap(null, station)), null, 'exact');
-  top = { sourceId: 'radio', entryId: 'radio:kexp' };
+  top = {
+    sourceId: 'radio',
+    entryId: 'station:kexp',
+    entry: { metadata: { stationIds: ['kexp'] } },
+  };
   assert.equal(radio.pickedRadioStationAt(tap()), 'kexp', 'our own card');
+  top.entry.metadata.stationIds = ['unknown'];
+  assert.equal(
+    radio.pickedRadioStationAt(tap(null, station)),
+    null,
+    'a stale label cannot select a different station underneath',
+  );
 });

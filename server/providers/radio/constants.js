@@ -4,7 +4,7 @@ export const RADIO_MIRROR_CACHE_MS = 6 * 60 * 60 * 1000;
 export const RADIO_FETCH_TIMEOUT_MS = 12_000;
 export const RADIO_RESPONSE_MAX_BYTES = 4 * 1024 * 1024;
 export const RADIO_DIRECTORY_LIMIT = 3000;
-export const RADIO_CATALOG_MIN_SUCCESSFUL_QUERIES = 5;
+export const RADIO_CATALOG_MIN_SUCCESSFUL_QUERIES = 3;
 // Expanding the ceiling does not invalidate previously healthy coverage.
 export const RADIO_CATALOG_HEALTHY_MIN_STATIONS = 375;
 export const RADIO_USER_AGENT =

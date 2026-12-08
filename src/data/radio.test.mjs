@@ -62,11 +62,29 @@ import { radioStationRow, withRadioLayer } from '../testSupport/radioLayerHarnes
 import { withEntityRecord } from './entityRecords.js';
 
 const stations = [
-  { id: 'news', tags: ['News', 'Weather Radio', 'air traffic'] },
-  { id: 'safety', tags: ['police scanner', 'emergency'] },
+  { id: 'news', tags: ['News'] },
+  { id: 'talk', tags: ['talk', 'spoken word'] },
   { id: 'music', tags: ['jazz', 'soul'] },
   { id: 'other', tags: ['community'] },
 ];
+
+test('directory ingestion removes excluded station categories without degrading valid music/news rows', async () => {
+  const rows = ['news', 'community', 'weather', 'public safety', 'aviation', 'traffic'].map((tag, index) =>
+    radioStationRow({
+      id: `00000000-0000-4000-8000-00000000000${index + 1}`,
+      tags: [tag],
+    }),
+  );
+  await withRadioLayer({ stations: rows }, async () => {
+    const state = radioLayer.getUIState();
+    assert.equal(state.stationCount, 2);
+    assert.equal(state.degraded, false);
+    assert.equal(state.rejectedStationCount, 0);
+    assert.deepEqual(getRadioAcceptedCatalogSnapshot().stationIds, rows.slice(0, 2).map(({ id }) => id));
+    assert.equal(state.categories.find(({ id }) => id === 'music').count, 1);
+    assert.equal(radioStationCategoryId(rows[1]), 'music');
+  });
+});
 
 test('player navigation wraps within the selected list, autoplays, and resets on an ordinary selection', async () => {
   const rows = [1, 2, 3].map((n) => radioStationRow({
@@ -115,10 +133,11 @@ test('the tuner exposes all 3000 accepted stations rather than the former 750-st
 test('station-level tags produce canonical and detected-genre categories', () => {
   const categories = buildRadioCategories(stations);
   assert.equal(categories.find((category) => category.id === 'all').count, 4);
-  assert.equal(categories.find((category) => category.id === 'weather').count, 2);
-  assert.equal(categories.find((category) => category.id === 'public-safety').count, 1);
+  assert.equal(categories.some((category) => category.id === 'weather'), false);
+  assert.equal(categories.some((category) => category.id === 'public-safety'), false);
   assert.equal(categories.find((category) => category.id === 'genre:jazz').count, 1);
-  assert.equal(categories.find((category) => category.id === 'other').count, 1);
+  assert.equal(categories.some((category) => category.id === 'other'), false);
+  assert.equal(categories.find((category) => category.id === 'music').count, 2);
   assert.equal(categories.find((category) => category.id === 'music').color, '#54d17a');
   assert.equal(categories.find((category) => category.id === 'genre:jazz').color, '#54d17a');
 });
@@ -136,9 +155,9 @@ test('every generated Radio category is accepted by durable preferences', () => 
 
 test('station marker categories share the dropdown palette with stable overlap priority', () => {
   assert.equal(radioStationCategoryId(stations[0]), 'news');
-  assert.equal(radioStationCategoryId(stations[1]), 'public-safety');
+  assert.equal(radioStationCategoryId(stations[1]), 'talk');
   assert.equal(radioStationCategoryId(stations[2]), 'music');
-  assert.equal(radioStationCategoryId(stations[3]), 'other');
+  assert.equal(radioStationCategoryId(stations[3]), 'music');
   assert.equal(radioCategoryColor('news'), '#44adff');
   assert.equal(radioCategoryColor('music'), '#54d17a');
   assert.equal(radioCategoryColor('genre:jazz'), '#54d17a');
@@ -146,9 +165,9 @@ test('station marker categories share the dropdown palette with stable overlap p
 
 test('cluster badges lead with a readable count and concise dominant category', () => {
   assert.equal(radioClusterBadgeText('news', 12), '12 NEWS');
-  assert.equal(radioClusterBadgeText('public-safety', 7.9), '7 SAFETY');
+  assert.equal(radioClusterBadgeText('talk', 7.9), '7 TALK');
   assert.equal(radioClusterBadgeText('genre:jazz', 4), '4 MUSIC');
-  assert.equal(radioClusterBadgeText('unknown', -2), '0 OTHER');
+  assert.equal(radioClusterBadgeText('unknown', -2), '0 MUSIC');
 });
 
 test('Radio globe labels are compact and frequency-first without misreading names', () => {
@@ -397,20 +416,20 @@ test('Radio cluster majority ties are deterministic across input permutations', 
 
 test('active station tags own cluster labels even when overlapping tags have higher marker priority', () => {
   const overlapping = [
-    { id: 'weather-news', tags: ['weather', 'news'] },
-    { id: 'weather-only', tags: ['weather'] },
+    { id: 'talk-news', tags: ['talk', 'news'] },
+    { id: 'talk-only', tags: ['talk'] },
     { id: 'talk', tags: ['talk'] },
   ];
   assert.equal(radioStationCategoryId(overlapping[0]), 'news');
-  assert.equal(radioClusterCategoryId(overlapping, 'weather'), 'weather');
+  assert.equal(radioClusterCategoryId(overlapping, 'talk'), 'talk');
   assert.equal(radioClusterCategoryId(overlapping, 'genre:jazz'), 'genre:jazz');
-  assert.equal(radioClusterCategoryId(overlapping, 'all'), 'news');
+  assert.equal(radioClusterCategoryId(overlapping, 'all'), 'talk');
 });
 
-test('filters do not rewrite inputs and overlapping operational tags remain discoverable', () => {
+test('filters do not rewrite inputs and retain permitted overlapping tags', () => {
   const before = structuredClone(stations);
-  assert.deepEqual(filterRadioStations(stations, 'public-safety').map((station) => station.id), ['safety']);
-  assert.equal(stationMatchesRadioCategory(stations[0], 'aviation-marine'), true);
+  assert.deepEqual(filterRadioStations(stations, 'talk').map((station) => station.id), ['talk']);
+  assert.equal(stationMatchesRadioCategory(stations[0], 'aviation-marine'), false);
   assert.deepEqual(stations, before);
 });
 
@@ -1529,7 +1548,7 @@ test('selected Radio station bracket is a transparent four-corner category-color
   assert.match(svg, /viewBox="0 0 40 40"/);
   assert.match(svg, /M2 13V2H13 M27 2H38V13 M38 27V38H27 M13 38H2V27/);
   assert.match(svg, /stroke="#44adff"/);
-  assert.match(radioSelectionBracketSvg('bad-color'), /stroke="#9aa7b3"/);
+  assert.match(radioSelectionBracketSvg('bad-color'), /stroke="#54d17a"/);
 });
 
 test('Radio text uses protected selected and bounded ambient WorldOverlay entries', () => {
@@ -1576,7 +1595,9 @@ test('Radio text uses protected selected and bounded ambient WorldOverlay entrie
   assert.equal(singleton.title, '100.3 FM — The River');
   assert.equal(singleton.paintLane, 'ambient-label');
   assert.equal(singleton.collisionGroup, 'ambient-label');
-  assert.equal(singleton.interactive, false);
+  assert.equal(singleton.interactive, true);
+  assert.deepEqual(singleton.metadata.stationIds, ['station-b']);
+  assert.equal(singleton.edgeFade, 'none');
   assert.equal(singleton.horizonCull, true);
   assert.equal(singleton.maxDistance, RADIO_GLOBE_INTERACTION_MAX_DISTANCE_M);
   assert.equal(singleton.distanceScale.far, RADIO_GLOBE_INTERACTION_MAX_DISTANCE_M);
@@ -1596,6 +1617,18 @@ test('Radio singleton labels are zoom-aware, nearest-first, stable, and bounded'
     { station: { id: 'near-a' }, distanceM: 10 },
   ], 2);
   assert.deepEqual(ranked.map(({ station }) => station.id), ['near-a', 'near-z']);
+});
+
+test('Radio retains eligible singleton labels during panning and fills only vacated slots', () => {
+  const candidates = [
+    { station: { id: 'old-a' }, distanceM: 30 },
+    { station: { id: 'old-b' }, distanceM: 20 },
+    { station: { id: 'new-near' }, distanceM: 1 },
+  ];
+  const ids = (values) => values.map(({ station }) => station.id);
+  assert.deepEqual(ids(selectRadioSingletonCandidates(candidates, 2, ['old-a', 'old-b'])), ['old-a', 'old-b']);
+  assert.deepEqual(ids(selectRadioSingletonCandidates(candidates.slice(1), 2, ['old-a', 'old-b'])), ['old-b', 'new-near']);
+  assert.deepEqual(ids(selectRadioSingletonCandidates(candidates, 2)), ['new-near', 'old-b'], 'zoom reset restores distance ranking');
 });
 
 test('directory tuner maps every absolute slot to an available station', () => {

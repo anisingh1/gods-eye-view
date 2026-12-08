@@ -26,6 +26,24 @@ import { MAX_SINCE_DAYS } from '../layers/streetLevel/policy.js';
 import { SINCE_STOPS } from '../ui/streetLevelPresentation.js';
 import { FIRMS_CONFIDENCE_MODES, MIN_FRP_MW_MAX } from './firmsIntensity.js';
 
+test('retired radio filters restore to Music or All without retaining removed categories', () => {
+  for (const [filter, expected] of [
+    ['other', 'music'],
+    ['weather', 'all'],
+    ['public-safety', 'all'],
+    ['aviation-marine', 'all'],
+    ['traffic-transit', 'all'],
+  ]) {
+    const normalized = normalizeLayerState({
+      enabledLayerIds: ['radio'],
+      options: { radio: { filter } },
+    });
+    assert.equal(normalized.options.radio.filter, expected);
+    const restored = parseStoredLayerState(serializeStoredLayerState(normalized));
+    assert.equal(restored.options.radio.filter, expected);
+  }
+});
+
 function deferred() {
   let resolve;
   let reject;

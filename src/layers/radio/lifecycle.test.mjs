@@ -57,10 +57,12 @@ test('the stations draw sets are made once, cluster on camera moves, and go with
       'points:clusters',
       'points:selected',
       'icons:selected-bracket',
+      'lines:country-border-shadows',
+      'lines:country-borders',
     ]);
     assert.equal(changed.size, 1, 'clusters again as the camera moves');
     rendering.installDataSource(viewer);
-    assert.equal(ids().length, 4, 'made once');
+    assert.equal(ids().length, 6, 'made once');
 
     rendering.setStationsShown(false);
     assert.equal(draw.find('radio:').show, false);

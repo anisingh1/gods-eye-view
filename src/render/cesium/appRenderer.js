@@ -127,6 +127,12 @@ export function createCesiumRendererPlugin({
           ...(cameraController ? { cameraController } : {}),
           ...(clock ? { now, date: () => clock.date() } : {}),
         });
+        ports.quality.set({
+          pixelRatio: Math.min(
+            2,
+            Math.max(1, globalThis.devicePixelRatio || 1),
+          ),
+        });
         input = createCesiumInput(viewer, {
           query: ports.query,
           report: ports.report,

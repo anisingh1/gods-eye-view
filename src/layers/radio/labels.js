@@ -88,18 +88,22 @@ export function createLabels({ state: layerState, services, parts, source }) {
       protected: true,
       paintLane: 'selected',
       collisionGroup: 'ambient-label',
+      yieldToCollisionGroup: 'map-labels',
       priority: Number.MAX_SAFE_INTEGER,
       title: radioGlobeLabel(station),
       accent: parts.model.radioCategoryColor(
         parts.model.radioStationCategoryId(station),
       ),
-      interactive: false,
+      interactive: true,
+      metadata: { stationIds: [station.id] },
+      accessibilityLabel: station.name,
+      activate: () => parts.interaction.selectRadioStations([station.id]),
       anchorRadiusPx: 20,
       minAnchorGapPx: 8,
       verticalOnly: true,
       placement: 'above',
       gapPx: 8,
-      edgeFade: 'keyhole',
+      edgeFade: 'none',
       horizonCull: true,
       terrainOcclusion: false,
       maxDistance: RADIO_GLOBE_INTERACTION_MAX_DISTANCE_M,
@@ -114,6 +118,7 @@ export function createLabels({ state: layerState, services, parts, source }) {
     text,
     accent,
     stationCount,
+    stationIds = [],
   }) {
     if (!id || !position || !text) return null;
     return {
@@ -122,10 +127,14 @@ export function createLabels({ state: layerState, services, parts, source }) {
       variant: 'label',
       paintLane: 'ambient-label',
       collisionGroup: 'ambient-label',
+      yieldToCollisionGroup: 'map-labels',
       priority: Math.max(1, Number(stationCount) || 1),
       title: text,
-      accent: accent || RADIO_CATEGORY_COLORS.other,
-      interactive: false,
+      accent: accent || RADIO_CATEGORY_COLORS.music,
+      interactive: true,
+      metadata: { stationIds },
+      accessibilityLabel: text,
+      activate: () => parts.interaction.selectRadioStations(stationIds),
       anchorRadiusPx: Math.min(
         8,
         4 + Math.log2(Math.max(1, Number(stationCount) || 1)) * 0.5,
@@ -154,7 +163,7 @@ export function createLabels({ state: layerState, services, parts, source }) {
     };
   }
 
-  /** Build one ambient station label while Cesium retains its point and picking. */
+  /** Build one ambient station label sharing its dot's selection behavior. */
 
   function createRadioSingletonOverlayEntry({
     station,
@@ -168,12 +177,16 @@ export function createLabels({ state: layerState, services, parts, source }) {
       variant: 'label',
       paintLane: 'ambient-label',
       collisionGroup: 'ambient-label',
+      yieldToCollisionGroup: 'map-labels',
       priority: Math.max(1, Number(priority) || 1),
       title: radioGlobeLabel(station),
       accent: parts.model.radioCategoryColor(
         parts.model.radioStationCategoryId(station),
       ),
-      interactive: false,
+      interactive: true,
+      metadata: { stationIds: [station.id] },
+      accessibilityLabel: station.name,
+      activate: () => parts.interaction.selectRadioStations([station.id]),
       anchorRadiusPx: 4,
       minAnchorGapPx: 4,
       verticalOnly: true,
@@ -182,7 +195,7 @@ export function createLabels({ state: layerState, services, parts, source }) {
       // Camera/filter changes replace this bounded cohort. Prevent the prior
       // cohort from fading over the current visible points.
       stateless: true,
-      edgeFade: 'keyhole',
+      edgeFade: 'none',
       horizonCull: true,
       terrainOcclusion: false,
       maxDistance: RADIO_GLOBE_INTERACTION_MAX_DISTANCE_M,
@@ -197,10 +210,10 @@ export function createLabels({ state: layerState, services, parts, source }) {
 
   /** Build the code-native four-corner bracket used by the selected station. */
 
-  function radioSelectionBracketSvg(color = RADIO_CATEGORY_COLORS.other) {
+  function radioSelectionBracketSvg(color = RADIO_CATEGORY_COLORS.music) {
     const stroke = /^#[0-9a-f]{6}$/i.test(String(color))
       ? String(color)
-      : RADIO_CATEGORY_COLORS.other;
+      : RADIO_CATEGORY_COLORS.music;
     return `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><path d="M2 13V2H13 M27 2H38V13 M38 27V38H27 M13 38H2V27" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="square"/></svg>`;
   }
   return {

@@ -122,6 +122,13 @@ test('vote counts are normalized for selection without exposing ratings in the p
     assert.equal(normalizeRadioBrowserStation(station({ votes })).votes, 0);
 });
 
+test('operational broadcasts are excluded even when mixed with news or music tags', () => {
+  for (const tag of ['Weather Radio', 'public_safety', 'police scanner', 'AVIATION', 'marine', 'traffic-transit']) {
+    assert.equal(normalizeRadioBrowserStation(station({ tags: `news,jazz,${tag}` })), null, tag);
+  }
+  assert.ok(normalizeRadioBrowserStation(station({ tags: 'community' })));
+});
+
 test('catalog endpoint stations are reconstructed from the public field allowlist', () => {
   const stationRecord = {
     ...normalizeRadioBrowserStation(station()),
@@ -157,14 +164,14 @@ test('proxy coalesces refreshes, omits favicons, and counts known stations only'
   assert.equal(body.stations.length, 3);
   assert.equal(body.acceptedGeneration, null);
   assert.equal('favicon' in body.stations[0], false);
-  assert.equal(fetchCount, 10, 'one discovery plus nine shared catalog queries');
+  assert.equal(fetchCount, 4, 'one discovery plus three shared catalog queries');
 
   const unknown = await invoke(middleware, '/click/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'POST');
   assert.equal(unknown.status, 404);
   const known = await invoke(middleware, `/click/${UUID}`, 'POST');
   assert.equal(known.status, 204);
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(fetchCount, 11);
+  assert.equal(fetchCount, 5);
 });
 
 test('method and route validation happen before any upstream refresh', async () => {
@@ -374,7 +381,7 @@ test('accepted music-only specialist responses cannot replace a healthy warm cat
   });
   const healthy = JSON.parse((await invoke(middleware, '/stations')).body);
   assert.equal(healthy.degraded, false);
-  assert.equal(healthy.coverage.successfulQueries, 9);
+  assert.equal(healthy.coverage.successfulQueries, 3);
 
   clock += 46 * 60 * 1000;
   mismatched = true;
@@ -409,12 +416,6 @@ test('specialist health credit follows normalized embedded-tag category semantic
   const embeddedTags = {
     news: 'Local_NEWS_Update',
     talk: 'Community-TALK-Show',
-    weather: 'Severe WEATHER Alerts',
-    emergency: 'Emergency_Dispatch',
-    scanner: 'Police-Scanner-Radio',
-    aviation: 'Civil AVIATION Radio',
-    marine: 'Coastal-Marine-Radio',
-    traffic: 'Daily_TRAFFIC_Reports',
   };
   const middleware = createProxy({
     fetchImpl: async (url) => {
@@ -426,7 +427,7 @@ test('specialist health credit follows normalized embedded-tag category semantic
   const result = await invoke(middleware, '/stations');
   const body = JSON.parse(result.body);
   assert.equal(result.status, 200);
-  assert.equal(body.coverage.successfulQueries, 9);
+  assert.equal(body.coverage.successfulQueries, 3);
   assert.equal(body.coverage.stationCount, 402);
   assert.equal(body.degraded, false);
 });
@@ -502,7 +503,7 @@ test('vote-ranked pagination fills 3000 unique usable stations beyond rejected r
       name: `Station ${index}`,
       geo_lat: -70 + (index % 140),
       geo_long: -175 + (index % 350),
-      tags: 'news,talk,weather,emergency,scanner,aviation,marine,traffic',
+      tags: 'news,talk',
       votes: 5000 - index,
       clickcount: index,
       lastcheckok: index < 1000 ? 0 : 1,
@@ -800,7 +801,7 @@ test('low-click country stations survive a full global catalog, with bounded cac
   assert.ok(body.stations.some((row) => row.countryCode === 'US'));
   assert.equal(
     calls.filter((url) => url.pathname.includes('/stations/')).length,
-    13,
+    7,
   );
   assert.ok(peak <= 3);
   const count = calls.length;
@@ -944,7 +945,7 @@ for (const priorityCountries of ['', 'IN']) {
     const responses = await Promise.all([invoke(middleware, '/stations'), invoke(middleware, '/stations')]);
     assert.ok(responses.every((response) => response.status === 503));
     const initial = calls;
-    assert.equal(initial, 1 + (priorityCountries ? 10 : 9) * 3, 'one discovery and at most three mirrors per query');
+    assert.equal(initial, 1 + (priorityCountries ? 4 : 3) * 3, 'one discovery and at most three mirrors per query');
     offline = false;
     clock += 59_999;
     assert.equal((await invoke(middleware, '/stations')).status, 503);

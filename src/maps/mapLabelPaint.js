@@ -13,6 +13,9 @@ const AREA_KINDS = new Set([
   'aboriginal_lands',
   'island',
 ]);
+const RADIO_CITY_HEIGHTS = [
+  16_000_000, 12_000_000, 8_000_000, 5_500_000, 3_500_000, 2_000_000,
+];
 
 /** Map zoom uses CSS pixels, not Cesium's coarser terrain-imagery LOD. */
 export function mapLabelViewport(camera, canvas, maxZoom = 22, query = null) {
@@ -132,7 +135,7 @@ export function mapLabelStyle({ kind, displayClass }) {
 /** Screen-space map text stays the same readable size while the globe zooms. */
 export function createMapLabelPainter(
   query,
-  { surface = () => false, ground = null } = {},
+  { surface = () => false, ground = null, reducedDetail = () => false } = {},
 ) {
   const spatial = new SpatialHash();
   let labels = [];
@@ -172,6 +175,7 @@ export function createMapLabelPainter(
       height,
       occluder,
       overlapsHardUi,
+      reserveLabelRect,
       cameraHeight,
       timestamp = performance.now(),
     }) {
@@ -194,12 +198,24 @@ export function createMapLabelPainter(
       const roadNames = new Set();
       let roadsVisible = 0;
       const missing = [];
+      const reduced = reducedDetail();
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
       for (let i = 0; i < labels.length && visible < limit; i++) {
         const label = labels[i];
+        if (
+          reduced &&
+          !(
+            (label.kind === 'country' && label.sourceClass !== 'continent') ||
+            (label.kind === 'city' &&
+              Number.isInteger(label.displayClass) &&
+              label.displayClass >= 0 &&
+              cameraHeight < RADIO_CITY_HEIGHTS[label.displayClass])
+          )
+        )
+          continue;
         const isRoad = label.kind === 'road' || label.kind === 'shield';
         if (isRoad && (roadsVisible >= roadLimit || roadNames.has(label.title)))
           continue;
@@ -285,6 +301,7 @@ export function createMapLabelPainter(
         )
           continue;
         spatial.add(spacing);
+        if (reduced) reserveLabelRect?.('map-labels', rect);
         if (label.kind === 'shield') {
           ctx.fillStyle = '#f6d655';
           ctx.fillRect(x - w / 2 + 1, y - h / 2 + 1, w - 2, h - 2);

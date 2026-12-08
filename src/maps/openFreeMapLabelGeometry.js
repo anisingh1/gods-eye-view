@@ -164,6 +164,7 @@ export function decodeOpenFreeMapLabels(bytes, z, x, y, parsedTile = null) {
         title,
         native,
         kind,
+        sourceClass: p.class,
         displayClass: Number.isFinite(p.rank) ? p.rank : null,
         priority: rank,
         providerPriority: Number.isFinite(p.rank) ? p.rank : 0,

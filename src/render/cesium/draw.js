@@ -204,7 +204,7 @@ void main()
  * fragments are tested along the segment drawn.
  */
 let overlayLineShaders;
-function overlayLineAppearance(material) {
+function overlayLineAppearance(material, pixelOffset) {
   if (!overlayLineShaders) {
     const plain = new Cesium.PolylineMaterialAppearance();
     const vs = plain.vertexShaderSource;
@@ -227,13 +227,14 @@ function overlayLineAppearance(material) {
         bool clipped, culled;
         clipLineSegmentToNearPlane(fromEC.xyz, toEC.xyz, clippedWC, clipped, culled, clippedEC);
         v_overlayRte = mat3(czm_inverseView) * clippedEC.xyz;
-    }`,
+    }
+    positionWC.xy += gev_overlayPixelOffset * czm_pixelRatio;`,
     );
     if (vsBody === vs.slice(vsAt))
       throw new Error('Cesium polyline shader no longer places its corners');
     const fsAt = lastMain(fs);
     overlayLineShaders = {
-      vertexShaderSource: `${vs.slice(0, vsAt)}out vec3 v_overlayRte;\n${vsBody}`,
+      vertexShaderSource: `${vs.slice(0, vsAt)}out vec3 v_overlayRte;\nconst vec2 gev_overlayPixelOffset = vec2(0.0);\n${vsBody}`,
       fragmentShaderSource: `${fs.slice(0, fsAt)}in vec3 v_overlayRte;\n${OVERLAY_HORIZON}\n${fs
         .slice(fsAt)
         .replace(
@@ -242,9 +243,17 @@ function overlayLineAppearance(material) {
         )}`,
     };
   }
+  const x = pixelOffset?.x ?? 0;
+  const y = pixelOffset?.y ?? 0;
+  if (!Number.isFinite(x) || !Number.isFinite(y))
+    throw new Error('Overlay line pixel offsets must be finite');
   return new Cesium.PolylineMaterialAppearance({
     material,
     ...overlayLineShaders,
+    vertexShaderSource: overlayLineShaders.vertexShaderSource.replace(
+      'const vec2 gev_overlayPixelOffset = vec2(0.0);',
+      `const vec2 gev_overlayPixelOffset = vec2(${x.toFixed(4)}, ${(-y).toFixed(4)});`,
+    ),
   });
 }
 
@@ -3268,7 +3277,7 @@ export function createCesiumDraw({
     // its looks (`overlayLineAppearance`).
     const look = (m) =>
       item.overlaid
-        ? overlayLineAppearance(m)
+        ? overlayLineAppearance(m, item.pixelOffset)
         : new Cesium.PolylineMaterialAppearance({ material: m });
     const primitive = new Cesium.Primitive({
       geometryInstances: new Cesium.GeometryInstance({
@@ -4097,6 +4106,8 @@ export function createCesiumDraw({
       item.mode,
       item.widthPx,
       item.clampTo,
+      item.pixelOffset?.x ?? 0,
+      item.pixelOffset?.y ?? 0,
       colourless ? colourlessStyle(item.style) : item.style,
       // The same depth-fail style in any key order.
       item.depthFail
@@ -4134,6 +4145,8 @@ export function createCesiumDraw({
     a.mode === b.mode &&
     Object.is(a.widthPx, b.widthPx) &&
     a.clampTo === b.clampTo &&
+    (a.pixelOffset?.x ?? 0) === (b.pixelOffset?.x ?? 0) &&
+    (a.pixelOffset?.y ?? 0) === (b.pixelOffset?.y ?? 0) &&
     a.style === b.style &&
     a.depthFail === b.depthFail &&
     (a.segmentColors != null) === (b.segmentColors != null) &&

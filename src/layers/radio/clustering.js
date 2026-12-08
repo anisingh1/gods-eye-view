@@ -21,12 +21,16 @@ export function createClustering({
     return RADIO_SINGLETON_NEAR_LIMIT;
   }
 
-  /** Rank visible singleton stations by camera distance and stable station id. */
+  /** Retain eligible pan incumbents, filling free slots by camera distance. */
 
   function selectRadioSingletonCandidates(
     candidates,
     limit = RADIO_SINGLETON_NEAR_LIMIT,
+    previousIds = [],
   ) {
+    const incumbents = new Map(previousIds.map((id, index) => [id, index]));
+    const incumbentRank = (candidate) =>
+      incumbents.get(candidate?.station?.id || candidate?.id) ?? Infinity;
     const distance = (candidate) => {
       const value = Number(candidate?.distanceM);
       return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY;
@@ -34,6 +38,7 @@ export function createClustering({
     return [...(candidates || [])]
       .sort(
         (a, b) =>
+          incumbentRank(a) - incumbentRank(b) ||
           distance(a) - distance(b) ||
           String(a?.station?.id || a?.id || '').localeCompare(
             String(b?.station?.id || b?.id || ''),

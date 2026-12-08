@@ -222,6 +222,8 @@ let _layoutRevision = 0;
 
 const _uiOcclusionRects = [];
 const _uiOcclusionRectPool = [];
+const _customLabelRects = [];
+let _customLabelRectCount = 0;
 /** Shared, allocation-free frame contract passed to custom paint lanes. */
 const _customPaintFrame = {
   canvas: null,
@@ -241,6 +243,8 @@ const _customPaintFrame = {
   // Anchored custom glyphs yield to the same below-host chrome as entries.
   overlapsHardUi: (rect) =>
     overlayRectIntersectsAnyHard(rect, _uiOcclusionRects),
+  // CSS-pixel text bounds reserved for entries painted after this custom lane.
+  reserveLabelRect: reserveCustomLabelRect,
   uiRects: _uiOcclusionRects,
   uiRectCount: 0,
   layoutRevision: 0,
@@ -1178,6 +1182,30 @@ function overlayRectsOverlap(a, b) {
   );
 }
 
+function reserveCustomLabelRect(group, rect) {
+  if (
+    typeof group !== 'string' ||
+    !group ||
+    !rect ||
+    !Number.isFinite(rect.x) ||
+    !Number.isFinite(rect.y) ||
+    !Number.isFinite(rect.w) ||
+    !Number.isFinite(rect.h) ||
+    rect.w <= 0 ||
+    rect.h <= 0
+  )
+    throw new TypeError(
+      'Custom label reservations require a group and finite rectangle',
+    );
+  const reserved = (_customLabelRects[_customLabelRectCount] ??= {});
+  reserved.group = group;
+  reserved.x = rect.x;
+  reserved.y = rect.y;
+  reserved.w = rect.w;
+  reserved.h = rect.h;
+  _customLabelRectCount++;
+}
+
 /**
  * Like `overlayRectIntersectsAny`, but only against exclusions that composite
  * BELOW the host — the ones a placement may never overlap at any cost.
@@ -2075,7 +2103,14 @@ function snapshotAndProject(entry, source, viewProjection, keyhole) {
     record.placementInput.gap = entry.gapPx;
     record.placementInput.leaderOffset = entry.leaderOffsetPx;
   }
-  record.placementInput.preferred = entry.placement;
+  record.baseLabelGap = record.placementInput.gap;
+  if (entry.yieldToCollisionGroup === 'map-labels') {
+    record.placementInput.gap += record.customLabelExtraGap || 0;
+    record.placementInput.preferred =
+      record.customLabelCorner || entry.placement;
+  } else {
+    record.placementInput.preferred = entry.placement;
+  }
   record.placementInput.verticalOnly = entry.verticalOnly;
   record.placementInput.viewportMargin = entry.viewportMargin;
   placementVariants(record.placementInput, record.placements);
@@ -2572,6 +2607,8 @@ function entryKeyholeAlpha(entry, placement, keyhole) {
 
 function paintEntryItem(item, keyhole) {
   if (item.collisionHidden) return;
+  if (!placeAroundCustomLabels(item)) return;
+  trimCustomLabelLeader(item);
   const { record, placement } = item;
   const entry = record.entry;
   const keyholeAlpha = entryKeyholeAlpha(entry, placement, keyhole);
@@ -2614,11 +2651,114 @@ function paintEntryItem(item, keyhole) {
     _ctx.restore();
   }
   publishPaintRect(item);
+  if (entry.yieldToCollisionGroup === 'map-labels') {
+    record.customLabelCorner = placement.corner;
+    const gap =
+      placement.corner === 'above'
+        ? record.screen.y - (placement.rect.y + placement.rect.h)
+        : placement.rect.y - record.screen.y;
+    record.customLabelExtraGap = Math.max(0, gap - record.baseLabelGap);
+  }
   if (_paintedBySource[entry.source] === undefined) {
     _paintedBySource[entry.source] = 0;
     _paintedSourceKeys.push(entry.source);
   }
   _paintedBySource[entry.source]++;
+}
+
+function intersectsCustomLabels(item, placement) {
+  const group = item.record.entry.yieldToCollisionGroup;
+  for (let i = 0; i < _customLabelRectCount; i++) {
+    const rect = _customLabelRects[i];
+    if (rect.group === group && overlayRectsOverlap(placement.rect, rect))
+      return true;
+  }
+  return false;
+}
+
+function trimCustomLabelLeader(item) {
+  const group = item.record.entry.yieldToCollisionGroup;
+  if (!group || !_customLabelRectCount) return;
+  const placement = item.placement;
+  const vertical = placement.corner === 'above' || placement.corner === 'below';
+  const anchor = vertical ? placement.leadFromY : placement.leadFromX;
+  const across = vertical ? placement.leadFromX : placement.leadFromY;
+  const end = vertical ? placement.leadToY : placement.leadToX;
+  let start = anchor + placement.leaderOffset;
+  for (let i = 0; i < _customLabelRectCount; i++) {
+    const rect = _customLabelRects[i];
+    if (rect.group !== group) continue;
+    const crossStart = vertical ? rect.x : rect.y;
+    const crossEnd = crossStart + (vertical ? rect.w : rect.h);
+    if (across < crossStart || across > crossEnd) continue;
+    const from = vertical ? rect.y : rect.x;
+    const to = from + (vertical ? rect.h : rect.w);
+    if (from >= Math.max(start, end) || to <= Math.min(start, end)) continue;
+    start = end < start ? Math.max(end, from - 2) : Math.min(end, to + 2);
+  }
+  placement.leaderOffset = start - anchor;
+}
+
+function customLabelPlacementClear(item, placement) {
+  if (
+    intersectsCustomLabels(item, placement) ||
+    overlayRectIntersectsAny(placement.rect, _uiOcclusionRects)
+  )
+    return false;
+  const group = item.record.entry.collisionGroup;
+  for (let i = 0; i < _paintCount; i++) {
+    const other = _paintQueue[i];
+    if (
+      other !== item &&
+      !other.collisionHidden &&
+      other.record.entry.collisionGroup === group &&
+      overlayRectsOverlap(placement.rect, other.placement.rect)
+    )
+      return false;
+  }
+  return true;
+}
+
+/** Fixed map text keeps its anchor; labels try nearby alternatives before yielding. */
+function placeAroundCustomLabels(item) {
+  const record = item.record;
+  if (
+    record.entry.yieldToCollisionGroup === 'map-labels' &&
+    record.customLabelCorner
+  ) {
+    const retained = record.placements.find(
+      (placement) => placement.corner === record.customLabelCorner,
+    );
+    if (retained && customLabelPlacementClear(item, retained)) {
+      item.placement = retained;
+      return true;
+    }
+  }
+  if (
+    !record.entry.yieldToCollisionGroup ||
+    !intersectsCustomLabels(item, item.placement)
+  )
+    return true;
+  for (const placement of record.placements) {
+    if (customLabelPlacementClear(item, placement)) {
+      item.placement = placement;
+      return true;
+    }
+  }
+  record.customPlacements ??= [];
+  record.customPlacementInput ??= {};
+  Object.assign(record.customPlacementInput, record.placementInput);
+  for (let extra = 12; extra <= 120; extra += 12) {
+    record.customPlacementInput.gap = record.baseLabelGap + extra;
+    placementVariants(record.customPlacementInput, record.customPlacements);
+    for (const placement of record.customPlacements) {
+      if (!customLabelPlacementClear(item, placement)) continue;
+      item.placement = placement;
+      return true;
+    }
+  }
+  item.collisionHidden = true;
+  return false;
 }
 
 function compareYieldingPaintItems(a, b) {
@@ -2716,6 +2856,7 @@ function paintFrame(keyhole) {
     clearCanvas(false, true);
   _paintRectCount = 0;
   _hitRectCount = 0;
+  _customLabelRectCount = 0;
   declutterYieldingEntries();
   sortPooledRange(_paintQueue, _paintCount, comparePaintItems);
   // The shared canvas is not clipped either. Cards already avoid solid chrome
@@ -2922,6 +3063,8 @@ export function destroyWorldOverlay() {
   }
   _customPaintLanes.clear();
   _customPaintLaneList.length = 0;
+  _customLabelRects.length = 0;
+  _customLabelRectCount = 0;
   _domains.clear();
   _domainList.length = 0;
   _records.clear();

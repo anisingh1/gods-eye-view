@@ -119,6 +119,62 @@ test('Road is off by default and toggles on Google and Esri independently of pla
   assert.equal(requests, count);
 });
 
+test('reduced label detail repaints without new acquisition or changing Road visibility', async (t) => {
+  const renderer = createStubRenderer();
+  const viewer = {};
+  const unbind = bindRenderer(viewer, renderer);
+  let requests = 0;
+  let paints = 0;
+  const owner = makeMapLabels({
+    viewer,
+    maps: {
+      getState: () => ({ activeId: 'esri-imagery' }),
+      subscribe: () => () => {},
+    },
+    store: { publishMapLayer() {} },
+    registerPaintLane: () => ({
+      setActive() {},
+      requestPaint() {
+        paints++;
+      },
+      unregister() {},
+    }),
+    fetchImpl: async (url) => {
+      requests++;
+      return url === metadataUrl
+        ? Response.json(metadata)
+        : new Response(mapTile);
+    },
+  });
+  t.after(() => {
+    owner.destroy();
+    unbind();
+    renderer.destroy();
+  });
+  owner.setRoadsEnabled(true);
+  await t.waitFor(() => assert.ok(owner.getRoadStats().count > 0), {
+    timeout: 2000,
+  });
+  const count = requests;
+  const roads = owner.getRoadStats().count;
+  const before = paints;
+  owner.setReducedDetail(true);
+  assert.equal(paints, before + 1);
+  owner.setReducedDetail(true);
+  assert.equal(
+    paints,
+    before + 1,
+    'unrelated Radio state changes do not repaint',
+  );
+  owner.setReducedDetail(false);
+  assert.equal(paints, before + 2);
+  assert.equal(requests, count);
+  assert.equal(owner.getRoadStats().count, roads);
+  owner.destroy();
+  owner.setReducedDetail(true);
+  assert.equal(paints, before + 2, 'a disposed label owner cannot repaint');
+});
+
 test('basemap switches preserve road geometry and labels and hide duplicate street overlays', async (t) => {
   const renderer = createStubRenderer();
   const viewer = {};
@@ -1009,6 +1065,133 @@ test('road classes progressively reveal geometry, names and shields at their dis
       `road names at zoom ${zoom}`,
     );
   }
+});
+
+test('reduced map labels reveal cities progressively by importance, with full restoration', () => {
+  const point = (name, kind, rank) => ({
+    type: 'Point',
+    geometry: [[[2048, 2048]]],
+    properties: {
+      name,
+      class: kind,
+      ...(rank == null ? {} : { rank }),
+    },
+  });
+  const bytes = encodeVectorTile({
+    place: [
+      point('India', 'country', 1),
+      point('Asia', 'continent', 1),
+      point('A state', 'state', 1),
+      point('Delhi', 'city', 1),
+      point('Capital', 'city', 0),
+      point('Large city', 'city', 2),
+      point('Mumbai', 'city', 3),
+      point('Regional city', 'city', 4),
+      point('Additional city', 'city', 5),
+      point('Less important city', 'city', 6),
+      point('Unranked city', 'city'),
+      point('A town', 'town', 1),
+      point('A village', 'village', 1),
+      point('A hamlet', 'hamlet', 1),
+      point('A neighbourhood', 'neighbourhood', 1),
+    ],
+    poi: [point('A museum', 'museum', 1)],
+    water_name: [point('A lake', 'lake', 1)],
+    aerodrome_label: [point('An airport', 'international', 1)],
+    transportation_name: [
+      {
+        type: 'LineString',
+        geometry: [
+          [
+            [1000, 2048],
+            [3000, 2048],
+          ],
+        ],
+        properties: { class: 'motorway', name: 'Main road', ref: 'X1' },
+      },
+    ],
+  });
+  const labels = decodeOpenFreeMapLabels(bytes, 14, 8192, 8192).labels;
+  let reduced = true;
+  const painted = [];
+  const reservations = [];
+  const painter = createMapLabelPainter(
+    {
+      projectMany(source, out) {
+        for (let i = 0; i < source.length / 3; i++) {
+          out[i * 2] = 100 + (i % 5) * 220;
+          out[i * 2 + 1] = 100 + Math.floor(i / 5) * 100;
+        }
+      },
+    },
+    { reducedDetail: () => reduced },
+  );
+  painter.setLabels(labels);
+  const paint = (cameraHeight) => {
+    painted.length = 0;
+    reservations.length = 0;
+    painter.paint({
+      width: 1200,
+      height: 700,
+      cameraHeight,
+      reserveLabelRect(group, rect) {
+        reservations.push({ group, ...rect });
+      },
+      ctx: {
+        save() {},
+        restore() {},
+        strokeText() {},
+        fillRect() {},
+        measureText: (title) => ({ width: title.length * 7 }),
+        fillText: (title) => painted.push(title),
+      },
+    });
+    return [...painted].sort();
+  };
+  const stages = [
+    [16_000_000, ['India']],
+    [12_000_000, ['Capital', 'India']],
+    [8_000_000, ['Capital', 'Delhi', 'India']],
+    [5_500_000, ['Capital', 'Delhi', 'India', 'Large city']],
+    [3_500_000, ['Capital', 'Delhi', 'India', 'Large city', 'Mumbai']],
+    [
+      2_000_000,
+      ['Capital', 'Delhi', 'India', 'Large city', 'Mumbai', 'Regional city'],
+    ],
+  ];
+  for (const [height, expected] of stages) {
+    assert.deepEqual(paint(height), expected, `at ${height} m`);
+    const next = stages[stages.findIndex(([value]) => value === height) + 1];
+    if (next)
+      assert.deepEqual(paint(height - 1), next[1], `just below ${height} m`);
+  }
+  for (const height of [1_999_999, 500]) {
+    assert.deepEqual(paint(height), [
+      'Additional city',
+      'Capital',
+      'Delhi',
+      'India',
+      'Large city',
+      'Mumbai',
+      'Regional city',
+    ]);
+    assert.equal(reservations.length, painted.length);
+    assert.ok(
+      reservations.every(
+        ({ group, w, h }) => group === 'map-labels' && w > 0 && h > 0,
+      ),
+    );
+  }
+  reduced = false;
+  assert.deepEqual(paint(500), labels.map((label) => label.title).sort());
+  assert.equal(
+    reservations.length,
+    0,
+    'Radio-off map text does not reserve Radio label space',
+  );
+  reduced = true;
+  assert.deepEqual(paint(18_000_000), ['India']);
+  painter.destroy();
 });
 
 test('map text uses three heavier size tiers with restrained collision-free density', () => {

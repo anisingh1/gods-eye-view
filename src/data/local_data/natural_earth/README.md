@@ -7,6 +7,14 @@ countries, states and provinces (`src/data/adminBoundaries.js`); the News
 layer reads the countries and the disputed areas
 (`server/providers/news/areas.js`); and Data Library imagery draws its
 coverage outlines from the countries (`src/library/outlines.js`).
+Radio also uses the countries for its transparent national-border and coastline
+overlay, excluding the pack's UK constituent-country annotation features.
+For Kashmir, Radio replaces the India, Pakistan and China outlines using
+`radio_india.json`, curated from Natural Earth's India point-of-view country
+dataset at the same pinned revision, and omits the standalone Siachen outline.
+This override is exclusive to Radio. Regenerate with
+`node scripts/build-radio-borders.mjs`; the source URL, SHA-256, license and
+simplification parameters are recorded in the pack metadata.
 
 | File | Source dataset | Features |
 |------|----------------|----------|

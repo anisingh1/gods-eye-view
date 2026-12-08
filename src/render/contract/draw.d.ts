@@ -469,6 +469,8 @@ export interface LineItem {
    */
   mode: '3d' | 'geodesic' | 'draped';
   clampTo?: ClampTarget;
+  /** Overlay-draped lines only: CSS pixels, positive right and down. */
+  pixelOffset?: ScreenXY;
   style: LineStyle;
   /**
    * How the parts behind the surface draw, solid or dashed; omitted or

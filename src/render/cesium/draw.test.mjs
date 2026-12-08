@@ -5149,6 +5149,46 @@ test('an overlay line crossing the horizon keeps its near part and drops its far
     set.dispose();
   }));
 
+test('overlay line offsets move only the shadow down in screen pixels and update independently', () =>
+  withImageClasses(() => {
+    const scene = fakeScene();
+    const { draw } = drawOver(scene);
+    const set = draw.lines({ id: 'shadow', clampTo: 'overlay' });
+    const line = {
+      id: 'border',
+      positions: [
+        Cesium.Cartesian3.fromDegrees(0, 0),
+        Cesium.Cartesian3.fromDegrees(10, 0),
+      ],
+      widthPx: 1,
+      mode: 'draped',
+      style: { kind: 'solid', color: [1, 1, 1, 1] },
+    };
+    const shadow = { ...line, id: 'shadow', pixelOffset: { x: 0, y: 2 } };
+    const shaders = () => {
+      const found = [];
+      const walk = (primitive) => {
+        if (primitive instanceof Cesium.Primitive && primitive.appearance)
+          found.push(primitive.appearance.vertexShaderSource);
+        if (typeof primitive?.get === 'function')
+          for (let i = 0; i < primitive.length; i++) walk(primitive.get(i));
+      };
+      for (const primitive of scene.added) walk(primitive);
+      return found;
+    };
+    set.set([line, shadow]);
+    assert.ok(shaders().some((shader) => shader.includes('vec2(0.0000, 0.0000)')));
+    const shifted = shaders().find((shader) => shader.includes('vec2(0.0000, -2.0000)'));
+    assert.ok(shifted);
+    assert.match(shifted, /positionWC\.xy \+= gev_overlayPixelOffset \* czm_pixelRatio/);
+    assert.ok(shifted.indexOf('positionWC.xy +=') < shifted.indexOf('gl_Position ='));
+    set.upsert([{ ...shadow, pixelOffset: { x: 0, y: 4 } }]);
+    assert.ok(shaders().some((shader) => shader.includes('vec2(0.0000, -4.0000)')));
+    assert.ok(shaders().some((shader) => shader.includes('vec2(0.0000, 0.0000)')));
+    assert.equal(shaders().some((shader) => shader.includes('vec2(0.0000, -2.0000)')), false);
+    set.dispose();
+  }));
+
 test('an overlay is tested at the surface over it: a flat triangle sagging under the ellipsoid stays in view from just above', () => {
   // The middle of the chord between two points 0.4° apart sags about 39 m
   // under the ellipsoid; seen from 1 m over the surface point above it.

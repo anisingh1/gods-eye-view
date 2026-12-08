@@ -253,17 +253,7 @@ export function createRadioProxyMiddleware({
   }
 
   async function refreshCatalog() {
-    const queries = [
-      null,
-      'news',
-      'talk',
-      'weather',
-      'emergency',
-      'scanner',
-      'aviation',
-      'marine',
-      'traffic',
-    ].map((tag) => ({ tag }));
+    const queries = [null, 'news', 'talk'].map((tag) => ({ tag }));
     const baseQueryCount = queries.length;
     queries.push(...countries.map((country) => ({ country })));
     const outcomes = await mapRadioConcurrent(
@@ -374,8 +364,8 @@ export function createRadioProxyMiddleware({
       selected.push(station);
     };
     // Reserve country slots first; lower-vote regional stations cannot lose all
-    // representation to the global charts. Keep room for all eight specialist
-    // seeds (8 * 45) and global fill even at the eight-country limit (8 * 40).
+    // representation to the global charts. Keep room for news/talk seeds
+    // and global fill even at the eight-country limit.
     for (const rows of resultSets.slice(baseQueryCount)) {
       const ranked = [...rows].sort(compareStationRatings);
       let added = 0;
@@ -385,8 +375,8 @@ export function createRadioProxyMiddleware({
         if (++added >= COUNTRY_RESERVED_STATIONS) break;
       }
     }
-    // Seed specialist station-tag queries before rating fill so operational
-    // categories remain represented even when global vote charts skew musical.
+    // Seed news and talk before rating fill so global music charts do not
+    // crowd out spoken programming.
     for (const rows of resultSets.slice(1, baseQueryCount))
       [...rows].sort(compareStationRatings).slice(0, 45).forEach(take);
     resultSets.flat().sort(compareStationRatings).forEach(take);
