@@ -200,6 +200,8 @@ export function presentLayerToggle(layer) {
 /** The layers the Weather rail readout shows. */
 const WEATHER_PANEL_IDS = Object.freeze([
   'wind',
+  'temperature',
+  'pressure',
   'weather-radar',
   'weather-satellite',
   'weather-cyclones',

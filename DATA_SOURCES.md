@@ -392,10 +392,17 @@ Any display lift is a visual aid and does not change the forecast's 10 m level.
 NOAA GFS data is U.S. public domain; the credit above is a courtesy and does not
 imply endorsement.
 
+The independent **Temperature** and **Pressure** data layers request those
+companion fields through the same provider, each with its own GFS/ECMWF model
+selection. Temperature shows 2 m air temperature, not land-surface temperature;
+Pressure shows mean sea-level air pressure. Neither layer draws wind trails.
+Wind always shows speed shading, with only model-selection buttons.
+
 For both models, optional temperature is normalized from K to °C and pressure
 from Pa to hPa before delivery. A missing, malformed or timed-out companion field
 does not discard valid wind: the manifest marks that field unavailable, and the
-UI retains wind without inventing scalar values. The proxy caches by model and
+scalar layer reports unavailability without inventing values or affecting the
+independently enabled Wind layer. The proxy caches by model and
 requested field, with bounded current/previous grids and shared in-flight loads.
 Decoding and resampling run on a worker thread. The sampled U/V of the current
 forecast file is kept per model, so a color-field change or a refresh within

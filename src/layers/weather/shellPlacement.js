@@ -17,10 +17,12 @@ export function globeImageryHost(viewer) {
 
 /**
  * Metres above the ellipsoid. Lower shells draw first; precipitation draws
- * over clouds, wind and the air-quality model field.
+ * over clouds, wind, pressure, temperature and air quality.
  */
 export const WEATHER_SHELL_HEIGHTS = Object.freeze({
   'air-quality': 4_700,
+  temperature: 4_800,
+  pressure: 4_900,
   wind: 5_000,
   clouds: 5_500,
   'clouds-eumetsat': 5_500,

@@ -1,9 +1,8 @@
 import { createWindRendering } from './rendering.js';
-import { WIND_FIELDS } from './fields.js';
+import { sampleScalar, WIND_FIELDS } from './fields.js';
 import {
   formatWindReading,
   windReadingResult,
-  windUnitChips,
   windValueText,
 } from './presentation.js';
 import {
@@ -14,7 +13,7 @@ import {
 import { createWindInspectionMarker } from './inspectionMarker.js';
 import { canvasOf, findQuery } from '../../render/rendererOf.js';
 import { t, msg, translateKnown } from '../../i18n/index.js';
-import { unitLabel } from '../../ui/unitLabels.js';
+import { formatQuantity, unitLabel } from '../../ui/unitLabels.js';
 
 /** Format a forecast timestamp explicitly in UTC. */
 export function formatWindValidTime(value) {
@@ -65,14 +64,19 @@ export function windStats(manifest) {
   };
 }
 
-/** Construct one wind layer with an explicit source and owned animation. */
+/** Construct an independently owned surface forecast layer. */
 export function createWindLayer({
   feed,
   clock,
+  field = 'speed',
   createRendering = createWindRendering,
 } = {}) {
   if (typeof feed?.getSnapshot !== 'function')
     throw new TypeError('Wind requires a snapshot source');
+  if (!['speed', 'temperature', 'pressure'].includes(field))
+    throw new TypeError('Unknown forecast field');
+  const scalar = field !== 'speed';
+  const id = scalar ? field : 'wind';
   let viewer = null;
   let request = null;
   let enabled = false;
@@ -82,7 +86,7 @@ export function createWindLayer({
   let error = null;
   let loading = false;
   let model = 'gfs';
-  let overlay = 'none';
+  const overlay = field;
   let paused = false;
   let units = 'km/h';
   let reading = null;
@@ -126,9 +130,13 @@ export function createWindLayer({
   let _panel = null;
   const notify = () => _panel?.invalidate();
   const layer = {
-    id: 'wind',
-    name: 'Wind',
-    icon: '🌬',
+    id,
+    name: scalar
+      ? field === 'temperature'
+        ? 'Temperature'
+        : 'Pressure'
+      : 'Wind',
+    icon: scalar ? (field === 'temperature' ? '🌡' : '◴') : '🌬',
     source: 'GFS / ECMWF IFS · FORECAST',
     updateInterval: 3600_000,
     // The row and the Weather readout read the scene time; the panel reads
@@ -143,13 +151,16 @@ export function createWindLayer({
         // Without a host from the shell, the rendering drapes on the globe.
         getHost: () => imageryHost?.(),
         onStatusChange: notify,
+        flow: !scalar,
+        fieldKind: id,
       });
       rendering.attach();
       rendering.setOptions?.({ overlay, paused });
-      inspectionMarker = createWindInspectionMarker({
-        container: nextViewer.container,
-        viewer,
-      });
+      if (!scalar)
+        inspectionMarker = createWindInspectionMarker({
+          container: nextViewer.container,
+          viewer,
+        });
     },
     attachShellServices(services) {
       imageryHost =
@@ -224,18 +235,15 @@ export function createWindLayer({
       }
     },
     setParams(params = {}) {
-      const previousScalar = requestedScalar();
       const modelChanged =
         ['gfs', 'ifs'].includes(params.model) && params.model !== model;
-      const overlayChanged =
-        ['none', 'speed', 'temperature', 'pressure'].includes(params.overlay) &&
-        params.overlay !== overlay;
-      if (typeof params.paused === 'boolean') paused = params.paused;
+      if (!scalar && typeof params.paused === 'boolean') paused = params.paused;
       const unitsChanged =
-        Object.hasOwn(WIND_UNITS, params.units) && params.units !== units;
+        !scalar &&
+        Object.hasOwn(WIND_UNITS, params.units) &&
+        params.units !== units;
       if (unitsChanged) units = params.units;
       if (modelChanged) model = params.model;
-      if (overlayChanged) overlay = params.overlay;
       rendering?.setOptions?.({ overlay, paused });
       if (unitsChanged) reading = formatWindReading(reading, units);
       if (params.inspect === false) hideInspection();
@@ -244,40 +252,22 @@ export function createWindLayer({
         error = null;
         rendering?.stop();
         rendering?.clear();
-      }
-      const needsField =
-        modelChanged ||
-        (overlayChanged &&
-          (!manifest?.u ||
-            manifest.unavailable ||
-            (requestedScalar() !== 'none' &&
-              manifest?.scalar?.kind !== overlay)));
-      const changesRequest =
-        modelChanged ||
-        (overlayChanged && previousScalar !== requestedScalar());
-      // None and Speed use the identical U/V request. Keep an active refresh
-      // alive while changing its presentation, including the first load.
-      if (changesRequest || (overlayChanged && needsField && !request)) {
         request?.abort();
         request = null;
         const current = ++generation;
-        loading = enabled && needsField;
-        if (enabled && needsField)
+        loading = enabled;
+        if (enabled)
           queueMicrotask(() => {
             if (enabled && generation === current) void layer.update(viewer);
           });
-        else if (enabled && manifest && !manifest.unavailable)
-          rendering?.start();
       }
-      if (overlayChanged && !needsField && sampledPosition)
-        sample(sampledPosition);
-      if (params.inspect === true && enabled) {
+      if (!scalar && params.inspect === true && enabled) {
         sample();
       }
       notify();
     },
     getParams() {
-      return { model, overlay, paused, units };
+      return scalar ? { model } : { model, overlay, paused, units };
     },
     /**
      * The forecast surface wind at a point, from the field already loaded:
@@ -287,6 +277,19 @@ export function createWindLayer({
     getValueAt(lat, lon) {
       if (!enabled || !Number.isFinite(lat) || !Number.isFinite(lon))
         return null;
+      if (scalar) {
+        const value = sampleScalar(manifest, lon, lat, field);
+        if (value === null) return null;
+        const valid = Date.parse(manifest.cycle?.validIso);
+        return {
+          value: formatQuantity(value, WIND_FIELDS[field].units, {
+            minimumFractionDigits: 1,
+            maximumFractionDigits: 1,
+          }),
+          detail: forecastDetail(formatWindValidTime(manifest.cycle?.validIso)),
+          ...(Number.isFinite(valid) ? { at: valid } : {}),
+        };
+      }
       const sample = sampleWindReading(manifest, lon, lat);
       if (!sample) return null;
       const valid = Date.parse(manifest.cycle?.validIso);
@@ -299,13 +302,12 @@ export function createWindLayer({
     getRowControls() {
       // A source that follows the timeline shows the wind at its time.
       const historyStatus =
-        clock?.getState().mode === 'history' && !clock.follows?.('wind')
+        clock?.getState().mode === 'history' && !clock.follows?.(id)
           ? t('Forecast · does not follow history')
           : null;
       const valid = formatWindValidTime(manifest?.cycle?.validIso);
       const run = formatWindValidTime(manifest?.cycle?.runIso);
       const diagnostic = rendering?.getDiagnostics?.();
-      const motionPaused = paused || diagnostic?.reducedMotion;
       const preparing = streamlinesPreparing(enabled, diagnostic);
       const scalarMissing =
         !loading &&
@@ -339,10 +341,6 @@ export function createWindLayer({
           label: `${display}${index === spec.stops.length - 1 ? '+' : ''}`,
         };
       });
-      const speedLegendVisible =
-        !imageryError &&
-        (overlay === 'speed' ||
-          (overlay === 'none' && diagnostic?.renderMode === 'canvas-fallback'));
       const controls = {
         readout: true,
         summary: {
@@ -373,66 +371,20 @@ export function createWindLayer({
                 ? t('ECMWF IFS surface forecast')
                 : t('NOAA GFS surface forecast'),
           })),
-          {
-            id: 'motion',
-            label: diagnostic?.reducedMotion
-              ? t('Reduced motion')
-              : paused
-                ? t('Resume')
-                : t('Pause'),
-            active: motionPaused,
-            disabled: Boolean(diagnostic?.reducedMotion),
-            params: { paused: !paused },
-            title: t(
-              'Pause visual flow; forecast time does not advance with animation',
-            ),
-          },
-          ...['none', 'speed', 'pressure', 'temperature'].map((value) => ({
-            id: `overlay-${value}`,
-            label: {
-              none: t('None'),
-              speed: t('Speed'),
-              pressure: t('Pressure'),
-              temperature: t('Temperature'),
-            }[value],
-            active: overlay === value,
-            params: { overlay: value },
-            title: {
-              none: t('Wind trails with no field shading'),
-              speed: t('How hard the surface wind is blowing'),
-              pressure: t('Sea-level air pressure: broad highs and lows'),
-              temperature: t('Air temperature two meters above the surface'),
-            }[value],
-          })),
-          ...(speedLegendVisible ||
-          diagnostic?.renderMode === 'canvas-fallback' ||
-          Number.isFinite(reading?.speed)
-            ? windUnitChips(units)
-            : []),
-          {
-            id: 'read-wind',
-            label: t('Read wind at map center'),
-            params: { inspect: true },
-            disabled: loading || !manifest?.u || manifest?.unavailable,
-            title: t(
-              'Read the forecast at the center of the map without changing selection',
-            ),
-          },
         ],
-        legend:
-          scalarMissing ||
-          imageryError ||
-          (overlay === 'none' && !speedLegendVisible)
-            ? []
-            : legend,
+        legend: scalarMissing || imageryError ? [] : legend,
         info: `${t('{model} forecast · {field} ({unit})', {
           model: model === 'ifs' ? 'ECMWF IFS' : 'GFS',
           field: label,
           unit: unitLabel(legendUnit),
-        })}${historyStatus ? `\n${historyStatus}` : ''}\n${t('Valid: {time}', { time: valid || t('Unavailable') })}${loading ? ` · ${t('loading')}` : preparing ? ` · ${t('preparing')}` : ''}\n${t('Issued: {time}', { time: run || t('Unavailable') })}${manifest?.stale ? ` · ${t('STALE')}` : ''}${error ? `\n${presentWindProblem(error)}` : ''}${scalarMissing ? `\n${t('Selected field unavailable · wind remains visible')}` : ''}${imageryError && !scalarMissing ? `\n${t('{error} · wind remains visible', { error: imageryError })}` : ''}`,
-        infoTitle: t(
-          'Surface wind at 10 m. Approximately 1° global grid. Curves follow the 10 m wind field, lifted 12 km for visibility; display height is not weather altitude. View lighting is for readability. Animation shows flow through one fixed forecast; it does not advance time. Color fields drape the globe basemap or the active photorealistic 3D Tiles.',
-        ),
+        })}${historyStatus ? `\n${historyStatus}` : ''}\n${t('Valid: {time}', { time: valid || t('Unavailable') })}${loading ? ` · ${t('loading')}` : preparing ? ` · ${t('preparing')}` : ''}\n${t('Issued: {time}', { time: run || t('Unavailable') })}${manifest?.stale ? ` · ${t('STALE')}` : ''}${error ? `\n${presentWindProblem(error)}` : ''}${scalarMissing ? `\n${t('Selected field unavailable')}` : ''}${imageryError && !scalarMissing ? `\n${imageryError}` : ''}`,
+        infoTitle: scalar
+          ? field === 'temperature'
+            ? t('Air temperature two meters above the surface')
+            : t('Sea-level air pressure: broad highs and lows')
+          : t(
+              'Surface wind at 10 m. Approximately 1° global grid. Curves follow the 10 m wind field, lifted 12 km for visibility; display height is not weather altitude. View lighting is for readability. Animation shows flow through one fixed forecast; it does not advance time. Color fields drape the globe basemap or the active photorealistic 3D Tiles.',
+            ),
       };
       controls.summary.reading = reading;
       controls.summary.result = reading ? windReadingResult(reading) : null;
@@ -441,17 +393,8 @@ export function createWindLayer({
         label,
         chips: controls.chips.filter((chip) => chip.id.startsWith(prefix)),
       });
-      controls.summary.settings = [
-        setting('model', t('MODEL'), 'model-'),
-        setting('field', t('FIELD'), 'overlay-'),
-        ...(controls.chips.some(({ id }) => id.startsWith('units-'))
-          ? [{ id: 'units', label: t('UNITS'), chips: windUnitChips(units) }]
-          : []),
-        setting('motion', t('MOTION'), 'motion'),
-      ];
-      controls.summary.actions = controls.chips.filter(
-        ({ id }) => id === 'read-wind',
-      );
+      controls.summary.settings = [setting('model', t('MODEL'), 'model-')];
+      controls.summary.actions = [];
       return controls;
     },
 

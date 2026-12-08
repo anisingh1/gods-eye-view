@@ -59,7 +59,6 @@ const KINDS = Object.freeze({
     units: () => 'mm/h',
     stops: STOPS,
     blurb: (value) => t('{value} mm/h rain rate', { value }),
-    viewCoverage: () => t('View global precipitation'),
     infoTitle: () =>
       t(
         'NASA GPM IMERG global satellite precipitation estimates, including India and oceans. Half-hourly observations on a 0.1-degree grid, several hours delayed; not live radar or a forecast. Green to red: rain rate; blue to purple: liquid-equivalent snow rate. Polar retrieval gaps and transparent values below 0.1 mm/h do not prove no precipitation.',
@@ -185,7 +184,7 @@ export function createWeatherLayer({
   } catch (cause) {
     console.warn('[weather] source name unavailable:', cause);
   }
-  let opacity = 'strong';
+  const opacity = 'strong';
   const infrared = 100;
   let viewer = null,
     rendering = null,
@@ -483,7 +482,7 @@ export function createWeatherLayer({
         'gev:map-stack-changed',
         onMapStackChanged,
       );
-      rendering.setAlpha(opacity === 'light' ? 0.4 : kind().alpha);
+      rendering.setAlpha(kind().alpha);
       motion = matchMedia?.('(prefers-reduced-motion: reduce)');
       motion?.addEventListener?.('change', onVisibility);
       documentRef?.addEventListener?.('visibilitychange', onVisibility);
@@ -587,10 +586,6 @@ export function createWeatherLayer({
         product = params.product;
         layer.source = sourceName ?? `${defaultSource()} · OBSERVED`;
         if (enabled) void layer.update();
-      }
-      if (radar && ['light', 'strong'].includes(params.opacity)) {
-        opacity = params.opacity;
-        rendering?.setAlpha(opacity === 'light' ? 0.4 : kind().alpha);
       }
       if (
         params.focus === true &&
@@ -783,27 +778,6 @@ export function createWeatherLayer({
                       ),
               }))
             : []),
-          ...(radar ? ['light', 'strong'] : []).map((value) => ({
-            id: `opacity-${value}`,
-            label: value === 'light' ? t('Soft') : t('Vivid'),
-            active: opacity === value,
-            params: { opacity: value },
-            title: t('Image opacity; does not alter the observed values'),
-          })),
-          ...(!radar
-            ? []
-            : [
-                {
-                  id: 'coverage',
-                  label:
-                    display.coverage !== undefined ||
-                    display.extent !== undefined
-                      ? t('View coverage')
-                      : kind().viewCoverage(),
-                  disabled: !manifest || !runNavigation,
-                  params: { focus: true },
-                },
-              ]),
         ],
         legend,
         info: hostHidden
@@ -831,15 +805,7 @@ export function createWeatherLayer({
                 chips: controls.chips.filter(({ params }) => params.product),
               },
             ]
-          : radar
-            ? [
-                {
-                  id: 'opacity',
-                  label: t('OPACITY'),
-                  chips: controls.chips.filter(({ params }) => params.opacity),
-                },
-              ]
-            : []),
+          : []),
       ];
       controls.summary.actions = controls.chips.filter(
         ({ id }) => id === 'coverage',

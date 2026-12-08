@@ -411,7 +411,7 @@ test('the unavailable chip may abbreviate, but its accessible name keeps the ful
 
 test('the Weather readout receives enabled air-quality alongside weather layers', async () => {
   const { LayerPanel } = await import('./layerPanel.js');
-  const layers = ['wind', 'air-quality', 'other'].map((id) => ({
+  const layers = ['wind', 'temperature', 'pressure', 'air-quality', 'other'].map((id) => ({
     id,
     icon: '*',
     enabled: true,
@@ -432,6 +432,8 @@ test('the Weather readout receives enabled air-quality alongside weather layers'
     entries.map(({ id, summary }) => [id, summary.label]),
     [
       ['wind', 'wind'],
+      ['temperature', 'temperature'],
+      ['pressure', 'pressure'],
       ['air-quality', 'air-quality'],
     ],
   );

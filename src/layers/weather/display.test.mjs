@@ -179,10 +179,7 @@ function assertBuiltIn(layer, product) {
   if (product.startsWith('clouds'))
     assert.deepEqual(controls.chips.map(({ label }) => label), ['NOAA', 'EUMETSAT']);
   else
-    assert.equal(
-      controls.chips.find(({ id }) => id === 'coverage').label,
-      expected.chip,
-    );
+    assert.deepEqual(controls.chips, []);
   const stats = layer.getStats();
   assert.equal(stats.source, product === 'radar' ? 'NASA GPM IMERG' : product === 'clouds-eumetsat' ? 'EUMETSAT EUMETView' : 'NOAA nowCOAST');
   assert.equal(stats.sourceVerbatim, undefined);
@@ -263,7 +260,7 @@ test('valid display metadata describes the product in the row, legend and stats'
   assert.match(controls.info, /^PRECIPITATION · flashes\/km²\/min\n/);
   assert.match(controls.info, /\n52°S–52°N$/);
   assert.equal(controls.infoTitle, EXAMPLE.info);
-  assert.ok(controls.chips.some(({id}) => id === 'coverage'));
+  assert.deepEqual(controls.chips, []);
   const stats = layer.getStats();
   assert.equal(stats.source, 'Example network');
   assert.equal(stats.sourceVerbatim, true);

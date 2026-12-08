@@ -318,8 +318,8 @@ const OPTION_GROUPS = Object.freeze({
     enumOption(
       'overlay',
       'o',
-      'none',
-      ['none', 'speed', 'temperature', 'pressure'],
+      'speed',
+      ['speed'],
       { none: 'n', speed: 's', temperature: 't', pressure: 'p' },
       { absentValue: 'speed' },
     ),
@@ -329,6 +329,12 @@ const OPTION_GROUPS = Object.freeze({
       mph: 'i',
     }),
     booleanOption('paused', 'p', false),
+  ]),
+  temperature: Object.freeze([
+    enumOption('model', 'm', 'gfs', ['gfs', 'ifs'], { gfs: 'g', ifs: 'i' }),
+  ]),
+  pressure: Object.freeze([
+    enumOption('model', 'm', 'gfs', ['gfs', 'ifs'], { gfs: 'g', ifs: 'i' }),
   ]),
   'recent-imagery': Object.freeze([
     // Box edges in degrees × 100000; latitudes stop at the Web-Mercator limit.
@@ -521,6 +527,12 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
 
   Object.freeze({ id: 'news', token: '00', disposition: 'enabled-only' }),
   Object.freeze({
+    id: 'pressure',
+    token: '06',
+    disposition: 'enabled+options',
+    optionOwner: 'pressure',
+  }),
+  Object.freeze({
     id: 'radio',
     token: 'r',
     disposition: 'enabled+options',
@@ -550,6 +562,12 @@ export const LAYER_STATE_REGISTRY = Object.freeze([
     token: '0',
     disposition: 'enabled+options',
     optionOwner: 'street-level',
+  }),
+  Object.freeze({
+    id: 'temperature',
+    token: '05',
+    disposition: 'enabled+options',
+    optionOwner: 'temperature',
   }),
   Object.freeze({ id: 'terrain', token: '04', disposition: 'enabled-only' }),
 

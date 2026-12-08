@@ -884,35 +884,41 @@ their own responsive positioning and required attribution clearance.
 
 ## Weather, wind and cyclones
 
-Wind appears in the Weather group before Audio. The surface-weather prototype
+Wind, Temperature and Pressure appear as independent layers in the Weather group
+before Audio. The surface-weather prototype
 uses keyless NOAA GFS or ECMWF IFS forecasts on an approximately 1° display grid.
-It defaults to 10 m wind trails over the basemap. Speed shading is an explicit choice; older v2 links keep their original speed-shading meaning.
+Wind always shows 10 m wind trails with speed shading, including when restoring
+retired None, Temperature or Pressure field selections. Temperature and Pressure
+show only their scalar shading, without wind trails or animation. Each layer has
+its own enabled state and GFS/ECMWF model selection, retained in saved/share state.
 Left weather rows contain only the toggle and one status line with a source
 tooltip. Configuration lives
-in each WEATHER card's Settings section: model, No color field, Speed, Pressure,
-Temperature, wind units, Pause/Resume and **Inspect center** for wind; coverage,
-image treatment and opacity controls for observed products. Cyclone cards carry
+in each WEATHER card's Settings section: only GFS and ECMWF buttons for Wind,
+Temperature and Pressure, and NOAA/EUMETSAT source buttons for Satellite clouds.
+Wind has no field, units, pause or map-center reading buttons. Cyclone cards carry
 the advisory, position time, wind, pressure and geometry status, a Storms
 section whose entries select and fly to the advisory, and the official
 advisory link. Settings and Storms default closed; disclosure choices last for
 the page session.
 
-Inspect center adds an open Reading section to the wind card with captured
+Programmatic wind inspection adds an open Reading section to the wind card with captured
 coordinates, interpolated wind speed and meteorological direction, selected
 scalar, model, valid time and freshness. Clear reading removes the sample and
-map marker. Model/field changes or refresh also clear them. Unit chips reformat
-the captured sample without resampling or moving its marker. There is no separate
+map marker. Model changes and refresh retain the sampled position. Programmatic
+unit changes reformat the captured sample without resampling or moving its marker. There is no separate
 floating reading surface. The card shows forecast issue and valid times.
 Animation moves through a fixed forecast and leaves the forecast time unchanged.
 
 Temperature is air temperature at 2 m in °C; pressure is mean sea-level pressure
 in hPa. Temperature uses fixed −40..50°C colors; the colors do not change the 1°
-forecast or the numeric inspection values. Optional companion fields come from
-the same model run/forecast as the wind. A missing or invalid companion leaves
-usable wind visible and identifies the selected field as unavailable. The color
+forecast or the numeric inspection values. Each scalar comes from the same
+model run/forecast as its provider's U/V grid; the three layers' model selections
+are independent. A missing or invalid companion leaves
+the independent Wind layer untouched and identifies the scalar layer as unavailable. The color
 texture drapes the globe basemap; on
-photorealistic 3D Tiles the same 360×181 raster is a raised shell 5 km above the
-ellipsoid. With GPU rendering, the color field fades out below ~1,200 km camera
+photorealistic 3D Tiles the same 360×181 raster is a raised shell above the
+ellipsoid (Temperature at 4.8 km, Pressure at 4.9 km and Wind at 5 km).
+Only Wind's GPU color field fades out below ~1,200 km camera
 height and is hidden at or below 200 km. Globe imagery keeps the smooth
 per-frame fade. On 3D Tiles, the shell alpha is quantized to 0.1 steps and
 updated only on camera move end, installation or rehome.
@@ -1018,7 +1024,7 @@ filter, not a cloud mask. The renderer retains Full and intermediate transfers
 for lower-level callers, but the Satellite clouds layer always uses 100% filter
 strength. Legacy `f`/`a` and numeric share-link values remain readable and restore
 as Clouds only.
-Other observed weather layers retain Soft and Vivid opacity presets.
+Rain uses fixed Vivid opacity without opacity or coverage buttons.
 Global infrared fetches one capped 4 MiB, 2048×1024 mosaic per frame and decodes
 and processes it before staging. Globe hosts crop that canvas into 256 px tiles
 to maximum level 3 on a geographic 2×1 root grid bounded to the manifest extent,
@@ -1193,6 +1199,8 @@ NASA GPM IMERG precipitation and Satellite clouds (NOAA or EUMETSAT global infra
 Precipitation uses keyless NASA GIBS half-hourly estimates on a 0.1-degree grid,
 including India and oceans, several hours delayed; it is not live radar.
 The legend uses mm/h, not dBZ: green/red rain and blue/purple liquid-equivalent snow.
+Precipitation uses fixed Vivid opacity, including for older Soft selections in
+share links; Soft, Vivid and View global precipitation buttons are not shown.
 Thirteen exact advertised frames are preloaded, preserving missing intervals.
 The existing `weather-radar` layer ID and `radar` product ID remain for share-link
 compatibility, but there is no US-only source or fallback.

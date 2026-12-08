@@ -1,6 +1,6 @@
 /**
  * Draw order of the weather imagery through the globe port: scalar context
- * (an air-quality model field, then wind),
+ * (air quality, temperature, pressure, then wind),
  * infrared, then precipitation, independent of enable order, and above
  * the port's other layers (zOrder 0) and Active Fires' heat (0.5,
  * `HEAT_IMAGERY_Z`).
@@ -15,6 +15,8 @@ export const WEATHER_IMAGERY_SHOWS = Object.freeze({
 
 export const WEATHER_IMAGERY_Z = Object.freeze({
   'air-quality': 0.75,
+  temperature: 0.8,
+  pressure: 0.9,
   wind: 1,
   clouds: 2,
   'clouds-eumetsat': 2,

@@ -23,7 +23,7 @@ export const CATALOG_SOURCE_CONTRACTS = Object.freeze({
     ],
   ),
   firms: contract(['local-firms'], ['getSnapshot']),
-  wind: contract(['wind'], ['getSnapshot']),
+  wind: contract(['wind', 'temperature', 'pressure'], ['getSnapshot']),
   weather: contract(['weather-radar', 'weather-satellite'], ['getSnapshot']),
   cyclones: contract(['weather-cyclones'], ['getSnapshot']),
   earthquakes: contract(['earthquakes'], ['getSnapshot']),

@@ -130,8 +130,8 @@ function encode(state) {
 
 test('production registry is exact, canonical, and rejects incomplete contracts', async () => {
   assert.equal(validateLayerStateRegistry(), true);
-  assert.equal(REGISTERED_LAYER_IDS.length, 22);
-  assert.equal(new Set(REGISTERED_LAYER_IDS).size, 22);
+  assert.equal(REGISTERED_LAYER_IDS.length, 24);
+  assert.equal(new Set(REGISTERED_LAYER_IDS).size, 24);
   assert.ok(REGISTERED_LAYER_IDS.includes('transit'));
   assert.deepEqual(REGISTERED_LAYER_IDS, [...REGISTERED_LAYER_IDS].sort());
   assert.deepEqual(LEGACY_LAYER_STATE_TOKENS, {
@@ -170,8 +170,8 @@ test('production registry is exact, canonical, and rejects incomplete contracts'
   for (const [id, token] of Object.entries(LEGACY_LAYER_STATE_TOKENS)) {
     assert.equal(LAYER_STATE_TOKEN_RESERVATIONS[id], token);
   }
-  // Retired tokens remain reserved; Road and Terrain take the next pairs.
-  assert.equal(nextLayerStateToken(), '05');
+  // Retired tokens remain reserved; forecast fields take their own pairs.
+  assert.equal(nextLayerStateToken(), '07');
   // The allocation rules below read the ledger before any of them took a pair.
   const beforeNews = { ...LAYER_STATE_TOKEN_RESERVATIONS };
   delete beforeNews.news;
@@ -613,21 +613,27 @@ test('an oversized enabled-layer field fails closed instead of decoding a prefix
   );
 });
 
-test('wind appearance shares round trip while old links retain weather defaults', () => {
+test('wind stays on speed and independent forecast models round trip', () => {
   const state = normalizeLayerState({
-    enabledLayerIds: ['wind'],
+    enabledLayerIds: ['wind', 'temperature', 'pressure'],
     options: {
       wind: { model: 'ifs', overlay: 'pressure', units: 'mph', paused: true },
+      temperature: { model: 'ifs' },
+      pressure: { model: 'gfs' },
     },
   });
   assert.deepEqual(
     decodeLayerStateParams(new URLSearchParams(encode(state))).options.wind,
-    { model: 'ifs', overlay: 'pressure', units: 'mph', paused: true },
+    { model: 'ifs', overlay: 'speed', units: 'mph', paused: true },
+  );
+  assert.deepEqual(
+    decodeLayerStateParams(new URLSearchParams(encode(state))),
+    state,
   );
   const defaults = createDefaultLayerState().options.wind;
   assert.deepEqual(defaults, {
     model: 'gfs',
-    overlay: 'none',
+    overlay: 'speed',
     units: 'km/h',
     paused: false,
   });
@@ -641,8 +647,8 @@ test('wind appearance shares round trip while old links retain weather defaults'
     decodeLayerStateParams(
       new URLSearchParams(encode(createDefaultLayerState())),
     ).options.wind.overlay,
-    'none',
-    'new default is encoded explicitly',
+    'speed',
+    'wind speed is always enabled',
   );
   const old = normalizeLayerState({ options: { wind: { model: 'ifs' } } });
   assert.deepEqual(old.options.wind, { ...defaults, model: 'ifs' });

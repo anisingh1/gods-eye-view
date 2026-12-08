@@ -92,6 +92,18 @@ const layers = [
     noQuery: 'map overlay; no countable records',
   },
   {
+    id: 'temperature',
+    aliases: ['air temperature', 'temperature map'],
+    context: false,
+    noQuery: '2 m air temperature forecast overlay; no countable records',
+  },
+  {
+    id: 'pressure',
+    aliases: ['air pressure', 'sea level pressure', 'pressure map'],
+    context: false,
+    noQuery: 'mean sea-level pressure forecast overlay; no countable records',
+  },
+  {
     id: 'air-quality',
     aliases: ['air quality', 'aqhi', 'smog', 'air pollution'],
     context: false,

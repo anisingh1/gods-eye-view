@@ -70,9 +70,9 @@ let windShells = 0;
 
 /** The colour field as a raised shell over the whole globe, through the
  * draw port's raster-shell field; it rises with the camera. */
-function createWindShell(viewer, draw, texture, alpha, ports) {
+function createWindShell(viewer, draw, texture, alpha, ports, fieldKind) {
   const seq = (windShells += 1);
-  const height = WEATHER_SHELL_HEIGHTS.wind;
+  const height = WEATHER_SHELL_HEIGHTS[fieldKind];
   const field = draw.field({
     kind: 'rasterShell',
     id: `wind-shell:${seq}`,
@@ -131,6 +131,8 @@ export function createWindRendering({
   eventTarget = globalThis.window,
   createGpuRendering = createWindGpuRendering,
   onStatusChange,
+  flow = true,
+  fieldKind = 'wind',
 } = {}) {
   // The host the shell names, else the viewer's globe imagery.
   const getHost = () => hostOf?.() ?? globeImageryHost(getViewer?.());
@@ -416,6 +418,7 @@ export function createWindRendering({
           texture,
           overlay === 'temperature' ? 1 : 0.85,
           { cameraOf: findCamera, frameOf: findFrame },
+          fieldKind,
         );
         imageryKind = kind;
         updateImageryFade(heightOf(viewer), true);
@@ -426,7 +429,7 @@ export function createWindRendering({
         kind: 'single-image',
         url: texture.toDataURL('image/png'),
         rectangle: { west: -180, south: -90, east: 180, north: 90 },
-        zOrder: WEATHER_IMAGERY_Z.wind,
+        zOrder: WEATHER_IMAGERY_Z[fieldKind],
       });
       imagery.drapeOn = 'surface';
       imageryKind = kind;
@@ -510,6 +513,7 @@ export function createWindRendering({
   }
   function motionChanged() {
     reducedMotion = media?.matches === true;
+    if (!flow) return;
     cancel();
     lastTime = null;
     cameraChanged = true;
@@ -689,6 +693,7 @@ export function createWindRendering({
   return {
     rehome,
     attach() {
+      if (!flow) return;
       if (canvas) return;
       canvas = document.createElement('canvas');
       canvas.dataset.gevWind = '1';
@@ -718,6 +723,10 @@ export function createWindRendering({
       cameraChanged = true;
       lastTime = null;
       cancel();
+      if (!flow) {
+        installImagery();
+        return;
+      }
       if (canvas && field) {
         gpuNarrow = nextNarrow;
         if (!reuseGeometry) {
@@ -754,7 +763,7 @@ export function createWindRendering({
       if (changedOverlay || changedPause) motionChanged();
     },
     start() {
-      if (running || !canvas) return;
+      if (running || (flow && !canvas)) return;
       running = true;
       attachListeners();
       rehome();
@@ -800,7 +809,11 @@ export function createWindRendering({
         reducedMotion,
         hidden: hidden(),
         particleCount: gpuActive ? gpu.getParticleCount() : particles.length,
-        renderMode: gpuActive ? 'gpu-streamlines' : 'canvas-fallback',
+        renderMode: !flow
+          ? 'scalar-field'
+          : gpuActive
+            ? 'gpu-streamlines'
+            : 'canvas-fallback',
         gpu: gpu.getDiagnostics(),
         relief: relief.getDiagnostics(),
         painted,

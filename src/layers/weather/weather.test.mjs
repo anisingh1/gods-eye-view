@@ -1036,11 +1036,7 @@ test('coverage navigation requires the shared shell handoff and detaches cleanly
   await flush();
   h.stages[0].finish();
   await update;
-  assert.equal(
-    h.layer.getRowControls().chips.find((chip) => chip.id === 'coverage')
-      .disabled,
-    true,
-  );
+  h.layer.setParams({ focus: true });
   let handoffs = 0;
   h.layer.attachShellServices({
     runNavigation(navigate) {
@@ -2011,6 +2007,23 @@ test('satellite inline info shows just its source heading in Live and history, b
   }
 });
 
+test('rain keeps Vivid opacity without controls and ignores retired Soft selections', () => {
+  const h = layerHarness({ enable: false, params: { opacity: 'light' } });
+  assert.deepEqual(h.layer.getParams(), { opacity: 'strong' });
+  assert.equal(h.getAlpha(), 0.8);
+  h.layer.enable();
+  for (const opacity of ['light', 'strong']) {
+    h.layer.setParams({ opacity });
+    assert.deepEqual(h.layer.getParams(), { opacity: 'strong' });
+    assert.equal(h.getAlpha(), 0.8);
+  }
+  const controls = h.layer.getRowControls();
+  assert.deepEqual(controls.chips, []);
+  assert.deepEqual(controls.summary.settings, []);
+  assert.deepEqual(controls.summary.actions, []);
+  h.layer.destroy();
+});
+
 test('satellite Clouds only is fixed without mode buttons or a filter slider', () => {
   const h = layerHarness({ id: 'weather-satellite' });
   assert.equal(h.layer.getParams().infrared, 100);
@@ -2545,24 +2558,13 @@ test('observed descriptors keep configuration only and label satellite clouds by
     assert.equal(controls.summary.sections, undefined);
     assert.deepEqual(
       controls.summary.settings.map(({ label }) => label),
-      id === 'weather-satellite'
-        ? ['SOURCE']
-        : id === 'weather-radar'
-          ? ['OPACITY']
-          : [],
+      id === 'weather-satellite' ? ['SOURCE'] : [],
     );
     assert.deepEqual(
       controls.summary.settings.flatMap(({ chips }) => chips),
       controls.chips.filter(({ id }) => id !== 'coverage'),
     );
-    assert.deepEqual(
-      controls.summary.actions,
-      id === 'weather-radar'
-        ? [controls.chips.find(({ id }) => id === 'coverage')]
-        : [],
-    );
-    if (id === 'weather-radar')
-      assert.deepEqual(controls.summary.actions[0].params, { focus: true });
+    assert.deepEqual(controls.summary.actions, []);
     assert.equal(
       controls.chips.some(({ id }) =>
         ['previous', 'play', 'next', 'latest'].includes(id),

@@ -179,6 +179,8 @@ export const SHARE_VIEW_LAYER_OPTION_ABSENT = Object.freeze({
     units: 'km/h',
     paused: false,
   }),
+  temperature: Object.freeze({ model: 'gfs' }),
+  pressure: Object.freeze({ model: 'gfs' }),
 
   'recent-imagery': Object.freeze({
     west: null,

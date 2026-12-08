@@ -120,6 +120,16 @@ export function createApplicationCatalog({
         createApplicationRecentImagery({ source: sources['recent-imagery'] }),
         createOsmPlacesLayer({ overlayHost }),
         createWindLayer({ feed: sources.wind, clock: weatherClock }),
+        createWindLayer({
+          feed: sources.wind,
+          clock: weatherClock,
+          field: 'temperature',
+        }),
+        createWindLayer({
+          feed: sources.wind,
+          clock: weatherClock,
+          field: 'pressure',
+        }),
         createWeatherLayer({
           feed: sources.weather,
           id: 'weather-radar',

@@ -380,11 +380,11 @@ test('a stored or shared collapse choice is not overridden on first appearance',
 
 test('settings, reading and footer actions pass the layer id, params and user origin', async () => {
   const { windReadingResult } = await import('../layers/wind/presentation.js');
-  const { createWindLayer } = await import('../layers/wind/index.js');
-  const layer = createWindLayer({ feed: { getSnapshot: async () => null } });
-  const action = layer.getRowControls().summary.actions[0];
-  assert.equal(action.label, 'Read wind at map center');
-  assert.equal(action.hint, undefined);
+  const action = {
+    id: 'read-wind',
+    label: 'Read wind at map center',
+    params: { inspect: true },
+  };
   const f = fixture();
   const calls = [];
   const view = createWeatherPanel({
@@ -450,7 +450,6 @@ test('settings, reading and footer actions pass the layer id, params and user or
     f.find((n) => n.className === 'rail-card-action-hint').hidden,
     true,
   );
-  layer.destroy();
   const body = card(f, 'wind').children[1];
   assert.deepEqual(
     [...body.children].map((n) => n.dataset.blockId),
@@ -947,14 +946,22 @@ test('at a past time, frame ages count from the timeline time, not now, and the 
   view.destroy();
 });
 
-test('the wind card notes it stays live only while its source does not follow the timeline', () => {
+test('all forecast cards show their own validity and note when they do not follow history', () => {
   const f = fixture();
   const following = new Set();
   f.clock.follows = (id) => following.has(id);
   const view = createWeatherPanel(f);
-  view.update([wind, radar]);
+  const forecasts = ['wind', 'temperature', 'pressure'].map(id => ({
+    ...wind,
+    id,
+    summary: { ...wind.summary, label: id },
+  }));
+  view.update([...forecasts, radar]);
   f.state({ mode: 'history', target: ticks[1] });
-  assert.match(line(f, 'wind', 'time').textContent, /Does not follow history/);
+  for (const { id } of forecasts) {
+    assert.ok(card(f, id));
+    assert.match(line(f, id, 'time').textContent, /^Forecast · valid .*issued .*Does not follow history/);
+  }
   following.add('wind');
   f.state({ target: ticks[0] });
   assert.match(line(f, 'wind', 'time').textContent, /^Forecast · valid /);
@@ -962,6 +969,8 @@ test('the wind card notes it stays live only while its source does not follow th
     line(f, 'wind', 'time').textContent,
     /Does not follow history/,
   );
+  assert.match(line(f, 'temperature', 'time').textContent, /Does not follow history/);
+  assert.match(line(f, 'pressure', 'time').textContent, /Does not follow history/);
   view.destroy();
 });
 

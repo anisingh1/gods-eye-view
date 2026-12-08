@@ -299,7 +299,7 @@ export const DATA_SOURCE_CATALOG = Object.freeze(
     ['traffic', ['traffic'], ['get_traffic_flow']],
     ['basemap-roads', ['road'], ['show_in_gods_eye_view']],
     ['firms', ['local-firms'], ['get_active_fires']],
-    ['wind', ['wind'], ['get_wind']],
+    ['wind', ['wind', 'temperature', 'pressure'], ['get_wind']],
     [
       'weather',
       ['weather-radar', 'weather-satellite'],

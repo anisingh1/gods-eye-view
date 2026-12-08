@@ -9,6 +9,8 @@ import { onPanelOpening } from './rail/panelContent.js';
 export const WEATHER_PANEL_LAYER_IDS = Object.freeze([
   'air-quality',
   'wind',
+  'temperature',
+  'pressure',
   'weather-radar',
   'weather-satellite',
   'weather-cyclones',
@@ -21,11 +23,14 @@ const openPanels = new WeakMap();
 const ORDER = [
   'weather-cyclones',
   'wind',
+  'temperature',
+  'pressure',
   'weather-radar',
   'weather-satellite',
   'air-quality',
 ];
-const OBSERVED = new Set(ORDER.slice(2, 4));
+const OBSERVED = new Set(['weather-radar', 'weather-satellite']);
+const FORECAST = new Set(['wind', 'temperature', 'pressure']);
 const utc = (time) =>
   Number.isFinite(Date.parse(time))
     ? `${formatUtcDayMonth(time)} ${utcClock(time)}`
@@ -204,7 +209,7 @@ export function createWeatherPanel({
                 ? t('{detail} · synced', { detail })
                 : t('{detail} · nearest', { detail });
         }
-      } else if (id === 'wind') {
+      } else if (FORECAST.has(id)) {
         detail = t('Forecast · valid {valid} · issued {issued}', {
           valid: utc(summary.validTime),
           issued: utc(summary.issuedTime),
@@ -286,7 +291,7 @@ export function createWeatherPanel({
         compact:
           summary.status ||
           summary.compact ||
-          (id === 'wind'
+          (FORECAST.has(id)
             ? t('Forecast · valid {valid}', { valid: utc(summary.validTime) })
             : detail),
         compactStatus: Boolean(summary.status),

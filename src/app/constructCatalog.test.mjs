@@ -36,7 +36,11 @@ test('catalogs construct distinct retained layers and weather clocks', async (t)
     signal: b.signal,
     surface: fixtureSurface(b.signal),
   });
-  assert.equal(first.layers.length, 23);
+  assert.equal(first.layers.length, 25);
+  for (const id of ['temperature', 'pressure']) {
+    assert.ok(first.get(id));
+    assert.deepEqual(first.get(id).getParams(), { model: 'gfs' });
+  }
   assert.equal(first.get('terrain').libraryEntryId, undefined);
   assert.equal(first.get('terrain').name, 'Terrain');
   for (const id of [
@@ -175,7 +179,7 @@ test('Mapillary can be omitted or replaced without changing catalog membership',
     surface: fixtureSurface(lifetime.signal),
   };
   const catalog = createApplicationCatalog(options);
-  assert.equal(catalog.layers.length, 23);
+  assert.equal(catalog.layers.length, 25);
   assert.deepEqual(catalog.get('street-level').providerIds, []);
   assert.equal(
     catalogControlServices(catalog).streetLevelLayer,

@@ -38,6 +38,8 @@ function harness({
   getHost,
   eventTarget,
   shell = false,
+  flow = true,
+  fieldKind = 'wind',
 } = {}) {
   const shellScene = shell ? createShellScene() : null;
   const strokes = [];
@@ -249,6 +251,8 @@ function harness({
     onStatusChange,
     getHost,
     eventTarget,
+    flow,
+    fieldKind,
   });
   return {
     rendering,
@@ -282,6 +286,42 @@ const FIELD = {
   dx: 360,
   dy: 180,
 };
+
+test('scalar-only layers draw their field without particles or animation, including reduced motion', () => {
+  for (const fieldKind of ['temperature', 'pressure']) {
+    for (const shell of [false, true]) {
+      const h = harness({
+        flow: false,
+        fieldKind,
+        reducedMotion: true,
+        shell,
+        getHost: () => ({ kind: shell ? 'tileset' : 'globe' }),
+      });
+      h.rendering.attach();
+      assert.equal(h.container.node, undefined);
+      h.rendering.setOptions({ overlay: fieldKind });
+      h.rendering.setField({
+        ...FIELD,
+        scalar: {
+          kind: fieldKind,
+          units: fieldKind === 'temperature' ? '°C' : 'hPa',
+          values: new Float32Array([fieldKind === 'temperature' ? 23 : 1013]),
+        },
+      });
+      h.rendering.start();
+      assert.equal(h.rendering.getDiagnostics().imageryActive, true);
+      assert.equal(h.rendering.getDiagnostics().renderMode, 'scalar-field');
+      assert.equal(h.rendering.getParticleCount(), 0);
+      assert.equal(h.callbacks.length, 0);
+      assert.equal(h.strokes.length, 0);
+      if (!shell) assert.equal(h.imagery[0].spec.zOrder, WEATHER_IMAGERY_Z[fieldKind]);
+      h.rendering.destroy();
+      assert.equal(h.imagery.length, 0);
+      assert.equal(h.primitives().length, 0);
+      assert.equal(h.preRender.size, 0);
+    }
+  }
+});
 
 test('wind rendering owns the canvas and particle lifecycle', () => {
   const { rendering, canvas, callbacks, strokes } = harness();

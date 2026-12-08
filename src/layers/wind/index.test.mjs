@@ -11,7 +11,7 @@ const snapshot = (model) => ({
   grid: { nx: 2, ny: 2 },
   cycle: { runIso: '2026-09-14T12:00:00Z', validIso: '2026-09-14T18:00:00Z' },
 });
-function harness(feed, diagnostics = {}) {
+function harness(feed, diagnostics = {}, options = {}) {
   const calls = [];
   const rendering = Object.fromEntries(
     ['attach', 'start', 'stop', 'clear', 'destroy', 'setField'].map((name) => [
@@ -20,7 +20,7 @@ function harness(feed, diagnostics = {}) {
     ]),
   );
   rendering.getDiagnostics = () => diagnostics;
-  const layer = createWindLayer({ feed, createRendering: () => rendering });
+  const layer = createWindLayer({ feed, createRendering: () => rendering, ...options });
   layer.init({ container: {} });
   layer.enable();
   return { layer, calls };
@@ -99,7 +99,55 @@ const complete = (model, extra = {}) => ({
   v: new Float32Array(4).fill(3),
   ...extra,
 });
-test('local appearance and units reuse the loaded field; optional scalar requests remain separate', async () => {
+test('temperature and pressure own their models, fields and point values independently of Wind', async () => {
+  const requests = [];
+  const options = [];
+  const feed = {
+    async getSnapshot(args) {
+      requests.push(args);
+      return complete(args.model, {
+        scalar: {
+          kind: args.overlay,
+          units: args.overlay === 'temperature' ? '°C' : 'hPa',
+          values: new Float32Array(4).fill(args.overlay === 'temperature' ? 23 : 1013),
+        },
+      });
+    },
+  };
+  const temperature = harness(feed, {}, {
+    field: 'temperature',
+    createRendering(spec) {
+      options.push(spec);
+      return { attach() {}, setOptions() {}, start() {}, stop() {}, clear() {}, setField() {}, destroy() {} };
+    },
+  }).layer;
+  const pressure = harness(feed, {}, { field: 'pressure' }).layer;
+  await Promise.all([temperature.update(), pressure.update()]);
+  assert.deepEqual(requests.map(({ overlay }) => overlay), ['temperature', 'pressure']);
+  assert.equal(options[0].flow, false);
+  assert.equal(options[0].fieldKind, 'temperature');
+  assert.match(temperature.getValueAt(0, 0).value, /^23\.0\s°C$/);
+  assert.match(pressure.getValueAt(0, 0).value, /^1013\.0\shPa$/);
+  for (const layer of [temperature, pressure]) {
+    assert.deepEqual(layer.getRowControls().chips.map(({ label }) => label), ['GFS', 'ECMWF']);
+    assert.deepEqual(layer.getRowControls().summary.settings.map(({ id }) => id), ['model']);
+    assert.deepEqual(layer.getRowControls().summary.actions, []);
+  }
+  assert.equal(temperature.getRowControls().summary.label, 'Air temperature · 2 m');
+  assert.equal(pressure.getRowControls().summary.label, 'Sea-level pressure');
+  temperature.setParams({ model: 'ifs', overlay: 'pressure' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(temperature.getParams(), { model: 'ifs' });
+  assert.deepEqual(pressure.getParams(), { model: 'gfs' });
+  assert.equal(requests.at(-1).overlay, 'temperature');
+  temperature.disable();
+  assert.equal(temperature.getValueAt(0, 0), null);
+  assert.match(pressure.getValueAt(0, 0).value, /^1013\.0\shPa$/);
+  temperature.destroy();
+  pressure.destroy();
+});
+
+test('wind always shows speed and retired field selections never download scalar data', async () => {
   const requests = [];
   const { layer } = harness({
     getSnapshot: async (args) => {
@@ -132,11 +180,12 @@ test('local appearance and units reuse the loaded field; optional scalar request
   layer.setParams({ overlay: 'pressure' });
   await Promise.resolve();
   await Promise.resolve();
-  assert.equal(requests.length, 2);
-  assert.equal(requests[1].overlay, 'pressure');
-  assert.equal(layer.getStats().overlay, 'pressure');
-  assert.ok(layer.getRowControls().info.includes('(hPa)'));
-  assert.equal(layer.getRowControls().legend.at(-1).label, '1050+');
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].overlay, 'none');
+  assert.equal(layer.getStats().overlay, 'speed');
+  assert.ok(layer.getRowControls().info.includes('(mph)'));
+  layer.setParams({ overlay: 'temperature' });
+  assert.equal(layer.getParams().overlay, 'speed');
   layer.destroy();
 });
 test('local appearance changes preserve an in-flight first load', async () => {
@@ -186,25 +235,25 @@ test('re-enable and an appearance change cannot reuse a released renderer field'
   assert.equal(layer.getStats().loading, false);
   layer.destroy();
 });
-test('missing optional scalar retains valid wind and labels the field unavailable', async () => {
+test('missing pressure data labels its independent layer unavailable', async () => {
   const { layer } = harness({
     getSnapshot: async () =>
       complete('gfs', {
         overlay: 'pressure',
         scalarError: 'Mean sea level pressure field unavailable',
       }),
-  });
-  layer.setParams({ overlay: 'pressure' });
-  await Promise.resolve();
-  await Promise.resolve();
+  }, {}, { field: 'pressure' });
+  await layer.update();
   assert.equal(layer.getStats().count, 4);
   assert.match(layer.getStats().error, /pressure field unavailable/);
   assert.match(layer.getRowControls().info, /Selected field unavailable/);
+  assert.doesNotMatch(layer.getRowControls().info, /wind remains visible/);
   assert.deepEqual(layer.getRowControls().legend, []);
+  assert.equal(layer.getValueAt(0, 0), null);
   layer.destroy();
 });
 
-test('a pending companion does not claim that it is already unavailable', async () => {
+test('a pending pressure field does not claim that it is already unavailable', async () => {
   let resolve;
   const { layer } = harness({
     getSnapshot: (args) =>
@@ -213,10 +262,8 @@ test('a pending companion does not claim that it is already unavailable', async 
         : new Promise((done) => {
             resolve = done;
           }),
-  });
-  await layer.update();
-  layer.setParams({ overlay: 'pressure' });
-  await Promise.resolve();
+  }, {}, { field: 'pressure' });
+  const update = layer.update();
   assert.equal(layer.getStats().loading, true);
   assert.doesNotMatch(
     layer.getRowControls().info,
@@ -227,8 +274,7 @@ test('a pending companion does not claim that it is already unavailable', async 
       scalarError: 'Mean sea level pressure field unavailable',
     }),
   );
-  await Promise.resolve();
-  await Promise.resolve();
+  await update;
   assert.match(layer.getRowControls().info, /Selected field unavailable/);
   layer.destroy();
 });
@@ -300,11 +346,11 @@ test('weather summary describes the selected forecast and count remains numeric'
   assert.equal(typeof layer.getStats().count, 'number');
   assert.equal(layer.getStats().countLabel, 'Forecast');
   const summary = layer.getRowControls().summary;
-  assert.equal(summary.label, 'Wind motion');
+  assert.equal(summary.label, 'Wind speed');
   assert.equal(summary.units, 'km/h');
   assert.match(summary.detail, /GFS forecast.*UTC/);
   assert.equal((summary.detail.match(/UTC/g) || []).length, 1);
-  assert.equal(layer.getRowControls().chips.find(c => c.id === 'overlay-temperature').label, 'Temperature');
+  assert.deepEqual(layer.getRowControls().chips.map(({ label }) => label), ['GFS', 'ECMWF']);
   layer.destroy();
 });
 
@@ -359,7 +405,7 @@ test('sample stays fixed across model, field and unit changes; dismissal and dis
   assert.match(changed.wind, /mph/);
   assert.equal(samples, 1, 'units do not resample');
   assert.equal(layer.getRowControls().summary.result.id, 'reading');
-  assert.deepEqual(layer.getRowControls().summary.settings.map(({ label }) => label), ['MODEL', 'FIELD', 'UNITS', 'MOTION']);
+  assert.deepEqual(layer.getRowControls().summary.settings.map(({ label }) => label), ['MODEL']);
   assert.ok(marker());
   assert.equal(typeof listener, 'function');
   center = fromDegrees(70, 20);
@@ -418,17 +464,26 @@ test('observed history labels wind as a forecast without changing its data or pa
   clock.destroy();
 });
 
-test('wind unit chips appear only alongside a speed legend, including canvas trails', async () => {
+test('wind shows only model buttons while keeping its speed legend', async () => {
   let renderMode = 'gpu-streamlines'; let imageryError = null;
   const layer = createWindLayer({ feed: { getSnapshot: async () => complete('gfs') }, createRendering: () => ({ attach() {}, start() {}, clear() {}, setField() {}, setOptions() {}, getDiagnostics: () => ({ renderMode, imageryError }), stop() {}, destroy() {} }) });
   layer.init({ container: {} }); layer.enable(); await layer.update();
-  const unitChips = () => layer.getRowControls().chips.filter(({ id }) => id.startsWith('units-'));
+  const modelChips = () => layer.getRowControls().chips.map(({ id }) => id);
   assert.equal(layer.getRowControls().readout, true); assert.equal(layer.getRowControls().summary.coverage, 'Global · 1° grid');
-  assert.deepEqual(unitChips(), []); assert.deepEqual(layer.getRowControls().legend, []);
-  renderMode = 'canvas-fallback'; assert.equal(unitChips().length, 3); assert.ok(layer.getRowControls().legend.length);
-  renderMode = 'gpu-streamlines'; layer.setParams({ overlay: 'speed' }); assert.equal(unitChips().length, 3);
-  imageryError = 'Unavailable'; assert.deepEqual(unitChips(), []); imageryError = null;
-  for (const overlay of ['pressure', 'temperature', 'none']) { layer.setParams({ overlay }); assert.deepEqual(unitChips(), []); }
+  assert.deepEqual(modelChips(), ['model-gfs', 'model-ifs']);
+  assert.ok(layer.getRowControls().legend.length);
+  renderMode = 'canvas-fallback';
+  assert.deepEqual(modelChips(), ['model-gfs', 'model-ifs']);
+  assert.ok(layer.getRowControls().legend.length);
+  imageryError = 'Unavailable';
+  assert.deepEqual(layer.getRowControls().legend, []);
+  imageryError = null;
+  for (const overlay of ['pressure', 'temperature', 'none']) {
+    layer.setParams({ overlay });
+    assert.equal(layer.getParams().overlay, 'speed');
+    assert.deepEqual(modelChips(), ['model-gfs', 'model-ifs']);
+  }
+  assert.deepEqual(layer.getRowControls().summary.actions, []);
   layer.destroy();
 });
 
