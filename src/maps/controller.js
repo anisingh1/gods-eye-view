@@ -81,6 +81,8 @@ export class MapSourceController {
     this._replacedTerrain = null;
     this._subscribers = new Set();
     this._destroyed = false;
+    this._basemapSuppressions = new Set();
+    this._pendingStackId = null;
     // The renderer's imagery drapes on these while they are shown.
     for (const source of this._sources.values())
       if (source.tileset) markBaseTileset(source.tileset);
@@ -161,6 +163,7 @@ export class MapSourceController {
       status,
       lastError: this._lastError,
       switchOrigin: this._switchOrigin,
+      basemapSuppressed: this._basemapSuppressions.size > 0,
       ...this._registry.state,
     };
   }
@@ -212,6 +215,31 @@ export class MapSourceController {
     return acquireImageryComparison(this, options);
   }
 
+  /** Keep the globe as an overlay host, without fetching or drawing a base. */
+  setBasemapSuppressed(owner, on) {
+    if (this._destroyed) return Promise.resolve();
+    const wasSuppressed = this._basemapSuppressions.size > 0;
+    if (on) this._basemapSuppressions.add(owner);
+    else this._basemapSuppressions.delete(owner);
+    const suppressed = this._basemapSuppressions.size > 0;
+    if (suppressed === wasSuppressed) return Promise.resolve();
+    if (!suppressed) return this.setStack(this._activeId);
+    if (this._pendingStackId) this._activeId = this._pendingStackId;
+    this._pendingStackId = null;
+    ++this._switchGen;
+    this._isSwitching = false;
+    clearTimeout(this._retryTimer);
+    this._retryTimer = null;
+    this._removeImageryLayer();
+    this._showTileset(null);
+    this._engine.setGlobeShown(this.viewer, true);
+    this._credits.show(null);
+    this._requestRender('map-stack');
+    this._emitChange('ready');
+    this._notifySubscribers();
+    return Promise.resolve();
+  }
+
   async setStack(id, { silent = false, [AUTOMATIC]: automatic = false } = {}) {
     if (this._destroyed) return this.getState();
     const stack = this.getStack(id) || this.getStack(this._registry.unknownId);
@@ -223,12 +251,15 @@ export class MapSourceController {
       return this.getState();
     }
     const gen = ++this._switchGen;
+    this._pendingStackId = stack.id;
     this._switchOrigin = automatic ? 'automatic' : 'manual';
     this._isSwitching = true;
     this._lastError = null;
     if (!silent) this._emitChange('switching');
     try {
-      const activation = await this._activate(stack, gen);
+      const activation = this._basemapSuppressions.size
+        ? { effectiveStackId: stack.id }
+        : await this._activate(stack, gen);
       if (gen !== this._switchGen) return this.getState();
       this._activeId = activation?.effectiveStackId || stack.id;
       if (this._activeId !== stack.id) this._switchOrigin = 'automatic';
@@ -279,6 +310,7 @@ export class MapSourceController {
       if (!silent) this._emitChange('error');
     } finally {
       if (gen === this._switchGen) {
+        this._pendingStackId = null;
         this._isSwitching = false;
         // The active id has settled for this generation (activated, fell
         // back, or recovered): every subscriber hears it, silent or not.
@@ -399,7 +431,8 @@ export class MapSourceController {
    * One retry runs at a time; a request made meanwhile re-arms once it ends.
    */
   _scheduleRetry() {
-    if (this._retryTimer || this._destroyed) return;
+    if (this._retryTimer || this._destroyed || this._basemapSuppressions.size)
+      return;
     if (this._retrying) {
       this._retryRequested = true;
       return;
@@ -411,6 +444,7 @@ export class MapSourceController {
   }
 
   async _retryFallbacks() {
+    if (this._destroyed || this._basemapSuppressions.size) return;
     const resolution = this._activeResolution;
     const flat = this._engine.globeShown(this.viewer)
       ? this._terrainFallback
@@ -638,6 +672,7 @@ export class MapSourceController {
   destroy() {
     if (this._destroyed) return;
     this._destroyed = true;
+    this._basemapSuppressions.clear();
     this._subscribers.clear();
     this._switchGen++;
     this._abort.abort();

@@ -877,6 +877,9 @@ export function createCesiumImagery(
       on(event, cb) {
         return listeners[event]?.on(cb) ?? (() => {});
       },
+      get ready() {
+        return frameDrawn({ host: record.host, layer: record.cesium });
+      },
       raise() {
         const i = layers.indexOf(record);
         if (i < 0 || i === layers.length - 1) return;

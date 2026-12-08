@@ -11,7 +11,37 @@ import {
   fetchRange,
   fetchGfsWind,
   loadOptionalScalar,
+  loadWeatherSnapshot,
 } from './gfs.js';
+import { sampleWindField } from './grid.js';
+
+test('wind reuse is isolated by display resolution and preserves both cached geometries', async () => {
+  const windCache = new Map();
+  let downloads = 0;
+  for (const targetDx of [90, 45, 90]) {
+    const result = await loadWeatherSnapshot({
+      model: 'gfs',
+      url: 'https://fixed.test/same-cycle',
+      ranges: { u: { start: 0, end: 1 }, v: { start: 2, end: 3 } },
+      overlay: 'none',
+      targetDx,
+      windCache,
+      fetchImpl: async () => {
+        downloads++;
+        return new Response(new Uint8Array(2), { status: 206 });
+      },
+      decodeImpl: async (_bytes, options) => sampleWindField({
+        ni: 4, nj: 3, lo1: 0, la1: 90, di: 90, dj: 90,
+        values: new Float64Array(12).fill(7),
+      }, options.targetDx),
+    });
+    assert.equal(result.grid.dx, targetDx);
+    assert.ok(result.grid.u.every((value) => value === 7));
+  }
+  assert.equal(downloads, 4, 'one U/V download per resolution, then reuse');
+  assert.equal(windCache.size, 2);
+});
+
 test('catalog and index helpers', async () => {
   assert.equal(
     gfsObjectKey({ date: '20260914', hour: 6, forecastHour: 3 }),

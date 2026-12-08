@@ -45,6 +45,8 @@ test('IFS 2t and msl companions use the same issue/valid object as 10u and 10v',
       now: () => Date.UTC(2026, 8, 15, 14),
       fetchImpl: async (url, options) => {
         calls.push({ url, options });
+        if (url.includes('/12z/'))
+          return new Response('Not published', { status: 404 });
         if (url.endsWith('.index'))
           return new Response(
             entries.map((entry) => JSON.stringify(entry)).join('\n'),
@@ -65,10 +67,11 @@ test('IFS 2t and msl companions use the same issue/valid object as 10u and 10v',
         units: bytes[0] === 4 ? 'K' : bytes[0] === 6 ? 'Pa' : 'm/s',
       }),
     });
-    assert.equal(calls.length, overlay === 'none' ? 3 : 4);
-    assert.equal(new Set(calls.slice(1).map((c) => c.url)).size, 1);
+    assert.equal(calls.length, overlay === 'none' ? 4 : 5);
+    assert.equal(new Set(calls.slice(2).map((c) => c.url)).size, 1);
     assert.ok(calls.every((c) => c.options.redirect === 'error'));
-    assert.ok(calls[0].url.endsWith('-9h-oper-fc.index'));
+    assert.ok(calls[0].url.includes('/12z/'));
+    assert.ok(calls[1].url.endsWith('-9h-oper-fc.index'));
     assert.equal(result.cycle.runIso, '2026-09-15T06:00:00.000Z');
     assert.equal(result.cycle.validIso, '2026-09-15T15:00:00.000Z');
     if (overlay === 'none') assert.equal(result.scalar, undefined);
@@ -92,6 +95,21 @@ test('IFS 2t and msl companions use the same issue/valid object as 10u and 10v',
       ),
     /missing msl/,
   );
+});
+
+test('IFS inventory outages are not mistaken for unpublished cycles', async () => {
+  let calls = 0;
+  await assert.rejects(
+    fetchIfsWind({
+      now: () => Date.UTC(2026, 11, 8, 16),
+      fetchImpl: async () => {
+        calls++;
+        return new Response('Unavailable', { status: 503 });
+      },
+    }),
+    /Wind upstream unavailable/,
+  );
+  assert.equal(calls, 1);
 });
 
 test('IFS optional pressure refusal preserves same-cycle wind', async () => {

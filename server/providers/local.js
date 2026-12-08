@@ -21,6 +21,8 @@ import { ghostMapsProxy } from './ghostMaps.js';
 import { newsProxy } from './news.js';
 import { cycloneProxy } from './cyclones.js';
 import { windProxy } from './wind.js';
+import { cityTemperatureProxy } from './cityTemperature.js';
+import { temperatureProxy } from './temperature.js';
 import { libraryProxy } from './library.js';
 import { layerCountsEndpoint } from './common/layerCounts.js';
 import { blackMarbleSetup, createBlackMarbleCache } from './blackMarble.js';
@@ -60,6 +62,8 @@ function localProviderPlugins({
     ...(gemini ? [geminiLiveProxy({ realtime: gemini })] : []),
     googlePlacesContextProxy(),
     windProxy(),
+    cityTemperatureProxy(),
+    temperatureProxy(),
     weatherProxy(),
     cycloneProxy(),
     airQualityFieldProxy({ cams: createCamsField() }),

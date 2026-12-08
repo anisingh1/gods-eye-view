@@ -20,7 +20,11 @@ function harness(feed, diagnostics = {}, options = {}) {
     ]),
   );
   rendering.getDiagnostics = () => diagnostics;
-  const layer = createWindLayer({ feed, createRendering: () => rendering, ...options });
+  const layer = createWindLayer({
+    feed,
+    createRendering: () => rendering,
+    ...options,
+  });
   layer.init({ container: {} });
   layer.enable();
   return { layer, calls };
@@ -109,34 +113,61 @@ test('temperature and pressure own their models, fields and point values indepen
         scalar: {
           kind: args.overlay,
           units: args.overlay === 'temperature' ? '°C' : 'hPa',
-          values: new Float32Array(4).fill(args.overlay === 'temperature' ? 23 : 1013),
+          values: new Float32Array(4).fill(
+            args.overlay === 'temperature' ? 23 : 1013,
+          ),
         },
       });
     },
   };
-  const temperature = harness(feed, {}, {
-    field: 'temperature',
-    createRendering(spec) {
-      options.push(spec);
-      return { attach() {}, setOptions() {}, start() {}, stop() {}, clear() {}, setField() {}, destroy() {} };
+  const temperature = harness(
+    feed,
+    {},
+    {
+      field: 'temperature',
+      createRendering(spec) {
+        options.push(spec);
+        return {
+          attach() {},
+          setOptions() {},
+          start() {},
+          stop() {},
+          clear() {},
+          setField() {},
+          destroy() {},
+        };
+      },
     },
-  }).layer;
+  ).layer;
   const pressure = harness(feed, {}, { field: 'pressure' }).layer;
   await Promise.all([temperature.update(), pressure.update()]);
-  assert.deepEqual(requests.map(({ overlay }) => overlay), ['temperature', 'pressure']);
+  assert.deepEqual(
+    requests.map(({ overlay }) => overlay),
+    ['temperature', 'pressure'],
+  );
   assert.equal(options[0].flow, false);
   assert.equal(options[0].fieldKind, 'temperature');
   assert.match(temperature.getValueAt(0, 0).value, /^23\.0\s°C$/);
   assert.match(pressure.getValueAt(0, 0).value, /^1013\.0\shPa$/);
   for (const layer of [temperature, pressure]) {
-    assert.deepEqual(layer.getRowControls().chips.map(({ label }) => label), ['GFS', 'ECMWF']);
-    assert.deepEqual(layer.getRowControls().summary.settings.map(({ id }) => id), ['model']);
+    assert.deepEqual(
+      layer.getRowControls().chips.map(({ label }) => label),
+      ['GFS', 'ECMWF'],
+    );
+    assert.deepEqual(
+      layer.getRowControls().summary.settings.map(({ id }) => id),
+      ['model'],
+    );
     assert.deepEqual(layer.getRowControls().summary.actions, []);
   }
-  assert.equal(temperature.getRowControls().summary.label, 'Air temperature · 2 m');
+  assert.equal(
+    temperature.getRowControls().summary.label,
+    'Air temperature · 2 m',
+  );
   assert.equal(pressure.getRowControls().summary.label, 'Sea-level pressure');
+  assert.deepEqual(temperature.getParams(), { model: 'gfs' });
   temperature.setParams({ model: 'ifs', overlay: 'pressure' });
-  await new Promise(resolve => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(temperature.getParams(), { model: 'ifs' });
   assert.deepEqual(pressure.getParams(), { model: 'gfs' });
   assert.equal(requests.at(-1).overlay, 'temperature');
@@ -145,6 +176,222 @@ test('temperature and pressure own their models, fields and point values indepen
   assert.match(pressure.getValueAt(0, 0).value, /^1013\.0\shPa$/);
   temperature.destroy();
   pressure.destroy();
+});
+
+test('current city readings are independent of forecast values and clear on disable', async () => {
+  const pending = [];
+  let current = null;
+  const cityTemperatures = {
+    sample: () => current,
+    load: async () => {},
+  };
+  const layer = harness(
+    {
+      getSnapshot: ({ model }) =>
+        new Promise((resolve) => pending.push({ model, resolve })),
+    },
+    {},
+    { field: 'temperature', cityTemperatures },
+  ).layer;
+  let sample;
+  const labels = {
+    setTemperatureSampler(value) {
+      sample = value;
+    },
+  };
+  layer.attachMapLabels(labels);
+  assert.equal(
+    sample(28.6, 77.2),
+    null,
+    'no estimate before a forecast grid has loaded',
+  );
+  current = {
+    temperature: 17,
+    source: 'OpenWeather Current Weather',
+    at: '2026-09-14T18:00:00Z',
+  };
+  const update = layer.update();
+  pending[0].resolve(
+    complete('gfs', {
+      scalar: {
+        kind: 'temperature',
+        units: '°C',
+        values: new Float32Array(4).fill(23),
+      },
+    }),
+  );
+  await update;
+  current = null;
+  assert.equal(sample(28.6, 77.2).forecast, true);
+  assert.match(sample(28.6, 77.2).text, /23.*Forecast/);
+  assert.equal(sample(28.6, 77.2).source, 'GFS forecast');
+  current = {
+    temperature: 17,
+    source: 'OpenWeather Current Weather',
+    at: '2026-09-14T18:00:00Z',
+  };
+  assert.match(sample(28.6, 77.2).text, /^17\s°C$/);
+  assert.notEqual(sample(28.6, 77.2).forecast, true);
+  assert.match(layer.getValueAt(28.6, 77.2).value, /^23\.0\s°C$/);
+  assert.equal(sample(28.6, 77.2).at, current.at);
+  assert.match(sample(28.6, 77.2).color, /^rgb\(/);
+  layer.setParams({ model: 'ifs' });
+  assert.match(
+    sample(28.6, 77.2).text,
+    /^17\s°C$/,
+    'current city values do not depend on the forecast model',
+  );
+  await Promise.resolve();
+  pending[1].resolve(
+    complete('ifs', {
+      scalar: {
+        kind: 'temperature',
+        units: '°C',
+        values: new Float32Array(4).fill(-7),
+      },
+    }),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(sample(28.6, 77.2).text, /^17\s°C$/);
+  current = { ...current, temperature: -0.1 };
+  const refresh = layer.update();
+  pending[2].resolve(
+    complete('ifs', {
+      scalar: {
+        kind: 'temperature',
+        units: '°C',
+        values: new Float32Array(4).fill(-0.1),
+      },
+    }),
+  );
+  await refresh;
+  assert.match(
+    sample(28.6, 77.2).text,
+    /^0\s°C$/,
+    'rounded readings do not display negative zero',
+  );
+  layer.disable();
+  assert.equal(sample, null);
+  layer.destroy();
+});
+
+test('permanent temperature endpoints agree with city badges without exposing editing controls', async () => {
+  let requests = 0;
+  let value = -40;
+  const { layer, calls } = harness(
+    {
+      async getSnapshot() {
+        requests++;
+        return complete('gfs', {
+          scalar: {
+            kind: 'temperature',
+            units: '°C',
+            values: new Float32Array(4).fill(value),
+          },
+        });
+      },
+    },
+    {},
+    {
+      field: 'temperature',
+      cityTemperatures: {
+        sample: () => ({
+          temperature: value,
+          source: 'OpenWeather Current Weather',
+        }),
+        load: async () => {},
+      },
+    },
+  );
+  let sampler;
+  layer.attachMapLabels({
+    setTemperatureSampler(value) {
+      sampler = value;
+    },
+  });
+  await layer.update();
+  assert.equal(sampler(0, 0).color, 'rgb(53,23,146)');
+  assert.equal(layer.getRowControls().legend[0].color, '#351792');
+  assert.equal(layer.getRowControls().legend.at(-1).color, '#850a0a');
+  assert.equal(layer.getRowControls().mapLegend?.endpoints, undefined);
+  value = 50;
+  await layer.update();
+  assert.equal(sampler(0, 0).color, 'rgb(133,10,10)');
+  assert.match(layer.getValueAt(0, 0).value, /^50\.0\s°C$/);
+  assert.equal(requests, 2);
+  assert.equal(calls.filter(([name]) => name === 'setField').length, 2);
+  layer.destroy();
+});
+
+test('only a drawn temperature field suppresses the basemap; failures and disable restore it', async () => {
+  const diagnostic = { imageryActive: true, imageryReady: false };
+  let changed;
+  let unavailable = false;
+  const rendering = Object.fromEntries(
+    [
+      'attach',
+      'start',
+      'stop',
+      'clear',
+      'destroy',
+      'setField',
+      'setOptions',
+    ].map((name) => [name, () => {}]),
+  );
+  rendering.getDiagnostics = () => diagnostic;
+  const layer = createWindLayer({
+    field: 'temperature',
+    feed: {
+      getSnapshot: async () =>
+        complete('gfs', {
+          scalar: {
+            kind: 'temperature',
+            units: '°C',
+            values: new Float32Array(4).fill(22),
+          },
+          unavailable,
+        }),
+    },
+    createRendering: ({ onStatusChange }) => {
+      changed = onStatusChange;
+      return rendering;
+    },
+  });
+  const suppressions = [];
+  layer.init({ container: {} });
+  layer.attachMapStackController({
+    setBasemapSuppressed: async (_owner, on) => {
+      suppressions.push(on);
+    },
+  });
+  layer.enable();
+  await layer.update();
+  assert.deepEqual(suppressions, []);
+  diagnostic.imageryReady = true;
+  changed();
+  assert.deepEqual(suppressions, [true]);
+  diagnostic.imageryReady = false;
+  changed();
+  assert.deepEqual(
+    suppressions,
+    [true],
+    'camera/host changes do not flicker the base on',
+  );
+  diagnostic.imageryError = 'Globe field image unavailable';
+  changed();
+  assert.deepEqual(suppressions, [true, false]);
+  diagnostic.imageryError = null;
+  diagnostic.imageryReady = true;
+  changed();
+  unavailable = true;
+  await layer.update();
+  assert.deepEqual(suppressions, [true, false, true, false]);
+  unavailable = false;
+  await layer.update();
+  assert.equal(suppressions.at(-1), true);
+  layer.disable();
+  assert.equal(suppressions.at(-1), false);
+  layer.destroy();
 });
 
 test('wind always shows speed and retired field selections never download scalar data', async () => {
@@ -236,13 +483,17 @@ test('re-enable and an appearance change cannot reuse a released renderer field'
   layer.destroy();
 });
 test('missing pressure data labels its independent layer unavailable', async () => {
-  const { layer } = harness({
-    getSnapshot: async () =>
-      complete('gfs', {
-        overlay: 'pressure',
-        scalarError: 'Mean sea level pressure field unavailable',
-      }),
-  }, {}, { field: 'pressure' });
+  const { layer } = harness(
+    {
+      getSnapshot: async () =>
+        complete('gfs', {
+          overlay: 'pressure',
+          scalarError: 'Mean sea level pressure field unavailable',
+        }),
+    },
+    {},
+    { field: 'pressure' },
+  );
   await layer.update();
   assert.equal(layer.getStats().count, 4);
   assert.match(layer.getStats().error, /pressure field unavailable/);
@@ -255,14 +506,18 @@ test('missing pressure data labels its independent layer unavailable', async () 
 
 test('a pending pressure field does not claim that it is already unavailable', async () => {
   let resolve;
-  const { layer } = harness({
-    getSnapshot: (args) =>
-      args.overlay === 'none'
-        ? Promise.resolve(complete('gfs'))
-        : new Promise((done) => {
-            resolve = done;
-          }),
-  }, {}, { field: 'pressure' });
+  const { layer } = harness(
+    {
+      getSnapshot: (args) =>
+        args.overlay === 'none'
+          ? Promise.resolve(complete('gfs'))
+          : new Promise((done) => {
+              resolve = done;
+            }),
+    },
+    {},
+    { field: 'pressure' },
+  );
   const update = layer.update();
   assert.equal(layer.getStats().loading, true);
   assert.doesNotMatch(
@@ -314,16 +569,19 @@ test('renderer readiness pushes fresh loading stats and controls to the displaye
     },
   });
   let displayed;
-  layer.init({ container: {} }, {
-    panel: {
-      invalidate() {
-        displayed = {
-          loading: layer.getStats().loading,
-          info: layer.getRowControls().info,
-        };
+  layer.init(
+    { container: {} },
+    {
+      panel: {
+        invalidate() {
+          displayed = {
+            loading: layer.getStats().loading,
+            info: layer.getRowControls().info,
+          };
+        },
       },
     },
-  });
+  );
   layer.enable();
   const update = layer.update();
   const loadingInfo = layer.getRowControls().info;
@@ -331,12 +589,18 @@ test('renderer readiness pushes fresh loading stats and controls to the displaye
   await update;
   assert.equal(displayed.loading, true);
   assert.match(displayed.info, /Valid: [^\n]+ · preparing/);
-  assert.equal(displayed.info.split('\n').length, loadingInfo.split('\n').length);
+  assert.equal(
+    displayed.info.split('\n').length,
+    loadingInfo.split('\n').length,
+  );
   ready = true;
   statusChanged();
   assert.equal(displayed.loading, false);
   assert.doesNotMatch(displayed.info, / · preparing| · loading/);
-  assert.equal(displayed.info.split('\n').length, loadingInfo.split('\n').length);
+  assert.equal(
+    displayed.info.split('\n').length,
+    loadingInfo.split('\n').length,
+  );
   layer.destroy();
 });
 
@@ -350,7 +614,10 @@ test('weather summary describes the selected forecast and count remains numeric'
   assert.equal(summary.units, 'km/h');
   assert.match(summary.detail, /GFS forecast.*UTC/);
   assert.equal((summary.detail.match(/UTC/g) || []).length, 1);
-  assert.deepEqual(layer.getRowControls().chips.map(({ label }) => label), ['GFS', 'ECMWF']);
+  assert.deepEqual(
+    layer.getRowControls().chips.map(({ label }) => label),
+    ['GFS', 'ECMWF'],
+  );
   layer.destroy();
 });
 
@@ -370,25 +637,41 @@ test('sample stays fixed across model, field and unit changes; dismissal and dis
       return this.scene?.canvas;
     },
     scene: {
-      canvas: { clientWidth: 800, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, top: 0 }) },
+      canvas: {
+        clientWidth: 800,
+        clientHeight: 600,
+        getBoundingClientRect: () => ({ left: 0, top: 0 }),
+      },
     },
   };
   bindRenderer(viewer, {
     query: {
-      pickEllipsoid: () => { samples++; return center; },
+      pickEllipsoid: () => {
+        samples++;
+        return center;
+      },
       project: () => ({ x: 400, y: 300 }),
       isOccluded: () => false,
     },
     frame: {
-      on(phase, fn) { listener = fn; return () => { listener = null; }; },
+      on(phase, fn) {
+        listener = fn;
+        return () => {
+          listener = null;
+        };
+      },
       requestRender() {},
     },
   });
-  const rendering = Object.fromEntries(['attach', 'start', 'stop', 'clear', 'destroy', 'setField'].map(name => [name, () => {}]));
+  const rendering = Object.fromEntries(
+    ['attach', 'start', 'stop', 'clear', 'destroy', 'setField'].map((name) => [
+      name,
+      () => {},
+    ]),
+  );
   const layer = createWindLayer({
     feed: { getSnapshot: async ({ model }) => complete(model) },
     createRendering: () => rendering,
-
   });
   layer.init(viewer);
   layer.enable();
@@ -405,26 +688,49 @@ test('sample stays fixed across model, field and unit changes; dismissal and dis
   assert.match(changed.wind, /mph/);
   assert.equal(samples, 1, 'units do not resample');
   assert.equal(layer.getRowControls().summary.result.id, 'reading');
-  assert.deepEqual(layer.getRowControls().summary.settings.map(({ label }) => label), ['MODEL']);
+  assert.deepEqual(
+    layer.getRowControls().summary.settings.map(({ label }) => label),
+    ['MODEL'],
+  );
   assert.ok(marker());
   assert.equal(typeof listener, 'function');
   center = fromDegrees(70, 20);
   layer.setParams({ overlay: 'speed' });
-  assert.equal(layer.getRowControls().summary.reading.coordinates, captured.coordinates);
+  assert.equal(
+    layer.getRowControls().summary.reading.coordinates,
+    captured.coordinates,
+  );
   layer.setParams({ model: 'ifs' });
-  await new Promise(resolve => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
   const resampled = layer.getRowControls().summary.reading;
   assert.equal(resampled.coordinates, captured.coordinates);
   assert.equal(resampled.model, 'ECMWF');
   assert.equal(resampled.position, captured.position);
-  assert.equal(samples, 1, 'model and field changes never sample the moved camera');
-  assert.match(layer.getRowControls().summary.result.lines.find(({ id }) => id === 'meta').text, /ECMWF · valid/);
+  assert.equal(
+    samples,
+    1,
+    'model and field changes never sample the moved camera',
+  );
+  assert.match(
+    layer.getRowControls().summary.result.lines.find(({ id }) => id === 'meta')
+      .text,
+    /ECMWF · valid/,
+  );
   await layer.update();
-  assert.equal(layer.getRowControls().summary.reading.coordinates, captured.coordinates);
+  assert.equal(
+    layer.getRowControls().summary.reading.coordinates,
+    captured.coordinates,
+  );
   layer.setParams({ inspect: true });
-  assert.equal(layer.getRowControls().summary.reading.coordinates, '20.00°N · 70.00°E');
+  assert.equal(
+    layer.getRowControls().summary.reading.coordinates,
+    '20.00°N · 70.00°E',
+  );
   assert.equal(samples, 2, 'the next explicit read samples the new center');
-  for (const change of [() => layer.setParams({ inspect: false }), () => layer.disable()]) {
+  for (const change of [
+    () => layer.setParams({ inspect: false }),
+    () => layer.disable(),
+  ]) {
     layer.setParams({ inspect: true });
     assert.ok(marker());
     change();
@@ -440,8 +746,21 @@ test('observed history labels wind as a forecast without changing its data or pa
   const { createWeatherClock } = await import('../weather/clock.js');
   const clock = createWeatherClock();
   const { world } = clock;
-  const createRendering = () => ({ attach() {}, start() {}, stop() {}, clear() {}, setField() {}, setOptions() {}, getDiagnostics: () => ({}), destroy() {} });
-  const layer = createWindLayer({ feed: { getSnapshot: async () => snapshot('gfs') }, clock, createRendering });
+  const createRendering = () => ({
+    attach() {},
+    start() {},
+    stop() {},
+    clear() {},
+    setField() {},
+    setOptions() {},
+    getDiagnostics: () => ({}),
+    destroy() {},
+  });
+  const layer = createWindLayer({
+    feed: { getSnapshot: async () => snapshot('gfs') },
+    clock,
+    createRendering,
+  });
   let changes = 0;
   layer.init({ container: {} }, { panel: { invalidate: () => changes++ } });
   // The panel reads the row again when the time moves; the layer does not push it.
@@ -449,9 +768,16 @@ test('observed history labels wind as a forecast without changing its data or pa
   const params = layer.getParams();
   world.seek(Date.parse('2026-09-14T12:00:00.000Z'));
   await Promise.resolve();
-  assert.equal(layer.getRowControls().summary.status, null, 'history does not mask source status');
+  assert.equal(
+    layer.getRowControls().summary.status,
+    null,
+    'history does not mask source status',
+  );
   assert.equal(changes, 0, 'a time step is read by the panel, not pushed');
-  assert.match(layer.getRowControls().info, /Forecast · does not follow history/);
+  assert.match(
+    layer.getRowControls().info,
+    /Forecast · does not follow history/,
+  );
   assert.deepEqual(layer.getParams(), params);
   world.goLive();
   await Promise.resolve();
@@ -465,11 +791,27 @@ test('observed history labels wind as a forecast without changing its data or pa
 });
 
 test('wind shows only model buttons while keeping its speed legend', async () => {
-  let renderMode = 'gpu-streamlines'; let imageryError = null;
-  const layer = createWindLayer({ feed: { getSnapshot: async () => complete('gfs') }, createRendering: () => ({ attach() {}, start() {}, clear() {}, setField() {}, setOptions() {}, getDiagnostics: () => ({ renderMode, imageryError }), stop() {}, destroy() {} }) });
-  layer.init({ container: {} }); layer.enable(); await layer.update();
+  let renderMode = 'gpu-streamlines';
+  let imageryError = null;
+  const layer = createWindLayer({
+    feed: { getSnapshot: async () => complete('gfs') },
+    createRendering: () => ({
+      attach() {},
+      start() {},
+      clear() {},
+      setField() {},
+      setOptions() {},
+      getDiagnostics: () => ({ renderMode, imageryError }),
+      stop() {},
+      destroy() {},
+    }),
+  });
+  layer.init({ container: {} });
+  layer.enable();
+  await layer.update();
   const modelChips = () => layer.getRowControls().chips.map(({ id }) => id);
-  assert.equal(layer.getRowControls().readout, true); assert.equal(layer.getRowControls().summary.coverage, 'Global · 1° grid');
+  assert.equal(layer.getRowControls().readout, true);
+  assert.equal(layer.getRowControls().summary.coverage, 'Global · 1° grid');
   assert.deepEqual(modelChips(), ['model-gfs', 'model-ifs']);
   assert.ok(layer.getRowControls().legend.length);
   renderMode = 'canvas-fallback';
@@ -525,14 +867,20 @@ test('wind whose source follows the timeline drops the note that it does not fol
   const { createWorldClock } = await import('../../time/worldClock.js');
   const world = createWorldClock();
   const clock = createWeatherClock({ world });
-  const layer = createWindLayer({ feed: { getSnapshot: async () => snapshot('gfs') }, clock });
+  const layer = createWindLayer({
+    feed: { getSnapshot: async () => snapshot('gfs') },
+    clock,
+  });
   world.follow('wind');
   world.seek(Date.parse('2026-09-14T12:00:00.000Z'));
   for (let i = 0; i < 10; i++) await Promise.resolve();
   assert.equal(clock.getState().mode, 'history');
   assert.doesNotMatch(layer.getRowControls().info, /does not follow history/);
   world.follow('wind', false);
-  assert.match(layer.getRowControls().info, /Forecast · does not follow history/);
+  assert.match(
+    layer.getRowControls().info,
+    /Forecast · does not follow history/,
+  );
   layer.destroy();
   clock.destroy();
 });

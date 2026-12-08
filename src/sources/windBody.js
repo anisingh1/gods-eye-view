@@ -1,3 +1,6 @@
+/** A global 0.25-degree grid, including both poles. */
+export const MAX_WEATHER_GRID_POINTS = 1440 * 721;
+
 /** Read a fetch body under a hard byte budget, including chunked responses. */
 export async function readWindBody(response, maxBytes, signal) {
   const fail = () => new Error('Wind response exceeds byte budget');

@@ -1,4 +1,7 @@
-import { readWindBody } from '../../sources/windBody.js';
+import {
+  MAX_WEATHER_GRID_POINTS,
+  readWindBody,
+} from '../../sources/windBody.js';
 import { requestWithDeadline } from '../../sources/requestDeadline.js';
 import { SCALAR_UNAVAILABLE } from './fields.js';
 
@@ -61,7 +64,7 @@ export function createWindSource({
               !Number.isInteger(grid.ny) ||
               grid.nx < 1 ||
               grid.ny < 1 ||
-              grid.nx * grid.ny > 1_000_000 ||
+              grid.nx * grid.ny > MAX_WEATHER_GRID_POINTS ||
               ![grid.lo1, grid.la1, grid.dx, grid.dy].every(Number.isFinite) ||
               grid.dx <= 0 ||
               grid.dy <= 0 ||

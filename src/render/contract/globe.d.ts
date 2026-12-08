@@ -222,6 +222,8 @@ export type TimedSource =
     };
 
 export interface ImageryLayer {
+  /** Whether this layer has been drawn on its current surface, when reported. */
+  readonly ready?: boolean;
   alpha: number;
   show: boolean;
   /** Which side of the split this layer shows on. */

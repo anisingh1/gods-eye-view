@@ -4,6 +4,8 @@ import {
   WEATHER_SHELL_HEIGHTS,
 } from '../weather/shellPlacement.js';
 import { createWindRelief } from './relief.js';
+import { createTemperatureBorders } from './temperatureBorders.js';
+import { createTemperatureDetail } from './temperatureDetail.js';
 import { WEATHER_IMAGERY_Z } from '../weather/imageryOrder.js';
 import {
   canvasOf,
@@ -70,7 +72,15 @@ let windShells = 0;
 
 /** The colour field as a raised shell over the whole globe, through the
  * draw port's raster-shell field; it rises with the camera. */
-function createWindShell(viewer, draw, texture, alpha, ports, fieldKind) {
+function createWindShell(
+  viewer,
+  draw,
+  texture,
+  alpha,
+  ports,
+  fieldKind,
+  onReady,
+) {
   const seq = (windShells += 1);
   const height = WEATHER_SHELL_HEIGHTS[fieldKind];
   const field = draw.field({
@@ -85,8 +95,10 @@ function createWindShell(viewer, draw, texture, alpha, ports, fieldKind) {
   let drawn = false;
   let owed = true;
   field.on('drawn', () => {
+    const first = !drawn;
     drawn = true;
     owed = false;
+    if (first) onReady?.();
   });
   const offLift = followShellLift(
     viewer,
@@ -148,6 +160,7 @@ export function createWindRendering({
   let cssHeight = 1;
   let warned = false;
   let overlay = 'none';
+  let temperatureScale;
   let paused = false;
   let reducedMotion = false;
   let imagery = null;
@@ -155,6 +168,7 @@ export function createWindRendering({
   let imageryKind = null;
   let imageryError = null;
   let imageryErrorRemove = null;
+  let imageryReadyRemove = null;
   let media = null;
   let removers = [];
   let bounds = null;
@@ -165,6 +179,17 @@ export function createWindRendering({
   let reportedGpuReady = null;
   let gpuNarrow = false;
   const relief = createWindRelief({ getViewer, globeOf: findGlobe });
+  const borders =
+    fieldKind === 'temperature'
+      ? createTemperatureBorders({ getViewer })
+      : null;
+  const detail =
+    fieldKind === 'temperature'
+      ? createTemperatureDetail({
+          getViewer,
+          onChange: () => onStatusChange?.(),
+        })
+      : null;
   const signature = Array(8).fill(null);
   const wind = { u: 0, v: 0 };
   const before = { lon: 0, lat: 0 };
@@ -342,6 +367,8 @@ export function createWindRendering({
   }
 
   function removeImagery() {
+    imageryReadyRemove?.();
+    imageryReadyRemove = null;
     imageryErrorRemove?.();
     imageryErrorRemove = null;
     imagery?.remove();
@@ -393,7 +420,13 @@ export function createWindRendering({
       return;
     }
     const globe = kind === 'tileset' ? null : findGlobe(viewer);
-    const raster = createFieldRaster(snapshot, overlay);
+    const raster = createFieldRaster(
+      snapshot,
+      overlay,
+      undefined,
+      undefined,
+      overlay === 'temperature' ? temperatureScale : undefined,
+    );
     if (!raster) {
       imageryError = fieldUnavailableText(overlay);
       return;
@@ -419,6 +452,7 @@ export function createWindRendering({
           overlay === 'temperature' ? 1 : 0.85,
           { cameraOf: findCamera, frameOf: findFrame },
           fieldKind,
+          onStatusChange,
         );
         imageryKind = kind;
         updateImageryFade(heightOf(viewer), true);
@@ -439,7 +473,16 @@ export function createWindRendering({
       if (gpuActive) updateImageryFade(heightOf(viewer), true);
       imageryErrorRemove = imagery.on('tileError', () => {
         imageryError = msg('Globe field image unavailable');
+        onStatusChange?.();
       });
+      if (fieldKind === 'temperature') {
+        imageryReadyRemove = findFrame(viewer)?.on('postRender', () => {
+          if (!imagery?.ready) return;
+          imageryReadyRemove?.();
+          imageryReadyRemove = null;
+          onStatusChange?.();
+        });
+      }
       requestRender(viewer);
     } catch {
       removeImagery();
@@ -448,6 +491,16 @@ export function createWindRendering({
   }
 
   function rehome() {
+    if (running && !['none', 'tileset'].includes(getHost().kind))
+      detail?.setSnapshot(snapshot);
+    else detail?.clear();
+    if (
+      running &&
+      snapshot?.scalar?.kind === 'temperature' &&
+      getHost().kind !== 'none'
+    )
+      borders?.start();
+    else borders?.stop();
     if (!snapshot || overlay === 'none') return;
     const { kind } = getHost();
     const wasHidden = imageryError === NO_IMAGERY_HOST;
@@ -725,6 +778,15 @@ export function createWindRendering({
       cancel();
       if (!flow) {
         installImagery();
+        if (running && !['none', 'tileset'].includes(getHost().kind))
+          detail?.setSnapshot(next);
+        if (
+          running &&
+          next?.scalar?.kind === 'temperature' &&
+          getHost().kind !== 'none'
+        )
+          borders?.start();
+        else borders?.stop();
         return;
       }
       if (canvas && field) {
@@ -745,6 +807,10 @@ export function createWindRendering({
       }
     },
     setOptions(options = {}) {
+      const scaleChanged =
+        options.temperatureScale !== undefined &&
+        options.temperatureScale !== temperatureScale;
+      if (scaleChanged) temperatureScale = options.temperatureScale;
       const nextOverlay = ['none', 'speed', 'temperature', 'pressure'].includes(
         options.overlay,
       )
@@ -756,7 +822,7 @@ export function createWindRendering({
       const changedPause = newPaused !== paused;
       overlay = nextOverlay;
       paused = newPaused;
-      if (changedOverlay) {
+      if (changedOverlay || (scaleChanged && overlay === 'temperature')) {
         installImagery();
         clearPixels();
       }
@@ -771,12 +837,15 @@ export function createWindRendering({
     },
     stop() {
       running = false;
+      detail?.clear();
+      borders?.stop();
       cancel();
       lastTime = null;
       detachListeners();
       gpu.setOptions({ overlay, paused: true });
     },
     clear() {
+      detail?.clear();
       cancel();
       snapshot = null;
       field = null;
@@ -784,6 +853,7 @@ export function createWindRendering({
       painted = 0;
       gpu.clear();
       relief.clear();
+      borders?.stop();
       gpuActive = false;
       reportedGpuReady = null;
       removeImagery();
@@ -795,6 +865,8 @@ export function createWindRendering({
       this.clear();
       gpu.destroy();
       relief.destroy();
+      borders?.destroy();
+      detail?.destroy();
       canvas?.remove();
       canvas = null;
       context = null;
@@ -802,6 +874,7 @@ export function createWindRendering({
     getParticleCount() {
       return gpuActive ? gpu.getParticleCount() : particles.length;
     },
+    sampleTemperature: (lat, lon) => detail?.sample(lat, lon) ?? null,
     getDiagnostics() {
       return {
         overlay,
@@ -819,9 +892,12 @@ export function createWindRendering({
         painted,
         framePending: frame !== null,
         imageryActive: imagery !== null || shell !== null,
+        imageryReady:
+          imagery?.ready === true || shell?.getDiagnostics().ready === true,
         host: shell ? 'shell' : imagery ? 'globe' : null,
         shell: shell?.getDiagnostics() ?? null,
         imageryError,
+        temperatureDetail: detail?.getDiagnostics() ?? null,
       };
     },
   };

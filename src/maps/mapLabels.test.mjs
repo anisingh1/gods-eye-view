@@ -12,9 +12,10 @@ import {
   createOpenFreeMapLabelSource,
 } from './openFreeMapLabels.js';
 import { clearSharedOpenFreeMapTiles } from '../sources/openFreeMap.js';
-import { createMapLabelPainter, mapLabelViewport } from './mapLabelPaint.js';
+import { createMapLabelPainter, mapLabelViewport, weatherCityAlpha } from './mapLabelPaint.js';
 import { fromDegrees, toLonLatH } from '../geo/ellipsoid.js';
 import { tileToBBox } from '../data/tomtomTiles.js';
+import { loadWeatherCities, mergeWeatherCities, weatherCitiesInTiles } from './weatherPlaces.js';
 
 const mapTile = encodeVectorTile({
   transportation: [
@@ -173,6 +174,268 @@ test('reduced label detail repaints without new acquisition or changing Road vis
   owner.destroy();
   owner.setReducedDetail(true);
   assert.equal(paints, before + 2, 'a disposed label owner cannot repaint');
+});
+
+test('temperature labels reuse place tiles, keep countries and restore city names when cleared', async (t) => {
+  const renderer = createStubRenderer();
+  const viewer = {};
+  const unbind = bindRenderer(viewer, renderer);
+  let paint;
+  let requests = 0;
+  t.mock.method(renderer.query, 'projectMany', (positions, projected) => {
+    for (let i = 0; i < positions.length / 3; i++) {
+      projected[i * 2] = 100 + (i % 5) * 140;
+      projected[i * 2 + 1] = 100 + Math.floor(i / 5) * 80;
+    }
+  });
+  const tile = encodeVectorTile({
+    place: [
+      { type: 'Point', geometry: [[[2048, 2048]]],
+        properties: { osm_id: 'city', name: 'Delhi', class: 'city', rank: 1 } },
+      { type: 'Point', geometry: [[[1024, 1024]]],
+        properties: { osm_id: 'country', name: 'India', class: 'country', rank: 1 } },
+    ],
+  });
+  const owner = makeMapLabels({
+    viewer,
+    maps: { getState: () => ({ activeId: 'esri-imagery' }), subscribe: () => () => {} },
+    store: { publishMapLayer() {} },
+    registerPaintLane: (_name, callback) => {
+      paint = callback;
+      return { setActive() {}, requestPaint() {}, unregister() {} };
+    },
+    fetchImpl: async (url) => {
+      requests++;
+      return url === metadataUrl ? Response.json(metadata) : new Response(tile);
+    },
+  });
+  t.after(() => { owner.destroy(); unbind(); renderer.destroy(); });
+  await t.waitFor(() => assert.ok(owner.getStats().candidates > 0), { timeout: 2000 });
+  const count = requests;
+  const texts = [];
+  const capsules = [];
+  const frame = {
+    ctx: {
+      save() {}, restore() {}, strokeText() {},
+      beginPath() {}, roundRect(x, y, w, h, radius) { capsules.push({ x, y, w, h, radius }); }, fill() {}, stroke() {},
+      fillText(text) { texts.push(text); },
+      measureText: (text) => ({ width: text.length * 7 }),
+    },
+    width: 800, height: 600, cameraHeight: 2_000_000,
+  };
+  const sampled = [];
+  owner.setTemperatureSampler((lat, lon) => {
+    sampled.push([lat, lon]);
+    return { text: '23.5 °C', color: '#112233', textColor: '#ffffff' };
+  });
+  paint(frame);
+  assert.ok(texts.includes('INDIA'), 'country names are uppercase above temperature');
+  assert.ok(texts.includes('Delhi'), 'city name remains on its own line');
+  assert.ok(texts.includes('23.5 °C'), 'temperature is painted separately below the city');
+  assert.ok(!texts.includes('Delhi  23.5 °C'), 'do not combine city and temperature into one line');
+  assert.ok(capsules.length > 0);
+  assert.ok(capsules.every((pill) => pill.radius === pill.h / 2), 'temperature badges have capsule-shaped corners');
+  assert.ok(sampled.every(([lat, lon]) => Number.isFinite(lat) && Number.isFinite(lon)));
+  texts.length = 0;
+  paint({ ...frame, cameraHeight: 20_000_000 });
+  assert.ok(texts.includes('INDIA'));
+  assert.ok(texts.includes('Delhi'), 'major cities appear even from a full-globe view');
+  texts.length = 0;
+  paint({ ...frame, cameraHeight: 50_000_000 });
+  assert.ok(!texts.some((text) => text.startsWith('Delhi')), 'very distant views still reduce city clutter');
+  texts.length = 0;
+  owner.setTemperatureSampler(null);
+  paint(frame);
+  assert.ok(texts.includes('Delhi'));
+  assert.ok(!texts.some((text) => text.includes('°C')));
+  assert.equal(requests, count, 'temperature changes require no additional place or weather requests');
+  const currentRequests = [];
+  const statuses = [];
+  owner.setTemperatureSampler(() => null, {
+    load: async (points) => {
+      currentRequests.push(points);
+      throw new Error('OpenWeather key required');
+    },
+    onStatus: (problem) => statuses.push(problem),
+  });
+  paint({ ...frame, cameraHeight: 50_000_000 });
+  paint(frame);
+  await t.waitFor(() => assert.equal(currentRequests.length, 1), { timeout: 2000 });
+  assert.equal(currentRequests[0].length, 1, 'only the visible city, not countries or off-screen places, is requested');
+  await t.waitFor(() => assert.deepEqual(statuses, ['OpenWeather key required']), { timeout: 2000 });
+  let requestSignal, finish;
+  owner.setTemperatureSampler(() => null, {
+    load: (_points, { signal }) => {
+      requestSignal = signal;
+      return new Promise(resolve => { finish = resolve; });
+    },
+  });
+  paint(frame);
+  await t.waitFor(() => assert.ok(requestSignal), { timeout: 2000 });
+  owner.setTemperatureSampler(null);
+  assert.equal(requestSignal.aborted, true);
+  finish();
+});
+
+test('weather city visibility fades in at distant zooms while Radio keeps its original detail policy', () => {
+  assert.equal(weatherCityAlpha(0, 60_000_000), 0);
+  assert.ok(weatherCityAlpha(0, 50_000_000) > 0);
+  assert.equal(weatherCityAlpha(0, 23_000_000), 1);
+  assert.ok(weatherCityAlpha(4, 11_000_000) > 0);
+  assert.ok(weatherCityAlpha(4, 11_000_000) < weatherCityAlpha(4, 9_000_000));
+  assert.equal(weatherCityAlpha(99, 1_000), 0);
+  assert.equal(weatherCityAlpha(12, 100_000), 0);
+  assert.equal(weatherCityAlpha(12, 10_000), 1, 'high-rank settlements are revealed instead of excluded forever');
+  assert.equal(weatherCityAlpha(null, 10_000, 'hamlet'), 1, 'unranked settlements are visible at local zoom');
+});
+
+test('weather city culling follows acquired tile coverage, including the dateline, without a count cap', () => {
+  const cities = [
+    { lat: 10, lon: 179 },
+    { lat: 10, lon: -179 },
+    { lat: -10, lon: 179 },
+    ...Array.from({ length: 400 }, () => ({ lat: 10, lon: 10 })),
+    { lat: 90, lon: 10 },
+    { lat: -90, lon: 10 },
+  ];
+  assert.deepEqual(weatherCitiesInTiles(cities, [{ z: 2, x: 3, y: 1 }, { z: 2, x: 0, y: 1 }]), cities.slice(0, 2));
+  assert.equal(weatherCitiesInTiles(cities, [{ z: 2, x: 2, y: 1 }]).length, 400);
+  assert.deepEqual(weatherCitiesInTiles(cities, [{ z: 0, x: 0, y: 0 }]), cities);
+  assert.deepEqual(weatherCitiesInTiles(cities, [{ z: 2, x: 2, y: 0 }]), [cities.at(-2)]);
+  assert.deepEqual(weatherCitiesInTiles(cities, [{ z: 2, x: 2, y: 3 }]), [cities.at(-1)]);
+  assert.deepEqual(weatherCitiesInTiles(cities, []), []);
+});
+
+test('weather paint projects only zoom-eligible front-side labels and preserves their indices', () => {
+  let weather = true;
+  const counts = [];
+  const texts = [];
+  const painter = createMapLabelPainter({
+    projectMany(positions, projected) {
+      counts.push(positions.length / 3);
+      for (let i = 0; i < positions.length / 3; i++) {
+        projected[i * 2] = 100 + i * 160;
+        projected[i * 2 + 1] = 100;
+      }
+    },
+  }, { weatherMode: () => weather });
+  painter.setLabels([
+    { id: 'hidden-country', title: 'BACK', kind: 'country', priority: 0, position: fromDegrees(-100, 28) },
+    { id: 'hidden-state', title: 'STATE', kind: 'state', priority: 1, position: fromDegrees(77, 28) },
+    { id: 'hidden-minor', title: 'Minor', kind: 'city', displayClass: 12, priority: 2, position: fromDegrees(77, 28) },
+    { id: 'capital', title: 'Capital', kind: 'city', displayClass: 0, priority: 3, position: fromDegrees(77, 28) },
+  ]);
+  const frame = {
+    ctx: { save() {}, restore() {}, strokeText() {}, fillText: text => texts.push(text), measureText: text => ({ width: text.length * 7 }) },
+    width: 800, height: 600, cameraHeight: 10_000_000,
+    occluder: { isPointVisible: p => p.x > 0 },
+  };
+  painter.paint(frame);
+  assert.deepEqual(counts, [1]);
+  assert.deepEqual(texts, ['Capital']);
+  texts.length = 0;
+  painter.paint({ ...frame, cameraHeight: 1_000 });
+  assert.deepEqual(counts, [1, 2]);
+  assert.deepEqual(texts, ['Minor', 'Capital'], 'compacted projections still index the correct labels');
+  weather = false;
+  painter.paint(frame);
+  assert.equal(counts.at(-1), 4, 'normal map and Radio projection behavior is unchanged');
+});
+
+test('weather cities retain detailed tile settlements and the full bundled importance range', async () => {
+  const cities = await loadWeatherCities();
+  assert.ok(cities.some((city) => city.displayClass > 4));
+  const city = (id, title, lon, lat) => ({ id, title, kind: 'city', position: fromDegrees(lon, lat) });
+  const bundled = [{ ...city('capital', 'New Delhi', 77.21, 28.61), displayClass: 2 }, city('france', 'Paris', 2.35, 48.86)];
+  const local = [city('detailed-capital', 'New Delhi', 77.22, 28.62), city('texas', 'Paris', -95.55, 33.66),
+    { ...city('local-town', 'Local town', 77.3, 28.7), kind: 'town', displayClass: 1000 }];
+  const merged = mergeWeatherCities(bundled, local);
+  assert.deepEqual(merged.map((label) => label.id), ['france', 'detailed-capital', 'texas', 'local-town']);
+  assert.equal(merged.find((label) => label.id === 'detailed-capital').displayClass, 2, 'matched capitals keep their global importance');
+  assert.equal(merged.find((label) => label.id === 'local-town').displayClass, null, 'tile-local ranks must not act as global zoom cutoffs');
+  assert.equal(local.at(-1).displayClass, 1000, 'merging does not mutate cached tile labels');
+});
+
+test('weather labels have no fixed count ceiling and country text is two points larger', () => {
+  let weather = true;
+  const painter = createMapLabelPainter({
+    projectMany(positions, projected) {
+      for (let i = 0; i < positions.length / 3; i++) {
+        projected[i * 2] = 100 + (i % 25) * 110;
+        projected[i * 2 + 1] = 100 + Math.floor(i / 25) * 80;
+      }
+    },
+  }, { weatherMode: () => weather });
+  const labels = Array.from({ length: 350 }, (_, i) => ({
+    id: `city:${i}`, title: `City ${i}`, kind: 'city', displayClass: 12, priority: 2,
+    position: fromDegrees(77, 28),
+  }));
+  labels.push({ id: 'country', title: 'INDIA', kind: 'country', priority: 0, position: fromDegrees(77, 28) });
+  painter.setLabels(labels);
+  let countryFont;
+  const frame = {
+    ctx: { save() {}, restore() {}, strokeText() {}, measureText: (s) => ({ width: s.length * 7 }),
+      fillText(text) { if (text === 'INDIA') countryFont = this.font; } },
+    width: 4000, height: 2000, cameraHeight: 1_000,
+  };
+  painter.paint(frame);
+  assert.equal(painter.getStats().visible, 351, 'all separated weather labels fit, including labels beyond the old 300 cap');
+  const px = Number(countryFont.match(/([\d.]+)px/)[1]);
+  assert.ok(Math.abs((px - 12) * 72 / 96 - 2) < 1e-8);
+  weather = false;
+  painter.paint(frame);
+  assert.equal(painter.getStats().visible, 300, 'non-weather label policy is unchanged');
+  painter.destroy();
+});
+
+test('Wind and Pressure label policies compose and restore states only after the final weather layer stops', async (t) => {
+  const renderer = createStubRenderer();
+  const viewer = {};
+  const unbind = bindRenderer(viewer, renderer);
+  let paint;
+  t.mock.method(renderer.query, 'projectMany', (positions, projected) => {
+    for (let i = 0; i < positions.length / 3; i++) {
+      projected[i * 2] = 100 + i * 180;
+      projected[i * 2 + 1] = 100;
+    }
+  });
+  const tile = encodeVectorTile({
+    place: [
+      { type: 'Point', geometry: [[[2048, 2048]]], properties: { osm_id: 'country', name: 'India', class: 'country', rank: 1 } },
+      { type: 'Point', geometry: [[[1024, 1024]]], properties: { osm_id: 'state', name: 'Uttar Pradesh', class: 'state', rank: 1 } },
+      { type: 'Point', geometry: [[[512, 512]]], properties: { osm_id: 'province', name: 'Province name', class: 'province', rank: 1 } },
+    ],
+  });
+  const owner = makeMapLabels({
+    viewer, maps: { getState: () => ({ activeId: 'esri-imagery' }), subscribe: () => () => {} },
+    store: { publishMapLayer() {} },
+    registerPaintLane: (_lane, callback) => {
+      paint = callback;
+      return { setActive() {}, requestPaint() {}, unregister() {} };
+    },
+    fetchImpl: async (url) => url === metadataUrl ? Response.json(metadata) : new Response(tile),
+  });
+  t.after(() => { owner.destroy(); unbind(); renderer.destroy(); });
+  await t.waitFor(() => assert.ok(owner.getStats().candidates > 0), { timeout: 2000 });
+  const texts = [];
+  const frame = {
+    ctx: { save() {}, restore() {}, strokeText() {}, fillText: (s) => texts.push(s), measureText: (s) => ({ width: s.length * 7 }) },
+    width: 800, height: 600, cameraHeight: 4_000_000,
+  };
+  owner.setWeatherLayer('wind', true);
+  owner.setWeatherLayer('pressure', true);
+  await t.waitFor(() => assert.ok(owner.getStats().candidates > 1_000), { timeout: 2000 });
+  paint(frame);
+  assert.ok(texts.includes('INDIA'));
+  assert.ok(!texts.includes('Uttar Pradesh') && !texts.includes('Province name'));
+  owner.setWeatherLayer('wind', false);
+  texts.length = 0;
+  paint(frame);
+  assert.ok(!texts.includes('Uttar Pradesh'), 'Pressure still owns weather-only labels');
+  owner.setWeatherLayer('pressure', false);
+  texts.length = 0;
+  paint(frame);
+  assert.ok(texts.includes('India') && texts.includes('Uttar Pradesh'));
 });
 
 test('basemap switches preserve road geometry and labels and hide duplicate street overlays', async (t) => {

@@ -15,6 +15,28 @@ test('resamples and wraps a wind grid', () => {
   assert.equal(r.u[4], 4);
 });
 
+test('native quarter-degree temperature grid fits the bounded display budget', () => {
+  const geometry = { ni: 1440, nj: 721, lo1: 0, la1: 90, di: 0.25, dj: 0.25 };
+  const values = new Float64Array(geometry.ni * geometry.nj).fill(273.15);
+  values[1] = 303.15;
+  const { grid } = resampleWeatherFields({
+    u: { ...geometry, values },
+    v: { ...geometry, values },
+    scalar: { ...geometry, values, units: 'K' },
+    overlay: 'temperature',
+    targetDx: 0.25,
+  });
+  assert.deepEqual([grid.nx, grid.ny, grid.dx, grid.dy], [1440, 721, 0.25, 0.25]);
+  assert.equal(grid.scalar[0], 0);
+  assert.equal(grid.scalar[1], 30);
+  assert.equal(grid.scalar.at(-1), 0);
+  assert.throws(() => resampleWeatherFields({
+    u: { ...geometry, values },
+    v: { ...geometry, values },
+    targetDx: 0.125,
+  }), /geometry/);
+});
+
 const component = (values, extra = {}) => ({
   ni: 4,
   nj: 3,
@@ -134,7 +156,7 @@ test('optional degradation cannot hide invalid wind geometry', async () => {
     /Mismatched/,
   );
   assert.throws(
-    () => resampleWeatherFields({ u, v, targetDx: 0.25 }),
-    /budget/,
+    () => resampleWeatherFields({ u, v, targetDx: 0.125 }),
+    /geometry/,
   );
 });

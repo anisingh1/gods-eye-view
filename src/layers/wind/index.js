@@ -1,5 +1,11 @@
 import { createWindRendering } from './rendering.js';
-import { sampleScalar, WIND_FIELDS } from './fields.js';
+import {
+  sampleScalar,
+  WIND_FIELDS,
+  createFieldScale,
+  temperatureBadge,
+} from './fields.js';
+import { createTemperatureHover } from '../../ui/temperatureHover.js';
 import {
   formatWindReading,
   windReadingResult,
@@ -14,6 +20,7 @@ import { createWindInspectionMarker } from './inspectionMarker.js';
 import { canvasOf, findQuery } from '../../render/rendererOf.js';
 import { t, msg, translateKnown } from '../../i18n/index.js';
 import { formatQuantity, unitLabel } from '../../ui/unitLabels.js';
+import { createCityTemperatureSource } from '../../sources/cityTemperatures.js';
 
 /** Format a forecast timestamp explicitly in UTC. */
 export function formatWindValidTime(value) {
@@ -70,6 +77,9 @@ export function createWindLayer({
   clock,
   field = 'speed',
   createRendering = createWindRendering,
+  cityTemperatures = field === 'temperature'
+    ? createCityTemperatureSource()
+    : null,
 } = {}) {
   if (typeof feed?.getSnapshot !== 'function')
     throw new TypeError('Wind requires a snapshot source');
@@ -82,6 +92,7 @@ export function createWindLayer({
   let enabled = false;
   let rendering = null;
   let imageryHost = null;
+  let mapLabels = null;
   let manifest = null;
   let error = null;
   let loading = false;
@@ -92,6 +103,52 @@ export function createWindLayer({
   let reading = null;
   let inspectionMarker = null;
   let sampledPosition = null;
+  let temperatureHover = null;
+  let cityTemperatureError = null;
+  let mapStackController = null;
+  let basemapSuppressed = false;
+  const temperatureScale = createFieldScale('temperature');
+  const cityTemperatureReading = (lat, lon) => {
+    const value = enabled ? cityTemperatures?.sample(lat, lon) : null;
+    if (!value) {
+      const estimate = temperatureReading(lat, lon);
+      return estimate
+        ? {
+            ...estimate,
+            text: `${estimate.text} · ${t('Forecast')}`,
+            forecast: true,
+            source: `${model === 'ifs' ? 'ECMWF IFS' : 'GFS'} forecast`,
+            at: manifest?.cycle?.validIso,
+          }
+        : null;
+    }
+    return value
+      ? {
+          text: formatQuantity(value.temperature, '°C', {
+            maximumFractionDigits: 0,
+            signDisplay: 'negative',
+          }),
+          ...temperatureBadge(value.temperature, temperatureScale),
+          source: value.source,
+          at: value.at,
+        }
+      : null;
+  };
+  const temperatureReading = (lat, lon) => {
+    if (!enabled) return null;
+    const value =
+      rendering?.sampleTemperature?.(lat, lon) ??
+      sampleScalar(manifest, lon, lat, 'temperature');
+    return value === null
+      ? null
+      : {
+          text: formatQuantity(value, '°C', {
+            maximumFractionDigits: 0,
+            signDisplay: 'negative',
+          }),
+          ...temperatureBadge(value, temperatureScale),
+        };
+  };
   const hideInspection = () => {
     reading = null;
     sampledPosition = null;
@@ -128,7 +185,43 @@ export function createWindLayer({
   let generation = 0;
   /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
   let _panel = null;
-  const notify = () => _panel?.invalidate();
+  const syncBasemap = () => {
+    if (field !== 'temperature' || !mapStackController?.setBasemapSuppressed)
+      return;
+    const diagnostic = rendering?.getDiagnostics?.();
+    const suppress = Boolean(
+      enabled &&
+      manifest?.scalar?.kind === 'temperature' &&
+      !manifest.unavailable &&
+      diagnostic?.imageryActive &&
+      !diagnostic.imageryError &&
+      (basemapSuppressed || diagnostic.imageryReady),
+    );
+    if (suppress === basemapSuppressed) return;
+    basemapSuppressed = suppress;
+    void mapStackController
+      .setBasemapSuppressed(layer, suppress)
+      .catch((cause) => {
+        console.warn('[Temperature basemap]', cause);
+      });
+  };
+  const notify = () => {
+    syncBasemap();
+    if (field === 'temperature' && enabled)
+      mapLabels?.refreshTemperatureReadings?.();
+    _panel?.invalidate();
+  };
+  const cityTemperatureStatus = (problem) => {
+    cityTemperatureError = problem;
+    notify();
+  };
+  const updateTemperatureLabels = () => {
+    if (field !== 'temperature') return;
+    mapLabels?.setTemperatureSampler(enabled ? cityTemperatureReading : null, {
+      load: enabled ? cityTemperatures?.load : null,
+      onStatus: cityTemperatureStatus,
+    });
+  };
   const layer = {
     id,
     name: scalar
@@ -138,7 +231,7 @@ export function createWindLayer({
       : 'Wind',
     icon: scalar ? (field === 'temperature' ? '🌡' : '◴') : '🌬',
     source: 'GFS / ECMWF IFS · FORECAST',
-    updateInterval: 3600_000,
+    updateInterval: field === 'temperature' ? 300_000 : 3600_000,
     // The row and the Weather readout read the scene time; the panel reads
     // them again when it moves.
     panelFollowsTime: true,
@@ -156,6 +249,13 @@ export function createWindLayer({
       });
       rendering.attach();
       rendering.setOptions?.({ overlay, paused });
+      if (field === 'temperature') {
+        rendering.setOptions?.({ temperatureScale });
+        temperatureHover = createTemperatureHover({
+          viewer,
+          sample: temperatureReading,
+        });
+      }
       if (!scalar)
         inspectionMarker = createWindInspectionMarker({
           container: nextViewer.container,
@@ -169,12 +269,35 @@ export function createWindLayer({
           : null;
       rendering?.rehome?.();
     },
+    attachMapLabels(labels) {
+      mapLabels?.setWeatherLayer?.(id, false);
+      if (field === 'temperature') mapLabels?.setTemperatureSampler(null);
+      mapLabels = labels;
+      mapLabels?.setWeatherLayer?.(id, enabled);
+      updateTemperatureLabels();
+    },
+    attachMapStackController(controller) {
+      if (basemapSuppressed)
+        void mapStackController
+          .setBasemapSuppressed(layer, false)
+          .catch((cause) => {
+            console.warn('[Temperature basemap]', cause);
+          });
+      basemapSuppressed = false;
+      mapStackController = controller;
+      syncBasemap();
+    },
     enable() {
       enabled = true;
+      mapLabels?.setWeatherLayer?.(id, true);
+      updateTemperatureLabels();
+      temperatureHover?.start();
       rendering?.start();
     },
     disable() {
       enabled = false;
+      mapLabels?.setWeatherLayer?.(id, false);
+      temperatureHover?.stop();
       generation += 1;
       request?.abort();
       request = null;
@@ -182,10 +305,13 @@ export function createWindLayer({
       // The renderer releases its field on disable. Retaining a manifest here
       // would falsely satisfy an appearance-only reuse after the next enable.
       manifest = null;
+      updateTemperatureLabels();
       error = null;
       hideInspection();
       rendering?.stop();
       rendering?.clear();
+      cityTemperatureError = null;
+      syncBasemap();
     },
     async update(nextViewer, { signal } = {}) {
       if (!enabled) return false;
@@ -209,6 +335,8 @@ export function createWindLayer({
         if (!enabled || controller.signal.aborted || request !== controller)
           return enabled && !signal?.aborted && request !== controller;
         manifest = snapshot;
+        temperatureHover?.clear();
+        updateTemperatureLabels();
         error = null;
         if (sampledPosition) sample(sampledPosition);
         if (snapshot.unavailable) {
@@ -249,6 +377,9 @@ export function createWindLayer({
       if (params.inspect === false) hideInspection();
       if (modelChanged) {
         manifest = null;
+        syncBasemap();
+        temperatureHover?.clear();
+        updateTemperatureLabels();
         error = null;
         rendering?.stop();
         rendering?.clear();
@@ -278,7 +409,10 @@ export function createWindLayer({
       if (!enabled || !Number.isFinite(lat) || !Number.isFinite(lon))
         return null;
       if (scalar) {
-        const value = sampleScalar(manifest, lon, lat, field);
+        const value =
+          (field === 'temperature'
+            ? rendering?.sampleTemperature?.(lat, lon)
+            : null) ?? sampleScalar(manifest, lon, lat, field);
         if (value === null) return null;
         const valid = Date.parse(manifest.cycle?.validIso);
         return {
@@ -328,7 +462,8 @@ export function createWindLayer({
       const kind = ['temperature', 'pressure'].includes(overlay)
         ? overlay
         : 'speed';
-      const spec = WIND_FIELDS[kind];
+      const spec =
+        kind === 'temperature' ? temperatureScale : WIND_FIELDS[kind];
       const legendUnit = kind === 'speed' ? units : spec.units;
       const legend = spec.stops.map((color, index) => {
         const value =
@@ -345,7 +480,10 @@ export function createWindLayer({
         readout: true,
         summary: {
           label,
-          coverage: t('Global · 1° grid'),
+          coverage:
+            kind === 'temperature'
+              ? `${t('Global')} · ${diagnostic?.temperatureDetail?.ready ? '0.1' : '0.25'}°`
+              : t('Global · 1° grid'),
           validTime: manifest?.cycle?.validIso,
           issuedTime: manifest?.cycle?.runIso,
           detail: forecastDetail(valid),
@@ -386,6 +524,19 @@ export function createWindLayer({
               'Surface wind at 10 m. Approximately 1° global grid. Curves follow the 10 m wind field, lifted 12 km for visibility; display height is not weather altitude. View lighting is for readability. Animation shows flow through one fixed forecast; it does not advance time. Color fields drape the globe basemap or the active photorealistic 3D Tiles.',
             ),
       };
+      if (field === 'temperature') {
+        controls.info += `\n${t('Source')}: OpenWeather Current Weather (${t('City')})`;
+        controls.info += `\n${t('Forecast')}: ${model === 'ifs' ? 'ECMWF IFS' : 'GFS'}`;
+        const detail = diagnostic?.temperatureDetail;
+        if (detail?.loading)
+          controls.info += `\nECMWF IFS 0.1° · ${t('loading')}`;
+        if (detail?.error) controls.info += `\n${detail.error}`;
+        if (detail?.ready) controls.info += '\nECMWF IFS 0.1°';
+        if (cityTemperatureError) {
+          controls.summary.status = cityTemperatureError;
+          controls.info += `\n${cityTemperatureError}`;
+        }
+      }
       controls.summary.reading = reading;
       controls.summary.result = reading ? windReadingResult(reading) : null;
       const setting = (id, label, prefix) => ({
@@ -403,9 +554,13 @@ export function createWindLayer({
       rendering?.destroy();
       rendering = null;
       imageryHost = null;
+      mapLabels = null;
+      mapStackController = null;
       viewer = null;
       _panel = null;
       inspectionMarker?.destroy();
+      temperatureHover?.destroy();
+      temperatureHover = null;
       inspectionMarker = null;
     },
     getStats() {
@@ -429,10 +584,18 @@ export function createWindLayer({
           windStats(manifest).error ||
           (requestedScalar() !== 'none' ? manifest?.scalarError : null) ||
           imageryError,
+        ...(field === 'temperature' && cityTemperatureError
+          ? { error: cityTemperatureError }
+          : {}),
       };
     },
     getDiagnostics() {
-      return rendering?.getDiagnostics?.() || {};
+      return {
+        ...rendering?.getDiagnostics?.(),
+        ...(field === 'temperature'
+          ? { basemapSuppressed, cityTemperatureError }
+          : {}),
+      };
     },
   };
   return layer;

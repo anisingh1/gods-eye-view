@@ -1,6 +1,6 @@
 /**
  * Fixed sky presentation with persisted Day & Night lighting.
- * Atmosphere and stars remain on; Sun, Moon and Milky Way remain off.
+ * Opaque data-only maps temporarily bypass atmospheric and solar shading.
  */
 import { findGlobe } from './render/rendererOf.js';
 
@@ -28,11 +28,13 @@ function readSaved(storage) {
  * @param {{publishSky: Function, connect: Function, detach: Function}} options.store
  *   The Display store: sky state and its controls.
  * @param {Storage} [options.storage]
+ * @param {{getState: Function, subscribe: Function}} [options.maps]
+ *   Data-only map state; display overrides never replace saved preferences.
  * @returns {{destroy: () => void}}
  */
 export function createViewSky(
   viewer,
-  { store, storage = globalThis.localStorage },
+  { store, storage = globalThis.localStorage, maps = null },
 ) {
   const sky = findGlobe(viewer)?.sky ?? null;
   if (!sky) {
@@ -41,20 +43,34 @@ export function createViewSky(
   }
   const saved = readSaved(storage);
   const choice = { lighting: saved.lighting ?? true };
+  let normalFog = sky.get().fog;
+  let dataOnly = Boolean(maps?.getState().basemapSuppressed);
   sky.set({
-    atmosphere: true,
-    lighting: choice.lighting,
     stars: true,
     sun: false,
     moon: false,
     milkyWay: 0,
   });
+  function draw(restoreFog = false) {
+    sky.set({
+      atmosphere: !dataOnly,
+      lighting: !dataOnly && choice.lighting,
+      ...(dataOnly || restoreFog ? { fog: dataOnly ? false : normalFog } : {}),
+    });
+  }
+  draw();
+  const offMaps = maps?.subscribe((state) => {
+    const next = Boolean(state.basemapSuppressed);
+    if (next === dataOnly) return;
+    if (next) normalFog = sky.get().fog;
+    dataOnly = next;
+    draw(true);
+  });
 
   function publish() {
-    const shown = sky.get();
     store.publishSky({
       switches: Object.fromEntries(
-        SKY_SWITCHES.map((key) => [key, Boolean(shown[key])]),
+        SKY_SWITCHES.map((key) => [key, choice[key]]),
       ),
     });
   }
@@ -69,7 +85,7 @@ export function createViewSky(
 
   function apply(change) {
     Object.assign(choice, change);
-    sky.set(change);
+    draw();
     save();
     publish();
   }
@@ -88,6 +104,11 @@ export function createViewSky(
 
   return {
     destroy() {
+      offMaps?.();
+      if (dataOnly) {
+        dataOnly = false;
+        draw(true);
+      }
       if (token) store.detach(token);
       store.publishSky(null);
     },

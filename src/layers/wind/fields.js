@@ -1,5 +1,15 @@
 import { msg } from '../../i18n/marker.js';
 import { gridCell, interpolateCell, sampleWind } from './model.js';
+import {
+  WIND_FIELDS,
+  createFieldScale,
+  fieldColor,
+} from '../../sources/weatherPalette.js';
+export {
+  WIND_FIELDS,
+  createFieldScale,
+  fieldColor,
+} from '../../sources/weatherPalette.js';
 
 // Imported by src/tools: the catalog-free marker, not src/i18n/index.js. The
 // texts stay English data and the wind layer and layer panel show them
@@ -11,64 +21,25 @@ export const SCALAR_UNAVAILABLE = Object.freeze({
   pressure: msg('Mean sea level pressure field unavailable'),
 });
 
-/** Fixed physical scales shared by imagery and the field legend. */
-export const WIND_FIELDS = Object.freeze({
-  speed: Object.freeze({
-    label: 'Wind speed', // i18n-ignore: internal field name; the shown label comes from index.js
-    units: 'm/s',
-    min: 0,
-    max: 30,
-    stops: ['#133a67', '#2876a3', '#66c9d1', '#c8dfac', '#f1cf79', '#ee9761'],
-  }),
-  temperature: Object.freeze({
-    label: '2 m air temperature', // i18n-ignore: internal field name; the shown label comes from index.js
-    units: '°C',
-    min: -40,
-    max: 50,
-    // Fixed 10°C anchors keep model comparisons honest while making everyday
-    // temperature gradients distinguishable from the underlying basemap.
-    stops: [
-      '#31235b',
-      '#403b92',
-      '#315fc1',
-      '#268fce',
-      '#31bdd0',
-      '#8ad4aa',
-      '#f0d255',
-      '#ee8a34',
-      '#d74638',
-      '#9f274d',
-    ],
-  }),
-  pressure: Object.freeze({
-    label: 'Mean sea-level pressure', // i18n-ignore: internal field name; the shown label comes from index.js
-    units: 'hPa',
-    min: 960,
-    max: 1050,
-    stops: ['#705ca0', '#6985b4', '#a5c3cd', '#d8c99a', '#dbad61'],
-  }),
-});
-
-function palette(stops) {
-  const rgb = stops.map((color) =>
-    color.match(/\w\w/g).map((value) => parseInt(value, 16)),
-  );
-  return Array.from({ length: 128 }, (_, i) => {
-    const p = (i / 127) * (rgb.length - 1);
-    const a = Math.min(rgb.length - 2, Math.floor(p));
-    return rgb[a].map((value, channel) =>
-      Math.round(value + (rgb[a + 1][channel] - value) * (p - a)),
-    );
-  });
-}
-const PALETTES = Object.fromEntries(
+const SCALES = Object.fromEntries(
   Object.entries(WIND_FIELDS).map(([kind, spec]) => [
     kind,
-    palette(spec.stops),
+    createFieldScale(kind, spec.stops),
   ]),
 );
-const WIND_COLORS = PALETTES.speed.map((rgb) => `rgb(${rgb.join(',')})`);
+const WIND_COLORS = SCALES.speed.colors.map((rgb) => `rgb(${rgb.join(',')})`);
 const clamp = (x, low, high) => Math.max(low, Math.min(high, x));
+
+export function temperatureBadge(value, scale = SCALES.temperature) {
+  const rgb = fieldColor(value, scale);
+  return {
+    color: `rgb(${rgb.join(',')})`,
+    textColor:
+      rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722 > 145
+        ? '#10202b'
+        : '#ffffff',
+  };
+}
 
 /** No parsing, arrays or CSS interpolation in the particle loop. */
 export function windTrailColor(speed) {
@@ -113,8 +84,16 @@ export function sampleScalar(
 }
 
 /** One bounded geographic texture per installed field, never per render frame. */
-export function createFieldRaster(snapshot, kind, width = 360, height = 181) {
-  const spec = WIND_FIELDS[kind];
+export function createFieldRaster(
+  snapshot,
+  kind,
+  width = kind === 'temperature'
+    ? Math.max(360, Math.min(1440, snapshot?.grid?.nx ?? 360))
+    : 360,
+  height = kind === 'temperature' ? Math.ceil(width / 2) : 181,
+  scale = SCALES[kind],
+) {
+  const spec = scale;
   if (
     !spec ||
     !snapshot ||
@@ -122,8 +101,8 @@ export function createFieldRaster(snapshot, kind, width = 360, height = 181) {
     !Number.isInteger(height) ||
     width < 2 ||
     height < 2 ||
-    width > 720 ||
-    height > 362
+    width > 1440 ||
+    height > 721
   )
     return null;
   if (
@@ -149,7 +128,7 @@ export function createFieldRaster(snapshot, kind, width = 360, height = 181) {
       const value = sampleScalar(flat, lon, lat, kind);
       if (value === null) continue;
       const t = clamp((value - spec.min) / (spec.max - spec.min), 0, 1);
-      const rgb = PALETTES[kind][Math.round(t * 127)];
+      const rgb = fieldColor(value, spec);
       const offset = (y * width + x) * 4;
       rgba[offset] = rgb[0];
       rgba[offset + 1] = rgb[1];
@@ -159,7 +138,7 @@ export function createFieldRaster(snapshot, kind, width = 360, height = 181) {
           ? 0.22 + 0.43 * Math.sqrt(t)
           : kind === 'pressure'
             ? 0.24 + 0.3 * Math.min(1, Math.abs(value - 1013) / 40)
-            : 0.95;
+            : 1;
       rgba[offset + 3] = Math.round(255 * alpha);
       finiteCount++;
     }

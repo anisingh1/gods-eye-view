@@ -130,6 +130,17 @@ test('terrain shows one colour bar with regular elevation ticks and disappears w
   assert.equal($('.elevation-legend'), null);
 });
 
+test('temperature legend renders its fixed endpoint colors on the ramp without separate pickers', async (t) => {
+  const { $, pinia } = await fixture(t, { status: null });
+  useMapLegendsStore(pinia).publish([{
+    id: 'temperature', title: 'Temperature', categorical: false, units: '°C',
+    stops: [{ color: '#351792', label: '-40' }, { color: '#850a0a', label: '50' }],
+  }]);
+  await nextTick();
+  assert.equal($('#map-legends').querySelectorAll('input[type="color"]').length, 0);
+  assert.match($('#map-legends .map-legend-ramp').style.background, /#351792.*#850a0a/);
+});
+
 test('precipitation shows separate rain and snow colour scales with matching rate ticks', async (t) => {
   const { $, pinia } = await fixture(t, { status: null });
   const layer = createWeatherLayer({

@@ -12,6 +12,7 @@ export const useWindInspectionStore = defineStore('gev-wind-inspection', () => {
    * corner, or null while no point is inspected.
    */
   const [marker, publish] = presented();
+  const [temperatureHover, publishTemperatureHover] = presented();
 
-  return { marker, publish };
+  return { marker, publish, temperatureHover, publishTemperatureHover };
 });

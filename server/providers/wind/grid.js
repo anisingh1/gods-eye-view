@@ -1,7 +1,9 @@
+import { MAX_WEATHER_GRID_POINTS } from '../../../src/sources/windBody.js';
+
 function displayShape(dx, dy) {
   const nx = Math.round(360 / dx);
   const ny = Math.round(180 / dy) + 1;
-  if (nx * ny > 1_000_000)
+  if (nx * ny > MAX_WEATHER_GRID_POINTS)
     throw new Error('Resampled wind grid exceeds point budget');
   return { nx, ny };
 }

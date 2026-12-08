@@ -11,6 +11,7 @@ import {
 } from '../weather/shellFixture.mjs';
 import { createCesiumFields } from '../../render/cesium/drawFields.js';
 import { toLonLatH } from '../../geo/ellipsoid.js';
+import { createFieldScale } from './fields.js';
 
 function event() {
   const listeners = new Set();
@@ -111,6 +112,7 @@ function harness({
   const visibility = event();
   const motion = event();
   const preRender = event();
+  const postRender = shellScene?.postRender ?? event();
   const media = {
     matches: reducedMotion,
     addEventListener(type, cb) {
@@ -223,7 +225,8 @@ function harness({
   };
   const framePort = {
     on: (name, cb) =>
-      name === 'preRender' ? preRender.addEventListener(cb) : () => {},
+      name === 'preRender' ? preRender.addEventListener(cb)
+        : name === 'postRender' ? postRender.addEventListener(cb) : () => {},
     requestRender: () => viewer.scene.requestRender(),
   };
   // Projections see the point as degrees, as the doubles above were written.
@@ -268,6 +271,7 @@ function harness({
     media,
     motion,
     preRender,
+    postRender,
     viewer,
     cesium: shellCesium,
     imagery,
@@ -286,6 +290,30 @@ const FIELD = {
   dx: 360,
   dy: 180,
 };
+
+test('temperature readiness is reported only after the image has drawn, with listener cleanup', () => {
+  let changes = 0;
+  const h = harness({ fieldKind: 'temperature', flow: false, onStatusChange: () => { changes++; } });
+  h.rendering.setOptions({ overlay: 'temperature' });
+  h.rendering.setField({
+    ...FIELD,
+    scalar: { kind: 'temperature', units: '°C', values: new Float32Array([17]) },
+  });
+  assert.equal(h.rendering.getDiagnostics().imageryReady, false);
+  h.postRender.emit();
+  assert.equal(changes, 0);
+  h.imagery[0].ready = true;
+  h.postRender.emit();
+  assert.equal(changes, 1);
+  assert.equal(h.rendering.getDiagnostics().imageryReady, true);
+  assert.equal(h.postRender.size, 0);
+  h.imagery[0].errors.emit();
+  assert.equal(changes, 2);
+  assert.equal(h.rendering.getDiagnostics().imageryError, 'Globe field image unavailable');
+  h.rendering.clear();
+  assert.equal(h.postRender.size, 0);
+  h.rendering.destroy();
+});
 
 test('scalar-only layers draw their field without particles or animation, including reduced motion', () => {
   for (const fieldKind of ['temperature', 'pressure']) {
@@ -339,6 +367,27 @@ test('wind rendering owns the canvas and particle lifecycle', () => {
   rendering.destroy();
   rendering.destroy();
   assert.equal(canvas.removed, true);
+});
+
+test('changing a temperature scale replaces its texture without replacing the retained forecast', () => {
+  const h = harness({ flow: false, fieldKind: 'temperature' });
+  h.rendering.attach();
+  h.rendering.setOptions({ overlay: 'temperature' });
+  h.rendering.setField({
+    ...FIELD,
+    scalar: { kind: 'temperature', units: '°C', values: new Float32Array([23]) },
+  });
+  const original = h.imagery[0];
+  const scale = createFieldScale('temperature', ['#112233', '#abcdef']);
+  h.rendering.setOptions({ temperatureScale: scale });
+  assert.equal(h.imagery.length, 1);
+  assert.notEqual(h.imagery[0], original, 'the old raster is removed and a new one installed');
+  const current = h.imagery[0];
+  h.rendering.setOptions({ temperatureScale: scale });
+  assert.equal(h.imagery[0], current, 'unchanged scale does not rebake the raster');
+  assert.equal(h.rendering.getDiagnostics().imageryActive, true);
+  h.rendering.destroy();
+  assert.equal(h.imagery.length, 0);
 });
 
 test('wind rendering starts before a field and still draws once one arrives', () => {

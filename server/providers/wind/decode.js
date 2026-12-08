@@ -13,7 +13,12 @@ function loadEccodes() {
 }
 
 /** Decode one bounded message in WASM memory without mounting the host filesystem. */
-export async function decodeWindGribMessage(buffer, { eccodesModule } = {}) {
+export async function decodeWindGribMessage(
+  buffer,
+  { eccodesModule, maxPoints = 2_000_000 } = {},
+) {
+  if (!Number.isInteger(maxPoints) || maxPoints < 1 || maxPoints > 6_500_000)
+    throw new Error('Invalid GRIB point budget');
   if (buffer.byteLength > 8 * 1024 * 1024)
     throw new Error('Wind GRIB exceeds byte budget');
   const eccodes = eccodesModule ?? (await loadEccodes());
@@ -31,7 +36,7 @@ export async function decodeWindGribMessage(buffer, { eccodesModule } = {}) {
       !Number.isInteger(nj) ||
       ni < 1 ||
       nj < 1 ||
-      ni * nj > 2_000_000
+      ni * nj > maxPoints
     )
       throw new Error('Invalid wind GRIB geometry');
     return {

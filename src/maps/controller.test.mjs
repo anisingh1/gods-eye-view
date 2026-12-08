@@ -72,6 +72,95 @@ const settle = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
 const descriptor = (id) => ({ id, label: id, kind: 'imagery' });
+test('basemap suppression removes only base imagery and restores the latest choice after the final owner', async () => {
+  const built = [];
+  const env = fixture({
+    defaultId: 'one',
+    sources: ['one', 'two'].map(id => ({
+      descriptor: descriptor(id),
+      imagery: () => { built.push(id); return { id }; },
+    })),
+  });
+  await env.controller.setStack('one');
+  assert.equal(env.controller.getState().basemapSuppressed, false);
+  const weather = { weather: true };
+  env.imagery.push(weather);
+  await env.controller.setBasemapSuppressed('temperature', true);
+  assert.equal(env.controller.getState().basemapSuppressed, true);
+  assert.deepEqual(env.imagery, [weather]);
+  assert.equal(env.viewer.scene.globe.show, true);
+  assert.equal(env.controller.getActiveId(), 'one');
+  await env.controller.setBasemapSuppressed('another-owner', true);
+  await env.controller.setStack('two');
+  assert.deepEqual(built, ['one'], 'a hidden map choice does not initialize its source');
+  await env.controller.setBasemapSuppressed('temperature', false);
+  assert.deepEqual(env.imagery, [weather]);
+  await env.controller.setBasemapSuppressed('another-owner', false);
+  assert.equal(env.controller.getState().basemapSuppressed, false);
+  assert.deepEqual(built, ['one', 'two']);
+  assert.equal(env.controller.getActiveId(), 'two');
+  assert.ok(env.imagery.includes(weather));
+  assert.ok(env.imagery.some(layer => layer.provider?.id === 'two'));
+  env.controller.destroy();
+});
+
+test('basemap suppression hides photoreal tiles, keeps a globe overlay host and restores 3D', async () => {
+  const tileset = { show: true };
+  const env = fixture({
+    defaultId: 'photoreal',
+    sources: [{ descriptor: { id: 'photoreal' }, tileset }],
+  });
+  await env.controller.setStack('photoreal');
+  assert.equal(env.viewer.scene.globe.show, false);
+  await env.controller.setBasemapSuppressed('temperature', true);
+  assert.equal(tileset.show, false);
+  assert.equal(env.viewer.scene.globe.show, true);
+  assert.equal(env.controller.getDrapeSurface(), 'globe');
+  await env.controller.setBasemapSuppressed('temperature', false);
+  assert.equal(tileset.show, true);
+  assert.equal(env.viewer.scene.globe.show, false);
+  env.controller.destroy();
+});
+
+test('a late source activation cannot reinstall its basemap during suppression', async () => {
+  let resolve;
+  const env = fixture({
+    defaultId: 'one',
+    sources: [{ descriptor: descriptor('one'), imagery: () => new Promise(done => { resolve = done; }) }],
+  });
+  const switching = env.controller.setStack('one');
+  await settle();
+  await env.controller.setBasemapSuppressed('temperature', true);
+  resolve({ id: 'one' });
+  await switching;
+  assert.equal(env.imagery.length, 0);
+  await env.controller.setBasemapSuppressed('temperature', false);
+  assert.equal(env.imagery.length, 1);
+  env.controller.destroy();
+});
+
+test('suppression preserves a newly selected basemap that is still loading', async () => {
+  let resolve;
+  const env = fixture({
+    defaultId: 'old',
+    sources: [
+      { descriptor: descriptor('old'), imagery: () => ({ id: 'old' }) },
+      { descriptor: descriptor('new'), imagery: () => new Promise(done => { resolve = done; }) },
+    ],
+  });
+  await env.controller.setStack('old');
+  const switching = env.controller.setStack('new');
+  await settle();
+  await env.controller.setBasemapSuppressed('temperature', true);
+  assert.equal(env.controller.getActiveId(), 'new');
+  resolve({ id: 'new' });
+  await switching;
+  assert.equal(env.imagery.length, 0);
+  await env.controller.setBasemapSuppressed('temperature', false);
+  assert.equal(env.imagery[0].provider.id, 'new');
+  env.controller.destroy();
+});
+
 function fallbackFixture(options) {
   const tileset = { show: true };
   const registry = createDefaultMapSources({ googleTileset: tileset });

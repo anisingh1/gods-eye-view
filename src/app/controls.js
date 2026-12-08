@@ -69,6 +69,7 @@ export function createApplicationControls({
   // Sky preferences, with day/night lighting exposed in Data Layers.
   const viewSky = createViewSky(viewer, {
     store: useDisplayStore(applicationPinia()),
+    maps: mapStackController,
   });
   defer(() => viewSky.destroy());
   loaderStatus.textContent = styleManager.hasShareState

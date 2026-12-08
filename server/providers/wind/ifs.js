@@ -100,6 +100,38 @@ export function nearestIfsStep(hours, cycleHour) {
   return Math.max(0, Math.min(max, step));
 }
 
+/** Probe publication rather than assuming a cycle is ready after a fixed delay. */
+async function publishedIfsForecast({ nowMs, fetchImpl, signal }) {
+  for (let back = 0; back < 4; back++) {
+    const cycle = selectLatestIfsCycle(nowMs - back * 6 * 3600_000, {
+      availabilityLagMs: 0,
+    });
+    const runMs = Date.UTC(
+      +cycle.date.slice(0, 4),
+      +cycle.date.slice(4, 6) - 1,
+      +cycle.date.slice(6, 8),
+      cycle.hour,
+    );
+    const forecastHour = nearestIfsStep((nowMs - runMs) / 3600_000, cycle.hour);
+    const urls = ifsObjectUrls({ ...cycle, step: forecastHour });
+    const text = await fetchText({
+      url: urls.index,
+      fetchImpl,
+      signal,
+      allowMissing: true,
+    });
+    if (text === null) continue;
+    return {
+      cycle,
+      runMs,
+      forecastHour,
+      urls,
+      inventory: parseIfsIndex(text.toString()),
+    };
+  }
+  throw new Error('No published IFS forecast is available');
+}
+
 /**
  * Fetch and decode the IFS 10 m wind field valid closest to now.
  * @param {object} [options] - As for fetchGfsWind (./gfs.js).
@@ -117,18 +149,8 @@ export async function fetchIfsWind({
 } = {}) {
   weatherScalarMetadata(overlay);
   const nowMs = now();
-  const cycle = selectLatestIfsCycle(nowMs);
-  const runMs = Date.UTC(
-    Number(cycle.date.slice(0, 4)),
-    Number(cycle.date.slice(4, 6)) - 1,
-    Number(cycle.date.slice(6, 8)),
-    cycle.hour,
-  );
-  // Show the field valid closest to now rather than always the analysis.
-  const forecastHour = nearestIfsStep((nowMs - runMs) / 3600_000, cycle.hour);
-  const urls = ifsObjectUrls({ ...cycle, step: forecastHour });
-  const index = await fetchText({ url: urls.index, fetchImpl, signal });
-  const inventory = parseIfsIndex(index.toString());
+  const { cycle, runMs, forecastHour, urls, inventory } =
+    await publishedIfsForecast({ nowMs, fetchImpl, signal });
   const ranges = ifsWindRanges(inventory);
   let scalarRange;
   if (overlay !== 'none') {

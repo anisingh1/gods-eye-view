@@ -2,6 +2,7 @@ import { SpatialHash } from '../data/labelArbiter.js';
 import { lonLatToTile, tilesForBounds } from '../data/tomtomTiles.js';
 import { fromDegrees, toLonLatH } from '../geo/ellipsoid.js';
 import { convexFootprint, footprintTiles } from '../sources/tileFootprint.js';
+import { isWeatherCity } from './weatherPlaces.js';
 
 const AREA_KINDS = new Set([
   'city',
@@ -13,9 +14,27 @@ const AREA_KINDS = new Set([
   'aboriginal_lands',
   'island',
 ]);
-const RADIO_CITY_HEIGHTS = [
+const MAJOR_CITY_HEIGHTS = [
   16_000_000, 12_000_000, 8_000_000, 5_500_000, 3_500_000, 2_000_000,
 ];
+const WEATHER_CITY_HEIGHTS = [
+  45_000_000, 32_000_000, 24_000_000, 16_000_000, 10_000_000, 6_000_000,
+];
+const WEATHER_COUNTRY_FONT_PX = 11 * (96 / 72);
+
+export function weatherCityAlpha(displayClass, cameraHeight, kind = 'city') {
+  const rank =
+    Number.isFinite(displayClass) && displayClass >= 0
+      ? displayClass
+      : ({ city: 6, town: 8, village: 10, hamlet: 12 }[kind] ?? 6);
+  const height =
+    WEATHER_CITY_HEIGHTS[rank] ??
+    WEATHER_CITY_HEIGHTS.at(-1) / 2 ** (rank - WEATHER_CITY_HEIGHTS.length + 1);
+  return Math.max(
+    0,
+    Math.min(1, (height * 1.25 - cameraHeight) / (height * 0.4)),
+  );
+}
 
 /** Map zoom uses CSS pixels, not Cesium's coarser terrain-imagery LOD. */
 export function mapLabelViewport(camera, canvas, maxZoom = 22, query = null) {
@@ -135,13 +154,21 @@ export function mapLabelStyle({ kind, displayClass }) {
 /** Screen-space map text stays the same readable size while the globe zooms. */
 export function createMapLabelPainter(
   query,
-  { surface = () => false, ground = null, reducedDetail = () => false } = {},
+  {
+    surface = () => false,
+    ground = null,
+    reducedDetail = () => false,
+    weatherMode = () => false,
+    onVisibleCities = () => {},
+  } = {},
 ) {
   const spatial = new SpatialHash();
   let labels = [];
   let anchors = new Map();
   let positions = new Float64Array();
   let projected = new Float32Array();
+  let candidates = new Uint32Array();
+  let candidatePositions = new Float64Array();
   let visible = 0;
   let grounded = false;
   return {
@@ -168,6 +195,8 @@ export function createMapLabelPainter(
         }),
       );
       projected = new Float32Array(labels.length * 2);
+      candidates = new Uint32Array(labels.length);
+      candidatePositions = new Float64Array(positions.length);
     },
     paint({
       ctx,
@@ -180,7 +209,11 @@ export function createMapLabelPainter(
       timestamp = performance.now(),
     }) {
       visible = 0;
-      if (!labels.length) return;
+      if (!labels.length) {
+        onVisibleCities([]);
+        return;
+      }
+      const cities = [];
       const useGround = Boolean(ground && surface() && cameraHeight < 25_000);
       if (useGround !== grounded) {
         grounded = useGround;
@@ -191,9 +224,43 @@ export function createMapLabelPainter(
           positions.set([position.x, position.y, position.z], i * 3);
         }
       }
-      query.projectMany(positions, projected);
+      const weather = weatherMode();
+      let candidateCount = labels.length;
+      if (weather) {
+        candidateCount = 0;
+        for (let i = 0; i < labels.length; i++) {
+          const label = labels[i];
+          const city = isWeatherCity(label);
+          if (
+            !(
+              city ||
+              (label.kind === 'country' && label.sourceClass !== 'continent')
+            ) ||
+            (city &&
+              weatherCityAlpha(label.displayClass, cameraHeight, label.kind) <=
+                0) ||
+            (occluder?.isPointVisible &&
+              !occluder.isPointVisible(label.position))
+          )
+            continue;
+          candidates[candidateCount] = i;
+          const from = i * 3;
+          const to = candidateCount++ * 3;
+          candidatePositions[to] = positions[from];
+          candidatePositions[to + 1] = positions[from + 1];
+          candidatePositions[to + 2] = positions[from + 2];
+        }
+      }
+      query.projectMany(
+        weather
+          ? candidatePositions.subarray(0, candidateCount * 3)
+          : positions,
+        projected,
+      );
       spatial.reset();
-      const limit = Math.min(300, Math.ceil((width * height) / 6800));
+      const limit = weather
+        ? Infinity
+        : Math.min(300, Math.ceil((width * height) / 6800));
       const roadLimit = Math.floor(limit / 5);
       const roadNames = new Set();
       let roadsVisible = 0;
@@ -203,24 +270,30 @@ export function createMapLabelPainter(
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
-      for (let i = 0; i < labels.length && visible < limit; i++) {
+      for (let j = 0; j < candidateCount && visible < limit; j++) {
+        const i = weather ? candidates[j] : j;
         const label = labels[i];
+        const alpha =
+          weather && isWeatherCity(label)
+            ? weatherCityAlpha(label.displayClass, cameraHeight, label.kind)
+            : 1;
         if (
           reduced &&
+          !weather &&
           !(
             (label.kind === 'country' && label.sourceClass !== 'continent') ||
             (label.kind === 'city' &&
               Number.isInteger(label.displayClass) &&
               label.displayClass >= 0 &&
-              cameraHeight < RADIO_CITY_HEIGHTS[label.displayClass])
+              cameraHeight < MAJOR_CITY_HEIGHTS[label.displayClass])
           )
         )
           continue;
         const isRoad = label.kind === 'road' || label.kind === 'shield';
         if (isRoad && (roadsVisible >= roadLimit || roadNames.has(label.title)))
           continue;
-        let x = projected[i * 2],
-          y = projected[i * 2 + 1];
+        let x = projected[j * 2],
+          y = projected[j * 2 + 1];
         if (
           !Number.isFinite(x) ||
           !Number.isFinite(y) ||
@@ -233,6 +306,7 @@ export function createMapLabelPainter(
         let anchor = anchors.get(label.id);
         // Below-sea-level anchors still need an ellipsoid-surface horizon test.
         if (
+          !weather &&
           occluder?.isPointVisible &&
           !occluder.isPointVisible(label.position)
         )
@@ -273,14 +347,23 @@ export function createMapLabelPainter(
             missing.push(anchor.point);
           }
         }
-        const style = mapLabelStyle(label);
+        const style = weather
+          ? {
+              size: label.kind === 'country' ? WEATHER_COUNTRY_FONT_PX : 13,
+              font: `700 ${label.kind === 'country' ? WEATHER_COUNTRY_FONT_PX : 13}px Arial, "Noto Sans", sans-serif`,
+              color: label.kind === 'country' ? '#e2e8ed' : '#ffffff',
+              halo: 'rgba(20,30,40,0.9)',
+            }
+          : mapLabelStyle(label);
+        const badge = label.temperature;
         ctx.font = style.font;
         const w =
           Math.max(
             ctx.measureText(label.title).width,
             label.native ? ctx.measureText(label.native).width : 0,
+            badge ? ctx.measureText(badge.text).width + 16 : 0,
           ) + 6;
-        const h = style.size * (label.native ? 2.5 : 1.4) + 4;
+        const h = badge ? 50 : style.size * (label.native ? 2.5 : 1.4) + 4;
         const rect = { x: x - w / 2, y: y - h / 2, w, h };
         const isArea = AREA_KINDS.has(label.kind);
         const minWidth = isRoad ? 160 : isArea ? 64 : 88;
@@ -301,35 +384,46 @@ export function createMapLabelPainter(
         )
           continue;
         spatial.add(spacing);
-        if (reduced) reserveLabelRect?.('map-labels', rect);
+        if (reduced || weather) reserveLabelRect?.('map-labels', rect);
+        ctx.globalAlpha = alpha;
+        const titleY =
+          y - (badge ? style.size * 0.8 : label.native ? style.size * 0.55 : 0);
         if (label.kind === 'shield') {
           ctx.fillStyle = '#f6d655';
           ctx.fillRect(x - w / 2 + 1, y - h / 2 + 1, w - 2, h - 2);
         } else {
           ctx.strokeStyle = style.halo;
           ctx.lineWidth = 2.2;
-          ctx.strokeText(
-            label.title,
-            x,
-            y - (label.native ? style.size * 0.55 : 0),
-          );
+          ctx.strokeText(label.title, x, titleY);
           if (label.native)
             ctx.strokeText(label.native, x, y + style.size * 0.65);
         }
         ctx.fillStyle = style.color;
-        ctx.fillText(
-          label.title,
-          x,
-          y - (label.native ? style.size * 0.55 : 0),
-        );
+        ctx.fillText(label.title, x, titleY);
         if (label.native) ctx.fillText(label.native, x, y + style.size * 0.65);
+        if (badge) {
+          ctx.font = '700 13px Arial, "Noto Sans", sans-serif';
+          const badgeWidth = ctx.measureText(badge.text).width + 18;
+          const badgeY = y + 1;
+          ctx.fillStyle = badge.color ?? '#153440';
+          ctx.beginPath();
+          ctx.roundRect(x - badgeWidth / 2, badgeY, badgeWidth, 23, 11.5);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = badge.textColor ?? '#ffffff';
+          ctx.fillText(badge.text, x, badgeY + 11.5);
+        }
         if (isRoad) {
           roadsVisible++;
           roadNames.add(label.title);
         }
         visible++;
+        if (weather && isWeatherCity(label)) cities.push(label);
       }
       ctx.restore();
+      onVisibleCities(cities);
       if (missing.length) ground.warmGroundFloor(missing);
     },
     getStats: () => ({ candidates: labels.length, visible }),

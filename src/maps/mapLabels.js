@@ -11,11 +11,22 @@ import {
   createOpenFreeMapLabelSource,
   OPENFREEMAP_LABEL_CREDITS,
 } from './openFreeMapLabels.js';
-import { createMapLabelPainter, mapLabelViewport } from './mapLabelPaint.js';
+import {
+  createMapLabelPainter,
+  mapLabelViewport,
+  weatherCityAlpha,
+} from './mapLabelPaint.js';
 import { createMapCredits } from './credits.js';
 import { t } from '../i18n/index.js';
 import { createMapRoadTiles } from './mapRoadTiles.js';
 import { phaseTiming } from '../sources/phaseTiming.js';
+import { toLonLatH } from '../geo/ellipsoid.js';
+import {
+  isWeatherCity,
+  loadWeatherCities,
+  mergeWeatherCities,
+  weatherCitiesInTiles,
+} from './weatherPlaces.js';
 
 let instances = 0;
 
@@ -37,6 +48,10 @@ export function createMapLabels({
   const statusAbort = new AbortController();
   const tileErrors = new Map();
   const credits = createMapCredits(viewer);
+  const cityCredits = createMapCredits(viewer);
+  const currentWeatherCredit = [
+    { text: 'OpenWeather', href: 'https://openweathermap.org/', inline: true },
+  ];
   let available = false;
   let destroyed = false;
   let error = null;
@@ -51,10 +66,123 @@ export function createMapLabels({
   let lastMapId = null;
   let roadsEnabled = false;
   let reducedDetail = false;
+  let temperatureSampler = null;
+  let temperatureLoader = null;
+  let temperatureStatus = null;
+  let temperatureRequest = null;
+  let temperatureTimer = null;
+  let temperaturePaintTimer = null;
+  let temperatureSignature = null;
+  const weatherLayers = new Set();
+  let weatherCities = null;
+  let cityJob = null;
+  let weatherCandidates = [];
+  const weatherMode = () =>
+    weatherLayers.size > 0 || temperatureSampler !== null;
   const painter = createMapLabelPainter(query, {
-    surface: () => maps.getState().activeId === 'photoreal',
+    surface: () =>
+      maps.getDrapeSurface
+        ? maps.getDrapeSurface() === 'tileset'
+        : maps.getState().activeId === 'photoreal',
     ground,
     reducedDetail: () => reducedDetail,
+    weatherMode,
+    onVisibleCities(cities) {
+      if (!temperatureLoader || destroyed) return;
+      const points = cities.map(
+        (label) => label.weatherPoint ?? toLonLatH(label.position),
+      );
+      const next = points
+        .map(({ lat, lon }) => `${lat.toFixed(4)},${lon.toFixed(4)}`)
+        .join(';');
+      if (next === temperatureSignature) return;
+      temperatureSignature = next;
+      clearTimeout(temperatureTimer);
+      temperatureTimer = setTimeout(() => {
+        temperatureTimer = null;
+        if (
+          !temperatureLoader ||
+          destroyed ||
+          !points.length ||
+          temperatureRequest
+        )
+          return;
+        const controller = new AbortController();
+        temperatureRequest = controller;
+        void temperatureLoader(points, {
+          signal: controller.signal,
+          onChange() {
+            if (
+              controller.signal.aborted ||
+              destroyed ||
+              temperaturePaintTimer !== null
+            )
+              return;
+            temperaturePaintTimer = setTimeout(() => {
+              temperaturePaintTimer = null;
+              if (!destroyed && !controller.signal.aborted) updateLabels();
+            }, 60);
+          },
+        })
+          .then(async () => {
+            if (
+              controller.signal.aborted ||
+              destroyed ||
+              next !== temperatureSignature
+            )
+              return;
+            const eye = camera.pose().position;
+            const visible = new Set(cities.map((label) => label.id));
+            const warm = eye
+              ? weatherCandidates
+                  .filter(
+                    (label) =>
+                      !visible.has(label.id) &&
+                      weatherCityAlpha(
+                        label.displayClass,
+                        camera.pose().height,
+                        label.kind,
+                      ) > 0,
+                  )
+                  .sort((a, b) => {
+                    const distance = (label) =>
+                      (label.position.x - eye.x) ** 2 +
+                      (label.position.y - eye.y) ** 2 +
+                      (label.position.z - eye.z) ** 2;
+                    return distance(a) - distance(b);
+                  })
+                  .slice(0, 4)
+                  .map(
+                    (label) => label.weatherPoint ?? toLonLatH(label.position),
+                  )
+              : [];
+            if (warm.length)
+              await temperatureLoader(warm, { signal: controller.signal });
+            if (!controller.signal.aborted) temperatureStatus?.(null);
+          })
+          .catch((failure) => {
+            if (controller.signal.aborted || destroyed) return;
+            temperatureStatus?.(failure.message);
+            console.warn('[City temperatures]', failure.message);
+          })
+          .finally(() => {
+            if (temperatureRequest !== controller || destroyed) return;
+            temperatureRequest = null;
+            updateLabels();
+            if (next !== temperatureSignature) {
+              temperatureSignature = null;
+              lane.requestPaint();
+              return;
+            }
+            // A stationary view still refreshes current conditions and retries failures.
+            temperatureTimer = setTimeout(() => {
+              temperatureTimer = null;
+              temperatureSignature = null;
+              lane.requestPaint();
+            }, 60_000);
+          });
+      }, 100);
+    },
   });
   const lane = registerPaintLane(
     'ambient-label',
@@ -97,10 +225,46 @@ export function createMapLabels({
     clearTimeout(labelTimer);
     labelTimer = null;
     const labels = roadTiles.labels();
-    painter.setLabels(
+    let places =
       roadsEnabled || maps.getState().activeId === 'maptiler-streets'
         ? labels
-        : labels.filter(({ kind }) => kind !== 'road' && kind !== 'shield'),
+        : labels.filter(({ kind }) => kind !== 'road' && kind !== 'shield');
+    if (weatherMode()) {
+      places = [
+        ...places.filter(
+          (label) =>
+            label.kind === 'country' && label.sourceClass !== 'continent',
+        ),
+        ...mergeWeatherCities(
+          weatherCitiesInTiles(weatherCities ?? [], [...wantedTiles.values()]),
+          places.filter(isWeatherCity),
+        ),
+      ].map((label) => ({
+        ...label,
+        title:
+          label.kind === 'country'
+            ? label.title.toLocaleUpperCase()
+            : label.title,
+        native: null,
+      }));
+    }
+    weatherCandidates = weatherMode() ? places.filter(isWeatherCity) : [];
+    painter.setLabels(
+      temperatureSampler
+        ? places.map((label) => {
+            if (!isWeatherCity(label)) return label;
+            const { lat, lon } =
+              label.weatherPoint ?? toLonLatH(label.position);
+            const value = temperatureSampler(lat, lon);
+            return value == null
+              ? label
+              : {
+                  ...label,
+                  temperature:
+                    typeof value === 'string' ? { text: value } : value,
+                };
+          })
+        : places,
     );
     lane.requestPaint();
   }
@@ -277,6 +441,48 @@ export function createMapLabels({
   sync();
   return {
     getStats: () => painter.getStats(),
+    refreshTemperatureReadings() {
+      if (!destroyed && temperatureSampler) queueLabels();
+    },
+    setWeatherLayer(id, on) {
+      if (destroyed) return;
+      if (on) weatherLayers.add(id);
+      else weatherLayers.delete(id);
+      updateLabels();
+      if (!weatherMode() || weatherCities || cityJob) return;
+      cityJob = loadWeatherCities()
+        .then((cities) => {
+          if (destroyed) return;
+          weatherCities = cities;
+          updateLabels();
+        })
+        .catch((failure) => {
+          if (destroyed) return;
+          console.warn(
+            '[Weather labels] City anchors failed to load:',
+            failure,
+          );
+        })
+        .finally(() => {
+          cityJob = null;
+        });
+    },
+    setTemperatureSampler(sample, { load = null, onStatus = null } = {}) {
+      if (destroyed) return;
+      if (sample !== temperatureSampler || load !== temperatureLoader) {
+        temperatureRequest?.abort();
+        temperatureRequest = null;
+        clearTimeout(temperatureTimer);
+        clearTimeout(temperaturePaintTimer);
+        temperaturePaintTimer = null;
+        temperatureSignature = null;
+      }
+      temperatureSampler = sample;
+      temperatureLoader = load;
+      temperatureStatus = onStatus;
+      cityCredits.show(load ? currentWeatherCredit : null);
+      updateLabels();
+    },
     setReducedDetail(on) {
       const next = on === true;
       if (destroyed || reducedDetail === next) return;
@@ -298,6 +504,9 @@ export function createMapLabels({
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      temperatureRequest?.abort();
+      clearTimeout(temperatureTimer);
+      clearTimeout(temperaturePaintTimer);
       statusAbort.abort();
       unsubscribe();
       stopCamera();
@@ -307,6 +516,7 @@ export function createMapLabels({
       lane.unregister();
       painter.destroy();
       credits.destroy();
+      cityCredits.destroy();
       store.publishMapLayer('map-labels', null);
     },
   };

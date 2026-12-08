@@ -1,7 +1,9 @@
 import { fetchGfsWind } from './wind/gfs.js';
-import { fetchIfsWind } from './wind/ifs.js';
+import { fetchIfsWind, nearestIfsStep } from './wind/ifs.js';
+import { nearestGfsStep } from './wind/catalog.js';
 import { createWindDecoder } from './wind/decoder.js';
 import { weatherScalarMetadata, weatherScalarError } from './wind/grid.js';
+import { MAX_WEATHER_GRID_POINTS } from '../../src/sources/windBody.js';
 
 // Data, not UI copy: the client (src/layers/wind/index.js) marks this exact
 // English with msg() and translates it when shown, so keep the two in sync.
@@ -9,12 +11,22 @@ const UPSTREAM_UNAVAILABLE = 'Wind upstream unavailable';
 // Leave time to serve ready wind when the optional field is still pending.
 const SCALAR_MARGIN_MS = 2_000;
 
+function temperatureStepChanged(state, model, nowMs) {
+  const cycle = state.manifest.cycle;
+  const runMs = Date.parse(cycle?.runIso);
+  if (!Number.isFinite(runMs)) return false;
+  const hours = (nowMs - runMs) / 3600_000;
+  const step =
+    model === 'ifs' ? nearestIfsStep(hours, cycle.hour) : nearestGfsStep(hours);
+  return step !== cycle.forecastHour;
+}
+
 /** Serve bounded, single-flight, per-model/overlay forecast snapshots from fixed providers. */
 export function windProxy({
   fetchImpl = fetch,
   now = () => Date.now(),
   decodeImpl,
-  targetDx = 1,
+  targetDx,
   ttlMs = 3600_000,
   timeoutMs = 40_000,
   models = { gfs: fetchGfsWind, ifs: fetchIfsWind },
@@ -27,7 +39,7 @@ export function windProxy({
   const loadings = new Map();
   const grids = new Map();
   const attempts = new Map();
-  // Sampled U/V of the last forecast object per model (see loadWeatherSnapshot).
+  // Sampled U/V of the last forecast object per model/resolution.
   const windCache = new Map();
   const unavailable = (model, overlay) => ({
     manifest: {
@@ -47,6 +59,7 @@ export function windProxy({
     res.end(JSON.stringify(value));
   };
   function refresh(model, overlay, key) {
+    const displayDx = targetDx ?? (overlay === 'temperature' ? 0.25 : 1);
     const controller = new AbortController();
     const operation = { controller, waiters: 0, promise: null };
     loadings.set(key, operation);
@@ -63,7 +76,7 @@ export function windProxy({
           fetchImpl,
           now,
           decodeImpl,
-          targetDx,
+          targetDx: displayDx,
           overlay,
           signal: controller.signal,
           scalarSignal: scalarController.signal,
@@ -83,7 +96,7 @@ export function windProxy({
           !Number.isInteger(grid.ny) ||
           grid.nx < 1 ||
           grid.ny < 1 ||
-          count > 1_000_000 ||
+          count > MAX_WEATHER_GRID_POINTS ||
           ![grid.lo1, grid.la1, grid.dx, grid.dy].every(Number.isFinite) ||
           grid.dx <= 0 ||
           grid.dy <= 0 ||
@@ -113,7 +126,7 @@ export function windProxy({
             ? ''
             : `-${overlay}${missingScalar ? '-wind-only' : ''}`;
         const query = `model=${model}${overlay === 'none' ? '' : `&overlay=${overlay}`}`;
-        const id = `${model}-${cycle.date}-${cycle.hour}-f${cycle.forecastHour || 0}-${targetDx}${suffix}`;
+        const id = `${model}-${cycle.date}-${cycle.hour}-f${cycle.forecastHour || 0}-${displayDx}${suffix}`;
         const manifest = {
           schemaVersion: 1,
           model,
@@ -206,7 +219,12 @@ export function windProxy({
     if (!['/', '/manifest', '/status'].includes(url.pathname))
       return sendJson(res, { error: 'not_found' }, 404);
     let state = caches.get(key);
-    if (!state || now() - state.fetchedAt >= ttlMs) {
+    if (
+      !state ||
+      now() - state.fetchedAt >=
+        (overlay === 'temperature' ? Math.min(ttlMs, 300_000) : ttlMs) ||
+      (overlay === 'temperature' && temperatureStepChanged(state, model, now()))
+    ) {
       let operation = loadings.get(key);
       if (!operation && now() - (attempts.get(key) ?? -Infinity) >= 60_000)
         operation = refresh(model, overlay, key);

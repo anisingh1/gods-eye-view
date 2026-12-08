@@ -6,6 +6,9 @@ import {
   sampleScalar,
   trailEraseAlpha,
   windTrailColor,
+  createFieldScale,
+  fieldColor,
+  temperatureBadge,
 } from './fields.js';
 import { sampleWind } from './model.js';
 
@@ -19,6 +22,27 @@ const snapshot = {
     values: new Float32Array([0, 10, 20, 30, -10, 0, 10, 20]),
   },
 };
+
+test('custom endpoint colors agree across temperature raster and readable capsules without changing values', () => {
+  const stops = [...WIND_FIELDS.temperature.stops];
+  stops[0] = '#010203';
+  stops[stops.length - 1] = '#fafbfc';
+  const scale = createFieldScale('temperature', stops);
+  for (const [value, expected, textColor] of [
+    [-50, [1, 2, 3], '#ffffff'],
+    [60, [250, 251, 252], '#10202b'],
+  ]) {
+    const field = { ...snapshot, scalar: { ...snapshot.scalar, values: new Float32Array(8).fill(value) } };
+    const raster = createFieldRaster(field, 'temperature', 2, 2, scale);
+    assert.deepEqual([...raster.rgba.slice(0, 3)], expected);
+    assert.deepEqual(fieldColor(value, scale), expected);
+    assert.equal(temperatureBadge(value, scale).color, `rgb(${expected.join(',')})`);
+    assert.equal(temperatureBadge(value, scale).textColor, textColor);
+    assert.equal(sampleScalar(field, 0, 0, 'temperature'), value);
+  }
+  assert.throws(() => createFieldScale('temperature', ['red', '#ffffff']), /Invalid/);
+  assert.equal(WIND_FIELDS.temperature.stops[0], '#351792', 'the default scale is not mutated');
+});
 
 test('scalar samples preserve normalized units, geometry, poles and the date-line seam', () => {
   assert.equal(sampleScalar(snapshot, 0, 90, 'speed'), 5);
@@ -55,12 +79,40 @@ test('raster samples geographic pixel centers, not the source zero-longitude ori
   };
   assert.deepEqual(raster, createFieldRaster(shifted, 'temperature', 4, 2));
   assert.equal(raster.rgba.length, 32);
+  assert.ok(
+    Array.from({ length: 8 }, (_, i) => raster.rgba[i * 4 + 3]).every(alpha => alpha === 255),
+    'valid temperature pixels are opaque rather than blended with the globe',
+  );
   assert.notDeepEqual(
     [...raster.rgba.slice(0, 3)],
     [...raster.rgba.slice(8, 11)],
   );
   assert.equal(createFieldRaster(snapshot, 'pressure'), null);
   assert.equal(createFieldRaster(snapshot, 'speed', 4000, 2000), null);
+});
+
+test('temperature raster preserves quarter-degree detail instead of a one-degree texture', () => {
+  const grid = { nx: 1440, ny: 721, lo1: 0, la1: 90, dx: 0.25, dy: 0.25 };
+  const values = new Float32Array(grid.nx * grid.ny);
+  for (let y = 0; y < grid.ny; y++)
+    for (let x = 0; x < grid.nx; x++)
+      values[y * grid.nx + x] = x % 4 === 1 ? 40 : 0;
+  const field = {
+    grid,
+    scalar: { kind: 'temperature', units: '°C', values },
+  };
+  const raster = createFieldRaster(field, 'temperature');
+  assert.deepEqual([raster.width, raster.height], [1440, 720]);
+  // Consecutive pixels within the same old 1-degree cell retain different colors.
+  const row = 360 * raster.width * 4;
+  assert.notDeepEqual(
+    raster.rgba.slice(row + 4, row + 7),
+    raster.rgba.slice(row + 8, row + 11),
+  );
+  assert.deepEqual(
+    [createFieldRaster(snapshot, 'pressure', 2, 2), createFieldRaster(field, 'temperature', 1441, 720)],
+    [null, null],
+  );
 });
 
 test('trail decay is independent of frame cadence and palette lookup clamps endpoints', () => {

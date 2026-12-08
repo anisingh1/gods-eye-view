@@ -21,6 +21,8 @@ export function createStandaloneControls(options) {
     ground: options.scene.operations.surface.groundFloor,
   });
   catalog.get('road').attachMapLabels(labels);
+  for (const id of ['temperature', 'pressure', 'wind'])
+    catalog.get(id).attachMapLabels(labels);
   options.defer(() => labels.destroy());
   options.defer(
     catalog.get('radio').subscribe(({ presentationActive }) => {

@@ -386,7 +386,7 @@ Douglas-Peucker simplification, 6-decimal rounding).
 
 ### ECMWF IFS wind
 
-Wind also offers ECMWF IFS 10 m forecasts from the keyless [ECMWF Open Data](https://www.ecmwf.int/en/forecasts/datasets/open-data) service. The proxy reads its JSON Lines inventory and byte-range fetches 10u/10v GRIB messages, optionally adding 2t (2 m temperature) or msl (mean sea-level pressure) from the same run and forecast time. It resamples these fields to the approximately 1° display grid. Data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [ECMWF Terms of Use](https://apps.ecmwf.int/datasets/licences/general/) also apply. In-app attribution identifies this service as based on ECMWF data and products, links the CC BY 4.0 licence, identifies resampling and animation as modifications, and retains the required ECMWF liability disclaimer. Both model issue time and the selected forecast valid time appear in the WEATHER panel. These are model forecasts, not observations.
+Wind also offers ECMWF IFS 10 m forecasts from the keyless [ECMWF Open Data](https://www.ecmwf.int/en/forecasts/datasets/open-data) service. The proxy reads its JSON Lines inventory and byte-range fetches 10u/10v GRIB messages, optionally adding 2t (2 m temperature) or msl (mean sea-level pressure) from the same run and forecast time. Temperature retains the 0.25° delivery grid; wind and pressure use a compact 1° display grid. Data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [ECMWF Terms of Use](https://apps.ecmwf.int/datasets/licences/general/) also apply. In-app attribution identifies this service as based on ECMWF data and products, links the CC BY 4.0 licence, identifies resampling and animation as modifications, and retains the required ECMWF liability disclaimer. Both model issue time and the selected forecast valid time appear in the WEATHER panel. These are model forecasts, not observations.
 
 ### NOAA GFS wind
 
@@ -395,8 +395,9 @@ Global Forecast System (GFS). The `/api/wind` server-side proxy selects the
 latest available 0.25° cycle, reads its `.idx` inventory, byte-range fetches only
 the `UGRD`/`VGRD` 10 m GRIB2 messages, optionally adding `TMP` at 2 m or
 `PRMSL` at mean sea level from the same run and forecast time. It decodes the
-selected messages with ecCodes (WASM), resamples to a compact grid (1° by
-default), and serves a manifest plus Float32 U/V and optional scalar values. It is keyless, cached
+selected messages with ecCodes (WASM), retains 0.25° samples for temperature
+(1440 × 721 points) and uses 1° for wind and pressure, and serves a manifest
+plus Float32 U/V and optional scalar values. It is keyless, cached
 per cycle for an hour, and is a **forecast, not an observation**: the particles
 show model flow, not measured wind. The renderer bakes bounded curves through
 the sampled field and animates their phase on the GPU, with a canvas fallback.
@@ -410,6 +411,94 @@ selection. Temperature shows 2 m air temperature, not land-surface temperature;
 Pressure shows mean sea-level air pressure. Neither layer draws wind trails.
 Wind always shows speed shading, with only model-selection buttons.
 
+Temperature starts with a 1440 × 720 global texture from the 0.25° field, rather
+than enlarging the old 360-pixel raster. This preview's delivery spacing is about
+28 km at the equator. Model preferences and existing shared links are preserved.
+Select ECMWF to progressively refine the preview with genuine
+0.1° IFS surface data (about 11 km delivery spacing, from the approximately 9 km
+model), not an upscaled GFS raster. This is still not street-level weather.
+Its political boundaries use
+the same bundled Natural Earth geometry, regional detail selection and
+political overrides as Radio. Temperature, Pressure and Wind show only uppercase
+country names and city names, without states, provinces or continents. Country
+names come from OpenStreetMap/OpenFreeMap; weather city anchors use the full
+bundled public-domain Natural Earth populated places, so major cities can appear
+gradually even when low-zoom vector tiles omit them. Detailed city, town, village
+and hamlet labels from vector tiles continue to join them as the camera zooms in;
+there is no fixed weather-label count or importance-rank cutoff. Screen-space
+collisions and UI occlusion still prevent overlapping text. Nearby bundled/tile
+duplicates are merged without hiding distant places sharing a name. Country text
+is 11 pt. Other map modes retain their normal place-label detail.
+
+Temperature city labels have Celsius capsules below their names from
+[OpenWeather Current Weather](https://openweathermap.org/current), independently
+of the GFS/ECMWF forecast heatmap. This global current-conditions product combines
+observations and models; it is not a measurement at every city coordinate.
+Configure the server-only `OPENWEATHER_API_KEY` (also used by the travel tools).
+Collision-visible cities load first after a short viewport debounce, with up to
+three concurrent requests and up to four nearby, zoom-eligible cities prefetched
+afterward. Requests survive overlapping viewport changes, are deduplicated and cached for ten minutes in bounded
+client/server caches. The server coalesces concurrent requests for the same
+coordinate and defaults to 50 upstream calls/minute across all clients; override
+with `GEV_RATELIMIT_OPENWEATHER_PER_MIN` to suit the account's quota. Account-side
+daily/spend limits remain necessary. Rate limits and provider/key failures are
+explicit; failures retry after a minute. Readings older than two hours are
+rejected. While current readings load or are unavailable, capsules immediately
+sample the loaded forecast and explicitly include **Forecast**; current readings
+replace those estimates as they arrive. No forecast estimate is labeled current.
+The layer information identifies both sources, and attribution stays on screen.
+
+The keyless `/api/temperature/manifest` and `/api/temperature/tiles/...` endpoints
+range-fetch only the native ECMWF 0.1° `2t` surface message. The native
+3600 × 1801 grid stays on the server in a two-forecast cache. Geographic
+256 × 256 opaque PNG tiles refine only the matching preview run and valid time;
+a bounded accompanying scalar-tile cache supplies synchronous detailed hover and
+forecast-city samples. The browser never downloads the entire native grid.
+Server tile caches are bounded to 24 MiB per forecast; client numeric tiles to
+64 tiles (16 MiB). The preview stays underneath during loading or failure.
+Unavailable detail is reported and retried after a minute.
+[ECMWF 0.1° open data](https://www.ecmwf.int/en/forecasts/datasets/open-data)
+has been available since 20 October 2026, but is published approximately two hours
+after the corresponding 0.25° delivery. Sharper does not mean newer; the app never
+silently overlays detail from an older forecast time.
+
+Capsule backgrounds and contrasting text use the same color lookup as the map.
+Pointer hover still samples the forecast heatmap, hiding on sky, camera movement,
+dragging and disable. Switching forecast models clears old pointer readings but
+does not change independent current-city values. The temperature
+scale permanently uses `#351792` at the cold end and `#850a0a` at the hot end,
+retaining its internal color anchors and fixed −40 to 50 °C range. There are no
+separate color pickers.
+
+Once the temperature field has drawn successfully, its map controller removes
+the selected base imagery and hides base photoreal tiles, retaining the globe,
+terrain, borders and place labels. No new basemap imagery/3D source is activated
+while suppressed. Turning temperature off, changing its forecast model or a
+field-image failure restores the latest selected basemap; an unavailable city
+provider does not affect the heatmap or basemap suppression. In-flight requests
+already issued before suppression may finish. No particular FPS gain is promised.
+
+The temperature raster is fully opaque. While the basemap is suppressed, fog,
+atmospheric haze and day/night surface shading are disabled so the scale colors
+remain vivid at every zoom. The saved lighting choice (including changes made
+while viewing temperature) returns with the basemap. Country borders use batched
+terrain draping and change detail only after camera motion settles. Weather city
+anchors are culled to acquired tile coverage before merging and sampling, and
+zoom/horizon culling happens before projection; there is still no fixed label cap.
+
+Temperature checks for updates every five minutes. Its server cache expires after
+five minutes or when the nearest published forecast step changes, even inside the
+normal hourly TTL. IFS publication is probed from the newest cycle backward;
+only an unpublished (404) inventory permits trying an older cycle.
+GFS is hourly at these lead times; IFS is three-hourly. Issue time, valid time
+and stale status remain visible. These are interpolated model forecasts, not
+station observations: differences between GFS, IFS and a current city/airport
+reading do not by themselves establish that the data is old.
+
+No ICON feed or Zoom Earth tiles are used. Zoom Earth's approximately 13 km
+ICON source has finer meteorological detail than this 0.25° delivery grid;
+texture interpolation cannot recreate that missing detail.
+
 For both models, optional temperature is normalized from K to °C and pressure
 from Pa to hPa before delivery. A missing, malformed or timed-out companion field
 does not discard valid wind: the manifest marks that field unavailable, and the
@@ -417,8 +506,8 @@ scalar layer reports unavailability without inventing values or affecting the
 independently enabled Wind layer. The proxy caches by model and
 requested field, with bounded current/previous grids and shared in-flight loads.
 Decoding and resampling run on a worker thread. The sampled U/V of the current
-forecast file is kept per model, so a color-field change or a refresh within
-that file fetches only the inventory and the color field.
+forecast file is kept per model and display resolution, so a refresh within
+that file and resolution fetches only the inventory and the color field.
 Wind speed shading is computed locally from U/V and needs no companion download.
 The legend and map-center reading explain units and forecast validity; the
 animation is a visual flow through one forecast, not advancing forecast time.

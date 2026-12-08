@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { windProxy } from './wind.js';
 import { waitForSignal } from '../../src/sources/requestDeadline.js';
 import { installWindProxy as install } from '../../src/testSupport/windProxyHarness.mjs';
+import { createWindSource } from '../../src/layers/wind/source.js';
 
 const IDX = [
   '1:0:d=2026091400:UGRD:10 m above ground:anl:',
@@ -27,6 +28,48 @@ const DECODED_V = {
 
 /** Resampled-grid metadata shared by the injected model fakes. */
 const GRID = { nx: 4, ny: 3, lo1: 0, la1: 90, dx: 90, dy: 90 };
+
+test('default temperature delivery retains 0.25 degrees end to end without changing wind or pressure', async () => {
+  const requested = [];
+  const request = install(windProxy({
+    models: {
+      gfs: async ({ targetDx, overlay }) => {
+        requested.push([overlay, targetDx]);
+        const nx = Math.round(360 / targetDx);
+        const ny = Math.round(180 / targetDx) + 1;
+        const values = new Float32Array(nx * ny).fill(23.5);
+        const scalar = overlay === 'none' ? null : {
+          kind: overlay,
+          units: overlay === 'temperature' ? '°C' : 'hPa',
+          level: overlay === 'temperature' ? '2 m above ground' : 'mean sea level',
+        };
+        return {
+          cycle: { date: '20260914', hour: 6 },
+          level: '10 m above ground',
+          units: 'm/s',
+          grid: { nx, ny, lo1: 0, la1: 90, dx: targetDx, dy: targetDx,
+            u: values, v: values, ...(scalar ? { scalar: values } : {}) },
+          ...(scalar ? { scalar } : {}),
+        };
+      },
+    },
+    decodeImpl: async () => { throw new Error('injected model owns decoding'); },
+  }));
+  const source = createWindSource({
+    fetchImpl: async (url) => {
+      const res = await request(url.replace('/api/wind', ''));
+      return new Response(res.body, { status: res.statusCode });
+    },
+  });
+  const field = await source.getSnapshot({ overlay: 'temperature' });
+  assert.deepEqual([field.grid.nx, field.grid.ny, field.grid.dx], [1440, 721, 0.25]);
+  assert.equal(field.scalar.values.length, 1440 * 721);
+  assert.equal(field.scalar.values.at(-1), 23.5);
+  assert.match(field.gridUrl, /-0\.25-temperature\.bin/);
+  await source.getSnapshot();
+  await source.getSnapshot({ overlay: 'pressure' });
+  assert.deepEqual(requested, [['temperature', 0.25], ['none', 1], ['pressure', 1]]);
+});
 
 /** Fetch double: `.idx` text, and range bodies of the requested length. */
 function makeFetch({ fail = false, counter } = {}) {
@@ -131,6 +174,46 @@ test('wind refresh is cached within the TTL and refetches after it', async () =>
     'a request past the TTL refetches',
   );
 });
+
+for (const model of ['gfs', 'ifs']) {
+  test(`${model} temperature advances to the current forecast step before the hourly TTL expires`, async () => {
+    const calls = [];
+    let clock = Date.UTC(2026, 8, 14, model === 'gfs' ? 14 : 13, 29);
+    let step = model === 'gfs' ? 8 : 6;
+    let failing = false;
+    const request = install(windProxy({
+      now: () => clock,
+      decodeImpl: async () => {},
+      models: { [model]: async ({ overlay }) => {
+        calls.push(overlay);
+        if (failing) throw new Error('upstream unavailable');
+        const value = weatherModel({ overlay, step });
+        value.cycle.runIso = '2026-09-14T06:00:00.000Z';
+        value.cycle.validIso = new Date(Date.UTC(2026, 8, 14, 6 + step)).toISOString();
+        return value;
+      } },
+    }));
+    const path = `/manifest?model=${model}&overlay=temperature`;
+    const first = JSON.parse((await request(path)).body);
+    await request(`/manifest?model=${model}`);
+    await request(path);
+    assert.equal(calls.length, 2, 'requests within one forecast step use cached data');
+    clock += 2 * 60_000;
+    step = 9;
+    const fresh = JSON.parse((await request(path)).body);
+    assert.equal(fresh.cycle.forecastHour, 9);
+    assert.notEqual(fresh.gridUrl, first.gridUrl);
+    assert.equal(fresh.stale, false);
+    await request(`/manifest?model=${model}`);
+    assert.equal(calls.length, 3, 'Wind retains its hourly refresh policy');
+    assert.equal((await request(first.gridUrl.replace('/api/wind', ''))).statusCode, 200);
+    clock += model === 'gfs' ? 3600_000 : 3 * 3600_000;
+    failing = true;
+    const stale = JSON.parse((await request(path)).body);
+    assert.equal(stale.gridUrl, fresh.gridUrl);
+    assert.equal(stale.stale, true, 'failed refresh keeps explicitly stale data, not a fabricated current reading');
+  });
+}
 
 test('wind serves last-good with stale on upstream failure', async () => {
   let failing = false;

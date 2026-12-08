@@ -70,8 +70,17 @@ export function windMessageRanges(
 }
 
 /** Fetch a bounded text response as a Buffer. */
-export async function fetchText({ url, fetchImpl = fetch, signal }) {
+export async function fetchText({
+  url,
+  fetchImpl = fetch,
+  signal,
+  allowMissing = false,
+}) {
   const response = await fetchImpl(url, { signal, redirect: 'error' });
+  if (allowMissing && response.status === 404) {
+    await response.body?.cancel();
+    return null;
+  }
   if (!response.ok) {
     await response.body?.cancel();
     throw new Error('Wind upstream unavailable');
@@ -182,8 +191,8 @@ import { resampleWeatherSnapshot, weatherScalarMetadata } from './grid.js';
  * them to the display grid.
  *
  * `windCache` (one per windProxy) keeps the U/V of the last forecast file per
- * model as the decoder returned them (display-grid samples from the worker,
- * ~1 MB at 1°). The same URL and U/V ranges reuse them without fetching U/V
+ * model/resolution as the decoder returned them (display-grid samples from the
+ * worker). The same URL, resolution and U/V ranges reuse them without fetching U/V
  * again, even if upstream would now fail. Written only after the wind passes
  * every check.
  */
@@ -202,10 +211,12 @@ export async function loadWeatherSnapshot({
 }) {
   const key = [
     url,
+    targetDx,
     `${ranges.u.start}-${ranges.u.end}`,
     `${ranges.v.start}-${ranges.v.end}`,
   ].join('|');
-  const kept = windCache?.get(model);
+  const cacheKey = `${model}:${targetDx}`;
+  const kept = windCache?.get(cacheKey);
   const wind = kept?.key === key ? kept : null;
   // All selected messages come from this one issue/valid-time object.
   const load = async (range) =>
@@ -228,7 +239,7 @@ export async function loadWeatherSnapshot({
   ]);
   signal?.throwIfAborted();
   const fields = resampleWeatherSnapshot({ u, v, scalar, overlay, targetDx });
-  if (!wind) windCache?.set(model, { key, u, v });
+  if (!wind) windCache?.set(cacheKey, { key, u, v });
   return fields;
 }
 
