@@ -95,6 +95,10 @@ export function createControls({ state: layerState, services, parts, source }) {
     setFilter: parts.selection.setRadioFilter,
 
     selectStation: parts.selection.selectRadioStation,
+    clearStationChoices() {
+      layerState._stationChoiceIds = [];
+      parts.presentation.emitState();
+    },
 
     selectRequestedStation: parts.selection.selectRequestedRadioStation,
 

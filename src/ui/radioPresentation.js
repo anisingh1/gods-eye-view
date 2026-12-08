@@ -1,5 +1,20 @@
 import { t } from '../i18n/index.js';
 
+export function presentRadioStationChoice(station) {
+  return {
+    id: station.id,
+    name: station.name,
+    meta: [
+      station.state,
+      station.countryCode,
+      station.codec,
+      station.bitrate ? `${station.bitrate} kbps` : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  };
+}
+
 export function renderRadioState(state) {
   if (this.destroyed || !state || !this._radioPanel) return;
   const lifecycle = this.actions.getLifecycle() || null;
@@ -19,7 +34,12 @@ export function renderRadioState(state) {
   const uncertain = Boolean(state.lifecycleUncertain);
   const interactive = enabled && !transitioning && !uncertain;
   const selected = state.selected || null;
-  const hasStations = state.filteredCount > 0;
+  const stationChoices = (state.stationChoices || []).map(
+    presentRadioStationChoice,
+  );
+  const choicesChanged = stationChoices.some(
+    (station, index) => station.id !== previous?.stationChoices?.[index]?.id,
+  );
   const activePlayback = ['loading', 'buffering', 'playing'].includes(
     state.audioState,
   );
@@ -203,6 +223,9 @@ export function renderRadioState(state) {
   this._radioView = {
     enabled,
     hasSelection: Boolean(selected),
+    stationChoices,
+    stationListSource: state.stationListSource || 'catalog',
+    choicesDisabled: !interactive,
     uncertain,
     layerState: { active: enabled, text: layerStateText },
     enable,
@@ -213,13 +236,17 @@ export function renderRadioState(state) {
       disabled: !interactive || !state.stationCount,
     },
     station: {
+      id: selected?.id || null,
       name: selected?.name || t('NO STATION SELECTED'),
       meta: stationMeta,
       tags: tags.length ? t('TAGS · {tags}', { tags: tags.join(' · ') }) : '',
       homepage: selected?.homepage || '',
     },
     transport: {
-      stepDisabled: !interactive || !hasStations,
+      stepDisabled:
+        !interactive ||
+        !selected ||
+        (state.stationListIds?.length ?? state.filteredCount) < 2,
       play: {
         disabled: !interactive || !selected,
         active: activePlayback,
@@ -234,8 +261,10 @@ export function renderRadioState(state) {
   this.store?.publish(this._radioView);
   if (
     enabled &&
-    selected &&
-    (!previous?.enabled || selected?.id !== previous?.selected?.id) &&
+    (selected || stationChoices.length) &&
+    (!previous?.enabled ||
+      selected?.id !== previous?.selected?.id ||
+      choicesChanged) &&
     !this.actions.preservePanelStateDuringClear()
   ) {
     this.actions.setPanelCollapsed('radio-panel', false);
@@ -243,6 +272,7 @@ export function renderRadioState(state) {
   if (
     !enabled &&
     !transitioning &&
+    !this.store?.favoritesOpen &&
     !this.actions.preservePanelStateDuringClear() &&
     !this._radioPanel.classList.contains('collapsed')
   ) {

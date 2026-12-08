@@ -21,14 +21,17 @@ import {
   radioLayer,
   rankRadioStationsForRequest,
 } from './radio.js';
-import { RADIO_REJECTED_STATION_COUNT_MAX as SERVER_REJECTED_MAX } from '../../server/providers/radio/constants.js';
+import {
+  RADIO_REJECTED_STATION_COUNT_MAX as SERVER_REJECTED_MAX,
+  RADIO_CATALOG_HEALTHY_MIN_STATIONS,
+} from '../../server/providers/radio/constants.js';
 import { RADIO_REJECTED_STATION_COUNT_MAX as CLIENT_REJECTED_MAX } from '../layers/radio/policy.js';
 
 const UUID = '12345678-1234-4234-8234-123456789abc';
 const publicLookup = async () => [{ address: '93.184.216.34', family: 4 }];
 
 function createProxy(options = {}) {
-  return createRadioProxyMiddleware({ lookupImpl: publicLookup, ...options });
+  return createRadioProxyMiddleware({ lookupImpl: publicLookup, priorityCountries: [], ...options });
 }
 
 function station(overrides = {}) {
@@ -151,7 +154,7 @@ test('proxy coalesces refreshes, omits favicons, and counts known stations only'
   assert.equal(first.status, 200);
   assert.equal(second.status, 200);
   const body = JSON.parse(first.body);
-  assert.equal(body.stations.length, 1);
+  assert.equal(body.stations.length, 3);
   assert.equal(body.acceptedGeneration, null);
   assert.equal('favicon' in body.stations[0], false);
   assert.equal(fetchCount, 10, 'one discovery plus nine shared catalog queries');
@@ -173,6 +176,100 @@ test('method and route validation happen before any upstream refresh', async () 
   assert.equal((await invoke(middleware, '/click/not-a-uuid', 'POST')).status, 404);
   assert.equal((await invoke(middleware, '/anything')).status, 404);
   assert.equal(fetchCount, 0);
+});
+
+test('both Diverse FM stations survive a full directory and curated clicks stay local', async () => {
+  const calls = [];
+  const middleware = createProxy({
+    fetchImpl: async (url) => {
+      calls.push(String(url));
+      if (String(url).includes('/json/servers'))
+        return responseJson([{ name: 'de1.api.radio-browser.info' }]);
+      const parsed = new URL(url);
+      const rows = catalogRows('30000000', queryTag(url) || 'news', 3000);
+      const offset = Number(parsed.searchParams.get('offset') || 0);
+      const limit = Number(parsed.searchParams.get('limit'));
+      return responseJson(rows.slice(offset, offset + limit));
+    },
+  });
+  const response = await invoke(middleware, '/stations');
+  const body = JSON.parse(response.body);
+  assert.equal(response.status, 200);
+  assert.equal(body.degraded, false);
+  assert.equal(body.stations.length, 3000);
+  const diverse = body.stations.find((station) => station.name === 'Diverse FM 102.8');
+  assert.ok(diverse);
+  assert.equal(diverse.countryCode, 'GB');
+  assert.match(diverse.state, /Luton/);
+  assert.ok(Math.abs(diverse.lat - 51.88) < 0.02);
+  assert.ok(Math.abs(diverse.lon + 0.42) < 0.02);
+  assert.equal(diverse.streamUrl, 'https://icecast.mediaice.co.uk/DiverseMP3');
+  assert.equal(diverse.codec, 'MP3');
+  assert.equal(diverse.bitrate, 128);
+  assert.equal(
+    rankRadioStationsForRequest(body.stations, { country: 'GB', stationQuery: 'Diverse FM 102.8' })[0]?.id,
+    diverse.id,
+  );
+  const hindi = body.stations.find((station) => station.name === 'Diverse FM (Hindi)');
+  assert.ok(hindi);
+  assert.notEqual(hindi.id, diverse.id);
+  assert.equal(hindi.state, 'London');
+  assert.equal(hindi.countryCode, 'GB');
+  assert.ok(Math.abs(hindi.lat - 51.5074) < 0.001);
+  assert.ok(Math.abs(hindi.lon + 0.1278) < 0.001);
+  assert.equal(hindi.streamUrl, 'https://carol.epichosts.co.uk:8570/;');
+  assert.equal(hindi.codec, 'AAC+');
+  assert.equal(hindi.bitrate, 64);
+  assert.deepEqual(hindi.languages, ['Hindi']);
+  const count = calls.length;
+  assert.equal((await invoke(middleware, `/click/${diverse.id}`, 'POST')).status, 204);
+  assert.equal((await invoke(middleware, `/click/${hindi.id}`, 'POST')).status, 204);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(calls.length, count, 'a local curated ID has no upstream click target');
+  assert.deepEqual(JSON.parse((await invoke(middleware, '/stations')).body), body);
+});
+
+test('curated Diverse FM is not duplicated when the directory supplies the same stream', async () => {
+  const middleware = createProxy({
+    fetchImpl: async (url) => {
+      if (String(url).includes('/json/servers'))
+        return responseJson([{ name: 'de1.api.radio-browser.info' }]);
+      return responseJson([
+        ...healthyRowsForQuery(url),
+        station({ name: 'Directory duplicate', url_resolved: 'https://icecast.mediaice.co.uk/DiverseMP3' }),
+        station({
+          stationuuid: '5b7687b7-7bef-40ac-b854-81a89c011610',
+          name: 'Diverse FM',
+          url_resolved: 'https://carol.epichosts.co.uk:8570/;',
+          countrycode: 'IN',
+        }),
+      ]);
+    },
+  });
+  const body = JSON.parse((await invoke(middleware, '/stations')).body);
+  const matches = body.stations.filter((station) =>
+    station.streamUrl === 'https://icecast.mediaice.co.uk/DiverseMP3');
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].name, 'Diverse FM 102.8');
+  const hindi = body.stations.filter((station) =>
+    station.id === '5b7687b7-7bef-40ac-b854-81a89c011610');
+  assert.equal(hindi.length, 1);
+  assert.equal(hindi[0].state, 'London');
+  assert.equal(hindi[0].countryCode, 'GB');
+});
+
+test('a curated station cannot promote a below-threshold directory to healthy', async () => {
+  const middleware = createProxy({
+    fetchImpl: async (url) => String(url).includes('/json/servers')
+      ? responseJson([{ name: 'de1.api.radio-browser.info' }])
+      : responseJson(catalogRows('30000000', queryTag(url) || 'news',
+        RADIO_CATALOG_HEALTHY_MIN_STATIONS - 2)),
+  });
+  const body = JSON.parse((await invoke(middleware, '/stations')).body);
+  assert.equal(body.stations.length, RADIO_CATALOG_HEALTHY_MIN_STATIONS);
+  assert.equal(body.degraded, true);
+  assert.equal(body.acceptedGeneration, null);
+  assert.match(body.degradedReason, /station-coverage-below-policy/);
 });
 
 test('a failed refresh serves the bounded previous catalog as stale', async () => {
@@ -330,7 +427,7 @@ test('specialist health credit follows normalized embedded-tag category semantic
   const body = JSON.parse(result.body);
   assert.equal(result.status, 200);
   assert.equal(body.coverage.successfulQueries, 9);
-  assert.equal(body.coverage.stationCount, 400);
+  assert.equal(body.coverage.stationCount, 402);
   assert.equal(body.degraded, false);
 });
 
@@ -346,7 +443,7 @@ test('a cold partial catalog is explicit degraded data while zero usable rows ar
   const partialResult = await invoke(partial, '/stations');
   const partialBody = JSON.parse(partialResult.body);
   assert.equal(partialResult.status, 200);
-  assert.equal(partialBody.stations.length, 1);
+  assert.equal(partialBody.stations.length, 3);
   assert.equal(partialBody.stale, false);
   assert.equal(partialBody.degraded, true);
   assert.equal(partialBody.acceptedGeneration, null);
@@ -433,7 +530,9 @@ test('vote-ranked pagination fills 3000 unique usable stations beyond rejected r
   assert.equal(new Set(body.stations.map((row) => row.id)).size, 3000);
   assert.deepEqual(offsets, [0, 1000, 2000, 3000]);
   assert.equal(body.stations[0].name, 'Station 1000');
-  assert.equal(body.stations.at(-1).name, 'Station 3999');
+  assert.equal(body.stations.at(-3).name, 'Station 3997');
+  assert.equal(body.stations.at(-2).name, 'Diverse FM 102.8');
+  assert.equal(body.stations.at(-1).name, 'Diverse FM (Hindi)');
   assert.ok(!body.stations.some((row) => row.name === 'Station 4000'));
   const count = offsets.length;
   await invoke(middleware, '/stations');
@@ -646,7 +745,7 @@ test('UK aliases query and report GB once and retain British stations', async ()
   const body = JSON.parse(response.body);
   assert.deepEqual(countryQueries, ['GB']);
   assert.deepEqual(body.coverage.priorityCountries, [
-    { countryCode: 'GB', succeeded: true, stationCount: 1 },
+    { countryCode: 'GB', succeeded: true, stationCount: 3 },
   ]);
   assert.equal(body.stations.find((row) => row.id === UUID)?.countryCode, 'GB');
 });
@@ -713,6 +812,45 @@ test('low-click country stations survive a full global catalog, with bounded cac
   );
   const id = body.stations.find((row) => row.countryCode === 'IN').id;
   assert.equal((await invoke(middleware, `/click/${id}`, 'POST')).status, 204);
+});
+
+test('default coverage reserves low-vote stations across India, Russia, China, Japan and Europe', async () => {
+  const countries = ['IN', 'RU', 'CN', 'JP', 'GB', 'DE', 'FR', 'IT'];
+  const queried = [];
+  const middleware = createProxy({
+    priorityCountries: undefined,
+    fetchImpl: async (url) => {
+      const parsed = new URL(url);
+      if (parsed.pathname === '/json/servers')
+        return responseJson([{ name: 'de1.api.radio-browser.info' }]);
+      const country = parsed.searchParams.get('countrycode');
+      if (country) {
+        queried.push(country);
+        const index = countries.indexOf(country);
+        assert.ok(index >= 0);
+        return responseJson(catalogRows(
+          `${index + 1}0000000`, 'community', 60,
+        ).map((row) => ({ ...row, countrycode: country, votes: 0, clickcount: 0 })));
+      }
+      const rows = catalogRows('90000000', queryTag(url) || 'news', 3000)
+        .map((row) => ({ ...row, votes: 5000 }));
+      const offset = Number(parsed.searchParams.get('offset') || 0);
+      const limit = Number(parsed.searchParams.get('limit'));
+      return responseJson(rows.slice(offset, offset + limit));
+    },
+  });
+  const result = await invoke(middleware, '/stations');
+  assert.equal(result.status, 200);
+  const body = JSON.parse(result.body);
+  assert.deepEqual(queried.sort(), [...countries].sort());
+  assert.equal(body.degraded, false);
+  assert.equal(body.stations.length, 3000);
+  for (const country of countries) {
+    assert.ok(body.stations.filter((row) => row.countryCode === country).length >= 40, country);
+    assert.ok(body.coverage.priorityCountries.some((row) =>
+      row.countryCode === country && row.succeeded && row.stationCount >= 40));
+  }
+  assert.ok(body.stations.some((row) => row.countryCode === 'US'));
 });
 
 test('country failures never block cold or warm global catalog admission, even after seven days', async () => {

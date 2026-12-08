@@ -40,12 +40,12 @@ const BRACKET_SCALE_BY_DISTANCE = Object.freeze({
   far: 12_000_000,
   farValue: 0.72,
 });
-const STATION_PIXEL_SIZE = 13;
+const STATION_PIXEL_SIZE = 6;
 const STATION_OUTLINE = cssColor('#071b25');
 const BLACK = Object.freeze([0, 0, 0, 1]);
 /** Stations' screen clustering, as the stations' data source clustered them. */
-const CLUSTER_PIXEL_RANGE = 42;
-const CLUSTER_MINIMUM_SIZE = 3;
+const CLUSTER_PIXEL_RANGE = 6;
+const CLUSTER_MINIMUM_SIZE = 2;
 
 /** A CSS colour with another alpha. */
 function withAlpha(css, alpha) {
@@ -276,7 +276,17 @@ export function createRendering({
     scheduleRadioOverlayPublish();
   }
 
-  /** A cluster's dot: its seed station's id, so a click plays that one. */
+  /** Resolve a dot to all of its stations, including co-located broadcasters. */
+  function stationIdsFromPick(picked) {
+    const id = radioStationIdFromPick(picked);
+    if (!id) return [];
+    const cluster = clusters.find((cluster) => cluster.stationIds.includes(id));
+    return (
+      cluster?.stationIds ?? (picked?.set?.endsWith(':clusters') ? [] : [id])
+    );
+  }
+
+  /** A cluster's dot opens the station chooser rather than playing its seed. */
   function clusterItem(cluster) {
     const clusteredStations = [];
     for (const stationId of cluster.stationIds) {
@@ -290,7 +300,7 @@ export function createRendering({
     return {
       id: `${RADIO_PREFIX}${cluster.stationIds[0]}`,
       pos: cluster.position,
-      pixelSize: Math.min(26, 12 + Math.log2(cluster.stationIds.length) * 1.6),
+      pixelSize: Math.min(16, 8 + Math.log2(cluster.stationIds.length)),
       color: withAlpha(parts.model.radioCategoryColor(clusterCategory), 0.9),
       outlineColor: BLACK,
       outlineWidth: 2,
@@ -324,7 +334,7 @@ export function createRendering({
     const clusterCandidates = [];
     const clusteredStationIds = new Set();
     for (const cluster of clusters) {
-      if (cluster.stationIds.length < 3) continue;
+      if (cluster.stationIds.length < CLUSTER_MINIMUM_SIZE) continue;
       const stationIds = cluster.stationIds
         .filter((id) => {
           const station = layerState._stationById.get(id);
@@ -337,7 +347,7 @@ export function createRendering({
           );
         })
         .sort();
-      if (stationIds.length < 3) continue;
+      if (stationIds.length < CLUSTER_MINIMUM_SIZE) continue;
       for (const stationId of stationIds) clusteredStationIds.add(stationId);
       const clusteredStations = stationIds.map((id) =>
         layerState._stationById.get(id),
@@ -610,6 +620,7 @@ export function createRendering({
 
   return {
     radioStationIdFromPick,
+    stationIdsFromPick,
     installDataSource,
     removeDataSource,
     setStationsShown,

@@ -1530,16 +1530,37 @@ The stations, their clusters and the selected marker draw through the
 renderer's draw port, and the layer does not reach Cesium. Stations drawn
 too close together on screen stand behind one cluster dot, grouped as the
 default renderer's entity clustering groups them (`geo/screenCluster.js`,
-42 px, three or more), reclustered as the camera moves and when the filter
+6 px padding around 6 px station dots, two or more), reclustered as the camera moves and when the filter
 changes. A caller handing the layer a Cesium viewer, with no
 renderer bound, loads the `./render/cesium/unbound` export once first.
 
-Radio is hidden while off or without a selected station and appears as a compact bottom-right card above the
+Clicking a cluster opens a scrollable station-choice list in the bottom-right
+Radio card without starting playback. Every member, including stations at
+identical coordinates, can be selected there to play; selecting a station or
+dismissing the list closes the choices. The list is capped at 300 px tall
+(one additional row compared with the former 240 px). Ordinary dots still select and play
+directly. Singleton label budgets are 64 globally, 128 at mid altitude and 192
+near the ground, within a 256-entry Radio overlay budget. Shared-host collision
+handling may hide overlapping labels but does not remove selectable dots.
+
+Radio stays hidden at launch until a station is selected, a cluster is opened,
+or Favorites is explicitly requested, then appears above the
 color legends. It shows the selected station's name, location, stream format,
-tags, website and playback status, with borderless play/stop icons on the right
-that toggle playback between playing and paused. Data Layers
+tags, website and playback status. A lower row has borderless Previous,
+Play/Stop and Next icons; the middle button toggles playing/paused. Previous
+and Next always start playback, wrapping within the group or favorites list
+the station was selected from, or the full catalog for ordinary map selections.
+Removed catalog stations are skipped without changing the saved list order.
+A heart at the top right toggles the selected station's favorite status.
+Data Layers
 owns power; station markers select broadcasters without opening Context.
-The tuner, filter, volume, previous/next, stop and RTL-SDR controls are no longer
+The Radio row's Favorites button opens a list above the player, enabling Radio
+if needed without autoplay. Favorites persist as station IDs and display names
+in localStorage under `godsEyeView.radio.favorites`, never as stream URLs.
+Missing stations remain named but disabled until they return to the accepted
+catalog. Storage failures are reported in the panel; changes then last for the
+session only. Favorites remain local and are not included in share links.
+The tuner, filter, volume, separate stop and RTL-SDR controls are no longer
 shown in the Radio UI. Voice and tool playback actions remain available.
 
 ## Location controls
@@ -5846,8 +5867,10 @@ play action; the source does not relay or record streams.
 
 ### Radio priority-country coverage
 
-Optional `RADIO_PRIORITY_COUNTRIES` is a server-owned comma-separated list of
-up to eight ISO alpha-2 codes (for example `IN,PL`). Restart after changing it.
+By default the directory prioritizes India, Russia, China, Japan, the UK,
+Germany, France and Italy (`IN,RU,CN,JP,GB,DE,FR,IT`), alongside global stations.
+Optional `RADIO_PRIORITY_COUNTRIES` overrides this with a server-owned
+comma-separated list of up to eight ISO alpha-2 codes. Restart after changing it.
 The `UK` alias is canonicalized to `GB` before deduplication and querying.
 It needs no API key and adds no POWER UP entry. With an empty list the
 directory is the global/tag-based one. Invalid configuration fails at startup.
@@ -5876,6 +5899,19 @@ after one minute, so a cold-start failure can continue returning 503 for that
 minute even if upstream recovers sooner. Healthy catalogs keep the 45-minute
 cache. The seven-day last-good expiry and known-station-only click reporting
 apply as well.
+
+The catalog also reserves slots for Diverse FM 102.8 (Luton, UK) and
+Diverse FM (Hindi). The Luton station was absent from Radio Browser when added.
+Its HTTPS MP3 stream is published in the
+[broadcaster's Radioplayer record](https://mapi-prod.radioplayer.co.uk/api/uk/public/service/1126);
+the map pin uses Luton town-centre coordinates, not an exact transmitter site.
+The Hindi/Bollywood station uses its live HTTPS AAC+ stream at
+`https://carol.epichosts.co.uk:8570/;` and a user-requested London pin;
+London is a custom display location, not a verified broadcast origin.
+The curated stations share the normal URL/codec/coordinate validation, stay
+inside the 3,000-station cap, and are deduplicated against directory entries by
+ID and stream URL. They do not contribute to directory health thresholds;
+their click events are handled locally rather than forwarded to Radio Browser.
 
 Validation: `node --test src/data/radioProxy.test.mjs` covers configuration,
 country quotas under global popularity pressure, duplicate records, concurrency,

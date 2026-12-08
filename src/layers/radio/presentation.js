@@ -49,6 +49,22 @@ export function createPresentation({
       stationCount: layerState._stations.length,
       filteredCount: visible.length,
       selected,
+      stationListIds: layerState._stationListIds.filter((id) =>
+        layerState._stationById.has(id),
+      ),
+      stationListSource: layerState._stationListSource,
+      stationChoices: Object.freeze(
+        layerState._stationChoiceIds
+          .map((id) => layerState._stationById.get(id))
+          .filter(
+            (station) =>
+              station &&
+              parts.categories.stationMatchesRadioCategory(
+                station,
+                layerState._filter,
+              ),
+          ),
+      ),
       selectedIndex: selected
         ? visible.findIndex((station) => station.id === selected.id)
         : -1,

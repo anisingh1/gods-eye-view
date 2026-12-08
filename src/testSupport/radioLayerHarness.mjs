@@ -34,7 +34,7 @@ export function radioStationRow(overrides = {}) {
  * serves, and the fake draw port.
  */
 export async function withRadioLayer(
-  { stations, failingUrls = [], renderer = {} },
+  { stations, failingUrls = [], renderer = {}, beforeInit = () => {} },
   body,
 ) {
   const originalFetch = globalThis.fetch;
@@ -95,6 +95,7 @@ export async function withRadioLayer(
     : bindFakeDraw(viewer, renderer);
   radioLayer.destroy();
   try {
+    beforeInit(viewer);
     radioLayer.init(viewer);
     radioLayer.enable();
     await radioLayer.update();

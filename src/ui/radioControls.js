@@ -78,6 +78,20 @@ export class RadioControls {
   }
 
   _renderRadioState(state) {
+    if (this.destroyed || !state) return;
+    this.store?.publishCatalog?.(
+      this.radio.getAcceptedCatalogSnapshot?.()?.stations ?? [],
+    );
+    if (!state.enabled && this._radioState?.enabled && this.store)
+      this.store.favoritesOpen = false;
+    if (
+      state.stationChoices?.length &&
+      state.stationChoices.some(
+        (station, index) =>
+          station.id !== this._radioState?.stationChoices?.[index]?.id,
+      )
+    )
+      this.store.favoritesOpen = false;
     renderRadioState.call(this, state);
   }
 

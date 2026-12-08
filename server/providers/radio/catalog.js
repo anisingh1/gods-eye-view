@@ -35,6 +35,64 @@ const BROAD_QUERY_PAGE_LIMIT = 1000;
 const BROAD_QUERY_CANDIDATE_LIMIT = RADIO_DIRECTORY_LIMIT * 2;
 const REFRESH_RETRY_MS = 60_000;
 const MAX_MIRROR_ATTEMPTS = 3;
+const DEFAULT_PRIORITY_COUNTRIES = Object.freeze([
+  'IN',
+  'RU',
+  'CN',
+  'JP',
+  'GB',
+  'DE',
+  'FR',
+  'IT',
+]);
+
+// Official stream: https://mapi-prod.radioplayer.co.uk/api/uk/public/service/1126
+// Verified HTTPS MP3, 128 kbps on 2026-12-08; map position is Luton town centre.
+const CURATED_STATIONS = [
+  {
+    stationuuid: '4d044119-7ef5-4c85-8fff-d85ed911b432',
+    name: 'Diverse FM 102.8',
+    url_resolved: 'https://icecast.mediaice.co.uk/DiverseMP3',
+    homepage: 'https://diversefm.com/',
+    geo_lat: 51.8787,
+    geo_long: -0.42,
+    country: 'United Kingdom',
+    countrycode: 'GB',
+    state: 'Luton, Bedfordshire',
+    language: 'English',
+    tags: 'pop,r&b,dance,hip hop,community',
+    codec: 'MP3',
+    bitrate: 128,
+    hls: 0,
+    lastcheckok: 1,
+  },
+  {
+    stationuuid: '5b7687b7-7bef-40ac-b854-81a89c011610',
+    name: 'Diverse FM (Hindi)',
+    url_resolved: 'https://carol.epichosts.co.uk:8570/;',
+    homepage: 'https://linktr.ee/DiverseFM',
+    // User-selected London pin, not a verified broadcaster location.
+    geo_lat: 51.5074,
+    geo_long: -0.1278,
+    country: 'United Kingdom',
+    countrycode: 'GB',
+    state: 'London',
+    language: 'Hindi',
+    tags: 'bollywood,hindi,indian,music',
+    codec: 'AAC+',
+    bitrate: 64,
+    hls: 0,
+    lastcheckok: 1,
+  },
+].map((row) => {
+  const station = normalizeRadioBrowserStation(row);
+  if (!station) throw new TypeError('Invalid curated radio station');
+  return station;
+});
+const CURATED_STATION_IDS = new Set(CURATED_STATIONS.map(({ id }) => id));
+const CURATED_STREAM_URLS = new Set(
+  CURATED_STATIONS.map(({ streamUrl }) => streamUrl),
+);
 
 function compareStationRatings(a, b) {
   return (
@@ -89,7 +147,7 @@ export function createRadioProxyMiddleware({
   fetchImpl = null,
   lookupImpl = lookupDns,
   now = Date.now,
-  priorityCountries = [],
+  priorityCountries = DEFAULT_PRIORITY_COUNTRIES,
 } = {}) {
   const countries = parseRadioPriorityCountries(priorityCountries);
   let mirrorCache = { origins: [...RADIO_FALLBACK_MIRRORS], cachedAt: 0 };
@@ -345,6 +403,15 @@ export function createRadioProxyMiddleware({
     if (selected.length < RADIO_CATALOG_HEALTHY_MIN_STATIONS)
       healthReasons.push('station-coverage-below-policy');
     const degraded = healthReasons.length > 0;
+    // Reserve room without allowing curated entries to satisfy upstream health.
+    const catalogStations = selected
+      .filter(
+        (station) =>
+          !CURATED_STATION_IDS.has(station.id) &&
+          !CURATED_STREAM_URLS.has(station.streamUrl),
+      )
+      .slice(0, RADIO_DIRECTORY_LIMIT - CURATED_STATIONS.length)
+      .concat(CURATED_STATIONS);
     const rejectedStationCount = Math.min(
       RADIO_REJECTED_STATION_COUNT_MAX,
       outcomes.reduce((total, outcome) => total + outcome.rejectedRows, 0),
@@ -357,20 +424,20 @@ export function createRadioProxyMiddleware({
             priorityCountries: countries.map((country, index) => ({
               countryCode: country,
               succeeded: outcomes[baseQueryCount + index].succeeded,
-              stationCount: selected.filter(
+              stationCount: catalogStations.filter(
                 (station) => station.countryCode === country,
               ).length,
             })),
           }
         : {}),
-      stationCount: selected.length,
+      stationCount: catalogStations.length,
       healthyStationMinimum: RADIO_CATALOG_HEALTHY_MIN_STATIONS,
     };
     const nextCatalog = {
       cachedAt: timestamp,
       updatedAt: new Date(timestamp).toISOString(),
-      stations: selected.map(publicRadioStation),
-      stationIds: new Set(selected.map((station) => station.id)),
+      stations: catalogStations.map(publicRadioStation),
+      stationIds: new Set(catalogStations.map((station) => station.id)),
       degraded,
       degradedReason: degraded ? healthReasons.join(',') : null,
       coverage,
@@ -509,7 +576,8 @@ export function createRadioProxyMiddleware({
       }
       res.writeHead(204, { 'Cache-Control': 'no-store' });
       res.end();
-      void fetchPath(`/json/url/${id}`).catch(() => {});
+      if (!CURATED_STATION_IDS.has(id))
+        void fetchPath(`/json/url/${id}`).catch(() => {});
       return;
     }
 

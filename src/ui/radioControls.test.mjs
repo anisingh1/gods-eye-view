@@ -65,6 +65,13 @@ function fixture() {
       return true;
     },
     getUIState: () => uiState,
+    selectStation(id, options) {
+      calls.push(['select', id, options]);
+      return true;
+    },
+    clearStationChoices() {
+      calls.push('clearChoices');
+    },
   };
   const actions = {
     isRegistered: () => true,
@@ -131,6 +138,87 @@ test('Radio reconnect removes its previous state subscription', () => {
     f.controls.connect();
     f.controls.connect();
     assert.deepEqual(f.calls, ['subscribe', 'unsubscribe', 'subscribe']);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('station choices select with user-owned autoplay and can be dismissed', () => {
+  const f = fixture();
+  try {
+    f.controls.connect();
+    assert.equal(f.store.act('selectRadioStation', 'station-two'), true);
+    f.store.act('clearRadioStationChoices');
+    assert.deepEqual(f.calls, [
+      'subscribe',
+      [
+        'select',
+        'station-two',
+        {
+          autoplay: true,
+          origin: 'user',
+          stationIds: null,
+          listSource: 'catalog',
+        },
+      ],
+      'clearChoices',
+    ]);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('player steps always autoplay using the chosen group or current favorites order', () => {
+  const f = fixture();
+  try {
+    f.controls.connect();
+    Object.assign(f.uiState, {
+      stationListSource: 'group',
+      stationListIds: ['b', 'a'],
+    });
+    f.store.act('stepRadioStation', -1);
+    assert.deepEqual(f.cycleOptions.at(-1), {
+      stationIds: ['b', 'a'],
+      listSource: 'group',
+      autoplay: true,
+      fallback: false,
+      rotate: false,
+      respectFilter: false,
+      origin: 'user',
+    });
+    f.uiState.stationListSource = 'favorites';
+    f.store.favorites = [
+      { id: 'c', name: 'C' },
+      { id: 'b', name: 'B' },
+    ];
+    f.store.act('stepRadioStation', 1);
+    assert.deepEqual(f.cycleOptions.at(-1).stationIds, ['c', 'b']);
+    f.store.favorites = [];
+    assert.equal(f.store.act('stepRadioStation', 1), false);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('opening favorites explicitly reveals the panel and enables Radio without selecting a station', async () => {
+  const f = fixture();
+  try {
+    f.controls.connect();
+    await f.store.act('openRadioFavorites');
+    assert.equal(f.store.favoritesOpen, true);
+    assert.ok(
+      f.calls.some(
+        (call) =>
+          Array.isArray(call) &&
+          call[0] === 'panel' &&
+          call[1] === 'radio-panel' &&
+          call[2] === false,
+      ),
+    );
+    assert.equal(
+      f.calls.some((call) => Array.isArray(call) && call[0] === 'select'),
+      false,
+    );
   } finally {
     f.cleanup();
   }

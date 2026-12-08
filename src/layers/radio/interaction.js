@@ -22,29 +22,35 @@ export function createInteraction({
   const { setOverlaySourceVisible } = services.overlays;
 
   /**
-   * The station under a click: the pick itself, then one drill through a
+   * The stations under a click: the pick itself, then one drill through a
    * window around it, which also catches a near miss. Both passes are the
    * click's own, so other layers reading the same click share them.
    * @param {import('../../input/dispatcher.js').ClickEvent} event
-   * @returns {string|null}
+   * @returns {string[]}
    */
-  function pickedRadioStationAt(event) {
-    if (!event) return null;
+  function pickedRadioStationsAt(event) {
+    if (!event) return [];
     // Another layer's card or label painted on top is that layer's click,
     // read once per click so every layer agrees: no station under it acts.
-    if (isUnderOtherCard?.(event, [RADIO_OVERLAY_SOURCE_ID])) return null;
+    if (isUnderOtherCard?.(event, [RADIO_OVERLAY_SOURCE_ID])) return [];
 
     const stationFromPick = (picked) => {
-      const stationId = parts.rendering.radioStationIdFromPick(picked);
-      return stationId && layerState._stationById.has(stationId)
-        ? stationId
-        : null;
+      return parts.rendering.stationIdsFromPick(picked).filter((id) => {
+        const station = layerState._stationById.get(id);
+        return (
+          station &&
+          parts.categories.stationMatchesRadioCategory(
+            station,
+            layerState._filter,
+          )
+        );
+      });
     };
     const primaryPick = event.topHit;
     const primaryStationId = stationFromPick(primaryPick);
-    if (primaryStationId) return primaryStationId;
+    if (primaryStationId.length) return primaryStationId;
     const primaryId = resolvePickId(primaryPick);
-    if (primaryId && isOwnedByOtherLayer('radio', primaryId)) return null;
+    if (primaryId && isOwnedByOtherLayer('radio', primaryId)) return [];
 
     for (const picked of event.drill(
       16,
@@ -52,9 +58,9 @@ export function createInteraction({
       RADIO_PICK_WINDOW_PX,
     )) {
       const stationId = stationFromPick(picked);
-      if (stationId) return stationId;
+      if (stationId.length) return stationId;
     }
-    return null;
+    return [];
   }
 
   function radioPresentationAllowed() {
@@ -88,8 +94,14 @@ export function createInteraction({
     const viewer = layerState._viewer;
     layerState._clickSubscription = inputFor(viewer).onClick((event) => {
       if (!radioPresentationAllowed()) return;
-      const stationId = pickedRadioStationAt(event);
-      if (!stationId) return;
+      const stationIds = pickedRadioStationsAt(event);
+      if (!stationIds.length) return;
+      if (stationIds.length > 1) {
+        layerState._stationChoiceIds = [...stationIds];
+        parts.presentation.emitState();
+        return;
+      }
+      const stationId = stationIds[0];
       parts.playback.clearPlayFallback();
       parts.selection.selectRadioStation(stationId, {
         autoplay: true,
@@ -118,7 +130,7 @@ export function createInteraction({
     layerState._horizonTimer = null;
   }
   return {
-    pickedRadioStationAt,
+    pickedRadioStationAt: (event) => pickedRadioStationsAt(event)[0] ?? null,
     radioPresentationAllowed,
     syncRadioLifecyclePresentation,
     removeInteraction,

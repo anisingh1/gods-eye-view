@@ -68,6 +68,35 @@ const stations = [
   { id: 'other', tags: ['community'] },
 ];
 
+test('player navigation wraps within the selected list, autoplays, and resets on an ordinary selection', async () => {
+  const rows = [1, 2, 3].map((n) => radioStationRow({
+    id: `00000000-0000-4000-8000-00000000000${n}`,
+    name: `Station ${n}`,
+    streamUrl: `https://radio.example.com/${n}.mp3`,
+  }));
+  await withRadioLayer({ stations: rows }, async ({ playUrls, catalog }) => {
+    const ids = [rows[2].id, rows[0].id];
+    radioLayer.selectStation(ids[0], { stationIds: ids, listSource: 'group' });
+    for (const [direction, expected] of [[1, rows[0]], [1, rows[2]], [-1, rows[0]]]) {
+      const state = radioLayer.getUIState();
+      assert.equal(radioLayer.cycleStation(direction, {
+        stationIds: state.stationListIds, listSource: state.stationListSource,
+        autoplay: true, fallback: false, origin: 'user', respectFilter: false,
+      }), true);
+      await Promise.resolve();
+      assert.equal(radioLayer.getUIState().selected.id, expected.id);
+      assert.equal(playUrls.at(-1), expected.streamUrl);
+    }
+    radioLayer.selectStation(rows[1].id);
+    assert.deepEqual(radioLayer.getUIState().stationListIds, rows.map((s) => s.id));
+    assert.equal(radioLayer.getUIState().stationListSource, 'catalog');
+    catalog.rows = rows.slice(0, 2);
+    catalog.generation++;
+    await radioLayer.update();
+    assert.deepEqual(radioLayer.getUIState().stationListIds, rows.slice(0, 2).map((s) => s.id));
+  });
+});
+
 test('the tuner exposes all 3000 accepted stations rather than the former 750-station slice', async () => {
   const rows = Array.from({ length: 3000 }, (_, index) =>
     radioStationRow({
@@ -149,7 +178,7 @@ test('Radio globe labels are compact and frequency-first without misreading name
 });
 
 test('Radio ranks and caps cluster candidates before shared-host entry construction', () => {
-  const candidates = Array.from({ length: 90 }, (_, index) => ({
+  const candidates = Array.from({ length: RADIO_OVERLAY_COHORT_LIMIT + 26 }, (_, index) => ({
     id: `cluster-${String(index).padStart(2, '0')}`,
     stationCount: index % 17,
   }));

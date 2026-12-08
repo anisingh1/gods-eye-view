@@ -37,6 +37,7 @@ export function createLifecycle({
     disable() {
       layerState._sessionGeneration += 1;
       layerState._enabled = false;
+      layerState._stationChoiceIds = [];
       parts.navigation.invalidateRadioCameraNavigation();
       layerState._requestGeneration += 1;
       layerState._abortController?.abort();
@@ -88,6 +89,8 @@ export function createLifecycle({
       layerState._lastHorizonCameraPosition = null;
       layerState._horizonScanCount = 0;
       layerState._selectedId = null;
+      layerState._stationListIds = [];
+      layerState._stationListSource = 'catalog';
       layerState._tuningPreviewId = null;
       layerState._tuningStartStationId = null;
       layerState._tuningResolutionSnapshot = EMPTY_ACCEPTED_CATALOG_SNAPSHOT;

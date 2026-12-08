@@ -7,6 +7,7 @@ import {
   withRadioLayer,
 } from '../../testSupport/radioLayerHarness.mjs';
 import { radioLayer } from '../../data/radio.js';
+import { fakeInput } from '../../input/testDoubles.mjs';
 
 const station = (n, lon, lat, tags = ['news']) =>
   radioStationRow({
@@ -54,6 +55,7 @@ function flatRenderer() {
 
 test('stations drawn close together on screen stand behind one cluster dot', async () => {
   const flat = flatRenderer();
+  flat.view.pxPerDegree = 250;
   const stations = [
     station(1, -97.0, 30.0),
     station(2, -96.98, 30.0),
@@ -84,14 +86,14 @@ test('stations drawn close together on screen stand behind one cluster dot', asy
       assert.ok(
         Math.abs(lon + 96.9933) < 1e-3 && Math.abs(lat - 29.9933) < 1e-3,
       );
-      assert.equal(cluster.pixelSize, 12 + Math.log2(3) * 1.6);
+      assert.equal(cluster.pixelSize, 8 + Math.log2(3));
       assert.equal(cluster.outlineWidth, 2);
       assert.deepEqual(
         shown(),
         [`radio:${stations[3].id}`],
         'only the lone one',
       );
-      // A click on the cluster plays its seed station.
+      // The seed identifies the cluster; picking expands it to every member.
       assert.equal(
         radioStationIdFromPick({
           id: { set: clusters.spec.id, id: cluster.id },
@@ -115,6 +117,7 @@ test('stations drawn close together on screen stand behind one cluster dot', asy
 
 test('a filter that hides stations clusters them again at once', async () => {
   const flat = flatRenderer();
+  flat.view.pxPerDegree = 250;
   const stations = [
     station(1, -97.0, 30.0, ['news']),
     station(2, -96.98, 30.0, ['news']),
@@ -130,12 +133,114 @@ test('a filter that hides stations clusters them again at once', async () => {
       radioLayer.setFilter('all');
       assert.equal(set(':clusters').items.size, 1);
       radioLayer.setFilter('news');
-      assert.equal(set(':clusters').items.size, 0, 'two left: no cluster');
+      assert.equal(
+        set(':clusters').items.size,
+        1,
+        'co-located pairs stay selectable',
+      );
+      radioLayer.setFilter('genre:jazz');
+      assert.equal(
+        set(':clusters').items.size,
+        0,
+        'one station needs no cluster',
+      );
       const shown = [...set(':stations').items.values()].filter((i) => i.show);
       assert.deepEqual(
         shown.map((item) => item.id),
-        stations.slice(0, 2).map((s) => `radio:${s.id}`),
+        [`radio:${stations[2].id}`],
       );
     },
   );
+});
+
+test('six-pixel dots remain individually visible at spacing previously clustered away', async () => {
+  const flat = flatRenderer();
+  const stations = [
+    station(1, -97, 30),
+    station(2, -96.98, 30),
+    station(3, -96.96, 30),
+  ];
+  await withRadioLayer({ stations, renderer: flat.renderer }, ({ draw }) => {
+    const sets = [...draw.sets.values()];
+    const clusters = sets.find((set) => set.spec.id.endsWith(':clusters'));
+    const dots = sets.find((set) => set.spec.id.endsWith(':stations'));
+    assert.equal(clusters.items.size, 0);
+    assert.equal(
+      [...dots.items.values()].filter((item) => item.show).length,
+      3,
+    );
+    assert.ok([...dots.items.values()].every((item) => item.pixelSize === 6));
+  });
+});
+
+test('clicking a co-located pair offers every member without autoplay and choosing either plays it', async () => {
+  const flat = flatRenderer();
+  const stations = [station(1, -97, 30), station(2, -97, 30)];
+  let picked = null;
+  let input;
+  flat.renderer.query.pick = () => picked;
+  flat.renderer.query.drillPick = () => (picked ? [picked] : []);
+  try {
+    await withRadioLayer(
+      {
+        stations,
+        renderer: flat.renderer,
+        beforeInit: (viewer) => {
+          input = fakeInput(viewer);
+        },
+      },
+      async ({ draw, playUrls }) => {
+        assert.deepEqual(radioLayer.getUIState().stationChoices, []);
+        const clusterSet = [...draw.sets.values()].find((set) =>
+          set.spec.id.endsWith(':clusters'),
+        );
+        const [cluster] = clusterSet.items.values();
+        assert.ok(cluster, 'even an overlapping pair has a cluster target');
+        picked = {
+          set: clusterSet.spec.id,
+          id: cluster.id,
+          meta: cluster.meta,
+          surface: false,
+        };
+        for (const station of stations) {
+          const playedBefore = playUrls.length;
+          input.click();
+          assert.deepEqual(
+            radioLayer.getUIState().stationChoices.map((s) => s.id),
+            stations.map((s) => s.id),
+          );
+          assert.equal(
+            playUrls.length,
+            playedBefore,
+            'opening choices never starts audio',
+          );
+          assert.equal(
+            radioLayer.selectStation(station.id, {
+              autoplay: true,
+              origin: 'user',
+            }),
+            true,
+          );
+          await Promise.resolve();
+          assert.equal(radioLayer.getUIState().selected.id, station.id);
+          assert.equal(playUrls.at(-1), station.streamUrl);
+          assert.deepEqual(radioLayer.getUIState().stationChoices, []);
+          // The selected marker can cover the cluster; it must reopen all choices.
+          picked = {
+            set: clusterSet.spec.id.replace(':clusters', ':selected'),
+            id: `radio:selected:${station.id}`,
+            surface: false,
+          };
+        }
+        input.click();
+        radioLayer.clearStationChoices();
+        assert.deepEqual(radioLayer.getUIState().stationChoices, []);
+        input.click();
+        radioLayer.disable();
+        assert.deepEqual(radioLayer.getUIState().stationChoices, []);
+      },
+    );
+  } finally {
+    input?.destroy();
+  }
 });

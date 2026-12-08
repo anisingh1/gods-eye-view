@@ -24,6 +24,7 @@ export function createSelection({
       layerState._cancelledTuningPresentationStation,
     );
     layerState._cancelledTuningPresentationStation = null;
+    layerState._stationChoiceIds = [];
     layerState._filter = nextFilter;
     if (clearedCancelledPresentation) parts.rendering.updateSelectionEntity();
     if (filterChanged) parts.clustering.resetRadioClusterOverlayIdentities();
@@ -98,11 +99,20 @@ export function createSelection({
       attemptId = null,
       cameraNavigation = null,
       playFallback = null,
+      stationIds = null,
+      listSource = 'catalog',
     } = {},
   ) {
     if (!parts.interaction.radioPresentationAllowed()) return false;
     const station = layerState._stationById.get(String(id));
     if (!station) return false;
+    layerState._stationChoiceIds = [];
+    layerState._stationListIds = [
+      ...new Set(
+        stationIds ?? layerState._stations.map((station) => station.id),
+      ),
+    ];
+    layerState._stationListSource = listSource;
     if (!autoplay) releaseStaleRadioStream(station.id);
     // Set after the release, which clears fallbacks.
     if (playFallback) {
@@ -160,6 +170,8 @@ export function createSelection({
       autoplay = true,
       fallback = autoplay,
       origin = 'programmatic',
+      listSource = 'catalog',
+      respectFilter = true,
     } = {},
   ) {
     if (!parts.interaction.radioPresentationAllowed()) return false;
@@ -171,10 +183,11 @@ export function createSelection({
             .filter(
               (station) =>
                 station &&
-                parts.categories.stationMatchesRadioCategory(
-                  station,
-                  layerState._filter,
-                ),
+                (!respectFilter ||
+                  parts.categories.stationMatchesRadioCategory(
+                    station,
+                    layerState._filter,
+                  )),
             )
         : parts.queries.rankedVisibleStations();
     if (!ranked.length) return false;
@@ -222,6 +235,8 @@ export function createSelection({
       origin,
       cameraNavigation: rotationNavigation,
       playFallback: { id: fallbackId, focus: fallbackFocus },
+      stationIds: ranked.map((station) => station.id),
+      listSource,
     });
   }
 

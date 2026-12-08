@@ -8,6 +8,11 @@ import RowText from './RowText.vue';
 import UiButton from '../kit/UiButton.vue';
 import { vClassToggle } from '../rail/classToggle.js';
 import DayNightRow from './DayNightRow.vue';
+import { t } from '../../i18n/index.js';
+import { useRadioStore } from '../stores/radio.js';
+import { applicationPinia } from '../vueRuntime.js';
+
+const radio = useRadioStore(applicationPinia());
 
 // The data layer rows under their group headings. LayerPanel presents every
 // value; clicks reach it with the layer id, and it re-reads the live
@@ -61,6 +66,14 @@ defineProps({
           ></div
         ></div
       ><RowText tag="div" class="data-toggle-meta" :text="item.meta" />
+      <div v-if="item.id === 'radio'" class="data-toggle-controls">
+        <UiButton
+          id="radio-favorites-list-btn"
+          class="data-toggle-chip"
+          :label="t('Show favorite radio stations')"
+          @click="radio.act('openRadioFavorites')"
+        >{{ t('Favorites') }}</UiButton>
+      </div>
       <div
         v-if="item.keyRequirement"
         class="data-toggle-controls-info"

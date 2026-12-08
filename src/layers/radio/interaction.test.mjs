@@ -4,6 +4,18 @@ import { createInteraction } from './interaction.js';
 import { RADIO_PICK_WINDOW_PX } from './policy.js';
 import { radioStationIdFromPick } from './rendering.js';
 
+const parts = {
+  rendering: {
+    stationIdsFromPick(picked) {
+      return (
+        picked?.meta?.stationIds ??
+        [radioStationIdFromPick(picked)].filter(Boolean)
+      );
+    },
+  },
+  categories: { stationMatchesRadioCategory: () => true },
+};
+
 function interaction() {
   const state = { _stationById: new Map([['kexp', {}]]) };
   return createInteraction({
@@ -17,7 +29,7 @@ function interaction() {
       },
       overlays: { setOverlaySourceVisible() {} },
     },
-    parts: { rendering: { radioStationIdFromPick } },
+    parts,
   });
 }
 
@@ -87,7 +99,7 @@ test("a station under another layer's card does not act", () => {
       },
       overlays: { setOverlaySourceVisible() {} },
     },
-    parts: { rendering: { radioStationIdFromPick } },
+    parts,
   });
   const station = hit('radio:kexp');
   const tap = (contact = null, pick = null) => ({

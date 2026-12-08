@@ -34,13 +34,13 @@ export const RADIO_UUID_RE =
 
 export const RADIO_OVERLAY_SOURCE_ID = 'radio';
 
-export const RADIO_OVERLAY_COHORT_LIMIT = 64;
+export const RADIO_OVERLAY_COHORT_LIMIT = 256;
 
-export const RADIO_SINGLETON_GLOBAL_LIMIT = 16;
+export const RADIO_SINGLETON_GLOBAL_LIMIT = 64;
 
-export const RADIO_SINGLETON_MID_LIMIT = 32;
+export const RADIO_SINGLETON_MID_LIMIT = 128;
 
-export const RADIO_SINGLETON_NEAR_LIMIT = 48;
+export const RADIO_SINGLETON_NEAR_LIMIT = 192;
 
 export const RADIO_GLOBE_INTERACTION_MAX_DISTANCE_M = 50_000_000;
 
@@ -48,7 +48,7 @@ export const RADIO_GLOBE_RECENTER_MAX_HEIGHT_M = 13_000_000;
 
 export const RADIO_OVERLAY_SOURCE_OPTIONS = Object.freeze({
   cohortLimit: RADIO_OVERLAY_COHORT_LIMIT,
-  collisionCapacity: 96,
+  collisionCapacity: 320,
   moving: false,
 });
 

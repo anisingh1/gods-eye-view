@@ -326,8 +326,55 @@ export function bindRadioControls() {
       return filter;
     },
     cycleRadio,
+    stepRadioStation: (direction) => {
+      const state = this.radio.getUIState();
+      const listSource = state.stationListSource || 'catalog';
+      const stationIds =
+        listSource === 'favorites'
+          ? this.store.favorites.map(({ id }) => id)
+          : state.stationListIds;
+      if (!stationIds?.length) return false;
+      return this.radio.cycleStation(direction, {
+        stationIds,
+        listSource,
+        autoplay: true,
+        fallback: false,
+        rotate: false,
+        respectFilter: false,
+        origin: 'user',
+      });
+    },
+    openRadioFavorites: async () => {
+      if (this.destroyed) return;
+      this.radio.clearStationChoices();
+      this.store.favoritesOpen = true;
+      this.actions.setPanelCollapsed('radio-panel', false);
+      if (!this.actions.isEnabled()) {
+        await this.actions.runUserAction(
+          (notificationToken) =>
+            this.actions.setEnabled(true, {
+              origin: 'user',
+              notificationToken,
+            }),
+          'Radio could not start cleanly',
+          {
+            localizedMessage: t('Radio could not {action} cleanly', {
+              action: t('start'),
+            }),
+          },
+        );
+      }
+    },
     toggleRadioPlayback: () =>
       void this.radio.togglePlayback({ origin: 'user' }),
+    selectRadioStation: (id, stationIds = null, listSource = 'catalog') =>
+      this.radio.selectStation(id, {
+        autoplay: true,
+        origin: 'user',
+        stationIds,
+        listSource,
+      }),
+    clearRadioStationChoices: () => this.radio.clearStationChoices(),
     stopRadio: () => this.radio.stopPlayback({ origin: 'user' }),
     setRadioVolume: (percent) => {
       const value = Number(percent);

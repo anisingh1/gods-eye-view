@@ -4,6 +4,36 @@ import assert from 'node:assert/strict';
 import { assertSameNode } from '../testSupport/domAssert.mjs';
 import { installFakeResizeObserver } from '../testSupport/fakeResizeObserver.mjs';
 
+test('the Radio row offers the favorites action even when the layer is off', async () => {
+  const { LayerPanel } = await import('./layerPanel.js');
+  const { useRadioStore } = await import('./stores/radio.js');
+  const { applicationPinia } = await import('./vueRuntime.js');
+  const radio = useRadioStore(applicationPinia());
+  const calls = [];
+  const owner = radio.connect({ openRadioFavorites: () => calls.push('favorites') });
+  document.body.replaceChildren();
+  const container = document.body.appendChild(document.createElement('div'));
+  const panel = new LayerPanel({
+    getLayers: () => [{ id: 'radio', name: 'Radio', enabled: false,
+      showInTogglePanel: true, stats: {} }],
+    isEnabled: () => false,
+    getRowControls: () => null,
+    hasRowControls: () => false,
+  });
+  try {
+    panel.mount(container);
+    const button = container.querySelector('#radio-favorites-list-btn');
+    assert.ok(button);
+    assert.equal(button.disabled, false);
+    button.click();
+    assert.deepEqual(calls, ['favorites']);
+  } finally {
+    radio.detach(owner);
+    panel.destroy();
+    document.body.replaceChildren();
+  }
+});
+
 test('enabled layers show missing-key setup guidance inline, not only in a tooltip', async () => {
   const { LayerPanel } = await import('./layerPanel.js');
   document.body.replaceChildren();
